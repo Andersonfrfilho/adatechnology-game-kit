@@ -37,6 +37,10 @@ export const FALL_MEASURED = { pelvisBelow: 0.45, within: 0.27 } as const
  */
 export const FALL_MEASURED_KNOCKOUT = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.32 } as const
 /**
+ * A knockout that finds the body in a crouch, under the height above already (its pelvis at about 28 % of the stature): the same first 14 cm in the same time, the same knees giving before it.
+ */
+export const FALL_MEASURED_CROUCHED = { pelvisBelow: 0.2, within: FALL_MEASURED_KNOCKOUT.within } as const
+/**
  * A shove's fall (owner, 2026-12-20): the body keeps its tone, so it goes down slower than a swept or a limp one: it leans away, the feet shuffle, the hands go out and the body sits (or goes
  * to the side, onto its hands and knees) over about 0.45 s (chosen: 0.18 s past a sweep's measured 0.27, the time the arms take to reach the floor).
  */
@@ -46,8 +50,9 @@ export const FALL_MEASURED_SHOVE = { pelvisBelow: FALL_MEASURED.pelvisBelow, wit
  * the clip's own pace on an adult, 0.55 s).
  */
 export const FALL_MEASURED_GROIN = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.55 } as const
-/** What a fall of each style is held to (`FallStyle`). */
-export const fallMeasureOf = (style: 'sweep' | 'shove' | 'knockout' | 'groin'): FallMeasure => ({ sweep: FALL_MEASURED, shove: FALL_MEASURED_SHOVE, knockout: FALL_MEASURED_KNOCKOUT, groin: FALL_MEASURED_GROIN })[style]
+/** What a fall of each style is held to (`FallStyle`); `crouched`, one that starts from a crouch. */
+export const fallMeasureOf = (style: 'sweep' | 'shove' | 'knockout' | 'groin', crouched = false): FallMeasure =>
+  crouched ? FALL_MEASURED_CROUCHED : { sweep: FALL_MEASURED, shove: FALL_MEASURED_SHOVE, knockout: FALL_MEASURED_KNOCKOUT, groin: FALL_MEASURED_GROIN }[style]
 
 /** A fall's clock: the seconds to the pelvis landing (`duration`), and its progress (1 the pelvis landing) at a share of them, and the other way round. */
 export type FallClock = { readonly duration: number; progressAt(share: number): number; shareAt(progress: number): number }

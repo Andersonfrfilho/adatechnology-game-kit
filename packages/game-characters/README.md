@@ -226,7 +226,8 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
   `request.handedness` the rise is one leg after the other with the strong side's leg ahead most times (`RISE_FORM_RULES.oneLeg`, 0.8 rested), now and then the knee giving, or firm,
   through the full squat: `riseFormOf` by the seed, more on one leg when tired, old or weak, a knockout always on one leg; `plan.rise`, `plan.wobble`, the clips `ground.tiredRiseIdOf`, asked with `fallClipIdsOf(cause, side, handedness)`) and `staggerOf(request, leg?)` the stumble a body recovers from (`StaggerPlan`: angles
   for the leg that goes, the other and the trunk, and its seconds). Causes: `sweep`, `knockout`, `shove`, `bump` and `groin` (all made: `FALL_CAUSES_MADE`).
-  A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows), slightly
+  A knockout falls limp to the side the blow pushes (`knockoutSideOf(direction)`: `KNOCKOUT_CLIPS` back, left or right; the knees give, the arms do not cushion, the head follows).
+  A body knocked out in a crouch to a side has a fall of its own, from there down (`KNOCKOUT_CROUCHED_CLIPS`; no rise starts from it yet: the survivor who dies plays it). A knockout goes slightly
   slower than a sweep (`FALL_MEASURED_KNOCKOUT`: the pelvis under 45 % within 0.32 s, a body that does not brace), lies `KNOCKOUT_LIE` (4 s) and gets up slowly in 3.7 to 3.8 s
   (`knockout_get_up_back`, `_left`, `_right`); a sweep's `get_up` rises in 4.0 s (the owner's 3 to 5 s, near the 3.7 s lie-to-stand median of Schwickert 2016). `fallClipIdsOf(cause)` lists the
   clips a caller asks off the frame ahead of a fall; `fallReady(skeleton, cause)` says they are there. A rise is played with `createRiseMotion(skeleton, compiled, clip)`

@@ -34,15 +34,16 @@ describe('a survivor who dies', () => {
     bodies = createSurvivorBodies({ THREE, scene, survivors: cases.map((c) => c.survivor), toolOf: emptyTool, looks: [{ body: { sex: 'male' } }], crouchers: (index) => cases[index]!.crouched })
     // every body's knockout falls solved here (reading the keys solves them), whatever the drawing asked for: nothing here waits on the frames off the drawing. The lying clip too, so a
     // body that only lay down would show it
-    const falls = ['prone_idle', ...Object.values(pure.KNOCKOUT_CLIPS).map(({ down }) => down as string)]
+    const falls = ['prone_idle', ...Object.values(pure.KNOCKOUT_CLIPS).map(({ down }) => down as string), ...Object.values(pure.KNOCKOUT_CROUCHED_CLIPS)]
     for (const { skeleton } of bodies.bodies) for (const animation of pure.ground.groundAnimationsOf(skeleton)) if (falls.includes(animation.id)) expect(animation.keys.length).toBeGreaterThan(0)
   }, 120_000)
 
   afterAll(() => bodies.dispose())
 
-  /** The last posture of the knockout clip of `side`, joint positions in the body's frame. */
-  const restOf = (skeleton: pure.Skeleton, side: keyof typeof pure.KNOCKOUT_CLIPS): Float64Array => {
-    const animation = pure.ground.groundAnimationsOf(skeleton).find((entry) => entry.id === pure.KNOCKOUT_CLIPS[side].down)!
+  /** The last posture of the knockout clip of `side` (crouched and to a side, that fall's own), joint positions in the body's frame. */
+  const restOf = (skeleton: pure.Skeleton, side: keyof typeof pure.KNOCKOUT_CLIPS, crouched: boolean): Float64Array => {
+    const id = crouched && side !== 'back' ? pure.KNOCKOUT_CROUCHED_CLIPS[side] : pure.KNOCKOUT_CLIPS[side].down
+    const animation = pure.ground.groundAnimationsOf(skeleton).find((entry) => entry.id === id)!
     const pose = pure.createPose(skeleton)
     const posed = pure.createPosedSkeleton(skeleton)
     const t = animation.duration - 1e-6
@@ -84,7 +85,7 @@ describe('a survivor who dies', () => {
       }
     }
     deaths = watched.map((w) => {
-      const rest = restOf(w.body.skeleton, w.c.side)
+      const rest = restOf(w.body.skeleton, w.c.side, w.c.crouched)
       let endError = 0
       for (const name of ['head', 'pelvis', 'ankleL', 'ankleR']) {
         const i = w.body.skeleton.index.get(name)! * 3

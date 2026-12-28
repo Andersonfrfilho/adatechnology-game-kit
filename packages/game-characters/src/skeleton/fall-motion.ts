@@ -141,6 +141,8 @@ const LANDINGS: Partial<Record<GroundPostureId, Landing>> = {
   shove_seat_hands: { kind: 'seat', side: 0 },
   ko_side_l: { kind: 'side', side: 1 },
   ko_side_r: { kind: 'side', side: -1 },
+  ko_low_side_l: { kind: 'side', side: 1 },
+  ko_low_side_r: { kind: 'side', side: -1 },
   groin_side_l: { kind: 'curl', side: 1 },
   groin_side_r: { kind: 'curl', side: -1 },
   shove_prop_l: { kind: 'prop', side: 1 },
@@ -234,7 +236,7 @@ export const fallClockOf = (skeleton: Skeleton, compiled: CompiledSequence, anim
       const way = motionOf(skeleton, compiled, animation, style, 1, seed, false, null)
       return (progress: number, pose: Float64Array): number => way.sample(progress * way.duration, pose)
     })
-    clock = createFallClock(skeleton, fallMeasureOf(style), FALL_CLOCK.joints[style], latest, ways, (t, posed) => placeGroundFrame(volume, animation, t, posed))
+    clock = createFallClock(skeleton, fallMeasureOf(style, animation.keys[0]!.posture !== 'stand'), FALL_CLOCK.joints[style], latest, ways, (t, posed) => placeGroundFrame(volume, animation, t, posed))
     clocks.set(style, clock)
   }
   return clock

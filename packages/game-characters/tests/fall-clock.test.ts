@@ -56,4 +56,42 @@ describe('the clock of a fall', () => {
       }
     }
   }, 60_000)
+
+  it.each(Object.keys(BODIES) as (keyof typeof BODIES)[])('knocked out in a crouch to a side, the head of the %s only goes down, no faster than a body falls, and it ends by its feet', (name) => {
+    const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf(BODIES[name]))
+    const stature = skeleton.measures.stature
+    const volume = pure.ground.groundOf(skeleton).volume
+    const at = (joint: string): number => skeleton.index.get(joint)! * 3
+    const pose = pure.createPose(skeleton)
+    const posed = pure.createPosedSkeleton(skeleton)
+    for (const side of ['left', 'right'] as const) {
+      const down = pure.KNOCKOUT_CROUCHED_CLIPS[side]
+      const plan = { ...pure.fallOf(skeleton, { cause: 'knockout', direction: SIDES[side], energy: 1 })!, down, rate: pure.fallRateOf(skeleton, down) }
+      const animation = pure.ground.groundAnimationsOf(skeleton).find((entry) => entry.id === down)!
+      const motion = pure.fallMotionOf(skeleton, plan)
+      const frames: Float64Array[] = []
+      for (let k = 0; k <= motion.duration * HZ; k++) {
+        const t = motion.sample(k / HZ, pose)
+        pure.poseSkeleton(skeleton, pose, posed, false)
+        pure.ground.placeGroundFrame(volume, animation, t, posed)
+        frames.push(Float64Array.from(posed.position))
+      }
+      const head = at('head')
+      const pelvis = at('pelvis')
+      const first = frames[0]!
+      const last = frames.at(-1)!
+      let lowest = Infinity
+      frames.forEach((now, k) => {
+        expect(now[head + 1]!, `${side}: the head at ${(k / HZ).toFixed(2)} s`).toBeLessThan(lowest + 0.01)
+        lowest = Math.min(lowest, now[head + 1]!)
+        const before = frames[k - 1]
+        if (before) expect(Math.hypot(now[head]! - before[head]!, now[head + 1]! - before[head + 1]!, now[head + 2]! - before[head + 2]!) * HZ, `${side}: the head's speed`).toBeLessThan(0.9 * Math.sqrt(3 * G * stature))
+      })
+      expect(last[pelvis + 1]!, `${side}: the pelvis down`).toBeLessThan(0.15 * stature)
+      // to the side it is thrown, over its feet: the end of the standing fall put the hips 41 % of the stature away
+      const aside = (last[pelvis]! - first[pelvis]!) * SIDES[side][0]
+      expect(aside).toBeGreaterThan(0.1 * stature)
+      expect(aside).toBeLessThan(0.32 * stature)
+    }
+  }, 60_000)
 })

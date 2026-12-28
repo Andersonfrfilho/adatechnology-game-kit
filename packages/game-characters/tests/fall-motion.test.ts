@@ -133,10 +133,10 @@ describe('fall motion: gravity', () => {
         pure.interaction.centreOfMass(MAN, frame.posed, com)
         return com[1]!
       }
-      // the impact: the pelvis on the floor (a body swept to a side sits first and its legs come round after, 0.3 s that are no part of the fall)
+      // the impact: the pelvis landing. Swept to a side it is down 0.25 s before the fall's end (the legs come round after it: no part of the drop), so there it is measured
       const pelvis = frames.filter((f) => f.seconds <= motion.duration).map((f) => ({ seconds: f.seconds, y: jointAt(f.posed, 'pelvis')[1] }))
       const lowest = Math.min(...pelvis.map((f) => f.y))
-      const impact = pelvis.find((f) => f.y <= lowest + 0.02)!.seconds
+      const impact = plan.down === 'sweep_fall_left' ? pelvis.find((f) => f.y <= lowest + 0.02)!.seconds : motion.duration
       const h = [0, 0.25, 0.5, 0.75, 1].map((share) => heightAt(share * impact))
       const drop = h[0]! - Math.min(...frames.map((f) => (pure.interaction.centreOfMass(MAN, f.posed, com), com[1]!)))
       expect(drop, plan.down).toBeGreaterThan(0.25)

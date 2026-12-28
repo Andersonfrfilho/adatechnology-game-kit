@@ -216,6 +216,19 @@ const knockoutSideFall = (side: 'l' | 'r'): GroundClipDef => ({
     key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0.3, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
   ],
 })
+/** Knocked out in a crouch, to a side (`ko_low_*`): its own fall, from the crouch down. It ends curled where it fell; no rise starts there yet (who plays it dies). */
+const knockoutCrouchedFall = (side: 'l' | 'r'): GroundClipDef => ({
+  id: side === 'l' ? 'knockout_crouched_left' : 'knockout_crouched_right',
+  name: side === 'l' ? { en: 'Knocked out crouched (falls to the left)', 'pt-BR': 'Nocaute agachado (cai para a esquerda)' } : { en: 'Knocked out crouched (falls to the right)', 'pt-BR': 'Nocaute agachado (cai para a direita)' },
+  sources: ['cmu90falls'],
+  loop: false,
+  keys: () => [
+    key('squat_full', 0, 'crouch'),
+    key(`ko_low_give_${side}`, 0.2, 'buckle', { anchor: FEET, dynamic: true }),
+    key(`ko_low_hip_${side}`, 0.2, 'seat', { anchor: FEET, dynamic: true }),
+    key(`ko_low_side_${side}`, 0.3, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
+  ],
+})
 const knockoutSideRise = (side: 'l' | 'r'): GroundClipDef => ({
   id: side === 'l' ? 'knockout_get_up_left' : 'knockout_get_up_right',
   name: side === 'l' ? { en: 'Get up after a knockout (from the left side)', 'pt-BR': 'Levantar do nocaute (de lado, esquerda)' } : { en: 'Get up after a knockout (from the right side)', 'pt-BR': 'Levantar do nocaute (de lado, direita)' },
@@ -611,6 +624,8 @@ const FIRM_GROUND_CLIPS: readonly GroundClipDef[] = [
   sweepSideFall('l'),
   sweepSideFall('r'),
   ...KNOCKOUT_CLIPS,
+  knockoutCrouchedFall('l'),
+  knockoutCrouchedFall('r'),
   ...SHOVE_CLIPS,
   // up slower than from any other fall, one leg after the other
   ...(['l', 'r'] as const).flatMap((side) => groinClips(side, () => riseFromFours(side, 1.7, 1.4, 0.7))),

@@ -15,7 +15,7 @@ import type { Handedness } from './handedness'
 import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { Skeleton } from './skeleton'
 
-export { FALL_MEASURED, FALL_MEASURED_GROIN, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE } from './fall-clock'
+export { FALL_MEASURED, FALL_MEASURED_CROUCHED, FALL_MEASURED_GROIN, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE } from './fall-clock'
 
 /**
  * Falls and staggers (owner, 2026-12-19), one contract for every cause that takes a body off its feet: a sweep (`sweep`, made now), a shove (`shove`, made now: a weak one makes the body stumble, a strong one or a body with no base falls with the hands taking the fall), a
@@ -82,6 +82,8 @@ export const KNOCKOUT_CLIPS = {
   left: { down: 'knockout_left', up: 'knockout_get_up_left' },
   right: { down: 'knockout_right', up: 'knockout_get_up_right' },
 } as const
+/** The falls of a body knocked out in a crouch, to a side (`knockout_crouched_*`: down from there, never up first). Backwards it plays `KNOCKOUT_CLIPS.back` from part way down. No rise starts from them. */
+export const KNOCKOUT_CROUCHED_CLIPS = { left: 'knockout_crouched_left', right: 'knockout_crouched_right' } as const
 /** The ground clips of a shove's fall and the rise after each (`skeleton/ground`): seated with the hands behind (`back`), flat on the back after the seat (`flat`: a hard shove), the hip and a hand to a side, from behind onto the hands and knees and on down onto the belly (`forward`; caught on the hands and knees and up from there it is `PARTIAL_CLIPS`). */
 export const SHOVE_CLIPS = {
   back: { down: 'shove_fall_back', up: 'shove_get_up_back' },
