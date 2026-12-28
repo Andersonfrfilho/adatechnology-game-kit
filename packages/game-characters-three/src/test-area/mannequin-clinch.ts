@@ -44,7 +44,7 @@ export type FighterClinch = {
 }
 
 /** Whether its wounds leave a body both its hands to hold with. */
-export const hasHands = ({ hands, arms }: BodyCapabilities): boolean => (['L', 'R'] as const).every((side) => hands[side].canHold && arms[side].canRaise)
+export const hasHands = (body: BodyCapabilities | null): boolean => body === null || (['L', 'R'] as const).every((side) => body.hands[side].canHold && body.arms[side].canRaise)
 
 /** A body this much taller than the other holds it over its arms, whoever grabbed, metres. */
 const TALLER = 0.05

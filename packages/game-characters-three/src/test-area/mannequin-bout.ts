@@ -52,6 +52,8 @@ export type MannequinBoutOptions = {
   readonly around?: { readonly bodies: () => readonly FloorPlace[]; readonly lets: RoomLets }
   /** Whether they grab each other when they are too close (default true). */
   readonly clinch?: boolean | undefined
+  /** Whether a body has both its hands to hold with (its wounds); left out, it has. */
+  readonly hands?: ((id: string) => boolean) | undefined
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -422,7 +424,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       const busy = fighter.phase !== 'guard' || fighter.t <= 0 || !facing || corner.attack !== null || (corner.hurt !== null && corner.hurt.t < HURT_SHOWN) || corner.vitals.state.stun > 0.5 || other.phase === 'strike' || other.phase === 'walk' || corners![1 - i]!.down !== null
       const pair = [0, 1].map((k) => ({ skeleton: corners![k]!.who.skeleton, place: b.fighters[k]!.place })) as [ClinchBody, ClinchBody]
       // (a blow landed is still on its way back while the bout has the fighter in its guard)
-      const canGrab = (options.clinch ?? true) && clinch.ready(pair, overOf(pair, i)) && corners!.every(({ fight }) => fight.state !== 'strike') && (other.phase === 'guard' || other.phase === 'block') && (corners![1 - i]!.hurt?.t ?? HURT_SHOWN) >= HURT_SHOWN
+      const canGrab = (options.clinch ?? true) && haveHands() && clinch.ready(pair, overOf(pair, i)) && corners!.every(({ fight }) => fight.state !== 'strike') && (other.phase === 'guard' || other.phase === 'block') && (corners![1 - i]!.hurt?.t ?? HURT_SHOWN) >= HURT_SHOWN
       if (busy || close.seconds < pure.CLOSE_QUARTERS.dwell || close.since < pure.CLOSE_QUARTERS.cooldown) continue
       const action = pure.closeActionOf({ state: close, distance, room: options.room?.(fighter.place) ?? Infinity, tiredness: corner.vitals.tiredness(), temperament: (options.casting ?? castingOf)(corner.who.body.id).temperament, busy, roll: canGrab ? b.roll() : 0, longest: pure.backHopLongestOf(corner.who.skeleton.measures), canGrab })
       if (action.kind === 'none') continue
@@ -440,6 +442,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     }
   }
 
+  const haveHands = (): boolean => corners!.every(({ who }) => options.hands?.(who.body.id) ?? true)
+
   /** One frame of a clinch: where the two stand, its knee, its end. */
   const stepClinch = (b: pure.Bout, dt: number): void => {
     const { move } = clinch
@@ -447,6 +451,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     b.fighters.forEach((fighter, i) => {
       if (fighter.phase !== 'clinch') clinch.lose(i)
     })
+    if (!haveHands()) move.clinch.letGo()
     for (const event of clinch.step(dt, options.around?.bodies() ?? [], options.around?.lets ?? (() => true))) if (event === 'knee') b.knee(move.clinch.by === 0 ? clinch.holder : 1 - clinch.holder)
     b.fighters.forEach((fighter, i) => {
       if (fighter.phase === 'clinch') fighter.place = clinch.placeOf(i)

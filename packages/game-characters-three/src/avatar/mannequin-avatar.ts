@@ -583,6 +583,8 @@ const UNDER_EYE_OVER = [0.02, 0.2, 0.7, 0.9] as const
 const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 /** Seconds a body down that takes its pelvis over its place (`pin`) after a clip that carried it (a fall's travel) eases it there: at once, the pelvis jumped the travel in one frame (24 cm, a sweep). */
 const PIN_EASE = 0.5
+/** The hips of a body felled in a clinch go from where it held them to where the fall has them in this long, seconds. */
+const CLINCH_FALL_EASE = 0.2
 /** The way each sideways clip goes: to the body's left or to its right. */
 const SIDE_TOWARD: ReadonlyMap<string, 'left' | 'right'> = new Map([
   ['side_step', 'left'],
@@ -718,6 +720,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   // kept, not made each frame (§15): `has` says whether it holds a place
   const unpinned = { has: false, x: 0, z: 0 }
   const pinEase = { has: false, x: 0, z: 0, t: 0 }
+  /** The pelvis (the body's frame) as a clinch had it, `t` seconds after it fell out of it; null: it was in none. */
+  let clinchHips: { x: number; z: number; t: number } | null = null
   let contactListener: ((id: string) => void) | null = null
   let drawnListener: ((id: string) => void) | null = null
   let landedNow: string | null = null
@@ -1596,6 +1600,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
             pose[0] = hips.x
             pose[2] = hips.z
           }
+          if (clinchHips) {
+            if (clinchHips.t === 0) {
+              clinchHips.x -= posed.position[at]!
+              clinchHips.z -= posed.position[at + 2]!
+            }
+            const left = 1 - smoothstep(Math.min(1, clinchHips.t / CLINCH_FALL_EASE))
+            clinchHips.t += dt
+            pure.ground.shiftBody(pure.ground.groundOf(skeleton).volume, posed, clinchHips.x * left, clinchHips.z * left)
+            if (left <= 0) clinchHips = null
+          }
           unpinned.has = true
           unpinned.x = posed.position[at]!
           unpinned.z = posed.position[at + 2]!
@@ -1881,6 +1895,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         root.rotation.y = clinched.yaw
       }
       pure.poseSkeleton(skeleton, pose, posed, clinched ? true : stand)
+      clinchHips = clinched ? { x: posed.position[pelvis * 3]!, z: posed.position[pelvis * 3 + 2]!, t: 0 } : null
       if (!fights) clearance.reset(pose, posed)
       if (isOnBody) {
         const { volume } = pure.ground.groundOf(skeleton)

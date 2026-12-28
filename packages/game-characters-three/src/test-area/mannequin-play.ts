@@ -3137,10 +3137,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const { x, z } = playerPlace()
     return [other, { skeleton: me.skeleton, place: { x, z, yaw: me.root.rotation.y } }]
   }
-  /** Whether nothing else has the player's body: on its feet, its hands free. */
-  const canBeHeld = (me: MannequinAvatar): boolean =>
-    !playerDown && !playerKnockedWay && !playerShoveFall && !playerStumble && !me.stumbling && !me.down && prone?.stance.active !== true && !running && !playerVitals.state.knockedOut && options.slot.view?.armed !== true
+  /** Whether nothing else has the player's body: on its feet, and its own. */
+  const isItsOwn = (me: MannequinAvatar): boolean =>
+    !playerDown && !playerKnockedWay && !playerShoveFall && !playerStumble && !me.stumbling && !me.down && prone?.stance.active !== true && !running && !playerVitals.state.knockedOut
       && (options.host()?.seating?.current ?? null) === null && options.host()?.playerHeld?.() !== true
+  /** And its hands free and whole: with a gun drawn or a hand gone it holds nobody. */
+  const canBeHeld = (me: MannequinAvatar): boolean => isItsOwn(me) && options.slot.view?.armed !== true && (!playerWounds || hasHands(playerWounds.capabilities))
   const canGrabPlayer = (other: Other, npc: Npc): boolean => {
     const me = avatar
     if (options.clinch === false || !me || clinched.other || !canBeHeld(me) || !options.slot.view?.moveBy || !hasHands(npc.limp.wounds.capabilities) || Math.abs(yawDelta(me.root.rotation.y, bearingTo(playerPlace(), other.place))) > HELD_FRONT) return false
@@ -3160,8 +3162,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (other && npc && me) {
       const isGone = npc.down !== null || npc.knockedWay !== null || npc.shoved !== null || running?.other === other || boutBodies.includes(other)
       if (isGone) clinched.lose('other')
-      if (!canBeHeld(me)) clinched.lose('player')
-      if (npc.hurt || npc.kicked || !hasHands(npc.limp.wounds.capabilities)) clinched.letGo()
+      if (!isItsOwn(me)) clinched.lose('player')
+      if (npc.hurt || npc.kicked || !canBeHeld(me) || !hasHands(npc.limp.wounds.capabilities)) clinched.letGo()
       if ((held.has('KeyS') || held.has('ArrowDown')) && clock - pulledAt > PULL_EVERY) pullFree()
     }
     const { knees, over } = clinched.settle(dt)
@@ -3967,7 +3969,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         centre = spot
       }
     }
-    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }), around: { bodies: () => floorSpotsBut(fighters), lets: roomLets }, clinch: options.clinch })
+    const made = createMannequinBout({ animationOf: options.animationOf, solve: options.solve, wanted: () => active && bout === made, seed: ++bouts, casting: (id) => others.find((other) => other.body.id === id)?.npc?.casting ?? castingOf(id), blows, hands: (id) => hasHands(others.find((other) => other.body.id === id)?.npc?.limp.wounds.capabilities ?? null), room: (place) => freeBehindOf({ place, bodies: floorSpotsBut(fighters), lets: roomLets }), around: { bodies: () => floorSpotsBut(fighters), lets: roomLets }, clinch: options.clinch })
     for (const other of fighters) {
       reactions.delete(other)
       if (other.npc) endHop(other.npc)

@@ -19,6 +19,8 @@ const PLAYER = 1
 const VIEW_TURN = 0.9
 /** The body goes back to the way the room has it facing this fast once it is let go, radians a second. */
 const BACK_TURN = 3
+/** One taken out of it standing (a shove, a stumble) goes from the pose it had into its own in this long, seconds. */
+const TAKEN = 0.18
 /** The one held is grabbed from its front: it faces the other within this, radians. */
 export const HELD_FRONT = (50 * Math.PI) / 180
 
@@ -71,6 +73,15 @@ export const createPlayerClinch = <Other extends object>(options: {
   let bases: [Float64Array, Float64Array] | null = null
   let drawn: [Float64Array, Float64Array] | null = null
   const lost = [false, false]
+  /** How long ago each was taken out of it, seconds. */
+  const lostFor = [0, 0]
+  /** The pose `i` had in it going out of `pose`. */
+  const leave = (i: number, pose: Float64Array): void => {
+    const u = Math.min(1, lostFor[i]! / TAKEN)
+    const left = 1 - u * u * (3 - 2 * u)
+    const had = drawn![i]!
+    for (let k = 3; k < pose.length; k++) pose[k] = pose[k]! + (had[k]! - pose[k]!) * left
+  }
   let stepped = false
   let knees: (0 | 1)[] = []
   /** How far the body still is from the way the room has it facing, once let go. */
@@ -80,8 +91,13 @@ export const createPlayerClinch = <Other extends object>(options: {
     stepped = true
     for (const event of clinch.step(dt, options.around(), options.lets)) if (event === 'knee') knees.push(clinch.move!.clinch.by === roleOf(PLAYER) ? 1 : 0)
     if (!bases || !drawn) return
-    for (const i of [NPC, PLAYER]) drawn[i]!.set(bases[i]!)
-    clinch.lay(drawn)
+    // (one taken out of it keeps the pose it had: it goes out of it by itself)
+    const poses = drawn.map((pose, i) => (lost[i] ? Float64Array.from(pose) : pose)) as [Float64Array, Float64Array]
+    for (const i of [NPC, PLAYER]) {
+      if (lost[i]) lostFor[i] = lostFor[i]! + dt
+      poses[i]!.set(bases[i]!)
+    }
+    clinch.lay(poses)
   }
   const release = (): void => {
     other = null
@@ -95,7 +111,10 @@ export const createPlayerClinch = <Other extends object>(options: {
         if (turned === 0) source = null
         return { ...at, yaw: at.yaw + turned }
       }
-      if (lost[PLAYER]) return null
+      if (lost[PLAYER]) {
+        leave(PLAYER, pose)
+        return null
+      }
       const before = clinch.placeOf(PLAYER)
       bases[PLAYER].set(pose)
       step(dt)
@@ -126,7 +145,8 @@ export const createPlayerClinch = <Other extends object>(options: {
     ready: (body, player) => clinch.ready([body, player], overOf([body, player], NPC)),
     begin({ other: by, bodies, shown, tiredness, rolls }) {
       other = by
-      lost[NPC] = lost[PLAYER] = false
+      lost.fill(false)
+      lostFor.fill(0)
       knees = []
       bases = [Float64Array.from(shown[NPC]), Float64Array.from(shown[PLAYER])]
       drawn = [Float64Array.from(shown[NPC]), Float64Array.from(shown[PLAYER])]
@@ -157,13 +177,20 @@ export const createPlayerClinch = <Other extends object>(options: {
       stepped = false
       const out = { knees, over: clinch.move !== null && (clinch.move.over || (lost[NPC]! && lost[PLAYER]!)) }
       knees = []
-      if (lost[PLAYER]) source = null
-      if (out.over) release()
+      if (lost[PLAYER] && lostFor[PLAYER]! >= TAKEN) source = null
+      if (out.over) {
+        release()
+        if (lost[PLAYER]) source = null
+      }
       return out
     },
     place: () => clinch.placeOf(NPC),
     lay(shown) {
-      if (!bases || !drawn || lost[NPC]) return
+      if (!bases || !drawn) return
+      if (lost[NPC]) {
+        leave(NPC, shown)
+        return
+      }
       bases[NPC].set(shown)
       shown.set(drawn[NPC])
     },
