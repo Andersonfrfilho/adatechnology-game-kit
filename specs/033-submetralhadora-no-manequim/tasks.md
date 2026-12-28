@@ -17,6 +17,7 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 > 🤖 Modelo: `opus` nas mãos e postura, `sonnet` no desenho
 
 - [ ] 2.1 Desenho pela foto: alavanca de manejo no tubo, seletor, trava do carregador, coronha que recolhe, janela, boca furada.
+  1ª passada em `smg-mp5.ts` (fa16810ff): peças móveis, medidas e janela aceitas; forma reprovada na folha (punho, carregador, receptor, coronha), 2ª passada em curso.
 - [ ] 2.2 No ombro, na mira e nas guardas (postura da 12).
 - [ ] 2.3 Recarga tática e vazia, alavanca, conferir, pane.
 - [ ] 2.4 Seletor, trava, coronha.
@@ -34,3 +35,9 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 - [ ] 4.1 Bancada percorrendo o contrato, z-fighting, custo de desenho, golden, desempenho.
 - [ ] 4.2 Regra em `specs/regras/` (arma de carregador), README, skill, changeset.
 - [ ] 4.3 Revisores (anatomia, naturalidade, z-fighting) e PR.
+
+## Estado para retomar (2026-12-28)
+
+- Vermelhos que já existem na base 636d075d4 (calibre 12), conferidos rodando a base: `exact-golden` (170 depois das MP5, Node 22), `integration.test.ts` (`fit_stock`), 6 em `tools/weapons-catalog`.
+- Próximo: troca de carregador em arma longa em arquivo próprio (`fx/magazine-gun-actions.ts`), só a ligação em `firearm-in-hand.ts`, que hoje exige `parts.pump` para tratar a arma como longa. Os fuzis (spec 034, outra sessão) esperam este commit para começar a M4A1.
+- Juntar `feat/fuzis-metralhadoras` (traz `MountDef.capacities` e `automaticGunOf`) quando o desenho terminar, e preencher `capacities` das submetralhadoras.
