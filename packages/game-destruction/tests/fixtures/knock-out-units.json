@@ -1,14 +1,14 @@
 {
-  "events": 62,
+  "events": 48,
   "byType": {
     "spall": 11,
-    "debris": 27,
+    "debris": 20,
     "stage": 1,
     "hole": 5,
     "damage": 7,
-    "chip": 9,
-    "crack": 2
+    "crack": 2,
+    "chip": 2
   },
-  "eventsHash": "f14892777cc58257d5941cf8df8ae30b0b1f09b18fd12d4b35c34f62045e95e4",
-  "stateHash": "48914ba123db546200627c6fff714cc1884c78b06359de5e5468bafe8a09ccc2"
+  "eventsHash": "e910b360c40eb6d60a694301041dc7a7461762a82dbffd73681c5b9bbb2ec89c",
+  "stateHash": "1aadae7555c496dfbc9161259a95c3badc729aab915d0cd561b3926c495893fe"
 }

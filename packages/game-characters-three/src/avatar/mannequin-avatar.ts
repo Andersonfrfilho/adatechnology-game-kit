@@ -451,8 +451,8 @@ export type MannequinAvatar = {
   strikePhases(clipId: string): { readonly strike: number; readonly impact: number; readonly recover: number; readonly end: number } | null
   /** The side that leads in its guard now (`RoomAvatar.lead`: the room throws a combo's steps with the other hands for a southpaw). */
   lead(): pure.Side
-  /** Lets `choose` change the strike asked for before it is thrown (a blow at the floor goes with the fist that gets there); null throws what is asked. */
-  chooseStrike(choose: ((id: string) => string) | null): void
+  /** Lets `choose` change the strike asked for before it is thrown (a blow at the floor goes with the fist that gets there); its null: no blow; null throws what is asked. */
+  chooseStrike(choose: ((id: string) => string | null) | null): void
   /** Calls `listener` with the id and the seconds to contact of every strike or kick thrown, whoever asked (null stops it). */
   onStrike(listener: ((id: string, toContact: number) => void) | null): void
   /** The fighting layer (its state, the strike playing, the contacts reached, the reach of each strike): read-only for whoever plays the strikes. */
@@ -723,7 +723,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let contactListener: ((id: string) => void) | null = null
   let drawnListener: ((id: string) => void) | null = null
   let landedNow: string | null = null
-  let strikeChoice: ((id: string) => string) | null = null
+  let strikeChoice: ((id: string) => string | null) | null = null
   let strikeListener: ((id: string, toContact: number) => void) | null = null
   const leadOf = (): pure.Side => options.lead?.() ?? 'L'
   const fight = createFight({ skeleton, animationOf: options.animationOf, lead: leadOf, ...(options.onLeadChange ? { onLeadChange: options.onLeadChange } : {}), onContact: (id) => {
@@ -2079,7 +2079,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     strike(clipId, limb) {
       const asked = fightMoveOf(clipId, limb, leadOf())
-      const id = asked === null ? null : (strikeChoice?.(asked) ?? asked)
+      const id = asked === null ? null : strikeChoice ? strikeChoice(asked) : asked
       const toContact = id === null ? null : fight.press(id)
       if (id !== null && toContact !== null) strikeListener?.(id, toContact)
       return toContact

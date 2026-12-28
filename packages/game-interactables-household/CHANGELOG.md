@@ -1,5 +1,15 @@
 # @adatechnology/game-interactables-household
 
+## 0.12.8
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-items@0.11.7
+  - @adatechnology/game-items-goods@0.10.15
+  - @adatechnology/game-interactables@0.15.8
+
 ## 0.12.7
 
 ### Patch Changes

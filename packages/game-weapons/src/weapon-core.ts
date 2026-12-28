@@ -72,6 +72,8 @@ export abstract class WeaponCore {
   protected events: WeaponEvent[] = []
   protected scheduled: Scheduled[] = []
 
+  /** Degrees an arm that shakes adds to the spread (`WeaponStance`). */
+  protected unsteadyDeg = 0
   /** Bloom degrees at `extraClock`. */
   protected extra = 0
   protected extraClock = 0
@@ -179,7 +181,7 @@ export abstract class WeaponCore {
   }
   get spread(): number {
     if (this.action.kind !== 'firearm') return 0
-    return this.action.spreadDeg + this.extraAt(this.clock)
+    return this.action.spreadDeg + this.extraAt(this.clock) + this.unsteadyDeg
   }
 
   protected extraAt(t: number): number {
