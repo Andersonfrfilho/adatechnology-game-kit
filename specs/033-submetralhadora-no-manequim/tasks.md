@@ -49,8 +49,10 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 
 ## Carregadores (depois do merge de feat/fuzis-metralhadoras)
 
-- [ ] C1 Regra comum em `game-weapons`: carregador como item numerado (capacidade, cartuchos, massa), recarga que gasta um deles, opção guardar/largar recebida do jogo (padrão guardar).
+- [x] C1 Regra comum em `game-weapons`: carregador como item numerado (capacidade, cartuchos, massa), recarga que gasta um deles, opção guardar/largar recebida do jogo (padrão guardar). `magazine-belt.ts`, `weapon.carry(belt)`; guardar leva 1,35 vez o tempo (escolha nossa, sem fonte).
 - [ ] C2 Carregadores reais por arma, com fonte: capacidade, massa vazia, desenho e bolsa do tamanho certo.
 - [ ] C3 Arma longa: animação de guardar e de largar (`magazine-gun-actions.ts`).
 - [ ] C4 Pistolas: animação de guardar, além da de largar que já existe (`sidearm-actions.ts`).
 - [ ] C5 Lista da missão: soma de carregadores, cartuchos e quilos.
+- [ ] C6 Sala de teste e jogo: ligar `carry` na bolsa do manequim, com a opção guardar/largar e a lista na tela. Hoje a sala ainda usa a reserva solta.
+- [ ] C7 Massa vazia que falta em `magazines.json`: Glock 18 (33), Uzi e Mini Uzi (25), P90 e PS90 (50), Vector (13), Thompson (20), Saiga-12 e AA-12 (20), MP7 (20, 30), G36 (100), RPK (75), MPX (10, 35, 50), vz. 61 (10), MP9 (25), PPSh (35), VSS (10, 20, 30).

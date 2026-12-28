@@ -87,6 +87,8 @@ export abstract class WeaponAttachments extends WeaponCommands {
   protected applyLoad(): void {
     this.load = this.resolve()
     this.action = this.load.action
+    // counted one by one, it holds what the magazine in it holds
+    if (this.belt) return
     const capacity = this.action.kind === 'firearm' ? this.action.magazine : this._capacity
     if (capacity === this._capacity) return
     this._capacity = capacity
@@ -175,6 +177,8 @@ export abstract class WeaponAttachments extends WeaponCommands {
   }
 
   private applySnapshot(snapshot: WeaponSnapshot): void {
+    this.inGun = snapshot.magazine ?? null
+    if (this.inGun) this._capacity = this.inGun.capacity
     this._ammo = Math.min(snapshot.ammo, this.roomFor(snapshot.ammo))
     this.reserve = snapshot.reserve
     this.mode = snapshot.mode
@@ -302,6 +306,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
       ammoQuality: this._ammoQuality.id,
       ...(this._ammoKind !== undefined ? { ammoKind: this._ammoKind } : {}),
       ...(this._unchambered ? { unchambered: true } : {}),
+      ...(this.magazine ? { magazine: this.magazine } : {}),
       ...(launcher ? { underbarrel: launcher } : {}),
     }
   }

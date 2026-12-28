@@ -1,4 +1,5 @@
 import magazinesJson from './data/magazines.json'
+import type { MagazineSpec } from './magazine-belt'
 import type { CaliberDef } from './types'
 
 /** The empty mass of one magazine type and where the figure is from (`estimated` when no published figure was found: the source then says what it is scaled from). */
@@ -24,3 +25,11 @@ export const magazineMass = (caliber: Pick<CaliberDef, 'id' | 'bulletGrams' | 'p
   const magazine = MAGAZINES[`${caliber.id}_${rounds}`]
   return magazine ? { emptyKg: magazine.emptyKg, loadedKg: magazine.emptyKg + rounds * cartridgeKg(caliber) } : undefined
 }
+
+/** What `MagazineBelt.add` takes for a magazine of `capacity` rounds of a calibre, its masses from the table (`emptyKg` null when it has no such magazine). */
+export const magazineSpecOf = (fits: readonly string[], caliber: Pick<CaliberDef, 'id' | 'bulletGrams' | 'pellets' | 'caseType'>, capacity: number): MagazineSpec => ({
+  fits,
+  capacity,
+  emptyKg: magazineMass(caliber, capacity)?.emptyKg ?? null,
+  roundKg: cartridgeKg(caliber),
+})
