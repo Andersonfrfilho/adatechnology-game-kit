@@ -74,6 +74,16 @@ const laid = async (drawn = false, withhold = false, drawing: 'gpu' | 'rich' = '
 }
 
 describe('a blow of the player on a walker of the street', () => {
+  it('tells whether a blow would reach a walker, striking none', async () => {
+    const run = await laid()
+    const walker = run.street.flow!.agents[0]!
+    expect(run.street.reaches({ player: run.player, reach: REACH, angle: CONE })).toBe(true)
+    expect(run.street.reaches({ player: { ...run.player, yaw: Math.PI }, reach: REACH, angle: CONE })).toBe(false)
+    run.frame(0.1)
+    expect(walker.reaction).toBeFalsy()
+    run.dispose()
+  }, 120_000)
+
   it('a jab to the body takes it in a reaction, the walker leaves the walk and is back in it afterwards', async () => {
     const run = await laid()
     const walker = run.street.flow!.agents[0]!

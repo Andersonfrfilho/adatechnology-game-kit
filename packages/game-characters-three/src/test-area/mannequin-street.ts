@@ -111,6 +111,8 @@ export type MannequinStreet = {
   readonly active: boolean
   /** The nearest walker on its feet in the blow's reach and cone takes it (`PedestrianFlow.strike`): its id and what it did to it; null when the blow reached nobody (or the street is not laid). */
   strike(blow: StreetBlow): { readonly id: number; readonly kind: pure.BumpKind | null } | null
+  /** Whether `strike` would reach a walker, none struck. */
+  reaches(blow: Pick<StreetBlow, 'player' | 'reach' | 'angle'>): boolean
   /** The bench's choice (`STREET_CONTROL`: '0' off, or how many walkers): the play mode entered with the player's body alone (`entered` then puts the area's other things away) and the street laid. */
   pick(value: string, entered: () => void): void
   /** Lays `count` walkers on a street centred at `centre` (default 6 m in front of the player), seeded. With `pressed` they are a pressed crowd (`pressedCrowd` of game-crowd: standing, shoulders touching, 4.6 people/m2). */
@@ -675,6 +677,11 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
     stepTimes = []
   }
 
+  /** The walker on its feet a blow goes to: the nearest in its reach and cone. */
+  const walkerIn = (blow: Pick<StreetBlow, 'player' | 'reach' | 'angle'>): Pedestrian | undefined => {
+    const standing = flow?.agents.filter((agent) => agent.state !== 'fall') ?? []
+    return standing[facingIndexOf(blow.player, standing, blow.reach, blow.angle)]
+  }
   const street: MannequinStreet = {
     get active() {
       return active
@@ -819,11 +826,12 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         gpu: crowd?.kinds ?? [],
       }
     },
+    reaches(blow) {
+      return walkerIn(blow) !== undefined
+    },
     strike(blow) {
-      if (!flow) return null
-      const standing = flow.agents.filter((agent) => agent.state !== 'fall')
-      const hit = standing[facingIndexOf(blow.player, standing, blow.reach, blow.angle)]
-      if (!hit) return null
+      const hit = walkerIn(blow)
+      if (!flow || !hit) return null
       const { player, reach: _reach, angle: _angle, ...force } = blow
       return { id: hit.id, kind: flow.strike(hit.id, { ...force, from: [player.x, player.z] }) }
     },
