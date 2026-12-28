@@ -3,10 +3,15 @@
 ## Fase 1 — Contrato e dados
 > 🤖 Modelo: `sonnet` (pesquisa), `opus` (desenho do contrato)
 
-- [ ] 1.1 Fatos das 20 com fonte lida.
-- [ ] 1.2 Contrato `SUBMACHINE_GUNS` em `game-weapons` e teste que percorre o arsenal.
-- [ ] 1.3 Corrigir os dados do arsenal que a fonte desmente.
-- [ ] 1.4 Regra do tiro: ferrolho aberto e fechado (`+1` na câmara), ferrolho que fica aberto, rajada curta.
+- [x] 1.1 Fatos das 20 com fonte lida.
+- [x] 1.2 Contrato `SUBMACHINE_GUNS` em `game-weapons` e teste que percorre o arsenal.
+- [ ] 1.3 Corrigir os dados do arsenal que a fonte desmente. Feito: modos (MP40, Scorpion), carregadores (Uzi, Thompson, MPX, MP9, Vector), Mini Uzi, MP9. Falta, junto com
+  o desenho de cada uma: MP5A3 (0,66/0,49 m; 2,88 kg), MP5SD3 (0,773 m; cadência 725–800), MP5K (carregador 15 de fábrica; 3-lug), MP7A1 (0,59/0,38 m no folheto), Vector (~1200
+  tiros/min), Scorpion (2,61 kg; rosca), MAC-10 (freio de fábrica sem fonte), UMP-45 (260 m/s; trilhos), PS90 (velocidade), PPSh (900 ou 1250, fontes divergem).
+- [x] 1.4 Regra do tiro: ferrolho aberto e fechado (`+1` na câmara), ferrolho que fica aberto, rajada curta.
+
+Estado (2026-12-28): `SUBMACHINE_GUNS` com 20 entradas; o que não foi lido está em `PENDING_FACTS` do teste (UMP9, Mini Uzi e Thompson quase inteiras). A regra lê `magazineGunOf`.
+O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.json` e copiar só as entradas smg; nunca rodar `catalog` por cima.
 
 ## Fase 2 — MP5A3 inteira
 > 🤖 Modelo: `opus` nas mãos e postura, `sonnet` no desenho
