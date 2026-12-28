@@ -34,7 +34,7 @@ const scene = () => {
     bearer.settle()
     place.updateMatrixWorld(true)
   }
-  return { target, fall, bearer, root, heard, asked, step }
+  return { target, fall, bearer, root, heard, asked, place, step }
 }
 
 describe('a target behind a shield', () => {
@@ -66,24 +66,55 @@ describe('a target behind a shield', () => {
     bearer.dispose()
     expect(heard.at(-1)).toBe('removed')
   })
-  it('lets both go when either arm gives way, and has them back once it is healed and has got up from the floor', () => {
-    const { target, fall, bearer, heard, step } = scene()
-    const run = (frames: number): void => {
-      for (let i = 0; i < frames; i++) step()
+  const hurt = (wound: string) => {
+    const made = scene()
+    const run = (frames: number, each?: () => void): void => {
+      for (let i = 0; i < frames; i++) {
+        made.step()
+        each?.()
+      }
     }
+    const gunOf = (): THREE.Object3D => made.place.getObjectByName('firearm-in-hand:glock_17')!
+    const isLoose = (): boolean => gunOf().parent?.name === 'loose-gun'
+    const wrists = (): THREE.Vector3[] => ['L', 'R'].map((side) => made.target.avatar.root.getObjectByName(`wrist${side}`)!.getWorldPosition(new THREE.Vector3()))
     run(40)
-    target.wounds.set('hand_left')
-    run(20)
-    expect(bearer.shield).not.toBeNull()
-    target.wounds.set('hand_left_grave')
-    run(20)
-    expect(heard).toContain('let go')
+    made.target.wounds.set(wound)
+    let last = wrists(), jump = 0
+    const watched = (frames: number): number => {
+      run(frames, () => {
+        const now = wrists()
+        jump = Math.max(jump, ...now.map((wrist, i) => wrist.distanceTo(last[i]!)))
+        last = now
+      })
+      return jump
+    }
+    return { ...made, run, gunOf, isLoose, watched }
+  }
+  it.each([
+    { wound: 'hand_left', shield: true, gun: true }, { wound: 'hand_left_grave', shield: false, gun: true }, { wound: 'arm_left_grave', shield: false, gun: true },
+    { wound: 'hand_right_grave', shield: true, gun: false }, { wound: 'arm_right_grave', shield: true, gun: true }, { wound: 'both_arms_grave', shield: false, gun: false },
+  ])('$wound: each hand keeps or lets go of its own, and has it back once healed, on its feet', ({ wound, shield, gun }) => {
+    const { target, bearer, isLoose, watched, run } = hurt(wound)
+    expect(watched(60), 'a hand, metres in a frame').toBeLessThan(0.12)
+    expect(bearer.shield !== null).toBe(shield)
+    expect(!isLoose()).toBe(gun)
     target.wounds.set('none')
-    fall.isDown = true
-    run(5)
-    fall.isDown = false
     run(40)
     expect(bearer.shield).not.toBeNull()
+    expect(isLoose()).toBe(false)
     bearer.dispose()
+  })
+  it('its gun shakes in a hurt arm', () => {
+    const shaken = (wound: string): number => {
+      const { bearer, gunOf, run } = hurt(wound)
+      const turn = new THREE.Quaternion(), first = new THREE.Quaternion()
+      run(60)
+      gunOf().getWorldQuaternion(first)
+      let most = 0
+      run(120, () => void (most = Math.max(most, first.angleTo(gunOf().getWorldQuaternion(turn)))))
+      bearer.dispose()
+      return most
+    }
+    expect(shaken('arm_right_grave')).toBeGreaterThan(shaken('none') + 0.01)
   })
 })
