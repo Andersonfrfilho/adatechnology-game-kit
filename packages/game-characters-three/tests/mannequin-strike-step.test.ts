@@ -263,35 +263,9 @@ describe('what stops the step', () => {
     expect(shot.skin).toBeLessThan(ON_SKIN)
   }, 300000)
 
-  it('a body that fell is not gone after', async () => {
-    const { play, frames, room, bodyOf } = bench
-    expect(play.cast('average_f', 'untrained')).toBe(true)
-    ready('average_f', 0.7)
-    // worn down first, so that the punch knocks it out: it is on its way down well within the time it would be gone after
-    const vitals = play.fightVitals('average_f')!
-    for (let k = 0; k < 60 && vitals.state.health > 8; k++) vitals.take({ zone: 'thigh', force: 0.5, blocked: false })
-    expect(vitals.state.knockedOut).toBe(false)
-    expect(thrown(() => play.act('jab')).hit).toBe(true)
-    // its fall is compiled off the frame
-    for (let i = 0; i < 90 && play.layersOf('average_f')!.down === null; i++) {
-      frames(1)
-      await new Promise((done) => setTimeout(done, 5))
-    }
-    expect(play.layersOf('average_f')!.down).not.toBeNull()
-    // within what a chased body would be gone after from
-    const me = room.playerPosition, { x, z } = bodyOf('average_f')
-    const far = Math.hypot(me[0] - x, me[2] - z)
-    room.look([x + ((me[0] - x) / far) * 1.4, 1.6, z + ((me[2] - z) / far) * 1.4], [x, 1.4, z])
-    frames(1)
-    const shot = thrown(() => play.act('jab'))
-    console.log(`strike step: at a body on the floor: stepped ${cm(shot.went)}, ${play.fight.punch?.body ?? 'nobody'}, ${play.layersOf('average_f')!.down}`)
-    expect(shot.went).toBeLessThan(0.005)
-    expect(shot.hit).toBe(false)
-  }, 300000)
-
-  // KNOWN LIMIT: 60 degrees at 0.5 m is left out: turned 3 frames before the press the fist stops 2.2 cm off the skin of the head (the other moments 0.0 to 1.4)
+  // KNOWN LIMIT: 60 degrees at 0.5 m, one of 20 phases of the body's movement: the arm gets to the head and, kept out of the bodies (`createArmClearance`), is drawn 10 cm back from it, the fist 2.4 cm off the skin. The head does not move in that frame: there is nothing to follow (the test after this one)
   // KNOWN LIMIT: 45 degrees at 0.5 m, the view turned at the press or up to 12 frames before: the mark is on the far shoulder and the fist lands at its height on the chest, 21 to 23 cm across from it (4 moments of 7)
-  it.each([[45, 0.5], [45, 0.7], [-45, 0.5], [-45, 0.7], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the fist still lands on the skin at the height of the mark, or on the guard that stops it', (degrees, away) => {
+  it.each([[45, 0.5], [45, 0.7], [-45, 0.5], [-45, 0.7], [60, 0.5], [60, 0.7]] as const)('in the third person, the view turned %i degrees off a body at %f m, at any moment about the press: the fist still lands on the skin at the height of the mark, or on the guard that stops it', (degrees, away) => {
     const { play, room, frames, standAt, placeOf, rested, bodyOf, avatar } = bench
     const wrong: string[] = []
     try {
@@ -326,6 +300,32 @@ describe('what stops the step', () => {
       room.setCameraMode('first')
     }
     expect(wrong).toEqual([])
+  }, 300000)
+
+  // the known limit above, held where it is; a bench of its own: the phase is the same in every run
+  it('60 degrees at 0.5 m, over 20 phases of the body: on the skin of the head or on the guard, but for the one known', async () => {
+    const { play, room, frames, standAt, placeOf, rested, avatar, fistGap } = await openPunchBench({ perTest: true })
+    const gaps: number[] = []
+    room.setCameraMode('third')
+    expect(play.cast('elder_m', 'untrained')).toBe(true)
+    for (let wait = 0; wait < 20; wait++) {
+      rested('elder_m')
+      frames(wait)
+      standAt('elder_m', 0.5, placeOf('elder_m', 'head'))
+      frames(20)
+      standAt('elder_m', 0.5, placeOf('elder_m', 'head'))
+      frames(2)
+      room.viewControl.turnBy(0, Math.PI / 3)
+      frames(3)
+      const { contacts, hits } = play.fight
+      expect(play.act('punch_right')).toBe(true)
+      frames(240, () => play.fight.contacts > contacts)
+      expect(play.fight.hits).toBe(hits + 1)
+      gaps.push(fistGap(avatar().fight.fistOf('punch_right')!.hand))
+    }
+    console.log(`strike step: view 60 deg off, 0.5 m, 20 phases: ${gaps.map(cm).join(', ')}`)
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(0.025)
+    expect(gaps.filter((gap) => gap > FIST_ON_SKIN).length).toBeLessThanOrEqual(1)
   }, 300000)
 
   it('nobody in reach: no step, the blow in the air', () => {
@@ -388,5 +388,34 @@ describe('what stops the step', () => {
     expect(drop).toBeLessThan(0.03)
     expect(after).toBeLessThan(0.01)
     expect(shot.hit).toBe(true)
+  }, 300000)
+})
+
+// the last of the file: its fall is compiled off the frame, by the machine's clock, and the phase a later case began with would be another in every run
+describe('a body on its way to the floor', () => {
+  it('a body that fell is not gone after', async () => {
+    const { play, frames, room, bodyOf } = bench
+    expect(play.cast('average_f', 'untrained')).toBe(true)
+    ready('average_f', 0.7)
+    // worn down first, so that the punch knocks it out: it is on its way down well within the time it would be gone after
+    const vitals = play.fightVitals('average_f')!
+    for (let k = 0; k < 60 && vitals.state.health > 8; k++) vitals.take({ zone: 'thigh', force: 0.5, blocked: false })
+    expect(vitals.state.knockedOut).toBe(false)
+    expect(thrown(() => play.act('jab')).hit).toBe(true)
+    // its fall is compiled off the frame
+    for (let i = 0; i < 90 && play.layersOf('average_f')!.down === null; i++) {
+      frames(1)
+      await new Promise((done) => setTimeout(done, 5))
+    }
+    expect(play.layersOf('average_f')!.down).not.toBeNull()
+    // within what a chased body would be gone after from
+    const me = room.playerPosition, { x, z } = bodyOf('average_f')
+    const far = Math.hypot(me[0] - x, me[2] - z)
+    room.look([x + ((me[0] - x) / far) * 1.4, 1.6, z + ((me[2] - z) / far) * 1.4], [x, 1.4, z])
+    frames(1)
+    const shot = thrown(() => play.act('jab'))
+    console.log(`strike step: at a body on the floor: stepped ${cm(shot.went)}, ${play.fight.punch?.body ?? 'nobody'}, ${play.layersOf('average_f')!.down}`)
+    expect(shot.went).toBeLessThan(0.005)
+    expect(shot.hit).toBe(false)
   }, 300000)
 })

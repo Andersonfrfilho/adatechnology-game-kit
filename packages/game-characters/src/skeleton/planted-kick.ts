@@ -145,8 +145,8 @@ export type PlantedKick = {
   lay(pose: Float64Array, stand: boolean | 'airborne', point: ArrayLike<number>, normal: ArrayLike<number>, other: BodySkin | null, frame: KickerFrame, weight: number, follow?: boolean, lands?: KickerFrame, out?: number): number
   /** The middle of the striking part of a body posed as `posed` (the kicker's frame) into `out`, and how far its skin is from there (metres). */
   strikingAt(posed: PosedSkeleton, out: Float64Array): void
-  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. False when it is still in it. `spare`: this much more room between the two, metres. The feet are the caller's (`createStepFeet`). */
-  keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside', spare?: number): boolean
+  /** Takes the trunk of `pose` back out of `other` along (`x`, `z`) (unit, the kicker's frame), the whole body with it: with no room behind, the kick is short. `landed`: the leg going back too, from under a body that falls on it, and past the blow (`over`) the leg stood on too; `aside`: as `over`, but never against (`x`, `z`), or a body between the two legs sends it round in circles. False when it is still in it. `spare`: this much more room between the two, metres. `nearby`: a body that falls is looked for as far as the room each point asks for, so one clear of it is left where it is (`withinOf`). The feet are the caller's (`createStepFeet`). */
+  keepTrunkOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, x: number, z: number, landed?: boolean | 'over' | 'aside', spare?: number, nearby?: boolean): boolean
   /** Brings the leg that kicks out of `other` from where `pose` has it, the standing foot kept: a step laid over the kick may have moved it (`lay` keeps it out of its own). `spare`: with this much more room between the two, metres. */
   stayOut(pose: Float64Array, stand: boolean | 'airborne', other: BodySkin, frame: KickerFrame, spare?: number): void
   /** How deep the leg stood on is in `other` with the kicker posed as `pose` at `frame` (metres), 0 with `spare` metres between the two. */
@@ -330,9 +330,9 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
   const readShift = (): void => {
     for (let c = 0; c < 3; c++) shift[c] = stood[3 + c]! - posed.position[sToes * 3 + c]!
   }
-  const distanceTo = (x: number, y: number, z: number): number => {
+  const distanceTo = (x: number, y: number, z: number, within = AVOID_WITHIN): number => {
     const c = Math.cos(kicker.yaw), s = Math.sin(kicker.yaw)
-    return volume!.distance(kicker.x + x * c + z * s, kicker.y + y, kicker.z - x * s + z * c, AVOID_WITHIN)
+    return volume!.distance(kicker.x + x * c + z * s, kicker.y + y, kicker.z - x * s + z * c, within)
   }
   const ballAt = new Float64Array(3)
   /** The middle of guarded point `k` into `ballAt`; its radius. */
@@ -348,9 +348,15 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     for (let c = 0; c < 3; c++) ballAt[c] = p[a * 3 + c]! + (p[b * 3 + c]! - p[a * 3 + c]!) * u + shift[c]!
     return radius
   }
+  let nearbyOnly = false
+  /**
+   * How far to look round a point that asks for `room` metres: a woman's hips with room to spare ask for more than `AVOID_WITHIN`, and looked for only that far they were in a body metres away, sent 8.5 m over the floor.
+   * Asked for by the fall of the kick to the groin alone: the other falls count on that push to be off the legs of who felled them (without it a body swept lay 4.6 cm in a knee).
+   */
+  const withinOf = (room: number): number => (nearbyOnly ? Math.max(AVOID_WITHIN, room) : AVOID_WITHIN)
   const depthOf = (k: number): number => {
     const radius = readBall(k)
-    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!))
+    return Math.max(0, radius + gap - distanceTo(ballAt[0]!, ballAt[1]!, ballAt[2]!, withinOf(radius + gap)))
   }
   const outAt = new Float64Array(pointsArms * 4)
   const seenNow = new Float64Array(4 + pointsArms * 5)
@@ -371,7 +377,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
     }
     const depthFrom = (x: number, z: number): number => {
       let deep = 0
-      for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z))
+      for (let k = 0; k < count; k++) deep = Math.max(deep, outAt[k * 4 + 3]! - distanceTo(outAt[k * 4]! + x, outAt[k * 4 + 1]!, outAt[k * 4 + 2]! + z, withinOf(outAt[k * 4 + 3]!)))
       return deep
     }
     // what it was looked for with: where the kicker and its points are, and how far the other body is from each
@@ -759,10 +765,12 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       gap = config.avoidGap
       return deepest
     },
-    keepTrunkOut(pose, stand, other, frame, x, z, landed = false, spare = 0) {
+    keepTrunkOut(pose, stand, other, frame, x, z, landed = false, spare = 0, nearby = false) {
       const kept = gap
       gap += spare
+      nearbyOnly = nearby && landed !== false
       const out = trunkOut(pose, stand, other, frame, x, z, landed)
+      nearbyOnly = false
       gap = kept
       return out
     },

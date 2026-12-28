@@ -1,5 +1,77 @@
 # @adatechnology/game-characters
 
+## 0.8.0
+
+### Minor Changes
+
+- f1b2da2: Chute na virilha: o chute frontal (K) mirado na virilha de um homem adulto por uma mulher adulta o derruba. Ele se dobra para o lado da perna que o chutou, com as mãos no baixo ventre, desce num joelho e depois no outro, tomba de lado encolhido e levanta mais devagar que de uma queda comum; é uma queda própria (causa `groin`), nunca a de deitar. Pode ser bloqueado, evitado ou só pegar de raspão, e então ele apenas se dobra. Quem pode e em quem é uma regra configurável (`GROIN_KICK_RULE`, opção `groinKick` da área); criança e adolescente nunca chutam nem são alvo, qualquer que seja a regra. A luta entre dois NPCs não usa esse golpe.
+
+  Quem cai por esse chute fica onde caiu, sem ser empurrado para longe pelos quadris de quem chutou. Corrige também um defeito antigo de quem cai por um chute: deitado, deslizava 18 cm pelo chão por causa das pernas de quem o derrubou e já tinha saído dali.
+
+## 0.7.1
+
+### Patch Changes
+
+- e31d4b9: O empurrão que encosta em quem se levanta de bruços conta: o contato é medido na palma inteira, dos nós dos dedos à base da mão, e não só no meio dela.
+
+## 0.7.0
+
+### Minor Changes
+
+- 08898ee: Chutes, rasteira e empurrão vão para a região mirada: `skeleton.createPlantedKick` leva o corpo inteiro do chute à pele da região com o pé de apoio parado e a perna fora do outro corpo, `skeleton.KICK_REGIONS` diz o que cada chute alcança, `skeleton.createPalmPush` põe as duas palmas nos ombros, no peito ou na barriga, e `skeleton.createBodySkin` mede a distância até a pele. Na sala, o golpe só conta com o pé ou as palmas a até 3 cm da pele; `play.fight.kick` e `play.fight.shove` mostram a região e a distância.
+- c4244b7: O empurrão com as duas mãos funciona colado e em quem está no chão: as palmas param na pele de quem cai, a segunda mão vai à pele do tronco, a cabeça de quem empurra guarda distância da do outro e a marca não muda durante o golpe. Com alguém deitado ao alcance, o corpo abaixa e o empurrão pega na região marcada, que reage e desliza um pouco, sem tirar vida. A segunda mão encosta no tronco de quem está deitado ou, sem alcance, descansa ao lado do próprio joelho. `StoopRequest.bent` diz quanto o braço do golpe é mais curto que o esticado (palma dobrada no punho), e `FightArms.aim` aceita `beside`, que leva a outra mão ao lugar dela. O braço que mira fica com a melhor das tentativas do quadro, sem saltar perto do alcance máximo.
+- 5944b64: O empurrão em quem está deitado, sentando ou se levantando conta com ao menos uma palma na pele (até 3 cm), a outra o mais perto que der: o jogador se abaixa até o corpo, as palmas vão para onde ele estará no contato (`PalmPush.press`), e quem fica de pé no meio do empurrão é seguido até lá. Antes contava com as palmas de 6 a 40 cm da pele. Num corpo de lado, em cuja beirada as duas descidas não acham pele, as palmas passam do ponto ou vão à pele mais próxima, em vez de o jogador empurrar o ar.
+
+  O empurrão dado no fim de uma corrida, com o clipe dela ainda se desfazendo, também dá o passo e se abaixa: antes o jogador ficava de pé e as palmas paravam a 18–20 cm do corpo. As mãos vão para onde o corpo estará no quadro do contato, já com a reação dele, e a volta delas não atravessa mais o corpo em linha reta.
+
+- d732b1b: O golpe de duas mãos mantém as duas no cabo e a ferramenta fora do corpo ao mesmo tempo: a subida e a volta são varridas junta a junta, sem trocar o ramo do braço, pelo caminho mais barato entre corpo, mão de apoio e vista (`sweepOver`). A mão de apoio escorrega na linha do cabo (`HandPathSlide.haft` e `aside`), não na linha da pegada ao fio, e não entra na dobra do cotovelo. Em 1ª pessoa o braço alcança com a escápula do corpo, a mão de apoio gira em volta do cabo redondo como a do corpo, e a mão que bate fica na vista, com o olho do momento (`ReachTrial.eye`). Também `armSwivelBetween` e `segmentsApart`.
+- 7ef05b4: Ao socar quem está no chão, as pernas do jogador desviam do corpo deitado: `skeleton.createLegsClear` leva os pés, o giro e o corpo para fora da pele dele (`BodySkin`), quadro a quadro. O corpo anda sobre o chão pelo que falta ao braço, para o punho chegar, e com a mira fora do braço o golpe só vai a um braço deitado quando nada mais está ao alcance.
+
+  O quadro do aperto custa bem menos: o plano do agachamento (`StrikeStoop`) não refaz o que não mudou, um golpe já planejado começa do plano feito (`StoopRequest.planned`), e o lugar dos pés é procurado aos poucos nos quadros do agachamento.
+
+- 8ed9efa: Pulo para trás na sala: o oponente e os lutadores da luta do Shift+L, colados, saltam para trás até o alcance e continuam (`npcOf(id).hopping`, `hopping` do lutador na vista da luta). `Bout.hop` novo em `game-characters`: o lutador em guarda salta e não escolhe nada até pousar.
+  Queda, nocaute ou empurrão no meio do salto descem da altura em que o corpo está, sem estalar para o chão. O espaço atrás conta paredes, o jogador, o par e o corpo deitado onde ele aparece. Com parede atrás, o lutador apertado dá o passo para trás como antes.
+- 6e19e11: Fighters right against each other: `closeActionOf` decides between a hop back, a grab or nothing (hysteresis, floor free behind, tiredness, temperament), and `createBackHop` is the hop: both feet off the guard and back in it, the centre of mass in free fall in the air, for any height and age.
+- 3883793: De perto, a rasteira e os chutes não atravessam mais o outro corpo: o jogador abre a distância que o golpe pede com um passo para trás antes da perna sair (`skeleton.strikeRoomStepOf`, `skeleton.kickRoomOf`), pelas regras de movimento da sala. Sem espaço atrás, a rasteira sai com a perna da frente, que deixa o tronco atrás. O pé inteiro (bordas e dedos), o joelho, a panturrilha e o tronco ficam fora do outro corpo, também quando ele cai por cima da perna (`PlantedKick.keepTrunkOut`). Em quem está no chão, a tecla da rasteira vira o chute no chão, e o pisão e o chute baixo param na pele, com o pé de apoio fora do corpo caído. O pé que chuta não puxa mais o corpo para baixo do piso no chute baixo (o quadril saltava mais de 20 cm num quadro), e o pé de apoio chega ao lugar antes de o outro sair do chão (`StepFeet.begin(..., within)`).
+- 318ffc6: Golpe na perna aparece em quem leva: `createLegBlowLayer` (`LEG_BLOW`, `legBlowShareOf`, `legHurtPlaceOf`) faz a coxa ceder de verdade (o joelho dobra, o quadril desce com os dois pés no chão, o tronco se inclina, a mão vai à coxa e a pessoa manca) e a canela ser varrida para trás com o apoio perdido por um instante. Antes o quadril não descia nada e o tronco mexia 7,8 graus. O soco na perna mostra menos que o chute, e quem luta mostra menos que quem não luta.
+- 6b95854: Chute no tronco joga o corpo para onde o golpe vai: `createTrunkKickLayer` (`TRUNK_KICK`, `trunkKickOf`, `trunkKickStepOf`). No peito e nas costelas os ombros vão para trás, a cabeça chega depois e os braços se abrem à frente; na barriga o quadril recua, o tronco dobra e as mãos vêm ao abdômen; o chute circular leva o corpo para o lado. Nos três a pessoa dá um passo com o golpe. Antes todos se curvavam para quem chutou, com os braços atrás do corpo. Quem leva o chute girando para o jogador, ou na base de luta em que o giro o deixou, dá o passo a partir de onde os pés estão (`standingFeetOf`, terceiro parâmetro de `trunkKickStepOf`).
+
+### Patch Changes
+
+- d1d37a8: O golpe planeja os dois braços inteiros, não só a mão que segura a arma: o antebraço e o braço ficam fora da cabeça num golpe mirado para cima, o ombro não vai além de 60° para trás do corpo, e o braço de apoio é marchado pelo golpe todo com o limite de velocidade do outro, sem atravessar o tronco nem dar a volta na cabeça num quadro.
+
+  Em primeira pessoa, os dois braços e a arma entram no golpe e voltam dele em 0,16 s, em vez de saltar no primeiro e no último quadro.
+
+  `HandStrikeTrack` ganha `support` (`HandStrikeArm`), o braço de apoio do golpe, e `game-characters` ganha `armThread`, `armEasiest` e `armLay`.
+
+- 4cc67e7: O chute procura mais longe da postura do clipe a região sob a mira antes de passar para a vizinha (`PlantedKick.farther`, `PlantedKickConfig.fartherRest`): o circular na costela e o lateral no peito, de perto, vão à região marcada.
+- 8247bd4: Chutes: o K em quem está no chão vai à região marcada na hora da tecla (cabeça, peito, barriga...), a perna varrida cede para longe da perna que varreu, e quem dá a rasteira abre espaço para o corpo que cai, sem uma perna entrar na outra.
+- fb023df: O golpe decidido no clique, sem mira segurada, faz de 58% a 70% menos contas e escolhe exatamente o mesmo golpe: a busca do braço guarda os momentos que não mudaram, larga cedo o que já custa mais que o melhor, não recalcula a linha do braço a cada cotovelo tentado nem reposiciona a arma inteira a cada pegada perguntada, e a pose do tronco é tentada sem resolver os braços.
+
+  A vista roteirizada em primeira pessoa chega de volta ao ponto pedido depois de um golpe, em vez de só se aproximar dele: o golpe seguinte não é mais decidido de novo a cada quadro.
+
+- 04a3905: A mão vazia do soco e do empurrão dobra o punho até 19° para o lado do mínimo, como antes: o alcance de 28° é da mão que segura uma ferramenta. Com ele, o cotovelo do gancho saía do caminho aprovado e a mão entrava nas costas de quem era empurrado. `steadyWrist` e `EMPTY_HAND_ULNAR` passam a morar em `empty-hand.ts`.
+- a7a2af1: O empurrão em quem está deitado ou se levantando não põe mais a mão dentro do corpo: quem acabou de ficar em pé com as pernas ainda dobradas cai da altura em que está (antes subia 20 cm em três quadros contra as palmas), a borda da mão do lado do dedo mínimo também fica fora do corpo, e em primeira pessoa a guarda da vista não puxa mais a mão que já está no caminho das palmas.
+- 694cb53: Empurrão em quem está no chão: as mãos passam por fora das coxas e canelas de quem empurra, pousam na pele como ela está no quadro do contato e saem dela logo depois, e a guarda da vista e a folga dos braços não puxam mais a mão para dentro do corpo. Em pé, a cabeça de quem empurra fica 3 cm mais longe da de quem é empurrado. `createBodySkin` aceita as regiões que lê e `HeadRoom.lay`, uma folga a mais.
+- ed61209: Empurrão em pé: o braço guarda a postura do começo ao fim, sem saltar de um quadro para o outro (junta de até 168 para 44 graus, mão de 0,57 para 0,08 m), e a palma chega mais perto da mira na cabeça.
+- 68ef5b0: Golpes em quem se levanta: o chute segue a parte do corpo até o contato (um braço que cruzava o caminho desviava o pé em até 28 cm), o empurrão não passa as mãos por dentro do corpo, quem leva um chute pelas costas não leva a mão à barriga, e a reação e a queda da rasteira não dão salto de um quadro para outro. A rasteira com alguém logo atrás do jogador volta a acertar, e o pé de apoio dela não pula depois do contato.
+- 5a78df9: Quem é atingido ao acabar de se levantar gira o tronco sobre o punho: os braços do jogador agora antecipam o ombro que vem, e não só o tórax (o punho entrava 21 mm no ombro por um quadro).
+- f5a5a9c: O pé que chutou a canela recua com a pele que vem por cima dele quando a perna atingida cede, e a perna que passa por cima de quem caiu na rasteira desvia do corpo no chão.
+- d52512f: Chute lateral de perto: com o quadril no fim do curso, a perna que chuta não passa mais do ponto e volta nos quadros antes do contato (o tornozelo dava um tranco de 45 cm).
+- 9d80644: A primeira vez que um corpo se levanta do chão não congela mais a página: `createRiseMotion` lê o que toca o chão nas chaves do clipe que recebeu, em vez de resolver de novo cada postura (2,2 a 2,7 s num quadro). O levantar é o mesmo, número por número.
+- 8fd5fc4: Rasteira: quem cai desvia das pernas e dos cotovelos de quem o derrubou pelo caminho mais curto, também com uma parede atrás do jogador (até 3 cm, antes 5).
+- 816c24d: Chute no caído: a perna que dá o passo não atravessa mais o braço dele, e o passo se apressa quando ele está para se levantar. Um soco logo depois da rasteira leva o quadril de volta ao lugar sem salto.
+  A saída do corpo caído não é procurada de novo enquanto nenhum dos dois se mexe.
+- b4d9983: O chute lateral do K K acerta a região mirada em quem está a um braço de distância: o corpo dá o passo para trás de que a perna precisa venha quando vier a segunda tecla, a postura é procurada para o lado que o corpo vai olhar no contato, e o calcanhar entra de frente, com os dedos fora do corpo.
+- 6a381fe: O soco em quem está no chão não entra no corpo que se encolhe em volta do punho, e em primeira pessoa o jab que ficaria fora da vista sai como direto, se este tiver lugar à vista. O empurrão para o lado leva as duas palmas a cada lado da mira, sem passar do alcance do ombro.
+- bf00b24: Quem soca um corpo deitado escolhe antes um lugar ao lado dele, de onde a mão chega na região mirada e as próprias pernas ficam fora do corpo, e o golpe espera o passo até lá. `LegsClear.depths` mede as pernas de uma pose em vários lugares de uma vez; `MannequinAvatar.groundPoseOf` dá a pose do soco já abaixado e `StrikeAim.least` o tempo mínimo até o contato.
+- fea383e: O braço do jab e do direto não troca mais de postura de um quadro para o outro: com o punho da mão vazia no fim da faixa (19 graus), o solve parava longe da mira alta e saltava para outra postura e de volta (até 114 graus e 0,55 m num quadro). `ArmIk` ganha `kept` (desligado por padrão), que contorna os fins de faixa perto da última solução em vez de procurar outra postura; o braço do golpe o liga nos golpes retos. Gancho, uppercut e empurrão não mudam.
+- c6ce0af: Na volta do chute em quem está no chão, sair de um membro do caído não enfia mais o pé em outro (idoso, pelos pés, no peito: 3,4 para 2,5 cm).
+- Updated dependencies [d1d37a8]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+
 ## 0.6.1
 
 ### Patch Changes

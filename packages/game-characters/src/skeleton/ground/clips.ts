@@ -13,6 +13,7 @@ import { TOUCH_BAND, declaredPose, meets, solveGroundKey, solveGroundPosture } f
 import type { GroundKeySpec, SolvedKey } from './solve'
 import { AIM_KNEEL_CLIPS, AIM_KNEEL_CYCLES } from './aim-kneel'
 import { AIM_PRONE_CLIPS, AIM_PRONE_CYCLES } from './aim-prone'
+import { groinClips } from './groin-fall'
 import { ELEMENT_STRIDE, GROUND_PARTS, axisOf, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody, turnBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
@@ -44,6 +45,7 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   lower: { en: 'lower the body', 'pt-BR': 'baixar o corpo' },
   push: { en: 'push up', 'pt-BR': 'empurrar o chão' },
   crouch: { en: 'crouch', 'pt-BR': 'agachar' },
+  fold: { en: 'folds over the blow', 'pt-BR': 'dobra-se sobre o golpe' },
   buckle: { en: 'the knees give', 'pt-BR': 'os joelhos cedem' },
   seat: { en: 'down hard', 'pt-BR': 'senta no chão' },
   lean: { en: 'off balance', 'pt-BR': 'perde o equilíbrio' },
@@ -610,6 +612,8 @@ const FIRM_GROUND_CLIPS: readonly GroundClipDef[] = [
   sweepSideFall('r'),
   ...KNOCKOUT_CLIPS,
   ...SHOVE_CLIPS,
+  // up slower than from any other fall, one leg after the other
+  ...(['l', 'r'] as const).flatMap((side) => groinClips(side, () => riseFromFours(side, 1.7, 1.4, 0.7))),
 ]
 
 /** How much slower an older body moves through a floor transfer: 1 to 50 years, the ratio of the medians of Schwickert et al. 2016 (5.7 / 3.7 s) from 60 on, linear between. */
