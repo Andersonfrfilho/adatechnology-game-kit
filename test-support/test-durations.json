@@ -456,6 +456,7 @@
     "tests/gunshot.test.ts": 0.1,
     "tests/hand-targets.test.ts": 69.3,
     "tests/hand-work.test.ts": 52.4,
+    "tests/handgun-whip-view.test.ts": 32,
     "tests/held-fingers-first.test.ts": 167.5,
     "tests/held-fingers-third.test.ts": 146.2,
     "tests/holstered.test.ts": 1.3,

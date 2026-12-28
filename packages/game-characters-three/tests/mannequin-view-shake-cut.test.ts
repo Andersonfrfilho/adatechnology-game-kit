@@ -65,6 +65,20 @@ it('a crouch, a slow frame or a fall in a cross does not cut the view to the hea
   expect(most(record(12))).toBeLessThan(0.06)
 }, 300000)
 
+it('a cut in a slow frame still takes the view to the head little by little', async () => {
+  const { play, room, stand, avatar, record } = await openView()
+  const off = (): number => room.camera.position.distanceTo(avatar().eye())
+  stand(1.6)
+  expect(play.act('punch_right')).toBe(true)
+  record(18)
+  expect(off()).toBeGreaterThan(0.06)
+  // a strong blow taken cuts the hold, in a frame of 0.15 s: longer than the cut takes (`VIEW_EYE_CUT`)
+  avatar().hitBy(face(0.8))
+  room.update(0.15)
+  console.log(`view shake: cut in a slow frame: view off the head ${(off() * 100).toFixed(1)} cm`)
+  expect(off()).toBeGreaterThan(0.04)
+}, 300000)
+
 it('a light blow taken does not let go of the view in the punch after it; a strong one does', async () => {
   const { play, frames, stand, avatar, record } = await openView()
   stand(1.6)

@@ -243,6 +243,8 @@ export type AvatarHeld = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
   readonly tool?: { readonly blade?: number }
+  /** It leans the trunk in a blow of the player's own (the butt of a gun, the shield): the first-person view goes with the head, only not in jolts. */
+  readonly steadyView?: boolean
   /** The body stands where this frame leaves it, its feet on the floor: what is held in the world goes where the hands are. */
   settled?(): void
 }
@@ -756,7 +758,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     if (asked) heldEye.copy(shownEye).applyAxisAngle(up, shownOff)
     leftSeconds = 0
     leftEye.copy(shownEye).sub(toViewEye(nextHead.copy(eyeAt), shownOff)).applyAxisAngle(up, shownOff)
-    leftFor = dt
+    // (a slow frame counts as one of 1/60 here: from `VIEW_EYE_CUT` on, its whole `dt` had the view cut to the head in it)
+    leftFor = Math.min(dt, 1 / 60)
     leftSeconds = cut ? VIEW_EYE_CUT : VIEW_EYE_BACK
   }
   const settleViewEye = (dt: number): void => {
@@ -2000,8 +2003,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const strikes = fight.state === 'strike'
       const kick = strikes ? pure.kickOfClip(fight.strike ?? '')?.kind : undefined
       const swings = VIEW_EYE_SWUNG.includes(kick) || (strikes && (state.pitch ?? 0) < -VIEW_EYE_DOWN)
-      const holds = strikes || stumbleSource?.steadyView === true
-      holdViewEye(dt, cut || !holds ? null : swings || state.crouch || move ? VIEW_HOLD.after : kick ? VIEW_HOLD.kick : VIEW_HOLD.still, cut)
+      const isLeaning = held?.steadyView === true
+      const holds = strikes || isLeaning || stumbleSource?.steadyView === true
+      holdViewEye(dt, cut || !holds ? null : swings || isLeaning || (strikes && state.crouch) || move ? VIEW_HOLD.after : kick ? VIEW_HOLD.kick : VIEW_HOLD.still, cut)
       if (held && !isLying && !downSource) held.apply(pose, posed, null, 0)
       const gait = softTissueGait(playing.id)
       const phase = gait && playing.compiled ? (2 * Math.PI * playing.time) / playing.compiled.sequence.duration : 0
