@@ -1,6 +1,7 @@
 import { ammoId } from './ammo'
 import { clearSeconds, drawSeconds } from './fire'
 import { handgunOf } from './handguns'
+import { magazineGunOf } from './magazine-gun-of'
 import { canChangeMeleeHands } from './melee-grip'
 import { ACTION_DELAY_SECONDS, ACTION_WORK_SECONDS, isReloadable, pacedReload, planChambering, planReload, reloadStages } from './reload'
 import { LOADS_THEN_WORKS, RELOAD_STAGES } from './reload-stages'
@@ -38,6 +39,8 @@ export abstract class WeaponCommands extends WeaponCore {
   rackByHand(): boolean {
     const a = this.action
     if (a.kind !== 'firearm' || this._ammo <= 0 || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
+    // an open bolt is already behind: drawing its handle moves nothing and throws nothing
+    if (magazineGunOf(this.def.id)?.bolt === 'open') return false
     // nothing chambered: the stroke puts a round there and throws none out
     if (this._unchambered) {
       this._unchambered = false
@@ -45,7 +48,7 @@ export abstract class WeaponCommands extends WeaponCore {
     }
     this._ammo -= 1
     this._hammerCocked = false
-    if (this._ammo === 0 && a.family === 'pistol') this._locked = true
+    if (this._ammo === 0 && this.staysOpen(a)) this._locked = true
     return true
   }
 

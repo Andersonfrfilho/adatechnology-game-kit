@@ -116,7 +116,7 @@ export abstract class WeaponFirearm extends WeaponAttachments {
       this.emit({ type: 'cycle', phase: 'start', at: lastAt })
       this.schedule({ at: lastAt + cycle, event: { type: 'cycle', phase: 'end', at: lastAt + cycle } })
     }
-    if (this._ammo === 0 && a.family === 'pistol') this._locked = true
+    if (this._ammo === 0 && this.staysOpen(a)) this._locked = true
   }
 
   protected fireOne(a: FirearmAction, origin: Vec3, dir: Vec3, t: number, res: TriggerResult, source?: string): void {
