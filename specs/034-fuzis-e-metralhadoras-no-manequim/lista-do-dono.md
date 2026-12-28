@@ -22,7 +22,8 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
     - [ ] Lote 2, com regra nova: lança-granadas M320, escopeta M26, baionetas M9 e M7.
     - [ ] Lote 3: ampliador atrás da mira 1x, mira traseira que levanta, alça de transporte, visão noturna atrás da mira, coronhas, carregador de 60.
     - [x] Corpo com mais detalhe (`prints/m4a1-corpo-detalhado.png`): seletor com SAFE, SEMI e AUTO, batentes, botão do carregador do lado esquerdo, trava do ferrolho redonda, nervura do poço, marcação.
-    - [ ] A alavanca do seletor gira ao trocar o modo de tiro (hoje só nas pistolas; nenhum código lê `selectorStep`).
+    - [x] A alavanca do seletor para no modo escolhido (SAFE à frente, SEMI embaixo, AUTO atrás) na arma do `viewmodel`; vale também para a MP5A3 (`selectorAngle`, `tests/selector-lever.test.ts`).
+    - [ ] O mesmo na arma que o manequim segura (`firearm-in-hand.ts`, da sessão da spec 033).
     - [x] Pernas do punho: fechadas por padrão, abrem por botão e só com `supported` (deitado ou algo para apoiar); fecham sozinhas quando o apoio acaba.
     - [ ] O jogo descobrir sozinho o apoio (muro, mesa, chão) e a posição deitada; hoje quem usa o SDK informa `supported`, e na bancada é um controle.
     - [ ] A mesma regra no acessório `bipod` comum, que é desenhado sempre aberto.

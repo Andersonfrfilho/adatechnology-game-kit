@@ -50,7 +50,7 @@ const HANDGUARD = { from: 431, to: 600, half: 0.0195 } as const
 /** How far the optic's base is raised over the rail, metres. */
 const ACOG_RISER = 0.0125
 /** The selector turns a quarter from each position to the next: safe behind, semi down, automatic ahead. */
-const SELECTOR_STEP = PI / 2
+const SELECTOR_STEP = -PI / 2
 
 interface Build {
   readonly kit: ModelKit

@@ -3,6 +3,7 @@ import { ROOT, composeClip, cue, move, turn } from './clip-builder'
 import type { Tween } from './clip-builder'
 import { BLOWBACK, REVOLVING, blowbackPart, kickOf, lockedSlideOf, strokeOf } from './context'
 import type { ClipContext } from './context'
+import { SELECTOR_MODES, selectorAngle } from './selector'
 
 // how far the slide stays back for each fault, as a fraction of its travel: the page's `k` (stovepipe .35, double feed .6)
 const FAULT_SLIDE_BACK: Record<string, number> = { stovepipe: 0.35, double_feed: 0.6 }
@@ -117,6 +118,16 @@ export function safetyClips(context: ClipContext): AnimationClipSpec[] {
   const carry = (): Tween[] => [turn(ROOT, 'x', 0, rise, 0, cant), move(ROOT, 'y', 0, rise, 0, lift), turn(ROOT, 'x', outAt, out, cant, 0), move(ROOT, 'y', outAt, out, lift, 0)]
   const flickTo = (from: number, to: number): Tween[] => (context.parts.safety ? [turn('safety', 'z', flickAt, flick, from, to)] : [])
   const clips = [composeClip('safety_on', [...carry(), ...flickTo(0, -lever)]), composeClip('safety_off', [...carry(), ...flickTo(-lever, 0)])]
+  if (context.parts.selectorStep !== undefined) {
+    // a lever of three positions stays where the mode is, and goes to safe and back from there
+    const safe = selectorAngle(context.parts, undefined, true) ?? 0
+    const other = selectorAngle(context.parts, 'auto') ?? 0
+    for (const mode of SELECTOR_MODES) {
+      const at = selectorAngle(context.parts, mode) ?? 0
+      clips.push(composeClip(`mode_${mode}`, [turn('safety', 'z', 0, 0.12, at === 0 ? other : 0, at)]))
+      clips.push(composeClip(`safety_on_${mode}`, [...carry(), ...flickTo(at, safe)]), composeClip(`safety_off_${mode}`, [...carry(), ...flickTo(safe, at)]))
+    }
+  }
   if (context.parts.safety) clips.push(composeClip('mode', [turn('safety', 'z', 0, 0.07, 0, 0.4), turn('safety', 'z', 0.07, 0.07, 0.4, 0)]))
   return clips
 }
