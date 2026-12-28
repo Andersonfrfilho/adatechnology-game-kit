@@ -1,9 +1,10 @@
 import { barrelMassOf, decayHeat } from './heat'
 import { isReloadable } from './reload'
+import { magazineGunOf } from './magazine-gun-of'
 import { KEEPS_CHAMBERED } from './reload-stages'
 import { defaultMeleeHands } from './melee-grip'
 import { createRng } from './rng'
-import type { AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
+import type { FirearmAction, AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
 import { EPS, FAULT_RNG_SALT, FUSE_RNG_SALT, findById } from './weapon-shared'
 import type { Scheduled, WeaponStateInit } from './weapon-shared'
 
@@ -129,9 +130,9 @@ export abstract class WeaponCore {
   get reloading(): boolean {
     return this._reloading
   }
-  /** A round is in the chamber: false with the weapon empty, and with a tube loaded whose stroke is still owed. */
+  /** A round is in the chamber: false with the weapon empty, with a tube loaded whose stroke is still owed, and in a gun that fires from an open bolt. */
   get chambered(): boolean {
-    return this._ammo > 0 && !this._unchambered
+    return this._ammo > 0 && !this._unchambered && magazineGunOf(this.def.id)?.bolt !== 'open'
   }
 
   get locked(): boolean {
@@ -266,10 +267,16 @@ export abstract class WeaponCore {
     }
   }
 
+  /** The slide or the bolt stays behind after the last round: every pistol's, and a long gun's whose contract says so. */
+  protected staysOpen(action: FirearmAction): boolean {
+    return action.family === 'pistol' || magazineGunOf(this.def.id)?.holdsOpen === true
+  }
+
   /** The most rounds in it with `loaded` in it now: its magazine, and the one in the chamber where that stays in it. */
   protected roomFor(loaded: number): number {
     const { action } = this
-    return this._capacity + (loaded > 0 && action.kind === 'firearm' && action.family !== undefined && KEEPS_CHAMBERED.has(action.family) ? 1 : 0)
+    const isKept = action.kind === 'firearm' && action.family !== undefined && (KEEPS_CHAMBERED.has(action.family) || magazineGunOf(this.def.id)?.bolt === 'closed')
+    return this._capacity + (loaded > 0 && isKept ? 1 : 0)
   }
 
   protected finishReload(at: number): void {

@@ -41,4 +41,29 @@ Marcar [x] só com medida **e** print olhado. P = o que a pistola e a 12 já tê
 
 ## Decisões do dono
 
-(nenhuma ainda)
+- (2026-12-28) A régua de pronto é a das pistolas.
+- (2026-12-28) Seguir a ordem; ver que submetralhadoras faltam no catálogo; nas que existem, conferir tudo: seletores, travas, acessórios, comportamentos, bandoleira.
+
+## Auditoria do que existe (2026-12-28, medida no dado e no modelo; nenhum print olhado)
+
+Base 636d075d4; 21 armas de catálogo (20 no menu e a SMT9) mais o arquétipo `smg_9mm`.
+
+- [ ] X1 Modos: 20 das 21 têm `auto, semi` (a PS90 só `semi`), nenhuma com trava nem rajada declarada. É dado genérico, não lido arma por arma.
+- [ ] X2 Seletor: nenhum modelo tem peça de seletor. Só 9 têm a alavanca que hoje se chama `safety`: MP5A3, MP5SD3, MP5K, UMP-45, UMP9, MP7A1, MPX, vz. 61 e SMT9.
+- [ ] X3 Alavanca de manejo: nenhum modelo a tem como peça que se move (`boltHandle`).
+- [ ] X4 Retém do carregador e do ferrolho: nenhum modelo tem a peça.
+- [ ] X5 Coronha: 16 declaram que dobra ou recolhe, e em nenhuma ela é peça móvel.
+- [ ] X6 Bandoleira: todas aceitam, nenhuma nasce com ela, e nenhum modelo diz onde ela prende (as quatro 12 já têm).
+- [ ] X7 Luneta e ponto vermelho cabem no trilho lateral esquerdo (SMT9, Vector, Scorpion, MP7A1 e MPX; a regra é do acessório e vale para outras armas também).
+- [ ] X8 Carregador estendido, tambor e acoplador duplo são oferecidos por formato, não por existir para aquela arma.
+- [ ] X9 13 armas não têm trilho nenhum (mira, lanterna, laser): MP5A3, MP5SD3, MP5K, P90, PS90, Bizon, PPSh, Uzi, Mini Uzi, MAC-10, vz. 61, MP40 e Thompson. Esperado nas antigas; a conferir em fonte na família MP5, na P90 e na Bizon.
+- [ ] X10 Regra do tiro igual para todas: sem ferrolho aberto, sem câmara, sem ferrolho que fica atrás.
+- [ ] X11 Mãos: no manequim novo só são seguradas e atiram; nenhuma ação (recarga, F, Z, N, B, X, J, G).
+
+## Submetralhadoras que faltam (proposta, de conhecimento geral; fatos a ler em fonte antes de entrar)
+
+1. **Com história no Brasil:** Beretta PM12 (feita aqui como Taurus MT-12), INA M953 (.45, derivada da Madsen).
+2. **Clássicas:** Sten Mk II, M3A1 "Grease Gun", Sterling L2A3, MAT-49, PPS-43.
+3. **Atuais:** B&T APC9, PP-19-01 Vityaz, Micro Uzi.
+
+Entram depois das que já existem, uma por família, já com contrato.

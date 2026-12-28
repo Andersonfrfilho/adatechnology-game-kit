@@ -41,6 +41,10 @@ const isBlocked = (place: MountKind, attachment: AttachmentDef, fitted: readonly
   return fitted.some((part) => attachment.blocks?.includes(part.mount))
 }
 
+/** What the place and the accessory have in common. A sight is over the bore: on the side of a gun it needs a mount made to bring it there (`ak_side`), a plain rail does not. */
+const joins = (place: MountDef, attachment: AttachmentDef): boolean =>
+  place.interfaces.some((name) => attachment.interfaces.includes(name) && !(attachment.optic && place.kind !== 'rail_top' && name === 'picatinny'))
+
 /**
  * Whether the accessory goes on the weapon, and where. Order of the checks: a place of its kind (`no_mount`), an interface the place takes
  * (`interface`), the calibre limits of a suppressor (`caliber`), the weapon categories (`category`), the place being free (`occupied`),
@@ -49,7 +53,7 @@ const isBlocked = (place: MountKind, attachment: AttachmentDef, fitted: readonly
 export const canFit = (def: WeaponDef, attachment: AttachmentDef, fitted: readonly FittedAttachment[], context: CanFitContext, mount?: MountKind): CanFit => {
   const places = candidatesOf(def, attachment, mount)
   if (places.length === 0) return { ok: false, reason: 'no_mount' }
-  const matching = places.filter((place) => place.interfaces.some((name) => attachment.interfaces.includes(name)))
+  const matching = places.filter((place) => joins(place, attachment))
   if (matching.length === 0) return { ok: false, reason: 'interface' }
   if (matching.every((place) => isUnmade(place, attachment))) return { ok: false, reason: 'interface' }
   if (caliberRefusal(def, attachment, context.caliber)) return { ok: false, reason: 'caliber' }

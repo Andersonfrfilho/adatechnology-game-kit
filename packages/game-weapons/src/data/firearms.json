@@ -1382,6 +1382,9 @@
         "semi"
       ],
       "magazine": 32,
+      "magazineOptions": [
+        25
+      ],
       "reload": 2.4,
       "muzzleSpeed": 400,
       "spreadDeg": 1.5,
@@ -1512,7 +1515,10 @@
         "auto",
         "semi"
       ],
-      "magazine": 25,
+      "magazine": 30,
+      "magazineOptions": [
+        13
+      ],
       "reload": 2.5,
       "muzzleSpeed": 290,
       "spreadDeg": 1.5,
@@ -1625,6 +1631,9 @@
         "semi"
       ],
       "magazine": 30,
+      "magazineOptions": [
+        20
+      ],
       "reload": 2.9,
       "muzzleSpeed": 285,
       "spreadDeg": 1.5,
@@ -1688,8 +1697,10 @@
       "rpm": 1150,
       "modes": [
         "auto",
+        "burst",
         "semi"
       ],
+      "burst": 3,
       "magazine": 30,
       "reload": 2.4,
       "muzzleSpeed": 370,
@@ -6775,13 +6786,13 @@
         32
       ],
       "reload": 2.4,
-      "muzzleSpeed": 400,
+      "muzzleSpeed": 375,
       "spreadDeg": 1.5,
       "bloomDeg": 0.35,
       "recoveryDegPerS": 6,
       "recoil": [
-        0.86,
-        0.48
+        0.76,
+        0.42
       ],
       "range": 80,
       "family": "magazine",
@@ -7580,8 +7591,10 @@
       ],
       "magazine": 30,
       "magazineOptions": [
+        10,
         20,
-        35
+        35,
+        50
       ],
       "reload": 2.6,
       "spreadDeg": 1.5,
@@ -8880,14 +8893,19 @@
         "semi"
       ],
       "magazine": 30,
+      "magazineOptions": [
+        15,
+        20,
+        25
+      ],
       "reload": 2.4,
       "muzzleSpeed": 400,
       "spreadDeg": 1.5,
       "bloomDeg": 0.35,
       "recoveryDegPerS": 6,
       "recoil": [
-        1.66,
-        0.92
+        1.61,
+        0.9
       ],
       "range": 80,
       "family": "magazine",
@@ -8897,11 +8915,11 @@
         "clear": 1.2
       }
     },
-    "mass": 1.4,
+    "mass": 1.44,
     "dimensions": {
       "length": 0.523,
       "barrel": 0.13,
-      "emptyMass": 1.4,
+      "emptyMass": 1.44,
       "lengthCollapsed": 0.303
     },
     "archetype": "smg_9mm",
@@ -8955,8 +8973,7 @@
       "caliber": "9x19",
       "rpm": 550,
       "modes": [
-        "auto",
-        "semi"
+        "auto"
       ],
       "magazine": 32,
       "reload": 2.9,

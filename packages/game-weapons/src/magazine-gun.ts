@@ -14,10 +14,10 @@ export interface MagazineGunContract {
   readonly holdsOpen: boolean | null
   /** The handle that draws the bolt: where it is, and whether it goes back and forth with the shots. */
   readonly charging: { readonly side: GunSide | 'both' | 'top' | 'rear'; readonly reciprocates: boolean | null } | null
-  /** What chooses safe and the modes of fire: where it is (`guard`: inside the trigger guard), and its positions in their real order. */
-  readonly selector: { readonly place: GunSide | 'both' | 'guard'; readonly positions: readonly ('safe' | 'semi' | 'burst' | 'auto')[] } | null
+  /** What chooses safe and the modes of fire: where it is (`none`: the gun has none and fires one way; null: not read), and its positions in their real order. */
+  readonly selector: { readonly place: GunSide | 'both' | 'guard' | 'none' | null; readonly positions: readonly ('safe' | 'semi' | 'burst' | 'auto')[] } | null
   /** What lets the magazine go. */
-  readonly release: { readonly kind: 'paddle' | 'button' | 'lever'; readonly place: GunSide | 'both' | 'behind_magazine' | 'ahead_of_magazine' | 'heel' } | null
+  readonly release: { readonly kind: 'paddle' | 'button' | 'lever'; readonly place: GunSide | 'both' | 'behind_magazine' | 'ahead_of_magazine' | 'heel' | null } | null
   /** How a magazine goes in: straight up its well, its front hooked first and rocked back, or its rear first and rocked forward. */
   readonly seating: 'straight' | 'rock_in' | 'rock_in_rear' | null
   /** The way the cases leave. */
