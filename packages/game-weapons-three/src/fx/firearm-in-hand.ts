@@ -22,6 +22,7 @@ import type { ModelRays } from '../models/model-rays'
 import { modelKit } from '../models/kit'
 import { sightLineOf } from '../models/sight-line'
 import { PLACE_OF, PRESS, accessoryHoldsOf } from './sidearm-accessories'
+import type { HandDigit } from './hand-digit'
 import { BODY_HOLD, limitSupportSpan, placeOnBody } from './body-hold'
 import { HAND_HOLD, createTargetsScratch, fistRound, handedHold, holdOfModel, targetsInto } from './hand-hold'
 import type { HandAnchor, Hold } from './hand-hold'
@@ -54,7 +55,7 @@ import { VIEW_HOLD, heldOnBody, placeInView, viewKindOf } from './view-hold'
 
 type Three = typeof THREE_NS
 
-export type HandDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (the trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where the digit lies while the gun is not to fire (the index straight along the frame, off the trigger). */ readonly clear?: readonly [number, number, number]; /** Where it goes by on its way to `clear` and back (out past a trigger guard). */ readonly clearBy?: readonly [number, number, number]; /** Where it lies while this hand holds the gun alone (the thumb across the grip, where the other hand was). */ readonly alone?: readonly [number, number, number]; /** Where it lies on each lever it works: ready, and turned. */ readonly levers?: Readonly<Partial<Record<LeverName, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number] }>>>; /** What it works with its hand alone on the gun, the hand gone round the grip to it (`HeldDigit.regrips`). */ readonly regrips?: Readonly<Partial<Record<string, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number]; readonly keeps?: boolean; readonly slides?: boolean; /** Where the hand goes round its grip for it (`RegripPlace`), when it is known; else it is searched for, which is slow. */ readonly place?: readonly [turn: number, roll: number, ahead: number, up: number, out: number] }>>> }
+export type { HandDigit } from './hand-digit'
 
 export type SupportGrip = 'wrap' | 'under'
 

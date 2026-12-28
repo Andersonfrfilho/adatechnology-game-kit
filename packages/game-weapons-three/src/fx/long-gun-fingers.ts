@@ -4,7 +4,7 @@ import type { LongGunDef } from '@adatechnology/game-weapons'
 
 import longGunRegrips from '../data/long-gun-regrips.json'
 import type { WeaponModel } from '../models'
-import type { HandDigit } from './firearm-in-hand'
+import type { HandDigit } from './hand-digit'
 import { LONG_GUN_GRIP, thumbOnStock } from './long-gun-grip'
 
 /**
