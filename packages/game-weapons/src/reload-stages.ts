@@ -52,6 +52,10 @@ export const LOADS_THEN_WORKS: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>
 /** Families whose round in the chamber stays there while the magazine is changed, so a full magazine goes in over it (15+1). A long gun's contract says it of the gun (`MagazineGunContract.bolt`), not of the family. */
 export const KEEPS_CHAMBERED: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['pistol'])
 
+/** The steps that take the rounds out of a weapon, and those with which the new ones are in it and ready. */
+export const EMPTIES: ReadonlySet<ReloadStage['stage']> = new Set<ReloadStage['stage']>(['magazine_out', 'cylinder_eject', 'casings_eject', 'belt_swap'])
+export const FILLS: ReadonlySet<ReloadStage['stage']> = new Set<ReloadStage['stage']>(['magazine_in', 'charge', 'cylinder_load', 'rounds_in', 'round_in', 'belt_swap'])
+
 /** Where each step of a reload falls, as a fraction of its duration, from the key frames of the gallery animations. The runtime scales them to the duration of the weapon. */
 export const RELOAD_STAGES: Readonly<Record<ReloadFamily, StageTable>> = {
   pistol: byMagazine(0.872),
