@@ -1411,7 +1411,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const player = playerPlace()
     const pivot = id.startsWith('pivot:')
     // a pivot begins on the fighter's stance: its legs come in unless the body already stands on it; any other clip begins on the rest's legs, and the stance is let go once they are in (`RUN_INTO`: let go at once, a knee went 49 degrees in a frame)
-    const into = pivot ? npc.stanceWeight < 0.999 : npc.stanceWeight > 0.001
+    // (the legs its own fighting layer has it on, the guard's after a blow, are let go the same way; the first slot is a leg one)
+    const { fight } = npc
+    const onGuard = fight !== null && fight.weight * fight.mask[0]! > 0.001
+    const into = pivot ? npc.stanceWeight < 0.999 : npc.stanceWeight > 0.001 || onGuard
     npc[as] = { clip, start: other.place, t: 0, pivot, into, shoulder: yawDelta(other.place.yaw, bearingTo(other.place, player)) > 0 ? -1 : 1 }
     return true
   }
