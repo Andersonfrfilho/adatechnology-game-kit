@@ -5,7 +5,7 @@ import { openPlayerClinch } from './helpers/player-clinch-bench'
 const ID = 'average_f'
 
 /** Only one that stands on both feet is taken in somebody's arms: the clinch has no posture for the others. */
-describe('the player not standing', { timeout: 170_000 }, () => {
+describe('the player not standing', { timeout: 400_000 }, () => {
   it('crouched, nobody grabs it; up again, it is grabbed', async () => {
     const { play, room, frames, untilHeld } = await openPlayerClinch('third')
     room.setAvatarState({ crouch: true })

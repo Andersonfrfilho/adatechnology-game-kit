@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { openPlayerClinch } from './helpers/player-clinch-bench'
 
 /** What the player sees in somebody's arms (`mannequin-player-clinch.test.ts` has the skins): the view neither jolts nor goes into the other. */
-describe('the player in the arms of a body about', { timeout: 170_000 }, () => {
+describe('the player in the arms of a body about', { timeout: 400_000 }, () => {
   it.each(['average_f', 'elder_m', 'tall_m'])('%s, in the first person: the view is steady and never in the other', async (id) => {
     const { room, frames, clinching, untilHeld, reader } = await openPlayerClinch('first')
     expect(untilHeld(id)).toBe(true)

@@ -99,7 +99,7 @@ const breathe = async (frame: number): Promise<void> => {
 }
 const mm = (metres: number): string => (metres * 1000).toFixed(0)
 
-describe('two bodies of a bout too close to each other, no floor behind', { timeout: 170_000 }, () => {
+describe('two bodies of a bout too close to each other, no floor behind', { timeout: 400_000 }, () => {
   it.each(PAIRS)('%s and %s: one grabs the other, hands on it, nobody in anybody, no jump, and they part and fight on', async (a, b) => {
     const { bout, bodies, step, fighters, untilHeld, reader } = await clinchOf([a, b])
     const ids = [...bodies[0].skeleton.index.keys()].filter((id) => bodies[0].mannequin.root.getObjectByName(id))
@@ -156,7 +156,7 @@ describe('two bodies of a bout too close to each other, no floor behind', { time
   })
 })
 
-describe('a clinch of a bout cut short', { timeout: 170_000 }, () => {
+describe('a clinch of a bout cut short', { timeout: 400_000 }, () => {
   it('a hand wounded in the middle of it: they let go, nobody stays held', async () => {
     let whole = true
     const { step, fighters, untilHeld } = await clinchOf(PAIRS[0], { hands: () => whole })

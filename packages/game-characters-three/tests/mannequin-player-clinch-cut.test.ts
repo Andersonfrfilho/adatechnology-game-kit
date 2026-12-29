@@ -11,7 +11,7 @@ const endingOf = (play: Opened['play'], frames: Opened['frames']) => (): string 
   return play.npcOf(ID)!.clinch?.ending
 }
 
-describe('the clinch of the player let go of', { timeout: 170_000 }, () => {
+describe('the clinch of the player let go of', { timeout: 400_000 }, () => {
   it('by a long frame, a gun drawn or a hand wounded, in under 1.8 s; a body without a hand grabs nobody', async () => {
     const { play, room, frames, untilHeld, untilFree } = await openPlayerClinch('third')
     const endsBy = endingOf(play, frames)

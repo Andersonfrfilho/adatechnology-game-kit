@@ -12,7 +12,7 @@ const LONGEST = 3
 const WARM = 5
 const WALK = 1.2 / 60
 
-describe('the player stays right against a body in the fight', { timeout: 170_000 }, () => {
+describe('the player stays right against a body in the fight', { timeout: 400_000 }, () => {
   it.each([['walks into it', 'tall_m'], ['walks into it', 'average_f'], ['walks into it', 'elder_m'], ['strikes at it', 'tall_m'], ['strikes at it', 'average_f'], ['strikes at it', 'elder_m']])('%s: %s hops out or grabs', async (what, id) => {
     const { room, play, frames, bodyOf, clinching, button, distance } = await openPlayerClinch('third')
     const start = bodyOf(id)

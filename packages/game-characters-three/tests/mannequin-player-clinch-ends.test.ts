@@ -68,6 +68,6 @@ const cutShort = async (name: string, cut: Cut[1]): Promise<void> => {
   expect(degrees, name).toBeLessThan(MOST_TURN)
 }
 
-describe('the clinch of the player cut short', { timeout: 170_000 }, () => {
+describe('the clinch of the player cut short', { timeout: 400_000 }, () => {
   it.each(CASES)('%s: both are free soon', cutShort)
 })

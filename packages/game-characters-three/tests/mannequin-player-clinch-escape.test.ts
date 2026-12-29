@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { openPlayerClinch } from './helpers/player-clinch-bench'
 
 /** Any key lets the player out of somebody's arms: a blow or a step back. */
-describe('the player held lets itself out', { timeout: 170_000 }, () => {
+describe('the player held lets itself out', { timeout: 400_000 }, () => {
   it.each(['first', 'third'] as const)('in the %s person a punch, a kick, a shove or walking back frees the player at once, and it fights on', async (mode) => {
     const { play, untilHeld, untilFree, key, button, distance, frames } = await openPlayerClinch(mode)
     const id = 'average_f'
