@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { buildWeaponModelById, hasWeaponModel } from '../src/models'
 import { arsenal } from './support/reload-room'
+import { seenColour } from './support/seen-colour'
 
 /** The mouth of the barrel is a hole: the Desert Eagle's block of a barrel closed it 0.8 mm in (2026-12-23), and whatever stands across the bore of any other handgun is seen as plainly. */
 const handguns = [...arsenal.weapons.values()]
@@ -37,6 +38,11 @@ describe('the mouth of a handgun', () => {
     })
     const seen = hitFrom(0, 0)
     expect(Math.min(...depths), 'metres down the bore').toBeGreaterThan(DEEP)
-    expect(((seen!.object as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHex(), 'the colour at its bottom').toBeLessThan(0x101010)
+    expect(seenColour(seen!), 'the colour at its bottom').toBeLessThan(0x101010)
+    // the wall: met from the side a couple of millimetres in, it is darker than the metal of the mouth and lighter than the bottom
+    ray.set(new THREE.Vector3(lip - 0.0025, mark.y, mark.z), new THREE.Vector3(0, 1, 0))
+    const wall = ray.intersectObject(root, true).find(({ object }) => object.visible)!
+    expect(seenColour(wall), 'the wall in the shade').toBeLessThan(0x505050)
+    expect(seenColour(wall), 'the wall, seen apart from the bottom').toBeGreaterThan(0x101010)
   })
 })

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import { REVOLVER_ENDS } from './support/revolvers'
 
 // The empty pistol reloaded at a run was not racked: the run sent the support hand back to swinging in the middle of the work.
 const FRAME = 1 / 60
@@ -76,8 +77,9 @@ vi.setConfig({ testTimeout: 240_000 })
 afterEach(() => new Promise<void>((done) => setTimeout(done)))
 
 describe('a pistol worked with both hands at a run', () => {
+  // the revolvers by their two ends (all six take 13 minutes: run once, all passed)
   // every pistol takes the same path: two empty reloads, the other two works on one of them (each case builds six bodies)
-  const CASES = [['glock_17', 'reload_empty'], ['colt_m1911', 'reload_empty'], ['colt_m1911', 'rack'], ['glock_17', 'check']] as const
+  const CASES = [['glock_17', 'reload_empty'], ['colt_m1911', 'reload_empty'], ['colt_m1911', 'rack'], ['glock_17', 'check'], ...REVOLVER_ENDS.map((id) => [id, 'reload_empty'] as const)] as const
   it.each(CASES)('%s, %s: the support hand stays on the gun to the end', async (weapon, action) => {
     for (const [mode, asked] of [['third', 'started standing'], ['third', 'running'], ['first', 'running']] as const) {
       // six bodies of synchronous frames starve the runner of its worker's messages: it breathes between them

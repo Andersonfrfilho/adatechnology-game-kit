@@ -87,6 +87,7 @@ import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
 import { createWeaponThrow, throwImpulse } from './weapon-throw'
 import { chargedThrowSpeed, createChargeHold } from './charge-hold'
 import { createThrownBlades } from './thrown-blades'
+import { createToolTrigger } from './tool-trigger'
 import { hostTool } from './host-tool'
 import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
@@ -2754,6 +2755,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     if (strikes.some((strike) => strike.key === strikeKeyOf(id, hand))) return 'cooldown' // the blow of this tool is still on its way
     const res = state.trigger([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], dt, held, 'player')
+    // a held trigger moves the weapon's clock, so the pull can end inside that very call: its result is the one to settle
+    return settleTrigger(id, state, state.followPull() ?? res, dt, hand)
+  }
+
+  /** What the trigger of the tool in `hand` did, at once or at the end of a double-action pull. */
+  const settleTrigger = (id: string, state: WeaponState, res: TriggerResult, dt: number, hand: ToolHand): UseStatus => {
     flushEvents(id, state, res.recoil, hand)
     if (res.status === 'empty') {
       if ((arsenal.rules.reloadOnEmpty || state.def.action.kind === 'throwable') && !state.reloading && state.reserve > 0) {
@@ -2811,19 +2818,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
   }
 
-  /** The trigger goes up: a grenade being cooked leaves the hand now, with the fuse that is left (or has already gone off in it). */
-  const releaseTrigger = (hand: ToolHand = 'R'): void => {
-    const slot = toolOf(hand)
-    if (!slot) return
-    if (!slot.state.cooking) {
-      slot.state.release()
-      return
-    }
-    aim()
-    const res = slot.state.release([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]])
-    flushEvents(slot.id, slot.state, undefined, hand)
-    if (res) applyUses(res, 0, hand)
-  }
+  const toolTrigger = createToolTrigger({
+    slot: (hand) => toolOf(hand),
+    aim: () => (aim(), { origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }),
+    flush: (id, state, hand) => flushEvents(id, state, undefined, hand),
+    settle: (id, state, res, dt, hand) => void settleTrigger(id, state, res, dt, hand),
+    apply: applyUses,
+    isBusy: () => heldPiece !== null || dualReload.busy,
+  })
+  const releaseTrigger = toolTrigger.release
 
   /** The kick key (K, Shift+V) and the kick button: a kick with the `kick` tool, whatever tool is selected (it keeps its own cooldown). False when there is no kick or it is not ready. */
   const kick = (): boolean => {
@@ -4139,13 +4142,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (player.position[1] <= terrain.footAt(player.position[0], player.position[2]) + 0.15) footprints.update(player.position[0], player.position[2])
   })
   kit.frame.on('afterFilm', (dt) => {
-    for (const [id, s] of tools) {
-      s.update(dt)
-      flushEvents(id, s)
-    }
+    for (const [id, s] of tools) toolTrigger.step(id, s, s === tool ? 'R' : null, dt)
     if (offTool && offToolId) {
-      offTool.update(dt)
-      flushEvents(offToolId, offTool, undefined, 'L')
+      toolTrigger.step(offToolId, offTool, 'L', dt)
       dualReload.step(dt)
     }
   })

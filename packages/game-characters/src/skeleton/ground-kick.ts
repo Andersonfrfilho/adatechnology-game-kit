@@ -146,8 +146,14 @@ export const groundKickReactionWeightOf = (t: number): number => {
   return 1 - u * u * (3 - 2 * u)
 }
 
-/** Adds the reaction to a blow in `region` (from the body's side `side`: +1 its left, -1 its right) at `weight` to `pose`, of a body on its face when `prone`. The skeleton's ranges hold it when the pose is posed. */
-export const layGroundKickReaction = (skeleton: Skeleton, pose: Float64Array, region: GroundBlowRegion, side: number, weight: number, prone = false): void => {
+/** The limbs a reaction draws in, and the share of it each is given (1 the whole of it): the head, the neck and the trunk always take theirs whole. */
+export const GROUND_LIMBS = ['armL', 'armR', 'legL', 'legR'] as const
+export type GroundLimb = (typeof GROUND_LIMBS)[number]
+export type GroundLimbShares = Readonly<Record<GroundLimb, number>>
+const LIMB_JOINT = /^(?:(clavicle|shoulder|elbow)|hip|knee)(L|R)$/
+
+/** Adds the reaction to a blow in `region` (from the body's side `side`: +1 its left, -1 its right) at `weight` to `pose`, of a body on its face when `prone`, its limbs by their `shares`. The skeleton's ranges hold it when the pose is posed. */
+export const layGroundKickReaction = (skeleton: Skeleton, pose: Float64Array, region: GroundBlowRegion, side: number, weight: number, prone = false, shares?: GroundLimbShares): void => {
   if (weight <= 0) return
   // an arm or a leg answers alone
   const only = region.startsWith('arm') || region.startsWith('leg') ? region.slice(-1) : null
@@ -156,7 +162,9 @@ export const layGroundKickReaction = (skeleton: Skeleton, pose: Float64Array, re
     const signed = axis === 'twist' || axis === 'lateralFlexion' ? -value * Math.sign(side || 1) : value
     for (const id of skeleton.index.has(joint) ? [joint] : only ? [joint + only] : [`${joint}L`, `${joint}R`]) {
       if (!skeleton.index.has(id)) continue
-      pose[poseSlot(skeleton, id, axis)] += signed * weight
+      const [, arm, half] = (shares && LIMB_JOINT.exec(id)) ?? []
+      const share = half ? shares![`${arm ? 'arm' : 'leg'}${half as 'L' | 'R'}`] : 1
+      pose[poseSlot(skeleton, id, axis)] += signed * weight * share
     }
   }
 }

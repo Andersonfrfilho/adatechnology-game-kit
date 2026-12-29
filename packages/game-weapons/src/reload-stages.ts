@@ -23,7 +23,8 @@ const revolverOpen = { stage: 'cylinder_open', at: 0 } as const
 const revolverEject = { stage: 'cylinder_eject', at: 0.246 } as const
 const revolverClose = { stage: 'cylinder_close', at: 0.808 } as const
 const revolverJet: readonly ReloadStage[] = [revolverOpen, revolverEject, { stage: 'cylinder_load', at: 0.538 }, revolverClose]
-const revolverRounds: readonly ReloadStage[] = [revolverOpen, revolverEject, revolverClose]
+// round by round the reload is longer the more go in: the cases are out early and it closes after the last one of a full cylinder
+const revolverRounds: readonly ReloadStage[] = [revolverOpen, { stage: 'cylinder_eject', at: 0.13 }, { stage: 'cylinder_close', at: 0.93 }]
 
 const breechSwing: readonly ReloadStage[] = [
   { stage: 'barrels_open', at: 0 },

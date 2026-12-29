@@ -92,6 +92,8 @@ export type DownState = {
   readonly again?: pure.FallAgain
   /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
   held?: number
+  /** It was struck as it lay: it gets up from where it lies, however long ago the blow was. */
+  struck?: boolean
 }
 
 /**

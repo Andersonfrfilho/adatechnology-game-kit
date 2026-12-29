@@ -9,9 +9,12 @@ import { WEAPONS } from '@adatechnology/game-weapons'
 
 import { buildWeaponModelById, createWeaponsTestModule, hasWeaponModel } from '../src'
 import { APERTURE_GEOMETRIES, LENS_MATERIALS } from '../src/models/kit'
+import { RETICLES } from '../src/test-area/optic-view'
+import type { Reticle } from '../src/test-area/optic-view'
 import { arsenal, stubRenderer } from './support/reload-room'
 import { roomPhysics } from './support/room-physics'
 
+// Through a telescopic optic the view is its reticle and the gun is not drawn (src/test-area/optic-view.ts): there the reticle is asked for, and no part of the gun over it.
 // Aimed with the right button in first person, every gun of the Galeria brings its sights to the eye: the front sight (or the optic's glass) at the middle of the screen, in
 // front of the near plane, and seen (no other part of the gun, nor a hand, in front of it). Owner, 2026-12-03: "não se vê a mira da arma", pistols, revolvers and every other gun.
 
@@ -45,7 +48,10 @@ afterEach(() => {
 
 const isGlass = (mesh: THREE.Object3D): boolean => ((mesh as THREE.Mesh).material ? (Array.isArray((mesh as THREE.Mesh).material) ? ((mesh as THREE.Mesh).material as THREE.Material[]) : [(mesh as THREE.Mesh).material as THREE.Material]).some((material) => LENS_MATERIALS.has(material)) : false)
 
-type Aimed = { readonly off: number; readonly over: number; readonly hiddenBy: number; readonly depth: number; readonly near: number; readonly optic: boolean; readonly throughGlass: boolean }
+/** The view through a telescopic optic, which takes the place of the gun: its reticle on the screen, and how far ahead of the eye (m) the farthest of the gun and the arms stands. */
+type ScopeView = { readonly drawn: boolean; readonly centred: boolean; readonly farthest: number }
+
+type Aimed = { readonly off: number; readonly over: number; readonly hiddenBy: number; readonly depth: number; readonly near: number; readonly optic: boolean; readonly throughGlass: boolean; readonly scope: ScopeView | null }
 
 /** The meshes drawn on the first-person layer: the gun and the arms. */
 const viewMeshes = (room: TestRoom, arms: THREE.Object3D): THREE.Mesh[] => {
@@ -109,6 +115,21 @@ function seenOf(gun: THREE.Mesh[], camera: THREE.Camera): Seen {
   }
 }
 
+/** The telescopic view on the screen, null with open sights or a dot. */
+const scopeOf = (meshes: readonly THREE.Mesh[], camera: THREE.Camera): ScopeView | null => {
+  const root = document.querySelector<HTMLElement>('[data-testid="optic-view"]')
+  if (!root || !RETICLES[root.dataset['reticle'] as Reticle].telescopic) return null
+  const svg = root.querySelector('svg')
+  const point = new THREE.Vector3()
+  let farthest = 0
+  for (const mesh of meshes) {
+    const position = mesh.geometry.getAttribute('position')
+    for (let i = 0; i < position.count; i++) farthest = Math.max(farthest, -mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z)
+  }
+  const { left, top, transform } = svg?.style ?? { left: '', top: '', transform: '' }
+  return { drawn: (svg?.childElementCount ?? 0) > 0, centred: left === '50%' && top === '50%' && transform === 'translate(-50%,-50%)' && svg?.getAttribute('viewBox') === '-50 -50 100 100', farthest }
+}
+
 function aim(id: string): Aimed {
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -153,7 +174,7 @@ function aim(id: string): Aimed {
   const seen = seenOf(gun, camera)
   const optic = seen.glass !== null
   const front = seen.glass ?? seen.farTop
-  if (!front || !seen.anyTop) return { off: Infinity, over: Infinity, hiddenBy: Infinity, depth: 0, near: camera.near, optic, throughGlass: false }
+  if (!front || !seen.anyTop) return { off: Infinity, over: Infinity, hiddenBy: Infinity, depth: 0, near: camera.near, optic, throughGlass: false, scope: null }
   const focal = VIEW.height / 2 / Math.tan((camera.fov * Math.PI) / 360)
   const world = front.clone().applyMatrix4(camera.matrixWorld)
   const screen = world.clone().project(camera)
@@ -163,10 +184,13 @@ function aim(id: string): Aimed {
   const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld)
   const ray = new THREE.Raycaster(eye, world.clone().sub(eye).normalize())
   ray.layers.enableAll()
-  const hits = ray.intersectObjects(viewMeshes(room, arms.root), false).filter((hit) => hit.distance > camera.near)
+  const meshes = viewMeshes(room, arms.root)
+  const scope = scopeOf(meshes, camera)
+  // through a telescopic optic the camera draws from past the muzzle on: whether the eye is on its glass is still asked of the gun as it is held
+  const hits = ray.intersectObjects(meshes, false).filter((hit) => scope || hit.distance > camera.near)
   const first = hits[0]
   const hiddenBy = first ? Math.max(0, world.distanceTo(eye) - first.distance - SEEN_WITHIN) : 0
-  return { off, over, hiddenBy, depth: -front.z, near: camera.near, optic, throughGlass: hits.some((hit) => isGlass(hit.object)) }
+  return { off, over, hiddenBy, depth: -front.z, near: camera.near, optic, throughGlass: hits.some((hit) => isGlass(hit.object)), scope }
 }
 
 describe('aimed in first person, the sights come to the eye: the front sight at the middle of the screen, in front of the near plane and seen', () => {
@@ -175,7 +199,11 @@ describe('aimed in first person, the sights come to the eye: the front sight at 
     const aimed = aim(id)
     expect(aimed.off, `${id}: the front sight is ${aimed.off.toFixed(1)} px off the middle of the screen`).toBeLessThan(MAX_OFF_CENTRE)
     if (!aimed.optic) expect(aimed.over, `${id}: the gun stands ${aimed.over.toFixed(1)} px over the line of its sights`).toBeLessThan(MAX_OVER_CENTRE)
-    expect(aimed.depth, `${id}: the front sight is behind the near plane`).toBeGreaterThan(aimed.near)
+    if (aimed.scope) {
+      expect(aimed.scope.drawn, `${id}: the reticle is not on the screen`).toBe(true)
+      expect(aimed.scope.centred, `${id}: the reticle is off the middle of the screen`).toBe(true)
+      expect(aimed.scope.farthest, `${id}: a part of the gun or of the arms is drawn over the view through the optic`).toBeLessThan(aimed.near)
+    } else expect(aimed.depth, `${id}: the front sight is behind the near plane`).toBeGreaterThan(aimed.near)
     // an optic is looked into (its open tube, through the glass): the eye's line goes through its glass; iron sights are seen over everything between them and the eye
     if (aimed.optic) expect(aimed.throughGlass, `${id}: the eye's line misses the optic's glass`).toBe(true)
     else expect(aimed.hiddenBy, `${id}: something is ${(aimed.hiddenBy * 100).toFixed(1)} cm in front of the front sight`).toBe(0)
