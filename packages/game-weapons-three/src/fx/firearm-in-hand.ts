@@ -25,6 +25,7 @@ import { PLACE_OF, PRESS, accessoryHoldsOf } from './sidearm-accessories'
 import { BODY_HOLD, limitSupportSpan, placeOnBody } from './body-hold'
 import { HAND_HOLD, createTargetsScratch, fistRound, handedHold, mirrorAnchor, receiverHold, holdOfModel, targetsInto } from './hand-hold'
 import type { HandAnchor, Hold } from './hand-hold'
+import type { HandDigit } from './hand-digit'
 import { HANDLE_REACHING, HANDLE_WITHIN, UNDER_OPENS, UNDER_RECEIVER, UNDER_ROUND, createHandleTurn, createSupportHandover } from './forend-handle'
 import type { MeleeHaft } from './melee-in-hand'
 import { cockedOf, createSidearmFire } from './sidearm-fire'
@@ -40,7 +41,7 @@ import { WHIP_AT_NOBODY, whipLanding } from './sidearm-whip'
 import { createLongGunActions } from './long-gun-actions'
 import { createLongGunPress } from './long-gun-press'
 import { createCheckView } from './long-gun-view'
-import { LUNGE_POSES, LUNGE_REACH, createPlateLead, kneltPose, kneltTrunk } from './long-gun-lunge'
+import { LUNGE, LUNGE_REACH, createPlateLead } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
 import { LONG_GUN_TIMES, createLongGunHandling } from './long-gun-handling'
 import type { LongGunGesture } from './long-gun-handling'
@@ -54,7 +55,7 @@ import { VIEW_HOLD, heldOnBody, placeInView, viewKindOf } from './view-hold'
 
 type Three = typeof THREE_NS
 
-export type HandDigit = { readonly digit: 'index' | 'thumb'; readonly at: readonly [number, number, number]; /** The digit lies along this line (unit, the hand's frame), which ends at `at`: it reaches as far up it as it is long. */ readonly along?: readonly [number, number, number]; /** Where the point goes when the digit presses it all the way (the trigger pulled). */ readonly pressed?: readonly [number, number, number]; /** Where the digit lies while the gun is not to fire (the index straight along the frame, off the trigger). */ readonly clear?: readonly [number, number, number]; /** Where it goes by on its way to `clear` and back (out past a trigger guard). */ readonly clearBy?: readonly [number, number, number]; /** Where it lies while this hand holds the gun alone (the thumb across the grip, where the other hand was). */ readonly alone?: readonly [number, number, number]; /** Where it lies on each lever it works: ready, and turned. */ readonly levers?: Readonly<Partial<Record<LeverName, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number] }>>>; /** What it works with its hand alone on the gun, the hand gone round the grip to it (`HeldDigit.regrips`). */ readonly regrips?: Readonly<Partial<Record<string, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number]; readonly keeps?: boolean; readonly slides?: boolean; /** Where the hand goes round its grip for it (`RegripPlace`), when it is known; else it is searched for, which is slow. */ readonly place?: readonly [turn: number, roll: number, ahead: number, up: number, out: number] }>>> }
+export type { HandDigit } from './hand-digit'
 
 export type SupportGrip = 'wrap' | 'under'
 
@@ -1023,7 +1024,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     hand.updateMatrixWorld(true)
   }
   const plateWay = new THREE.Vector3(), plateLead = createPlateLead(THREE)
-  const longTrunk = { lean: 0, turn: 0, aside: 0 }, kneltAt = { ...LUNGE_POSES.high }
+  const longTrunk = { lean: 0, turn: 0, aside: 0 }
   let footed = true, knelt = false
   const pivot = posePivot(THREE, working.part, rear, side)
   const moveLongGuard = createLongGunGuard({ THREE, hand, proxy, pivot, rear, side })
@@ -1034,10 +1035,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   /** The gun off the shoulder for what is done with it (`LongGunPose`), about the hand on the grip; with a blow, the butt on to the point struck, as far as the arms go. */
   const moveGesture = (body: HoldFrame): void => {
     if (!gestures?.active) return
-    const { strike, footwork } = gestures, landsUp = whipAt ? whipAt.y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
-    const pose = knelt && footwork ? kneltPose(gestures.pose, gestures.there, strike, landsUp, kneltAt) : gestures.pose
+    const { strike, footwork, pose } = gestures, landsUp = whipAt ? whipAt.y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
     // the next frame's pose is for where the point struck is now
-    if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)) })
+    if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)) }, knelt)
     const mirror = side === 'L' ? -1 : 1
     // the ejection port is on the gun's right for either hand
     const over = LONG_GUN_OVER_VEST[gestures.active], bulk = over ? (body.bulk ?? 0) * gestures.there : 0
@@ -1134,7 +1134,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const held = targets[supportSide]
     if (!longActions || !held) return
     strokeWay.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion))
-    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (handle ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend))
+    for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (handle ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend + (gestures?.footwork ? LUNGE.slides * gestures.away : 0)))
     // a forend past a shorter body's arm: the hand holds it nearer the receiver
     const struck = atReceiver && gestures?.active === 'whip' ? gestures.away : 0
     if (struck > 0) toReceiver(held, struck)
@@ -1580,11 +1580,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       longTrunk.aside = ((along + bent) * Math.sin(blade) + Math.sign(blade) * stood.aside) * inHands
       longTrunk.lean = (stood.lean * (1 - stood.leanAlong) - own + (along + bent) * Math.cos(blade) - LONG_GUN_KICK.give * longActions.kick + (gestures?.trunk.lean ?? 0)) * inHands
       longTrunk.turn = LONG_GUN_KICK.turn * longActions.kick + (gestures?.trunk.turn ?? 0)
-      if (knelt && gestures?.footwork) kneltTrunk(longTrunk, gestures.footwork)
       return longTrunk
     },
     get footwork() {
-      return (!knelt && gestures?.footwork) || null
+      return gestures?.footwork ?? null
     },
     get lunges() {
       return gestures && !view && footed ? LUNGE_REACH : null

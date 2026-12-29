@@ -90,6 +90,8 @@ const POINTS = 40
 const PAST_HANDLE = { clear: 0.004, fall: 0.45, sinks: 0.04, full: 0.02, back: 0.24 } as const
 /** How many times the breadth of each row of the strap is evened with its neighbours': the webbing twists little by little. */
 const TWIST_PASSES = 10
+/** The most the webbing twists from one row to the next, radians. */
+const MOST_TWIST = 0.35
 /** The share of its neighbour's way off a body that a row of the strap goes too: alone, one row pushed out left a corner. */
 const FOLLOWS = 0.6
 const PASSES = 14
@@ -412,7 +414,10 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
       ways[i]!.subVectors(points[Math.min(POINTS - 1, i + 1)]!, points[Math.max(0, i - 1)]!).normalize()
       normal.subVectors(points[i]!, chestPlace)
       normal.y = 0
-      const breadth = breadths[i]!.crossVectors(ways[i]!, normal.normalize())
+      // out of the body is across the strap, not along it: with what runs along it left in, webbing hanging in the air lay down flat by the support hand
+      here.copy(ways[i]!).setY(0)
+      normal.normalize().addScaledVector(here, -normal.dot(here))
+      const breadth = breadths[i]!.crossVectors(ways[i]!, normal)
       // the same edge stays the same edge: turned over, the band crossed itself
       if (i > 0 && breadth.dot(breadths[i - 1]!) < 0) breadth.negate()
     }
@@ -424,7 +429,17 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
         before.copy(here)
       }
     }
-    for (let i = 0; i < POINTS; i++) breadths[i]!.addScaledVector(ways[i]!, -breadths[i]!.dot(ways[i]!)).normalize().multiplyScalar(half)
+    for (let i = 0; i < POINTS; i++) {
+      const breadth = breadths[i]!, way = ways[i]!
+      breadth.addScaledVector(way, -breadth.dot(way)).normalize()
+      if (i === 0) continue
+      // and never more than this from one row to the next: where one way of lying gives over to another it would turn at once
+      here.copy(breadths[i - 1]!).addScaledVector(way, -breadths[i - 1]!.dot(way)).normalize()
+      if (here.angleTo(breadth) <= MOST_TWIST) continue
+      const turned = before.crossVectors(here, breadth).dot(way) < 0 ? -MOST_TWIST : MOST_TWIST
+      breadth.copy(here).applyAxisAngle(way, turned)
+    }
+    for (const breadth of breadths) breadth.multiplyScalar(half)
   }
 
   let isFitted = true
@@ -605,8 +620,12 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
         const led = point.copy(shifts[i - step]!).multiplyScalar(FOLLOWS)
         if (led.lengthSq() > shifts[i]!.lengthSq()) shifts[i]!.copy(led)
       }
+      // going round the body each edge finds its own way off it, as it did: moved whole, the band dug into what the other edge lies on
+      const round = Math.min(1, slung * 5)
       for (let i = 0; i < POINTS; i++) for (const edge of [-1, 1] as const) {
-        point.copy(points[i]!).add(shifts[i]!).addScaledVector(breadths[i]!, edge).sub(gun.position).applyQuaternion(inverse)
+        point.copy(points[i]!).addScaledVector(breadths[i]!, edge)
+        if (i > 0 && i < POINTS - 1 && round > 0) pushOut(point, off, under)
+        point.lerp(here.copy(points[i]!).add(shifts[i]!).addScaledVector(breadths[i]!, edge), 1 - round).sub(gun.position).applyQuaternion(inverse)
         vertices.setXYZ(i * 2 + (edge + 1) / 2, point.x, point.y, point.z)
       }
       vertices.needsUpdate = true

@@ -19,6 +19,8 @@ export type LungeShares = {
   readonly back: number
   /** How much of its way to under the body the standing foot has gone, 0..1: it follows after the blow, when something moved the body. */
   readonly follow: number
+  /** The foot behind has its knee on the floor: no foot steps, and the pelvis goes round and ahead over that knee, as high as the thigh has it. */
+  readonly kneels?: boolean
 }
 
 /** How high a foot goes at the middle of its step, metres. */
@@ -52,6 +54,7 @@ export const createStrikeLunge = (skeleton: Skeleton): StrikeLunge => {
   const pelvis = joint('pelvis')
   const twist = poseSlot(skeleton, 'pelvis', 'twist')
   const hips = Int32Array.of(pelvis, joint('hipL'), joint('hipR'))
+  const knees = [joint('kneeL'), joint('kneeR')] as const
   const plantLegs = createPlantedLegs(skeleton)
   const base = createPosedSkeleton(skeleton)
   const now = createPosedSkeleton(skeleton)
@@ -60,7 +63,7 @@ export const createStrikeLunge = (skeleton: Skeleton): StrikeLunge => {
   const stood = new Float64Array(4), landed = new Float64Array(2)
   let active = false
   return {
-    lay(pose, posed, frame, way, rear, { turn, ahead, drop, stride, out, back, follow }) {
+    lay(pose, posed, frame, way, rear, { turn, ahead, drop, stride, out, back, follow, kneels }) {
       const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)
       const passes = rear === 'L' ? 0 : 1
       poseSkeleton(skeleton, pose, base, false)
@@ -104,6 +107,14 @@ export const createStrikeLunge = (skeleton: Skeleton): StrikeLunge => {
       pose[0] = pose[0]! + way[0] * ahead
       pose[2] = pose[2]! + way[1] * ahead
       pose[twist] = pose[twist]! + (turn * 180) / Math.PI
+      if (kneels) {
+        pivot[0] = pivot[1] = 0
+        const knee = knees[passes]! * 3, hip = hips[1 + passes]! * 3
+        const long = Math.hypot(base.position[knee]! - base.position[hip]!, base.position[knee + 1]! - base.position[hip + 1]!, base.position[knee + 2]! - base.position[hip + 2]!)
+        poseJoints(skeleton, pose, now, hips, 0, hips.length)
+        const off = Math.hypot(base.position[knee]! - now.position[hip]!, base.position[knee + 2]! - now.position[hip + 2]!)
+        pose[1] = pose[1]! + base.position[knee + 1]! + Math.sqrt(Math.max(0, long * long - off * off)) - now.position[hip + 1]!
+      }
       const height = pose[1]! - drop
       const under = (lower: number): number => {
         pose[1] = height - lower

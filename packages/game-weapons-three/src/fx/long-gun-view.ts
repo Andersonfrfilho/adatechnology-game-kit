@@ -4,7 +4,7 @@ import type * as THREE_NS from 'three'
  * Seen from its own eyes a chamber check shows nothing by the pose alone (the port is on the gun's right and the gun is at the belt): the gun is rolled about its own bore, the port up, and
  * brought up under the eyes. CHOSEN on the room's screen; the third person keeps the pose.
  */
-const VIEW_CHECK = { roll: -1.35, up: 0.1 } as const
+const VIEW_CHECK = { roll: 0, up: 0 } as const
 
 export interface CheckView {
   /** Before the grip is read back: the roll, about the bore as `gun` (a child of `hand`) has it; `away` 0..1. */

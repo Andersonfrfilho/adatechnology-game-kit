@@ -47,7 +47,7 @@ const CHEST_TURN = 0.3
 /** Back from the port to the forend when the reload is over, seconds. */
 const BACK = 0.22
 /** The hand goes back to the forend under the gun, this share of the way below the straight line: straight, the hand and its forearm go through the forend. */
-const UNDER = 0.2
+const UNDER = 0.4
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
