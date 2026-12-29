@@ -7,9 +7,9 @@ import { openPunchBench } from './punch-bench'
 
 /** The bench of the player's blows at somebody lying: a body swept down that stays down, the player put on any side of it, and how deep its own legs are in it frame by frame. The file mocks `@adatechnology/game-characters` for `fallOf` to be spied on. */
 
-export type LyingLook = 'head' | 'chest' | 'stomach' | 'thigh'
+export type LyingLook = 'head' | 'chest' | 'stomach' | 'thigh' | 'pelvis'
 export type LyingSide = 'crown' | 'feet' | 'left' | 'right'
-export const LYING_LOOKS: readonly LyingLook[] = ['head', 'chest', 'stomach', 'thigh']
+export const LYING_LOOKS = ['head', 'chest', 'stomach', 'thigh'] as const
 export const LYING_SIDES: readonly LyingSide[] = ['crown', 'feet', 'left', 'right']
 export type LegIn = { readonly depth: number; readonly part: string }
 
@@ -83,6 +83,7 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
     if (look === 'head') return top(node('head').addScaledVector(node('head').sub(node('neck')).normalize(), 0.05))
     if (look === 'chest') return top(node('shoulderL').lerp(node('shoulderR'), 0.5).addScaledVector(trunk, -0.1))
     if (look === 'stomach') return top(node('lumbar').addScaledVector(trunk, 0.06))
+    if (look === 'pelvis') return top(node('pelvis'))
     return top(node('hipL').lerp(node('kneeL'), 0.6))
   }
   const from = new THREE.Vector3()
@@ -183,5 +184,5 @@ export const openLyingBench = async (id: string, camera: 'first' | 'third') => {
     }
     return { hit: play.fight.hits > hits, start, deepest, contact, foot, answer: { any, trunk } }
   }
-  return { ...bench, legsIn, settle, strike, node }
+  return { ...bench, legsIn, settle, strike, node, lieFor }
 }

@@ -167,16 +167,16 @@ export const leaveLegsOut = (kicked: GroundKicked, dt: number, depthAt: () => nu
   const limbs = { ...from }
   kicked.limbs = limbs
   for (const limb of pure.GROUND_LIMBS) limbs[limb] = Math.min(1, from[limb] + GIVEN_BACK * dt)
-  if (last && depthAt() <= PRESSED) return
   // (it begins with the room there is for the whole of it: as it comes the limb is not taken back)
   const { t } = kicked
   if (!last) kicked.t = Math.max(t, pure.GROUND_KICK.rise)
+  const whole = depthAt()
+  if (last && whole <= PRESSED) return
   const most = { ...limbs }
   // (taken back no faster than it came)
   const came = dt / pure.GROUND_KICK.rise
-  const givenUp = came / Math.max(came, pure.groundKickReactionWeightOf(t))
+  const givenUp = came > 0 ? came / Math.max(came, pure.groundKickReactionWeightOf(t)) : 0
   const leastOf = (limb: pure.GroundLimb): number => Math.max(last ? from[limb] - givenUp : 0, limb === kicked.region ? STRUCK_LEAST : 0)
-  const whole = depthAt()
   if (whole > PRESSED) {
     for (const limb of pure.GROUND_LIMBS) limbs[limb] = Math.min(most[limb], Math.max(0, leastOf(limb)))
     // (legs in it with its limbs where they lie are not their doing)
@@ -184,6 +184,7 @@ export const leaveLegsOut = (kicked: GroundKicked, dt: number, depthAt: () => nu
     if (whole <= least) Object.assign(limbs, most)
     else for (const limb of pure.GROUND_LIMBS) {
       let low = limbs[limb], high = most[limb]
+      if (high <= low) continue
       limbs[limb] = high
       if (depthAt() <= least) continue
       for (let turn = 0; turn < HALVINGS; turn++) {
