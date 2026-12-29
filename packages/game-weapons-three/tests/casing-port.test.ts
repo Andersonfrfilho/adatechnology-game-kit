@@ -34,6 +34,7 @@ const SIDE_OF: Readonly<Record<string, Side>> = {
   kriss_vector: 'down',
   kel_tec_ksg: 'down',
   mg42: 'down',
+  mg3: 'down',
   browning_m2: 'down',
   m134: 'down',
   m1_garand: 'up',

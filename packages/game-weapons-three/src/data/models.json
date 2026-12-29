@@ -1450,20 +1450,12 @@
     }
   },
   "mg3": {
-    "builder": "rifle",
+    "builder": "mg42",
     "caliber": "7,62×51",
     "length": 1225,
     "barrel": 565,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.3,
-      "bipod": 1,
-      "carry": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
+      "look": "mg3",
       "rpm": 1100
     }
   },

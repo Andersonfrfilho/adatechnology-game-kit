@@ -16,6 +16,8 @@ import type { BuiltModel, ModelOptions, ModelParts } from './types'
 // The MG42, measured on "MG42 1 noBG.jpg", CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:MG42_1_noBG.jpg (its left side, square to the lens); the right side, with the long
 // opening the barrel comes out by, after "MG42-machine-gun-batey-haosef-2-1.jpg", CC BY 4.0, https://commons.wikimedia.org/wiki/File:MG42-machine-gun-batey-haosef-2-1.jpg.
 // The widths and the drum are by eye: neither photo shows the gun from over it, nor a drum on it.
+// The MG3 is the same gun in 7.62 (its barrel and its bolt fit the other's jacket): what differs is after "BundeswehrMG3 noBG.png", CC BY-SA 4.0,
+// https://commons.wikimedia.org/wiki/File:BundeswehrMG3_noBG.png, and "MG3.jpg", CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:MG3.jpg.
 // The outlines are in the units of the photo: x from the butt, y down, the bore at BORE; the whole gun is 2862 units long. Metres in the model: x from the butt, y up, z right.
 
 type Point = readonly [number, number]
@@ -48,6 +50,8 @@ interface Build {
   readonly group: Parent
   readonly parts: ModelParts
   readonly caliber: string
+  /** The post-war gun: black grip, plain cover, a knurled ring on the booster, the anti-aircraft sight folded ahead of the rear one, and a loose belt in place of the drum. */
+  readonly late: boolean
 }
 
 /** A pressed section drawn along the gun from `from` to `to`: `section` is seen from behind, z to the right and y up, metres. */
@@ -87,7 +91,7 @@ const BUTT_ENDS = 300
 
 /** The fish-tail butt with the toe the free hand holds, and the ring that locks it to the receiver. */
 function buildStock(build: Build): void {
-  const { kit, group } = build
+  const { kit, group, late } = build
   const { M, cylinderZ } = kit
   const section = (x: number, low: number, high: number, width: number): [number, number, number, number] => [X(x), Y(low), Y(high), width]
   const butt = solid(kit, group, [
@@ -105,7 +109,7 @@ function buildStock(build: Build): void {
     geometry.computeVertexNormals()
     return geometry
   })
-  solid(kit, group, [section(473, 431, 289, 0.0478), section(489, 431, 289, 0.0478)], M.steelL, 0.5, 'mg42-band')
+  solid(kit, group, [section(473, 431, 289, 0.0478), section(489, 431, 289, 0.0478)], late ? M.rubber : M.steelL, 0.5, 'mg42-band')
   solid(kit, group, [section(488.5, 432, 289, 0.0484), section(506, 432, 289, 0.0484)], M.rubber, 0.5, 'mg42-neck')
   solid(kit, group, [section(505.5, 430, 292, 0.05), section(519, 429, 294, 0.0502)], M.dark, 0.35, 'mg42-ring')
   cylinderZ(group, S(8), 0.012, M.steel, X(437), Y(433), 0, 12)
@@ -148,7 +152,7 @@ function buildReceiver(build: Build): void {
 
 /** The hinged feed cover, long as the receiver, and the tray the belt goes through under it. It is hinged at its front, so it is hung on a pivot that looks back: the clip lifts it by the rear. */
 function buildCover(build: Build): void {
-  const { kit, group, parts } = build
+  const { kit, group, parts, late } = build
   const { M, box, cylinderY, cylinderZ, torus, sphere, THREE } = kit
   const back = kit.pivot(group, X(HINGE[0]), Y(HINGE[1]), 0)
   back.rotation.y = PI
@@ -165,7 +169,7 @@ function buildCover(build: Build): void {
   solid(kit, face, [section(1219, 271, 236.5, COVER * 2 - 0.0006), section(1430, 271, 238.5, COVER * 2 - 0.0006), section(1443, 271, 246, COVER * 2 - 0.004)], M.metal, 0.24, 'mg42-cover-feed')
   // the ribs pressed on its back, the domes of the feed's rivets, the studs of the ring sight
   const place = (x: number, y: number): Point => at(x, y)
-  for (const x of [1285, 1346, 1407]) { const [px, py] = place(x, 254); for (const right of [-1, 1]) sphere(face, S(13), M.steel, px, py, right * (COVER - 0.0036), 3) }
+  if (!late) for (const x of [1285, 1346, 1407]) { const [px, py] = place(x, 254); for (const right of [-1, 1]) sphere(face, S(13), M.steel, px, py, right * (COVER - 0.0036), 3) }
   for (const [x, y] of [[1155, 239], [1306, 235]] as const) { const [px, py] = place(x, y); cylinderY(face, S(17), 0.0034, M.metal, px, py, 0, 18); cylinderY(face, S(8), 0.0052, M.dark, px, py, 0, 14) }
   { const [px, py] = place(1255, 250); box(face, S(9), S(34), COVER * 2 + 0.0006, M.dark, px, py, 0) }
   // the catch at the rear that is pushed ahead to open it, and its ring
@@ -213,6 +217,23 @@ function buildDrum({ kit, group, parts }: Build): void {
   }
 }
 
+/** The belt with no box to it: in at the tray, over its lip and hanging down the left, nose to the muzzle. */
+function buildLooseBelt({ kit, group, parts }: Build): void {
+  const { M, cylinderX } = kit
+  const belt = kit.pivot(group, X(FEED), Y(303), -RECEIVER)
+  parts.belt = belt
+  for (let i = 0; i < 14; i++) {
+    // the first ones flat in the tray, then round the lip, then straight down with a little sway
+    const flat = Math.min(i, 2), down = Math.max(0, i - 3)
+    const z = 0.016 - flat * 0.0136 - (i > 2 ? 0.0112 : 0) - Math.sin(down * 0.42) * 0.004 - (i > 3 ? 0.004 : 0), y = 0.0015 - (i > 2 ? 0.0078 : 0) - down * 0.0134, x = down * -0.0011
+    cylinderX(belt, 0.0059, 0.0385, M.brass, x - 0.013, y, z, 12)
+    cylinderX(belt, 0.0059, 0.006, M.brass, x + 0.0092, y, z, 12, 0.0043)
+    cylinderX(belt, 0.0041, 0.007, M.brass, x + 0.0157, y, z, 12)
+    cylinderX(belt, 0.0039, 0.0195, M.copper, x + 0.0289, y, z, 10, 0.0008)
+    for (const at of [-0.0225, -0.0045]) cylinderX(belt, 0.007, 0.0075, M.dark, x + at, y, z, 12)
+  }
+}
+
 /** The bolt over the port, and the cocking handle on the right: a slide with an upright hand piece, that stays forward while the gun fires. */
 function buildCharging({ kit, group, parts }: Build): void {
   const { M, box, cylinderX, cylinderY } = kit
@@ -238,7 +259,7 @@ const across = (line: readonly Point[], y: number): number => {
 }
 
 /** The trigger housing under the receiver, the steel frame of the grip with its two grooved red-brown sides, and the safety that goes across it. */
-function buildGrip({ kit, group, parts }: Build): void {
+function buildGrip({ kit, group, parts, late }: Build): void {
   const { M, box, cylinderZ } = kit
   sidePlate(kit, group, gun([[772, 418], [916, 418], [916, 471], [786, 471], [772, 462]]), -0.0085, 0.0085, M.metal)
   for (const [x, y, radius, material] of [[798, 445, 13, M.steelL], [889, 453, 13, M.metal]] as const) cylinderZ(group, S(radius), 0.0192, material, X(x), Y(y), 0, 20)
@@ -254,7 +275,7 @@ function buildGrip({ kit, group, parts }: Build): void {
   sidePlate(kit, grip, local([[917, 412], [1108, 412], [1108, 452], [1080, 462], [1056, 484], [1052, 505], [1052, 536], [1030, 549], [1014, 572], [984, 622], [970, 660], [973, 690], [960, 710], [905, 710], [884, 688], [875, 652], [880, 624], [904, 572], [922, 530], [925, 500], [917, 472]]), -0.0092, 0.0092, M.metal)
   const line = (points: readonly Point[]): Point[] => points.map(([y, x]) => [X(x) - centre[0], Y(y) - centre[1]])
   const widths = ([[697, 0.024], [676, 0.0285], [650, 0.0305], [560, 0.031], [500, 0.0305], [449, 0.029], [420, 0.0275]] as const).map(([y, width]): Point => [Y(y) - centre[1], width])
-  standing(kit, grip, line(GRIP_REAR), line(GRIP_FRONT), widths, M.bake, 'mg42-grip')
+  standing(kit, grip, line(GRIP_REAR), line(GRIP_FRONT), widths, late ? M.rubber : M.bake, 'mg42-grip')
   sharp(kit, () => {
     for (let i = 0; i < 17; i++) {
       const y = 488 + i * 11.4, rear = across(GRIP_REAR, y), front = across(GRIP_FRONT, y)
@@ -308,7 +329,7 @@ function buildJacket(build: Build): void {
 }
 
 /** The barrel inside, the recoil booster at its end: the pierced collar, its four fins and the cone. */
-function buildBarrel({ kit, group, parts, caliber }: Build, length: number): void {
+function buildBarrel({ kit, group, parts, caliber, late }: Build, length: number): void {
   const { M, box } = kit
   const bore = boreIn(caliber, BARREL_RADIUS)
   heatify(parts.glow, boredX(kit, group, { radius: 0.0125, bore, length: X(1690) - X(1508), material: M.steel, x: (X(1690) + X(1508)) / 2, segments: 24 }))
@@ -321,7 +342,13 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
     ring(2709, 2750, 45, 45, M.metal)
     ring(2749, 2758, 50, 54, M.dark)
     ring(2757, 2801, 51, 51, M.metal)
-    for (let i = 0; i < 4; i++) {
+    if (late) {
+      ring(2800, 2857, 53, 50, M.metal)
+      for (let i = 0; i < 26; i++) {
+        const turn = (i / 26) * PI * 2
+        box(group, S(40), S(7), S(6), M.dark, X(2828), Math.cos(turn) * S(53), Math.sin(turn) * S(53)).rotation.x = turn
+      }
+    } else for (let i = 0; i < 4; i++) {
       ring(2800 + i * 14, 2807.5 + i * 14, 57, 57, M.metal)
       ring(2807 + i * 14, 2814.5 + i * 14, 50, 50, M.dark)
     }
@@ -337,7 +364,7 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
 }
 
 /** The sights, both up: the leaf of the rear one with its notch and its slide, and the folding post at the front. */
-function buildSights({ kit, group, parts }: Build): void {
+function buildSights({ kit, group, parts, late }: Build): void {
   const { M, box, cylinderZ } = kit
   for (const side of [-1, 1]) piercedPlate(kit, group, gun([[1582, 288.4], [1582, 262], [1598, 244], [1626, 240], [1795, 242], [1797, 288.4]]), [gun(slot(1640, 1734, 274, 286))], side * 0.0052 - 0.0011, side * 0.0052 + 0.0011, M.metal)
   box(group, S(170), S(6), 0.0086, M.dark, X(1708), Y(284), 0)
@@ -349,6 +376,12 @@ function buildSights({ kit, group, parts }: Build): void {
   cylinderZ(group, S(9), 0.019, M.metal, X(1607), Y(224), 0, 16)
   for (const side of [-1, 1]) sidePlate(kit, group, gun([[1566, 230], [1569, 218], [1573, SIGHT - 2], [1580, SIGHT - 2], [1584, 214], [1596, 218], [1596, 232]]), Math.min(side * 0.0009, side * 0.0052), Math.max(side * 0.0009, side * 0.0052), M.dark)
   sidePlate(kit, group, gun([[1568, 226], [1573, SIGHT + 9], [1580, SIGHT + 9], [1584, 226]]), -0.001, 0.001, M.dark)
+  if (late) {
+    // the anti-aircraft sight, folded ahead of it
+    sidePlate(kit, group, gun([[1794, 288.4], [1794, 262], [1812, 250], [1890, 246], [2010, 250], [2090, 262], [2100, 272], [2100, 288.4]]), -0.0088, 0.0088, M.metal)
+    sidePlate(kit, group, gun([[1880, 250], [1896, 236], [1914, 228], [1934, 236], [1950, 252]]), -0.0066, 0.0066, M.dark)
+    for (const x of [1822, 2084]) cylinderZ(group, S(8), 0.0204, M.dark, X(x), Y(270), 0, 14)
+  }
   // the front one: its long base on the jacket and the post in its two ears
   sidePlate(kit, group, gun([[2536, 290], [2550, 276], [2624, 276], [2680, 292], [2736, 298], [2736, 304], [2536, 304]]), -0.006, 0.006, M.metal)
   for (const x of [2573, 2616]) cylinderZ(group, S(5), 0.0136, M.steelL, X(x), Y(286), 0, 12)
@@ -376,16 +409,18 @@ function buildBipod({ kit, group }: Build): void {
   }
 }
 
-/** The MG42: belt fed from the drum on the left, the cover hinged at the front, the cases out of the bottom and the barrel out of the right side of its jacket. */
+/** The MG42 and, with the look of `mg3`, the MG3: belt fed from the left, the cover hinged at the front, the cases out of the bottom and the barrel out of the right side of its jacket. */
 export function buildMg42(kit: ModelKit, options: ModelOptions): BuiltModel {
   const group = kit.group()
-  const length = (options.L ?? 1220) / 1000
+  // the MG3 is 5 mm longer: the model is drawn as the MG42 and stretched that much
+  const length = 1.22, late = options.look === 'mg3'
   const parts: ModelParts = { family: 'belt', glow: [] }
-  const build: Build = { kit, group, parts, caliber: options.cal ?? '7,92×57' }
+  const build: Build = { kit, group, parts, caliber: options.cal ?? '7,92×57', late }
   buildStock(build)
   buildReceiver(build)
   buildCover(build)
-  buildDrum(build)
+  if (late) buildLooseBelt(build)
+  else buildDrum(build)
   buildCharging(build)
   buildGrip(build)
   buildJacket(build)
