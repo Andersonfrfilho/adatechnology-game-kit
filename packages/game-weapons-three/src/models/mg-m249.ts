@@ -273,7 +273,7 @@ function buildParaHandguard({ kit, group }: Build): void {
   for (const [x, y, radius, tube] of [[1274, 316, 23, 0.0046], [1362, 312, 13, 0.003]] as const) torus(group, new THREE.TorusGeometry(S(radius), tube, 10, 24), M.dark, X(x), Y(y), 0)
 }
 
-/** The Para's bright gas block round the barrel, with the regulator before it and the pierced leaf of the front sight on it. */
+/** The Para's bright gas block round the barrel, with the regulator before it and the front sight, pierced, on it. */
 function buildParaGasBlock({ kit, group, parts }: Build): void {
   const { M, box, cylinderX, cylinderZ, THREE, torus } = kit
   boredX(kit, group, { radius: 0.0152, bore: 0.0098, length: S(52), material: M.steelL, x: X(1471), segments: 8 })
