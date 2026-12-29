@@ -104,6 +104,7 @@ describe('the common dead, whatever befalls its body', () => {
       if (isAfter) store.hunts[i] = person.k
       for (let k = 0; k < 60; k++) { run(DT); civilians.update(DT) }
       expect(store.hunts[i]).toBe(-1)
+      expect(store.state[i]).toBe(STATE.WANDER)
     }
   })
 

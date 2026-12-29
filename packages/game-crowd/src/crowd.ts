@@ -684,14 +684,18 @@ export function createCrowd(options: CrowdOptions): Crowd {
    * Everybody by square metre, whatever their distance to the target: laid out at the first question of a step, not at all when nobody asks.
    * The hash of the separation will not do: it leaves out the ones far from the target, and the ones who only came near it in this step.
    */
-  const cellHead = new Int32Array(HN * HN)
+  const cellHead = new Int32Array(HN * HN).fill(-1)
+  const laid = new Int32Array(Z.capacity)
+  let laidN = 0
   const cellNext = new Int32Array(Z.capacity)
   let areCellsLaid = false
   const cellAlong = (v: number): number => Math.min(HN - 1, Math.max(0, Math.floor(v + HALF)))
   const layCells = (): void => {
-    cellHead.fill(-1)
+    for (let k = 0; k < laidN; k++) cellHead[laid[k]!] = -1
+    laidN = 0
     for (let j = 0; j < Z.n; j++) {
       const cell = cellAlong(Z.z[j]!) * HN + cellAlong(Z.x[j]!)
+      if (cellHead[cell] === -1) laid[laidN++] = cell
       cellNext[j] = cellHead[cell]!
       cellHead[cell] = j
     }
@@ -922,8 +926,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
   /** What `isWayClear` last said of each agent, whom it was said of and in which fifth of a second of its own: a long way is looked along again only then. */
   const clearWas = new Uint8Array(Z.capacity)
-  const clearOf = new Int32Array(Z.capacity).fill(-1)
-  const clearAt = new Float64Array(Z.capacity)
+  const clearOf = new Uint32Array(Z.capacity)
+  const clearAt = new Float64Array(Z.capacity).fill(-1)
   const isLongWayClear = (i: number, ux: number, uz: number, d: number): boolean => {
     if (d < LOOKED_ALONG) return isWayClear(i, ux, uz, d)
     const identity = Z.identity[i]!

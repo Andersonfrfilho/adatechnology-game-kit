@@ -366,6 +366,11 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
 
   // ----- the agents against the civilians (G 70042 npcZombies) -----
   const isBlinded = (i: number): boolean => (Z.missing[i]! & BLINDED) === BLINDED
+  /** The one it was after is out of its reach. Without eyes it knows of nobody else: it does not turn to a quiet target it never heard. */
+  const loses = (i: number): void => {
+    Z.hunts[i] = -1
+    if (isBlinded(i) && Z.state[i] === STATE.CHASE) Z.state[i] = STATE.WANDER
+  }
   const agentsAgainst = (dt: number): void => {
     const t = target()
     if (open) {
@@ -384,7 +389,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
       if (k >= 0) {
         const n = list[k]!
         if (!exposed(n)) {
-          Z.hunts[i] = -1
+          loses(i)
           continue
         }
         const dx = n.x - Z.x[i]!
@@ -392,7 +397,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
         const d = Math.hypot(dx, dz)
         // one that lost its eyes has only its nose for who keeps quiet
         if (d > (isBlinded(i) ? EYELESS.smells : N.leaveDistance)) {
-          Z.hunts[i] = -1
+          loses(i)
           continue
         }
         if (open) {
