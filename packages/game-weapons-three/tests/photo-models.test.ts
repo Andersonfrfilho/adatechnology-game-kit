@@ -58,7 +58,8 @@ describe('the SVD Dragunov drawn from its photo', () => {
 })
 
 describe('the bolt-action rifles with the sporter stock of their photos', () => {
-  it.each(['remington_700', 'remington_700_300wm', 'hunting_rifle_30_06', 'm24_sws', 'steyr_ssg_69'])('%s: the butt drops below the comb, so the stock is no longer a straight bar on a block', (weapon) => {
+  // the M24 has a drawing of its own since (`rifle-m24.ts`): its butt plate is 11.4 cm tall in its photo
+  it.each(['remington_700', 'remington_700_300wm', 'hunting_rifle_30_06', 'steyr_ssg_69'])('%s: the butt drops below the comb, so the stock is no longer a straight bar on a block', (weapon) => {
     const model = buildWeaponModelById(THREE, weapon)!
     model.root.updateMatrixWorld(true)
     const scale = model.inner.scale.x

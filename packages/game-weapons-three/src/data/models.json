@@ -834,19 +834,11 @@
     }
   },
   "m24_sws": {
-    "builder": "rifle",
+    "builder": "m24",
     "caliber": "7,62×51",
     "length": 1092,
     "barrel": 610,
-    "options": {
-      "olive": 1,
-      "stock": "sporter",
-      "mag": "internal",
-      "scope": 3,
-      "bolt": 1,
-      "bipod": 1,
-      "round": 1
-    }
+    "options": {}
   },
   "mosin_nagant_91_30": {
     "builder": "rifle",

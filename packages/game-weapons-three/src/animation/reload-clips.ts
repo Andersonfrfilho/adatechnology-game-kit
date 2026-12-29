@@ -14,7 +14,9 @@ const KINDS: readonly Exclude<ReloadKind, 'in_hand'>[] = ['tactical', 'empty', '
 const chargeSounds = (start: number): AnimationEventSpec[] => [sound(start, 'charging_handle_pull'), sound(start + 0.2, 'charging_handle_release')]
 const charge = (context: ClipContext, start: number): Tween[] => {
   const travel = strokeOf(context.parts)
-  return [move('bolt', 'x', start, 0.12, 0, travel), move('bolt', 'x', start + 0.18, 0.06, travel, 0)]
+  const pulled = (part: 'bolt' | 'boltHandle'): Tween[] => [move(part, 'x', start, 0.12, 0, travel), move(part, 'x', start + 0.18, 0.06, travel, 0)]
+  // the handle of a belt gun that stays forward while it fires is pulled with the bolt here
+  return context.family === 'belt' && context.parts.boltHandle ? [...pulled('bolt'), ...pulled('boltHandle')] : pulled('bolt')
 }
 
 interface Draft {
