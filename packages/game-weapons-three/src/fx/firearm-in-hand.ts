@@ -743,7 +743,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
   let loads: Readonly<Record<'down' | 'ahead' | 'across' | 'yaw' | 'pitch' | 'tube', number>> = fed ? FED_GUN_LOADING : LONG_GUN_LOADING
-  const looksOf = fed ? { post: fedHandled(side, 'post'), under: fedHandled(side, 'under'), fitted: fedHandled(side, 'fitted') } : null
+  const looksOf = fed ? { post: fedHandled(side, 'post'), under: fedHandled(side, 'under', support ? Math.abs(support.offset.x - working.offset.x) : 0, built.parts.grip ? -built.parts.grip.rotation.z : undefined), fitted: fedHandled(side, 'fitted') } : null
   const gestures = long || looksOf ? createLongGunHandling(long ?? { ...looksOf!.under, get looks() {
     return looksOf![heldNow()].looks!
   } }, options.sound) : null

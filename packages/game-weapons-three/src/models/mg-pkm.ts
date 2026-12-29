@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
 import { recordFitting } from './capture'
+import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
@@ -296,9 +297,11 @@ export function buildPkm(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(100),
     receiverWidth: RECEIVER * 2,
     handguardEnd: X(1125),
+    handguardUnder: -0.04,
     magazineX: X(FEED),
     gripX: X(486),
     hasRail: false,
   }
+  rakeGrip({ THREE: kit.THREE, parts })
   return { group, parts }
 }

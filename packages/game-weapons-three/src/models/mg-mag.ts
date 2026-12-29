@@ -1,5 +1,6 @@
 import { bipodLeg } from './attachments/bipod'
 import { recordFitting } from './capture'
+import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
@@ -338,10 +339,13 @@ export function buildMag(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverEnd: X(985),
     receiverHeight: S(124),
     receiverWidth: RECEIVER * 2,
-    handguardEnd: X(560),
+    // the bare gun is held under the front of the receiver, short of the folded legs
+    handguardEnd: X(m240 ? 560 : 827),
+    handguardUnder: m240 ? -0.063 : -0.072,
     magazineX: X(FEED),
     gripX: X(1512),
     hasRail: m240,
   }
+  rakeGrip({ THREE: kit.THREE, parts })
   return { group, parts }
 }

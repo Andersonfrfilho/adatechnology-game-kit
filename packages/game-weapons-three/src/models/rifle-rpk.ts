@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
 import { recordFitting } from './capture'
+import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
@@ -13,7 +14,7 @@ import { standing } from './smg-mp5'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
 // The RPK, traced from "Soviet RPK.JPEG", public domain, https://commons.wikimedia.org/wiki/File:Soviet_RPK.JPEG (its left side), turned 11.9 degrees. The right side (the port, the
-// handle, the lever of the selector), the widths and the leaf of the sight laid down are by eye: that photo does not show them.
+// handle, the lever of the selector), the widths and the rear sight laid down are by eye: that photo does not show them.
 // The outlines are in the units of the trace: x from the muzzle to the butt, y down. The bore falls a little to the muzzle in it, so a height is taken from the bore at its own x.
 // Metres in the model: x from the butt, y up from the bore, z right.
 
@@ -105,7 +106,7 @@ function buildReceiver({ kit, group }: Build): void {
   sidePlate(kit, group, [[X(888), -0.009], [front, -0.009], [front, 0.0072], [X(888), 0.0072]], RECEIVER - 0.0004, RECEIVER + 0.0022, M.metal)
 }
 
-/** The block of the rear sight on the trunnion, the leaf laid on it and the notch at its rear end. */
+/** The block of the rear sight on the trunnion, its ramp laid on it and the notch at its rear end. */
 function buildRearSight({ kit, group }: Build): void {
   const { M, box, cylinderZ } = kit
   sidePlate(kit, group, gun([[794, 432], [796, 404], [800, 393], [816, 394], [882, 402], [884, 440], [856, 452], [796, 446]]), -0.0118, 0.0118, M.metal)
@@ -199,8 +200,13 @@ function buildMagazine({ kit, group, parts }: Build): void {
 function buildGrip({ kit, group, parts }: Build): void {
   const { M, cylinderZ } = kit
   sidePlate(kit, group, gun([[1102, 478], [1178, 478], [1176, 498], [1104, 502]]), -0.0118, 0.0118, M.metal)
-  sidePlate(kit, group, gun([[1034, 480], [1039, 480], [1039, 516], [1046, 523], [1092, 523], [1101, 514], [1101, 482], [1106, 482], [1106, 517], [1094, 527], [1044, 527], [1034, 518]]), -0.0052, 0.0052, M.metal)
-  const centre: Point = gun([[1156, 556]])[0]!
+  // the guard in three bars: a finger goes through it, and the middle one closes under it
+  for (const bar of [
+    [[1034, 480], [1039, 480], [1039, 516], [1046, 523], [1044, 527], [1034, 518]],
+    [[1045, 523.4], [1093, 523.4], [1094, 527], [1044, 527]],
+    [[1101, 482], [1106, 482], [1106, 517], [1094, 527], [1092, 523], [1101, 514]],
+  ] as const) sidePlate(kit, group, gun(bar), -0.0052, 0.0052, M.metal)
+  const centre: Point = gun([[1158, 566]])[0]!
   const grip = kit.pivot(group, centre[0], centre[1], 0)
   grip.name = 'grip'
   parts.grip = grip
@@ -295,10 +301,13 @@ export function buildRpk(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverEnd: X(857),
     receiverHeight: S(82),
     receiverWidth: RECEIVER * 2,
-    handguardEnd: X(640),
+    // past its ferrule (640): the hand under the middle of this lies in the waist of the wood, ahead of the swell
+    handguardEnd: X(600),
+    handguardUnder: -0.03,
     magazineX: X(963),
     gripX: X(1156),
     hasRail: false,
   }
+  rakeGrip({ THREE: kit.THREE, parts })
   return { group, parts }
 }

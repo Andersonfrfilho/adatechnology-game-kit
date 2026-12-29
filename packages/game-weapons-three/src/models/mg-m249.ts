@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
 import { captured, recordFitting } from './capture'
+import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
@@ -430,10 +431,12 @@ export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(145),
     receiverWidth: RECEIVER * 2,
     handguardEnd: X(isPara ? 1371 : 1209),
+    handguardUnder: -0.08,
     magazineX: X(FEED),
     gripX: X(640),
     hasRail: true,
   }
   if (isPara) startAt(build, X(PARA.butt))
+  rakeGrip({ THREE: kit.THREE, parts })
   return { group, parts }
 }

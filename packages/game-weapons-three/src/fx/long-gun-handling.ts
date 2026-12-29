@@ -94,9 +94,16 @@ export interface LongGunHandling {
 export type HandledGun = Pick<LongGunDef, 'inspect'> & Partial<Pick<LongGunDef, 'check' | 'butt'>> & { /** The poses it is looked over in, `roll` positive with the ejection side up; left out: those of its sides (`LONG_GUN_POSES`). As seen from outside, and from its own eyes. */ readonly looks?: Readonly<Record<'outside' | 'view', readonly [LongGunPose, LongGunPose]>> & { /** `LONG_GUN_SEATS_LATE` of these. */ readonly late: number } }
 /** Shorter than a 12 gauge, it is turned and moved as one: turned first, all in a fifth of a second, the wrists lag behind the gun. */
 const LOOKS_LATE = 0
+/** Metres between the hands up to which the poses of `GRIP_LOOKS` keep the support hand under the mouth. */
+const LOOKS_APART = 0.31
+/** Radians the grip leans on the most upright of them. */
+const LOOKS_RAKE = 0.36
 /** A gun fed by magazines is looked over on the side of its ejection port, on the right, and then on the other, where its selector is: whichever hand is on the grip, one of them is that hand's own (`GRIP_LOOKS`). */
-export const fedHandled = (side: ToolHand, held: keyof typeof GRIP_LOOKS): HandledGun => {
-  const inTurn = ({ own, far }: (typeof GRIP_LOOKS)['under']['outside']): readonly [LongGunPose, LongGunPose] => (side === 'L' ? [{ ...far, roll: -far.roll }, { ...own, roll: -own.roll }] : [own, far])
+export const fedHandled = (side: ToolHand, held: keyof typeof GRIP_LOOKS, /** Metres the support hand is ahead of the one on the grip. */ apart = 0, /** Radians the grip leans. */ rake = LOOKS_RAKE): HandledGun => {
+  const upright = Math.max(0, LOOKS_RAKE - rake)
+  // farther ahead than that, the support hand is raised with the muzzle: the gun goes down by as much; and round a grip more upright than theirs the wrist ends its turn sooner: the gun is turned that much less, about its own side
+  const fitted = (pose: LongGunPose): LongGunPose => ({ ...pose, up: pose.up - Math.max(0, apart - LOOKS_APART) * Math.sin(pose.pitch), pitch: pose.pitch - upright * Math.cos(pose.roll), yaw: pose.yaw - upright * Math.sin(pose.roll) })
+  const inTurn = ({ own, far }: (typeof GRIP_LOOKS)['under']['outside']): readonly [LongGunPose, LongGunPose] => (side === 'L' ? [{ ...fitted(far), roll: -far.roll }, { ...fitted(own), roll: -own.roll }] : [fitted(own), fitted(far)])
   const looks = GRIP_LOOKS[held]
   return { inspect: { sides: ['ejection', 'loading'] }, looks: { outside: inTurn(looks.outside), view: inTurn(looks.view), late: LOOKS_LATE } }
 }

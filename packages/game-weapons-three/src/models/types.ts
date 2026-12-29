@@ -128,6 +128,8 @@ export interface ModelFrames {
   receiverHeight: number
   receiverWidth: number
   handguardEnd: number
+  /** The underside of the handguard where the support hand holds it, when it is lower than the height of the receiver tells (the machine guns'). */
+  handguardUnder?: number
   magazineX: number
   gripX: number
   /** The top rail is drawn (an optic sits on it without an adapter). */

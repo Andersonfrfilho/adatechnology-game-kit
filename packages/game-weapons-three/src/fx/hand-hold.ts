@@ -300,9 +300,9 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     // the pump is the forend of a pump gun: the hand cradles it anywhere along it, and slides back along it to the nearest point the arm reaches (moving with it as it is racked)
     slideLeft = { part: parts.pump, from: parts.pump.worldToLocal(V(THREE, box.min.x, box.min.y - HAND_HOLD.palm, center.z)), to: parts.pump.worldToLocal(V(THREE, box.max.x, box.min.y - HAND_HOLD.palm, center.z)) , heldUp: true }
   } else if (frames) {
-    const handguardHeight = frames.receiverHeight * 0.8
     const x = frames.receiverEnd + (frames.handguardEnd - frames.receiverEnd) * HAND_HOLD.forendAt
-    const under = frames.barrelY - handguardHeight / 2 - HAND_HOLD.palm - HAND_HOLD.forendDrop
+    const underside = frames.handguardUnder ?? frames.barrelY - frames.receiverHeight * 0.4
+    const under = underside - HAND_HOLD.palm - HAND_HOLD.forendDrop
     left = { part: root, offset: toRoot(x, under, 0), quaternion: forendFrame(THREE, HAND_HOLD.forendTilt) }
     // the support hand cradles the handguard anywhere along it: out of the arm's reach it slides back along it to the nearest point the arm reaches, as on a haft (`HandTargets.slideL`)
     slideLeft = { part: root, from: toRoot(frames.receiverEnd, under, 0), to: toRoot(frames.handguardEnd, under, 0), heldUp: true }
