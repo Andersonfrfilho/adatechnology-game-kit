@@ -32,13 +32,15 @@ export type UniformLook = {
 export type Uniform = { readonly pieces: readonly THREE_NS.Object3D[]; dispose(): void }
 
 const GEAR = 0x15161a
+/** The least a piece stands off what it is laid on, metres: nearer, the two faces flicker (CLAUDE.md §13). */
+const CLEAR = 0.0022
 const TAU = Math.PI * 2
 /** Metres over the skin, and along it. */
 const BOOT = { over: 0.007, lip: 0.0095, tall: 0.15, lipTall: 0.016, foot: 0.004, ankle: 0.0085, toe: 0.032 } as const
 const CUFF = { over: 0.0035, tall: 0.034 } as const
-const POCKET = { from: 0.34, to: 0.62, half: 0.62, over: [0.001, 0.013], flap: 0.2, flapOver: 0.016 } as const
-const PAD = { above: 0.01, below: 0.12, half: 1.0, over: [0.002, 0.017] } as const
-const PATCH = { from: 0.24, tall: 0.07, half: 0.62, over: [0.0004, 0.002] } as const
+const POCKET = { from: 0.34, to: 0.62, half: 0.62, over: [CLEAR, 0.013], flap: 0.2, flapOver: 0.016 } as const
+const PAD = { above: 0.01, below: 0.12, half: 1.0, over: [CLEAR, 0.017] } as const
+const PATCH = { from: 0.24, tall: 0.07, half: 0.62, over: [CLEAR, 0.004] } as const
 /** `tilt`: how much lower its rim is for each metre behind the brow, down to over the nape. */
 const CAP = { over: 0.013, band: 0.045, peak: 0.07, peakHalf: 0.95, dip: 0.02, tilt: 0.27, pressed: 0.82 } as const
 const HELMET = { over: 0.032, below: 0.035, rim: 0.006, visor: { over: 0.058, half: 1.25, up: 0.06, down: 0.115 } } as const
@@ -53,6 +55,12 @@ const grown = (ring: Ring, by: number, y = ring.y): Ring => {
     return [x + ((x - cx) / far) * by, z + ((z - cz) / far) * by]
   })
   return { ...ring, y, breadth: ring.breadth + 2 * by, depth: ring.depth + 2 * by, outline, station: undefined }
+}
+
+/** A shell over the whole of a piece: `by` out all round and past both its ends, or its caps lie on the piece's own. */
+const sheathed = (rings: readonly Ring[], by: number): Ring[] => {
+  const last = rings.length - 1
+  return rings.map((ring, k) => grown(ring, by, ring.y + (k === 0 ? Math.sign(ring.y - rings[1]!.y) : k === last ? Math.sign(ring.y - rings[last - 1]!.y) : 0) * by))
 }
 
 /** The ring of a piece at height `y`, between the two it was drawn through. */
@@ -143,10 +151,11 @@ export const createUniform = (THREE: Three, mannequin: Mannequin, look: UniformL
     const shank = ringsOf(`knee${side}`, 'skin:shank'), end = shank[shank.length - 1]!.y, top = end + BOOT.tall
     const shaft = [top, top - BOOT.lipTall].map((y) => grown(ringAt(shank, y), BOOT.lip)).concat([0.985, 0.7, 0.4, 0.15, 0].map((s) => grown(ringAt(shank, end + (BOOT.tall - BOOT.lipTall) * s), BOOT.over)))
     if (!look.isBarefoot) {
-      shell(`knee${side}`, 'boot-shaft', shaft, leather)
+      // open below, where the leg's own cap is: the ankle's piece goes on from inside it
+      shell(`knee${side}`, 'boot-shaft', shaft, leather, { start: true, end: false })
       // the boot over the foot; its toe is one piece, not five
       const foot = childOf(`ankle${side}`, 'skin:foot'), footRings = foot.userData.rings as readonly Ring[]
-      const boot = shell(`ankle${side}`, 'boot', footRings.map((ring) => grown(ring, BOOT.foot)), leather)
+      const boot = shell(`ankle${side}`, 'boot', sheathed(footRings, BOOT.foot), leather)
       boot.rotation.copy(foot.rotation)
       // and round the ankle, from inside the shaft into the foot
       const calf = shank[shank.length - 1]!, drop = node(`knee${side}`).position.clone().sub(node(`ankle${side}`).position)
@@ -156,14 +165,14 @@ export const createUniform = (THREE: Three, mannequin: Mannequin, look: UniformL
       const [left, right, tip, back] = [Math.min(...each.map((r) => (r.cx ?? 0) - r.breadth / 2)), Math.max(...each.map((r) => (r.cx ?? 0) + r.breadth / 2)), Math.max(...each.map((r) => r.y)), Math.min(...each.map((r) => r.y))]
       const soleAt = Math.max(...each.map((r) => (r.cz ?? 0) + r.depth / 2))
       const tall = Math.max(BOOT.toe, last.depth * 0.8)
-      const cap = [[-0.25, 1, 1], [0.2, 1.02, 1], [0.5, 0.98, 0.96], [0.75, 0.86, 0.86], [0.92, 0.62, 0.7], [1, 0.3, 0.4]].map(([s, wide, high]): Ring => ({ y: back + (tip + 0.006 - back) * s!, breadth: (right - left + 2 * BOOT.foot) * wide!, depth: tall * high!, cx: (left + right) / 2, cz: soleAt - (tall * high!) / 2, shape: 2.6 }))
+      const cap = [[-0.25, 1, 1], [0.2, 1.02, 1], [0.5, 0.98, 0.96], [0.75, 0.86, 0.86], [0.92, 0.62, 0.7], [1, 0.3, 0.4]].map(([s, wide, high]): Ring => ({ y: back + (tip + 0.006 - back) * s!, breadth: (right - left + 2 * BOOT.foot) * wide!, depth: tall * high! + BOOT.foot, cx: (left + right) / 2, cz: soleAt + (BOOT.foot - tall * high!) / 2, shape: 2.6 }))
       shell(`toes${side}`, 'boot-toe', cap, leather).rotation.x = Math.PI / 2
       for (const toe of toes) toe.visible = false
     }
 
     const forearm = ringsOf(`forearm${side}`, 'skin:forearm'), wrist = forearm[forearm.length - 1]!.y
     if (look.isPlain) continue
-    shell(`forearm${side}`, 'cuff', [wrist + CUFF.tall, wrist + 0.001].map((y) => grown(ringAt(forearm, y), CUFF.over)), cloth)
+    shell(`forearm${side}`, 'cuff', [wrist + CUFF.tall, wrist + CLEAR].map((y) => grown(ringAt(forearm, y), CUFF.over)), cloth)
     const leg = side === 'L' ? thigh : thigh.map((ring): Ring => ({ ...ring, cx: -(ring.cx ?? 0), outline: undefined })), long = Math.abs(node(`knee${side}`).position.y - node(`hip${side}`).position.y)
     pad(`hip${side}`, 'pocket', leg, [-long * POCKET.to, -long * POCKET.from], lateral, POCKET.half, POCKET.over, cloth)
     pad(`hip${side}`, 'pocket-flap', leg, [-long * (POCKET.from + (POCKET.to - POCKET.from) * POCKET.flap), -long * POCKET.from + 0.004], lateral, POCKET.half + 0.03, [POCKET.over[0], POCKET.flapOver], cloth)
@@ -225,7 +234,7 @@ export const createUniform = (THREE: Three, mannequin: Mannequin, look: UniformL
       geometry.setIndex(index)
       tilted(geometry)
       put('head', 'cap-peak', geometry, gear)
-      if (patch) pad('head', 'cap-badge', [grown(ringAt(skull, low), CAP.over), grown(ringAt(skull, low + CAP.band), CAP.over)], [low + 0.008, low + CAP.band - 0.004], 0, 0.3, [0.001, 0.004], patch)
+      if (patch) pad('head', 'cap-badge', [grown(ringAt(skull, low), CAP.over), grown(ringAt(skull, low + CAP.band), CAP.over)], [low + 0.008, low + CAP.band - 0.004], 0, 0.3, [CLEAR, 0.004], patch)
     } else {
       const low = brow - HELMET.below, hard = material(look.gear ?? GEAR, 0.35), clear = material(0xbfd4dc, 0.1, { transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
       // open for the face: the front of the lowest rings is cut back to the brow
@@ -259,7 +268,8 @@ export const createUniform = (THREE: Three, mannequin: Mannequin, look: UniformL
   if (look.radio) mount('thoracic', 'radio', 0.62, node('clavicleL').position.y - 0.12, 0.046, [[new THREE.BoxGeometry(0.052, 0.1, 0.03), gear, [0, 0, 0]], [new THREE.CylinderGeometry(0.0045, 0.006, 0.12, 10), gear, [0.014, 0.108, 0]], [new THREE.CylinderGeometry(0.008, 0.008, 0.014, 12), gear, [-0.012, 0.056, 0]]])
   if (look.beltGear) {
     const belt = node('hipL').position.y + BELT_ABOVE_HIP
-    mount('pelvis', 'cuffs', 2.75, belt - 0.01, 0.02, [[new THREE.BoxGeometry(0.06, 0.08, 0.026), leather, [0, 0, 0]], [new THREE.BoxGeometry(0.064, 0.03, 0.031), leather, [0, 0.028, 0]]])
+    // the case's back clear of the belt's webbing under it
+    mount('pelvis', 'cuffs', 2.75, belt - 0.01, 0.022, [[new THREE.BoxGeometry(0.06, 0.08, 0.026), leather, [0, 0, 0]], [new THREE.BoxGeometry(0.064, 0.03, 0.031), leather, [0, 0.028, 0]]])
     mount('pelvis', 'flashlight', -2.75, belt - 0.03, 0.026, [[new THREE.CylinderGeometry(0.013, 0.013, 0.13, 14), gear, [0, 0, 0]], [new THREE.CylinderGeometry(0.018, 0.014, 0.035, 14), gear, [0, 0.075, 0]]])
   }
   return {

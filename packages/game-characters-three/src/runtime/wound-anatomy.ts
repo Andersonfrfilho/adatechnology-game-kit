@@ -4,6 +4,7 @@ import { LIMB_CUT_BITS, MISSING, cutOfLimb } from '@adatechnology/game-crowd'
 import type { Region } from '@adatechnology/game-crowd'
 
 import { LIMB_CUTS } from '../mannequin-gpu/bake'
+import { FLESH } from '../mannequin-gpu/decay'
 
 import type { THREE_NS, Three } from '../three'
 import { placeBone } from '../mannequin/anatomy/build'
@@ -17,8 +18,8 @@ const regions = [
   [MISSING.OPEN_CHEST, 'thoracic'],
 ] as const
 
-/** Clip the registered pieces in joint space. Each muscle has its own oblique end and closed cut surface. */
-export function woundGeometry(THREE: Three, skeleton: pure.Skeleton, loaded: LoadedAnatomy, joint: string) {
+/** Clip the registered pieces in joint space. Each muscle has its own oblique end and closed cut surface. `skin`: the baked body (`BakedMannequin.geometry`), for the flesh behind an open chest. */
+export function woundGeometry(THREE: Three, skeleton: pure.Skeleton, loaded: LoadedAnatomy, joint: string, skin: THREE_NS.BufferGeometry | null = null) {
   const chest = joint === 'thoracic', leg = joint.startsWith('hip')
   const mirror = joint.endsWith('R') ? -1 : 1
   const origin = new THREE.Vector3().fromArray(skeleton.reference, skeleton.index.get(joint)! * 3)
@@ -103,11 +104,34 @@ export function woundGeometry(THREE: Three, skeleton: pure.Skeleton, loaded: Loa
     layer: chest ? 'organ' : 'muscle', maps: chest ? maps : registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)),
     include: piece => include.test(piece.name),
   })) append(p.rest, p.triangles, false)
+  if (chest && skin) chestBed(THREE, skin, origin, triangle)
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3))
   geometry.computeVertexNormals()
   return geometry
+}
+
+/** Design values: how far past the hole the flesh behind the ribs goes (in its own radii), and how far under the skin it is there and in the middle (m). */
+const BED = { past: 1.5, rim: 0.008, deep: 0.07 } as const
+/**
+ * What lies behind the ribs of an open chest, or the ground showed through the body between two of them: the skin over the hole and round it, sunk into the body. Taken from the skin of the body itself,
+ * so its rim is under it on every build.
+ */
+function chestBed(THREE: Three, skin: THREE_NS.BufferGeometry, origin: THREE_NS.Vector3, triangle: (a: THREE_NS.Vector3, b: THREE_NS.Vector3, c: THREE_NS.Vector3, tint: THREE_NS.Color) => void): void {
+  const [place, opening, flesh] = [skin.getAttribute('position'), skin.getAttribute('gStump'), skin.getAttribute('gFlesh')]
+  const index = skin.getIndex()
+  if (!index) return
+  const outOf = (v: number): number =>
+    opening.getW(v) !== 2 || opening.getZ(v) <= 0 || flesh.getX(v) > FLESH.LOWER ? Infinity : Math.hypot(opening.getX(v), opening.getY(v)) / BED.past
+  const tint = new THREE.Color()
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    const outs = corners.map(outOf)
+    if (outs.some((out) => out > 1)) continue
+    const [a, b, c] = corners.map((v, n) => new THREE.Vector3().fromBufferAttribute(place, v).sub(origin).setZ(place.getZ(v) - origin.z - BED.rim - (BED.deep - BED.rim) * (1 - outs[n]! ** 2)))
+    triangle(a!, b!, c!, tint.set(0x46110f).multiplyScalar(0.5 + 0.5 * outs[0]!))
+  }
 }
 
 /** The torn end of what came off, and of the neck: which joint it moves with, what its limb runs to, and where along it. */
@@ -273,8 +297,8 @@ export function throatGeometry(THREE: Three, skeleton: pure.Skeleton) {
 /** What of a body's bits opens its flesh here: all but a broken bone, and the eyes, which the skin draws. */
 const TORN_OPEN = Object.entries(MISSING).reduce((bits, [name, bit]) => (/_BROKEN$|^EYE_/.test(name) ? bits : bits | bit), 0)
 
-/** Only damaged bodies submit instances. All bodies of a build share the same pieces. */
-export function createWounds(THREE: Three, scene: THREE_NS.Object3D, loaded: LoadedAnatomy) {
+/** Only damaged bodies submit instances. All bodies of a build share the same pieces. `skinOf`: the baked body of a build. */
+export function createWounds(THREE: Three, scene: THREE_NS.Object3D, loaded: LoadedAnatomy, skinOf: (skeleton: pure.Skeleton) => THREE_NS.BufferGeometry | null) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.78 })
   const batches = new Map<pure.Skeleton, Map<number, THREE_NS.InstancedMesh>>()
   const root = new THREE.Matrix4(), local = new THREE.Matrix4(), rotation = new THREE.Quaternion()
@@ -301,7 +325,7 @@ export function createWounds(THREE: Three, scene: THREE_NS.Object3D, loaded: Loa
         let mesh = group.get(key)
         if (!mesh || mesh.count === mesh.instanceMatrix.count) {
           const previous = mesh
-          mesh = new THREE.InstancedMesh(previous?.geometry ?? (end ? plugGeometry(THREE, skeleton, end) : key === THROAT ? throatGeometry(THREE, skeleton) : woundGeometry(THREE, skeleton, loaded, joint)), material, previous ? previous.count * 2 : 8)
+          mesh = new THREE.InstancedMesh(previous?.geometry ?? (end ? plugGeometry(THREE, skeleton, end) : key === THROAT ? throatGeometry(THREE, skeleton) : woundGeometry(THREE, skeleton, loaded, joint, skinOf(skeleton))), material, previous ? previous.count * 2 : 8)
           mesh.name = 'anatomy:' + joint
           mesh.count = previous?.count ?? 0
           mesh.frustumCulled = false

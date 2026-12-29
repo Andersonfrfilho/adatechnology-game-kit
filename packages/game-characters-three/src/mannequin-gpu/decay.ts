@@ -1,6 +1,5 @@
 import { BLOOD } from '@adatechnology/game-contracts'
 import type { THREE_NS, Three } from '../three'
-import type { BakedMannequin } from './bake'
 
 /**
  * A dead body's skin and clothes, for a kind of body drawn on the GPU: what lies on the surface is worked out per pixel in the body's rest pose, so it moves with the skin and costs no
@@ -76,7 +75,10 @@ const CLOSE_FIT = 0.12
 
 export type DecayUniforms = Readonly<Record<'gState' | 'gTone' | 'gFresh' | 'gDry' | 'gDecay' | 'gEyeL' | 'gEyeR' | 'gMouth' | 'gNeck' | 'gWristL' | 'gWristR' | 'gBareSkin' | 'gShirt' | 'gWounds', { value: unknown }>>
 
-export const decayUniformsOf = (THREE: Three, baked: BakedMannequin, decay: Decay): DecayUniforms => {
+/** What the decay reads of a baked body (`BakedMannequin`). */
+type DecayedBody = { readonly geometry: THREE_NS.BufferGeometry; readonly skin: THREE_NS.Color; readonly shirt: THREE_NS.Color | null; readonly landmarks: BodyLandmarks; readonly isWorn: boolean }
+
+export const decayUniformsOf = (THREE: Three, baked: DecayedBody, decay: Decay): DecayUniforms => {
   const { landmarks } = baked
   const draw = createDraw(decay.seed + 1)
   const position = baked.geometry.getAttribute('position') as THREE_NS.BufferAttribute

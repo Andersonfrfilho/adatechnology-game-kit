@@ -10,7 +10,7 @@ import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { THREE_NS, Three } from '../three'
 import { createLooseGun } from './loose-gun'
 import type { LooseGun } from './loose-gun'
-import { CORNERS_CUT, withoutCorners } from './mannequin-gunner'
+import { CORNERS_CUT, settleShieldBody, withoutCorners } from './mannequin-gunner'
 import type { GunnerGun, GunnerGuns, GunnerShield, GunnerShields } from './mannequin-gunner'
 import type { MannequinTarget } from './mannequin-target'
 
@@ -129,17 +129,14 @@ export const createArmedBody = (options: ArmedBodyOptions): ArmedBody => {
         mine.shieldRig?.apply(pose, posed, motion, share)
         mine.isPlaced = true
       },
-      slack: (pose) => mine.gunRig.slack(pose),
+      slack(pose) {
+        mine.gunRig.slack(pose)
+        mine.shieldRig?.slack(pose)
+      },
     })
   }
   const settle = (): void => {
-    const placed = held?.shield?.tool.placed
-    if (!placed || !held?.shield || !held.isPlaced) return
-    const root = held.shield.body.root as THREE_NS.Object3D
-    avatar.root.updateMatrixWorld()
-    root.position.copy(placed.offset).applyMatrix4(avatar.root.matrixWorld)
-    root.quaternion.copy(placed.quaternion).premultiply(avatar.root.getWorldQuaternion(turned))
-    root.updateMatrixWorld(true)
+    if (held?.shield && held.isPlaced) settleShieldBody(held.shield)
   }
   const letGo = (): void => {
     if (!held) return

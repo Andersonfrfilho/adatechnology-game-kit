@@ -67,9 +67,8 @@ export const createFleshMorsels = (THREE: Three, scene: THREE_NS.Object3D, capac
   const pieces = Array.from({ length: capacity }, (): Piece => ({ tear: null, age: 0, heldFor: 0, isHeld: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, turn: 0, spin: 0, size: 0 }))
   const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), way = new THREE.Quaternion(), euler = new THREE.Euler(), scale = new THREE.Vector3()
   let next = 0
-  const write = (n: number, size: number, tilt: number): void => {
-    const piece = pieces[n]!
-    mesh.setMatrixAt(n, matrix.compose(place.set(piece.x, piece.y, piece.z), way.setFromEuler(euler.set(tilt, piece.turn, tilt * 0.6)), scale.setScalar(size)))
+  const write = (n: number, size: number, tilt: number, x = pieces[n]!.x, y = pieces[n]!.y, z = pieces[n]!.z, turn = pieces[n]!.turn): void => {
+    mesh.setMatrixAt(n, matrix.compose(place.set(x, y, z), way.setFromEuler(euler.set(tilt, turn, tilt * 0.6)), scale.setScalar(size)))
     mesh.instanceMatrix.needsUpdate = true
   }
   const hide = (n: number): void => {
@@ -96,29 +95,24 @@ export const createFleshMorsels = (THREE: Three, scene: THREE_NS.Object3D, capac
     piece.vz = piece.vz / most + tz
     piece.vy = ty
   }
+  /**
+   * Let go of, its whole way is known (it meets nothing but the floor): thrown until it lands, then dragged to a stop. Worked out from its age, so it is the same at any frame rate; its place
+   * and its speed stay those it was let go with.
+   */
   const drop = (piece: Piece, n: number, tear: MorselTear, dt: number): void => {
     piece.age += dt
     if (piece.age > LASTS + SINKS) return hide(n)
     const rest = (tear.floor ?? 0) + piece.size * REST * 0.42
-    piece.vy -= FALLS * dt
-    piece.y += piece.vy * dt
-    const isDown = piece.y <= rest
-    if (isDown) {
-      piece.y = rest
-      piece.vy = 0
-      const keeps = Math.exp(-DRAGS * dt)
-      piece.vx *= keeps
-      piece.vz *= keeps
-    } else piece.turn += piece.spin * dt
-    piece.x += piece.vx * dt
-    piece.z += piece.vz * dt
-    if (piece.age <= LASTS && isDown && Math.hypot(piece.vx, piece.vz) < 0.01) {
-      if (piece.age > 3) return
-    }
-    const sunk = piece.y
-    piece.y -= (Math.max(0, piece.age - LASTS) / SINKS) * SINK_DEPTH
-    write(n, piece.size, isDown ? 0.08 : 0.5)
-    piece.y = sunk
+    const height = Math.max(0, piece.y - rest)
+    const lands = (piece.vy + Math.sqrt(piece.vy ** 2 + 2 * FALLS * height)) / FALLS
+    const isDown = piece.age >= lands
+    // it lies still: nothing to write until it sinks
+    if (piece.age > Math.max(3, lands + 2) && piece.age <= LASTS) return
+    const flown = Math.min(piece.age, lands)
+    const goes = flown + (isDown ? (1 - Math.exp(-DRAGS * (piece.age - lands))) / DRAGS : 0)
+    const sunk = (Math.max(0, piece.age - LASTS) / SINKS) * SINK_DEPTH
+    const y = (isDown ? rest : piece.y + piece.vy * flown - 0.5 * FALLS * flown ** 2) - sunk
+    write(n, piece.size, isDown ? 0.08 : 0.5, piece.x + piece.vx * goes, y, piece.z + piece.vz * goes, piece.turn + piece.spin * flown)
   }
 
   return {

@@ -1,8 +1,8 @@
 import type { ChestRim, ChestTear } from './chest-tear'
 import type { THREE_NS, Three } from '../three'
 
-/** Design values, metres: how deep the chest is open between its walls, the share of it over the belly (what is there is full), how far the flesh goes back under the skin, how much of the section it fills, and how much there. */
-const OPEN = { deep: 0.045, floor: 0.2, skirt: 0.035, within: 1.005, tucked: 0.95, along: 34, across: 14 } as const
+/** Design values, metres: how deep the chest is open between its walls, the share of it over the belly (what is there is full), how far the flesh goes back under the skin, how far its rim stays inside the skin's edge and how much of the section its skirt takes, steep enough not to lie along the skin over it (CLAUDE.md §13). */
+const OPEN = { deep: 0.045, floor: 0.2, skirt: 0.035, sunk: 0.0025, tucked: 0.4, along: 34, across: 14 } as const
 /** The ribs broken along the tear: their shares of the way down beside the breastbone, and what sticks out of each at the front and at the back. */
 const RIBS = [[0.3, 0.02, 0.012], [0.46, 0.011, 0.024], [0.62, 0.026, 0.015], [0.78, 0.014, 0.02], [0.93, 0.02, 0.01]] as const
 const RIB = { high: 0.0075, thick: 0.0048, root: 0.022, sides: 8 } as const
@@ -73,7 +73,7 @@ export function chestFleshGeometry(THREE: Three, { path }: ChestTear, rim: Chest
     const s = rim.from + (rim.to - rim.from) * (r / along)
     const { x, y, nx, ny } = on(s)
     const [back, front] = depths(s)
-    const [middle, half] = [(back + front) / 2, ((front - back) / 2) * OPEN.within]
+    const [middle, half] = [(back + front) / 2, (front - back) / 2 - OPEN.sunk]
     const wide = Math.min(1, half / 0.06)
     /** Past the corner: over the belly. */
     const over = Math.min(1, Math.max(0, (s * total - lengths[0]) / 0.04 + 0.6))

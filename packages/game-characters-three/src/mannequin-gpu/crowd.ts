@@ -12,9 +12,9 @@ import type { BakedMannequin, BakedWear } from './bake'
 import type { MannequinClothes } from '../mannequin/clothes'
 import type { JointCover } from '../mannequin/joint-skin'
 import { FULL_LEVEL_BUDGET, budgetFullLevel, createBudgetScratch, createSkinnedBatch } from './batch'
-import type { BatchView, MarkRay, SkinMark, SkinnedBatch } from './batch'
+import type { BatchView, SkinMark, SkinnedBatch } from './batch'
 import type { Decay } from './decay'
-import type { RestHit } from './rest-hit'
+import type { MarkRay, RestHit } from './rest-hit'
 
 /**
  * Many mannequins drawn on the GPU (spec of the hordes, 2026-12-20): batches per kind of body (a skeleton, its hair and its extra clips), each body a row of bones. A body is added once

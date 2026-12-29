@@ -434,6 +434,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   holder.add(tool.model)
   /** What the model is a child of: `holder` while the body works it, the wrist or the holster's socket while it is down (`slack`). */
   let carrier: THREE_NS.Object3D = holder
+  const torso = mannequin.nodes.get('thoracic')
   const fingerSlots = slotsUnder(workingSide, HAND)
   const onGrip = new Float64Array(fingerSlots.length)
   let hasGripped = false
@@ -636,8 +637,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     misses,
     closed: () => closed,
     slack(pose) {
-      const holster = tool.holstered ? socketsAt[0]?.socket : undefined
-      if (!tool.holstered && hasGripped) for (let i = 0; i < fingerSlots.length; i++) pose[fingerSlots[i]!] = onGrip[i]!
+      const holster = tool.holstered ? socketsAt[0]?.socket : tool.hung ? torso : undefined
+      if (!tool.holstered && !tool.hung && hasGripped) for (let i = 0; i < fingerSlots.length; i++) pose[fingerSlots[i]!] = onGrip[i]!
       const next = holster ?? wrist
       if (carrier === next) return
       carrier = next

@@ -103,6 +103,8 @@ export interface HeldTool {
   readonly goesWithHand?: boolean
   /** Put away in its holster or on its sling, out of the hands (a gun): a body that falls keeps it there (`HeldRig.slack`). */
   readonly holstered?: boolean
+  /** It hangs from its sling before the chest, out of the hand (a shield): a body that falls or goes over a wall has it on its trunk (`HeldRig.slack`). */
+  readonly hung?: boolean
   /**
    * After the arms are solved: what takes the support hand from where it was asked for to where its arm left it (the body's frame). What the tool keeps in that hand (a magazine on its
    * way) goes with it instead of floating where the hand should have been.

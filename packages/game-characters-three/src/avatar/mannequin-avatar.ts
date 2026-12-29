@@ -257,15 +257,15 @@ export const walkedBackwards = (moved: { readonly x: number; readonly z: number 
 export type AvatarHeld = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
-  readonly tool?: { readonly blade?: number; /** The legs' part in a blow of the whole body: not null, they are its own. */ readonly footwork?: object | null }
+  readonly tool?: { readonly blade?: number; /** The legs' part in a blow of the whole body: not null, they are its own. */ readonly footwork?: object | null } | null
   /** It leans the trunk in a blow of the player's own (the butt of a gun, the shield): the first-person view goes with the head, only not in jolts. */
   readonly steadyView?: boolean
   /** The body stands where this frame leaves it, its feet on the floor: what is held in the world goes where the hands are. */
   settled?(): void
   /** The body is down or lying and `apply` is not called: what is held goes on with the body (`HeldRig.slack`). */
   slack?(pose: Float64Array): void
-  /** The hand with something in it that cannot bear on a wall; null for neither, or for both. */
-  readonly fullHand?: 'L' | 'R' | null
+  /** The hand with something in it that cannot bear on a wall; null for neither. With both it goes over none. */
+  readonly fullHand?: 'L' | 'R' | 'both' | null
 }
 
 export type AvatarActionSource = (pose: Float64Array, dt: number) => { readonly weight: number; readonly lids: number; /** The arms are the action's, not the tool's: what is held stays in the hand and goes where that goes (a body seized drops its aim). */ readonly takesArms?: boolean }
@@ -438,7 +438,7 @@ export type MannequinAvatar = {
   setWounds(body: BodyCapabilities | null): void
   /** Shares of the healthy speeds with its wounds as they show now, for whoever walks it. */
   readonly woundSpeed: { readonly walk: number; readonly run: number }
-  /** A leg that hurts: from now on it walks sparing it (`pure.createLimpLayer`), slower, faster off that leg than off the other. Null: both carry it again. Eased in and out. */
+  /** A leg that hurts: from now on it walks sparing it (`pure.createLimpLayer`), slower, faster off that leg than off the other; wounds that change its gait (`wounds`) take its place. Null: both carry it again. Eased in and out. */
   spareLeg(limp: pure.Limp | null): void
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
   pitchRange(): { readonly down: number; readonly up: number }
@@ -909,6 +909,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The body as the tool last had its arms and trunk, and how far they have gone from there to the action's (`AvatarActionSource.takesArms`). */
   const toolArms = new Float64Array(skeleton.poseSize)
   let freed = 0
+  /** How far the move over a wall has the body turned out of its tool's bladed stance, square to the wall, 0..1: it goes back to the stance with the arms (`freed`). */
+  let squared = 0
   const vaults = createAvatarVaults(skeleton)
   let isVaulting = false
   let vaultedFor = 0
@@ -958,16 +960,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     woundedGaits.run = Math.max(woundedGaits.walk, PLAYER_GAITS.run * run)
     return woundedGaits
   }
-  /** The gaits its wounds leave, slower still while it spares a leg. */
+  /** The gaits its wounds leave, or the leg it spares: the slower of the two, for it limps once. */
   const gaitsNow = (): PlayerGaits => {
     const able = woundedNow()
     if (!sparing || limpWeight === 0) return able
     eased.side = sparing.side
     eased.share = sparing.share * limpWeight
     const phase = isGait(playing.id) && playing.compiled ? playing.time / playing.compiled.sequence.duration : null
-    limped.walk = able.walk * pure.limpSpeedOf(eased, 'walk', phase)
-    limped.run = able.run * pure.limpSpeedOf(eased, 'run', phase)
-    limped.crouchWalk = able.crouchWalk * pure.limpSpeedOf(eased, 'walk', phase)
+    limped.walk = Math.min(able.walk, PLAYER_GAITS.walk * pure.limpSpeedOf(eased, 'walk', phase))
+    limped.run = Math.min(able.run, PLAYER_GAITS.run * pure.limpSpeedOf(eased, 'run', phase))
+    limped.crouchWalk = Math.min(able.crouchWalk, PLAYER_GAITS.crouchWalk * pure.limpSpeedOf(eased, 'walk', phase))
     limped.backward = able.backward
     limped.sideways = able.sideways
     return limped
@@ -1772,7 +1774,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     lensRoom.step(seenEye(lensEye), camera, around, dt, hold !== null)
   }
   /** The yaw the body is drawn at this frame; a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame). */
-  const drawnFacing = (isLying: boolean): number => (heldYaw ?? mannequin.root.rotation.y) - (held && !isLying && !downSource ? held.tool?.blade ?? 0 : 0)
+  const drawnFacing = (isLying: boolean): number => (heldYaw ?? mannequin.root.rotation.y) - (held && !isLying && !downSource ? stanceTurn() : 0)
+  const stanceTurn = (): number => (held?.tool?.blade ?? 0) * (1 - squared)
   return {
     root: mannequin.root,
     sex: options.sex,
@@ -1791,7 +1794,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (next) sparing = next
     },
     prone: () => proneNow,
-    vault: vaults,
+    vault: (wall) => (held?.fullHand === 'both' ? null : vaults(wall)),
     // its own arms are seen from its eyes and throw its blows: the page's first-person arms stay hidden while it is worn
     ownArms: true,
     pitchRange: () => pitchLimits,
@@ -1903,12 +1906,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         vaultedFor += dt
         fight.step(dt, false)
         vaulting.sample(state.vault!.time, target)
-        if (held?.fullHand) tuckArm(skeleton, target, held.fullHand, 1)
+        for (const side of ['L', 'R'] as const) if (held?.fullHand === side || held?.fullHand === 'both') tuckArm(skeleton, target, side, 1)
         const w = smoothstep(Math.min(1, vaultedFor / VAULT_BLEND))
         for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
         held?.slack?.(pose)
+        // beyond the wall the arms and the stance go back to the tool from where the move leaves them
+        freed = 1
+        squared = Math.max(squared, w)
+        mannequin.root.rotation.y = drawnFacing(false)
         pure.poseSkeleton(skeleton, pose, posed, false)
         mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
+        held?.settled?.()
         mannequin.setEyelids(0)
         paceViewEye(0, false)
         readEye(eyeAt)
@@ -2051,7 +2059,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         pure.samplePose(side, (playing.time / playing.compiled.sequence.duration + sideOffset) * side.sequence.duration, sidePose)
         for (let k = 0; k < target.length; k++) target[k] = target[k]! + (sidePose[k]! - target[k]!) * sideWeight
       }
-      limpWeight = Math.min(1, Math.max(0, limpWeight + ((isLimping ? dt : -dt) / LIMP_EASE)))
+      limpWeight = Math.min(1, Math.max(0, limpWeight + ((isLimping && !limps ? dt : -dt) / LIMP_EASE)))
+      // (a body whose wounds have a gait of their own limps by that one: the two together threw the feet about)
       // on its feet only: laid into the clip, so a change of clip fades from the limp it had to the one it has
       if (sparing && limpWeight > 0 && !air?.committed && !move && (isGait(playing.id) || playing.id === 'idle')) layLimp(target, sparing, isGait(playing.id) && playing.compiled ? playing.time / playing.compiled.sequence.duration : null, smoothstep(limpWeight))
       const w = smoothstep(fade)
@@ -2206,6 +2215,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         if (!coming) layShove()
       }
       freed = held?.slack ? Math.min(1, Math.max(0, freed + (takesArms ? dt : -dt) / ARMS_FREED)) : 0
+      squared = Math.min(squared, smoothstep(freed))
       const isFreed = freed > 0 && !isLying && !downSource
       if (isFreed) {
         const w = smoothstep(freed)
@@ -2261,7 +2271,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const isStanding = choice.id === 'idle' || choice.id === 'crouch_idle'
         footingFrame.x = root.position.x
         footingFrame.z = root.position.z
-        footingFrame.yaw = root.rotation.y - (holds?.tool?.blade ?? 0)
+        footingFrame.yaw = root.rotation.y - stanceTurn()
         footingView.mode = kneels ? 'kneels' : isOnBody ? 'down' : !isFree ? 'other' : isStanding ? (options.steps ? 'stands' : 'other') : 'walks'
         footingView.crouched = choice.id.startsWith('crouch')
         if (kneelAt) footingView.knee = kneelAt.side

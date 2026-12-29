@@ -50,7 +50,7 @@ const LIP_WIDTH = { upper: 0.96, lower: 0.92 } as const
 /** How a lip thins out to its corner (`full`: how far out it keeps its height; `ends`: how sharp the corner is) and the dip of the upper one's bow, a share of its height, and its half breadth (drawing ratios). */
 const LIP_SHAPE = { full: 1.9, ends: 1.1, bow: 0.2, bowHalf: 0.14 } as const
 /** The lip's mesh: `inside` how deep it goes into the mouth, in its own depths; `corner`: the last column stops this near the corner. */
-const LIP_MESH = { columns: 23, rows: 8, inside: 0.5, corner: 0.985 } as const
+const LIP_MESH = { columns: 23, rows: 8, inside: 0.5, corner: 0.985, clear: 0.0025 } as const
 const FACE_SQUARENESS = 0.72
 /** The share of the hinge-to-mouth drop below the jaw line over which the cheek's skin goes from staying with the skull to following the jaw (a drawing ratio). */
 const CHEEK_STRETCH = 0.75
@@ -573,8 +573,10 @@ export const createFace = (input: FaceInput) => {
           const tapers = (1 - Math.abs(u) ** LIP_SHAPE.full) ** LIP_SHAPE.ends
           const bow = up > 0 ? 1 - LIP_SHAPE.bow * Math.exp(-((u / LIP_SHAPE.bowHalf) ** 2)) : 1
           const rise = up * share * height * tapers * bow
+          // inside the mouth it goes behind the cavity's wall, which runs straight back from the line they meet on, and off it
+          const off = row === 0 ? up * LIP_MESH.clear * tapers : 0
           // on the skin at its border, wherever that lies there
-          points.push(x, rise, frontAt(yMouth + rise, x) - frontAt(y, 0) + out * depth * tapers)
+          points.push(x, rise + off, frontAt(yMouth + rise, x) - frontAt(y, 0) + out * depth * tapers)
         }
       }
       for (let row = 0; row + 1 < rows; row++) for (let k = 0; k + 1 < columns; k++) {

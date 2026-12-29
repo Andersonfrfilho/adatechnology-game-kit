@@ -30,7 +30,7 @@ const BELT = { height: 0.044, inner: 0.002, outer: 0.0065, color: 0x17181a } as 
 /** How far a plate carrier stands off the flank it is worn on, metres: only its cummerbund is there (`VEST.girth`). */
 export const VEST_AT_FLANK = 0.0065
 /** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres (no more than `ofTrunk` of the way to the belt: a short trunk takes a smaller plate, or it stands on the thighs of a squat); the plates' half breadth as an angle about the trunk; the layers off the skin. */
-const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0318, half: 0.58 }, color: 0x3a3f33, dark: 0x2b2f27, /** The letters across it, metres: how far under its top, how tall, their half breadth (radians) and how far they stand out. */ label: { high: 0.062, tall: 0.05, half: 0.56, outer: 0.0335 } } as const
+const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, columns: 25, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0342, columns: 21 }, color: 0x3a3f33, dark: 0x2b2f27, /** The letters across it, metres: how far under its top, how tall, how many of the plate's columns across and how far they stand out. */ label: { high: 0.062, tall: 0.05, columns: 19, outer: 0.0385 } } as const
 /**
  * A sling over the shoulders, metres: half its breadth; its layers off the skin (`overVest` more over a vest's straps); where it leaves the body, radians from straight ahead; how high over the
  * joint of the neck its middle runs `before` the collar bones, at the `side` and `behind`; the heights the skin is read at.
@@ -84,7 +84,7 @@ const hullRadius = (hull: readonly Point[], center: Point, a: number): number =>
 }
 
 /** A band: every section is its four corners in turn (under and over at one edge, over and under at the other). `drawn`: the corner each vertex is, counted along the sections. */
-type Wall = { readonly geometry: THREE_NS.BufferGeometry; readonly sections: readonly (readonly THREE_NS.Vector3[])[]; readonly drawn: readonly number[]; /** Webbing on a stiff piece, which goes with the skin all the same. */ readonly isSoft?: boolean; /** A thin band drawn round the body itself: a hanging arm lies on it as on the flank, the trunk it goes round has its thickness already. */ readonly isOnSkin?: boolean }
+type Wall = { readonly geometry: THREE_NS.BufferGeometry; readonly sections: readonly (readonly THREE_NS.Vector3[])[]; readonly drawn: readonly number[]; /** Webbing on a stiff piece, which goes with the skin all the same. */ readonly isSoft?: boolean; /** A thin band drawn round the body itself: a hanging arm lies on it as on the flank, the trunk it goes round has its thickness already. */ readonly isOnSkin?: boolean; /** Sewn on a stiff piece: its sections lie on that one's columns, from `column` on, and go where those go, not with the skin. */ readonly sewn?: { readonly on: Wall; readonly column: number } }
 
 /** A band from the sections of a wall. Each side is its own strip, so the edges stay sharp. */
 const wallOf = (THREE: Three, sections: readonly (readonly THREE_NS.Vector3[])[], closed: boolean): Wall => {
@@ -227,7 +227,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
     root.traverse((node) => void ((node as THREE_NS.Mesh).isMesh && on.test(node.name) && skins.push(node as THREE_NS.Mesh)))
     group.updateWorldMatrix(true, false)
     // the two edges of each section, from the skin's side out
-    const edges = walls.flatMap(({ sections, isSoft }) => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]!, isFlat: isStiff && !isSoft }))))
+    const edges = walls.flatMap(({ sections, isSoft, sewn }) => sewn ? [] : sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]!, isFlat: isStiff && !isSoft }))))
     const holds = holdsOn(THREE, {
       meshes: skins,
       points: edges.map(({ under }) => root.localToWorld(under.clone())),
@@ -238,7 +238,14 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
     const held = edges.flatMap(({ under, over, isFlat }, i) => (holds[i] ? [{ hold: holds[i], isFlat, under, over, stood: under.clone(), thick: over.clone().sub(under), way: over.clone().sub(under).normalize() }] : []))
     const drawnOn = [...new Set(held.map(({ hold }) => hold.mesh))].map((mesh) => ({ mesh, version: -1 }))
     const point = new THREE.Vector3(), out = new THREE.Vector3()
-    const pushed = isStiff ? pushedOut(group, walls, skins.filter(({ name }) => name === LOWER_SKIN)) : null
+    const pushed = isStiff ? pushedOut(group, walls.filter(({ sewn }) => !sewn), skins.filter(({ name }) => name === LOWER_SKIN)) : null
+    // how far up its column of the piece under it each corner of what is sewn on is
+    const ridden = walls.flatMap(({ sections, sewn }) => sewn ? sections.flatMap((section, i) => {
+      const under = sewn.on.sections[sewn.column + i]!
+      const [low, high] = [under[0]!, under[3]!], [lowStood, highStood] = [low.clone(), high.clone()]
+      const up = highStood.clone().sub(lowStood)
+      return section.map((corner) => ({ corner, stood: corner.clone(), low, high, lowStood, highStood, share: out.subVectors(corner, lowStood).dot(up) / up.lengthSq() }))
+    }) : [])
     const ends = walls.flatMap(({ sections }) => sections.map((section) => {
       const [low, high] = [section[1]!.clone(), section[2]!.clone()]
       return { section, low, across: high.clone().sub(low), middle: low.clone().add(high).multiplyScalar(0.5) }
@@ -273,6 +280,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
         over.copy(under).add(thick)
       }
       pushed?.()
+      for (const { corner, stood, low, high, lowStood, highStood, share } of ridden) corner.copy(stood).add(out.subVectors(low, lowStood).multiplyScalar(1 - share)).add(point.subVectors(high, highStood).multiplyScalar(share))
       for (const { geometry, sections, drawn } of walls) {
         const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
         for (let i = 0; i < drawn.length; i++) {
@@ -330,30 +338,32 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
     vest() {
       const { top, bottom } = plateHeights(root, nodes)
       const chest = outlineOf(mannequin, [0, 0], span(bottom, top, 9), TRUNK)
-      const front = span(-VEST.half, VEST.half, 25), back = front.map((a) => a + Math.PI)
+      const front = span(-VEST.half, VEST.half, VEST.columns), back = front.map((a) => a + Math.PI)
+      // what is sewn on a plate is cut at the plate's own columns: between others its chords cross the plate's
+      const sewnOn = (middle: number, columns: number): number[] => front.slice((VEST.columns - columns) / 2, (VEST.columns + columns) / 2).map((a) => a + middle)
       // the upper corners are cut away for the arms, and the plates are as wide as a medium ballistic plate (docs/referencias-tecnicas.md)
       const cornerCut = (middle: number) => (a: number): number => Math.max(0, (Math.abs(a - middle) - VEST.corner[0]) / (VEST.half - VEST.corner[0])) * VEST.corner[1]
       const main = cloth(look.vest?.color ?? VEST.color), dark = cloth(look.vest?.dark ?? VEST.dark)
       const girthLow = bottom + 0.02
-      const pieces: (readonly [Wall, THREE_NS.Material])[] = [
-        [ringOf(chest, [0, 0], front, VEST.plate, [bottom, top], false, cornerCut(0)), main],
-        [ringOf(chest, [0, 0], back, VEST.plate, [bottom, top], false, cornerCut(Math.PI)), main],
-      ]
+      const plates = ([[0, front], [Math.PI, back]] as const).map(([middle, angles]) => ({ middle, wall: ringOf(chest, [0, 0], angles, VEST.plate, [bottom, top], false, cornerCut(middle)) }))
+      const pieces: (readonly [Wall, THREE_NS.Material])[] = plates.map(({ wall }) => [wall, main])
+      const sewnTo = (plate: (typeof plates)[number], columns: number, offs: readonly [number, number], heights: readonly [number, number]): Wall =>
+        ({ ...ringOf(chest, [0, 0], sewnOn(plate.middle, columns), offs, heights, false), sewn: { on: plate.wall, column: (VEST.columns - columns) / 2 } })
       // the cummerbund is webbing drawn round the body: it takes the outline of each height, row by row, and not the box the plates stand on
       const levels = span(girthLow, girthLow + VEST.girthTall, VEST.girthRows + 1)
       const outlines = levels.map((y) => outlineOf(mannequin, [0, 0], [y - 0.012, y, y + 0.012], TRUNK))
       for (let row = 0; row < VEST.girthRows; row++) pieces.push([{ ...ringOf(outlines[row]!, [0, 0], all, VEST.girth, [levels[row]!, levels[row + 1]!], true, undefined, outlines[row + 1]!), isSoft: true, isOnSkin: true }, dark])
-      const { rows, tall, every, outer, half } = VEST.webbing
+      const { rows, tall, every, outer, columns } = VEST.webbing
       for (let row = 0; row < rows; row++) {
         const low = bottom + 0.03 + row * every
         // each starts inside the plate and stands out of it by its own thickness
-        for (const middle of [0, Math.PI]) pieces.push([ringOf(chest, [0, 0], span(middle - half, middle + half, 21), [VEST.plate[1] - 0.004, outer], [low, low + tall], false), dark])
+        for (const plate of plates) pieces.push([sewnTo(plate, columns, [VEST.plate[1] - 0.004, outer], [low, low + tall]), dark])
       }
       if (look.vest?.label) {
         // over the top row of the webbing, so that it is read with the magazines on
-        const { high, tall: lettersTall, half: lettersHalf, outer: lettersOut } = VEST.label, count = 21
-        for (const middle of [0, Math.PI]) {
-          const wall = ringOf(chest, [0, 0], span(middle - lettersHalf, middle + lettersHalf, count), [VEST.plate[1] - 0.002, lettersOut], [top - high - lettersTall, top - high], false)
+        const { high, tall: lettersTall, columns: count, outer: lettersOut } = VEST.label
+        for (const plate of plates) {
+          const wall = sewnTo(plate, count, [VEST.plate[1] - 0.0015, lettersOut], [top - high - lettersTall, top - high])
           // the outer face is the second strip of the wall: its low edge, then its high one, section by section
           const uv = new Float32Array(wall.drawn.length * 2)
           for (let i = 0; i < count; i++) uv.set([i / (count - 1), 0, i / (count - 1), 1], (count * 2 + i * 2) * 2)

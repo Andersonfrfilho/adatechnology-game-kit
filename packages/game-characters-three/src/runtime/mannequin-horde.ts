@@ -6,7 +6,7 @@ import type { Vec3 } from '@adatechnology/game-contracts'
 
 import { defaultHairOf } from '../mannequin'
 import type { HairStyle, MannequinColors } from '../mannequin'
-import { MARKS_PER_BODY, createMannequinCrowd } from '../mannequin-gpu'
+import { MARKS_PER_BODY, bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, CrowdLook, CrowdSolve, MannequinClothes, MannequinCrowd, MarkRay, SkinMark } from '../mannequin-gpu'
 import { CROSS_FADE, naturalSpeedOf } from '../avatar/mannequin-avatar'
 import type { AvatarActionSource } from '../avatar/mannequin-avatar'
@@ -1144,11 +1144,15 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const hadLost = new Uint32Array(crowd.store.capacity)
   const lostBy = new Float64Array(crowd.store.capacity)
   let wounds: ReturnType<typeof createWounds> | undefined
+  const skinOf = (skeleton: pure.Skeleton): THREE_NS.BufferGeometry | null => {
+    const kind = [...kinds, ...civilianKinds].find((one) => one.skeleton === skeleton)
+    return kind ? (bakeOf(THREE, skeleton, kind.crowdLook).baked?.geometry ?? null) : null
+  }
   let warming: Promise<void> | null = null
   const warm = (): Promise<void> =>
     (warming ??= Promise.all([
       crowd.pack?.types.some(t => t.traits?.limbCombat) && loadAnatomy().then(loaded => {
-        if (alive) wounds = createWounds(THREE, scene, loaded)
+        if (alive) wounds = createWounds(THREE, scene, loaded, skinOf)
       }),
       ...kinds.map((kind) => Promise.all([gpu.warm(kind.skeleton, kind.crowdLook).then(() => sampleKind(kind)), fallOfKind(kind)]).then(() => riseAsDead(kind))),
       ...civilianKinds.map((kind) => gpu.warm(kind.skeleton, kind.crowdLook).then(() => sampleKind(kind, true))),

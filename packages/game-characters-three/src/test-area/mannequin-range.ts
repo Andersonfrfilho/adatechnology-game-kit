@@ -413,10 +413,11 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   /** Every gun made again as it is now (one picked, a colour, another holster): those the room has in hand are in the hands. */
   const wearGuns = (): boolean => {
-    const main = gunIn('main')
-    if (!gunner || !main) return false
-    const second = gunIn('second'), third = gunIn('third')
-    const isMade = gunner.carry({ main, ...(second ? { second } : {}), ...(third ? { third } : {}) })
+    if (!gunner) return false
+    // with no gun of its own the hand weapon is still the hand's, or gone from it
+    const main = gunIn('main'), hasTool = main !== undefined || gunner.wielded !== ''
+    const second = hasTool ? gunIn('second') : undefined, third = hasTool ? gunIn('third') : undefined
+    const isMade = gunner.carry({ ...(main ? { main } : {}), ...(second ? { second } : {}), ...(third ? { third } : {}) })
     if (missing !== '') gunner.lose(true)
     for (const off of [false, true]) {
       const tool = handToolOf(slotOf(off))
@@ -425,7 +426,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       gunner.fitted(partsOf(tool, off), off, true)
     }
     const { bench } = host!
-    bench?.patch('pair', { value: Boolean(second?.inHand && second.weapon === main.weapon) })
+    bench?.patch('pair', { value: Boolean(second?.inHand && second.weapon === main?.weapon) })
     bench?.patch('shield', { value: gunner.shield !== null })
     bench?.patch('second_pistol', { value: carried.second || NO_GUN })
     bench?.patch('third_pistol', { value: carried.third || NO_GUN })
@@ -632,7 +633,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     isSecondLost = false
     dropLoose()
     before?.dispose()
-    if (!carried.main && !BARE_HANDS.has(weapon)) carried.main = weapon
+    if (!BARE_HANDS.has(weapon) && !gunner.wield(weapon) && !carried.main) carried.main = weapon
     wearGuns()
   }
   /** Its own safety does not let it be done, and the player is told why. */

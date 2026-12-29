@@ -11,7 +11,7 @@ import { chestFleshGeometry } from './chest-flesh'
 import { HELD_SIDE, chestRimOf } from './chest-tear'
 import type { BakedMannequin } from './bake'
 import { restHitOf } from './rest-hit'
-import type { RestHit } from './rest-hit'
+import type { MarkRay, RestHit } from './rest-hit'
 
 const { BONE_FLOATS, BONE_TEXELS } = skinning
 
@@ -114,8 +114,6 @@ export type SkinMark = { readonly x: number; readonly y: number; readonly z: num
 export const MARKS_PER_BODY = 16
 /** Radius (m) from which a mark is torn flesh and not a hole, and at which it is all of it. Design values. */
 export const TORN_MARK = { from: 0.056, whole: 0.07 } as const
-/** A line that meets a body (world, `direction` a unit). */
-export type MarkRay = { readonly origin: readonly [number, number, number]; readonly direction: readonly [number, number, number]; readonly radius: number }
 
 /** The parts that tear off along a limb. */
 const LIMB_PARTS = MISSING.SKULL | MISSING.ARM_L | MISSING.ARM_R | MISSING.LEG_L | MISSING.LEG_R

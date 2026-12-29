@@ -29,6 +29,12 @@ describe('the struggle of a person held', () => {
     expect(apart).toBeGreaterThan(20)
     expect(other).toBeGreaterThan(20)
   })
+  it('pushes from rest to rest, never at a jerk', () => {
+    const [elbows, steps]: [number[], number[]] = [[], []]
+    run(3, () => elbows.push(elbow('L')))
+    elbows.forEach((now, k) => k > 0 && steps.push(now - elbows[k - 1]!))
+    expect(Math.max(...steps.slice(1).map((step, k) => Math.abs(step - steps[k]!)))).toBeLessThan(2)
+  })
   it('hands the body back when it is over', () => {
     struggle.end()
     run(1)
@@ -70,12 +76,17 @@ describe('held from behind', () => {
       const pose = pure.createPose(skeleton)
       for (let n = 0; n < 40; n++) action!(pose, 1 / 60)
       let before = at(pose, `elbow${side}`)
+      const limits = pure.limitsOf(skeleton)
       const lands = struggle.breakBack(side)
       let farthest = Infinity
       let landed = Infinity
       let jumped = 0
       for (let time = 1 / 60; time <= lands + 0.15; time += 1 / 60) {
         action!(pose, 1 / 60)
+        for (let slot = 0; slot < pose.length; slot++) {
+          expect(pose[slot]!).toBeLessThanOrEqual(limits.max[slot]! + 1e-6)
+          expect(pose[slot]!).toBeGreaterThanOrEqual(limits.min[slot]! - 1e-6)
+        }
         const now = at(pose, `elbow${side}`)
         jumped = Math.max(jumped, Math.hypot(...now.map((one, n) => one - before[n]!)))
         before = now

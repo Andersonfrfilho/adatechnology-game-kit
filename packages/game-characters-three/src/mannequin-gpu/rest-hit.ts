@@ -1,5 +1,7 @@
 import type { THREE_NS } from '../three'
-import type { MarkRay } from './batch'
+
+/** A line that meets a body (world, `direction` a unit). */
+export type MarkRay = { readonly origin: readonly [number, number, number]; readonly direction: readonly [number, number, number]; readonly radius: number }
 
 type Point = readonly [number, number, number]
 /** A point of the skin: in the world as the body is posed, and in the body's rest pose. */

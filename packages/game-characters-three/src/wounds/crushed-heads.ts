@@ -13,10 +13,13 @@ const SINKS = 3
 const SINK_DEPTH = 0.08
 const TINTS = { skin: 0x76604c, hair: 0x1c1511, meat: 0x5c100e, bone: 0xc9b894, brain: 0x9a6a62 } as const
 
+/** How far over the mass's surface under it the middle of a piece stands, metres. */
+const SEAT = { plate: 0.0025, lump: 0.004 } as const
+
 type Tint = keyof typeof TINTS | 'blood'
 /** A plate of the skull: where it stands in the mass, how it leans and turns, and its size. */
 const SHARDS: readonly (readonly [x: number, z: number, lean: number, turn: number, size: number])[] = [
-  [0.05, 0.03, 0.9, 0.4, 0.05], [-0.06, 0.02, 1.1, 2.3, 0.042], [0.01, -0.07, 0.7, 4.1, 0.055], [0.09, -0.03, 0.35, 5.2, 0.036], [-0.03, 0.09, 0.5, 1.2, 0.045],
+  [0.06, 0.035, 0.9, 0.4, 0.05], [-0.06, 0.02, 1.1, 2.3, 0.042], [0.01, -0.07, 0.7, 4.1, 0.055], [0.09, -0.03, 0.35, 5.2, 0.036], [-0.03, 0.09, 0.5, 1.2, 0.045],
   [-0.1, -0.05, 0.25, 3.3, 0.034], [0.03, 0.12, 0.2, 0.2, 0.03], [-0.02, 0, 1.3, 2.9, 0.038],
 ]
 const LUMPS: readonly (readonly [x: number, z: number, size: number])[] = [[0.02, 0.02, 0.042], [-0.035, -0.03, 0.036], [0.055, -0.055, 0.026], [-0.07, 0.06, 0.022], [0.11, 0.06, 0.018]]
@@ -53,6 +56,13 @@ const crushedGeometry = (THREE: Three): THREE_NS.BufferGeometry => {
     at.setXYZ(k, x * LONG * spread, Math.max(0, y) * FLAT * (0.55 + 0.75 * rough * far) + 0.002, z * WIDE * spread)
   }
   mass.computeVertexNormals()
+  // what stands in the mass is seated on its surface there, not at one height: where the two ran nearly level they flickered (CLAUDE.md §13)
+  const surface = new THREE.Mesh(mass.clone())
+  const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0))
+  const topAt = (x: number, z: number): number => {
+    down.ray.origin.set(x, 1, z)
+    return down.intersectObject(surface)[0]?.point.y ?? 0
+  }
   add(mass, (x, _y, z) => {
     const far = Math.hypot(x / LONG, z / WIDE), rough = roughAt(x * 1.7, z * 1.4)
     if (far < 0.5 + 0.3 * rough) tint.copy(colors.meat).lerp(colors.blood, 0.6 * rough)
@@ -62,15 +72,16 @@ const crushedGeometry = (THREE: Three): THREE_NS.BufferGeometry => {
   for (const [x, z, lean, round, size] of SHARDS) {
     const plate = new THREE.CylinderGeometry(size, size * 0.8, 0.005, 5, 1)
     plate.scale(1, 1, 0.62)
-    plate.applyMatrix4(turn.makeRotationFromEuler(way.set(lean, round, 0, 'YXZ')).setPosition(x, FLAT * 0.55 + size * 0.45 * Math.sin(lean), z))
+    plate.applyMatrix4(turn.makeRotationFromEuler(way.set(lean, round, 0, 'YXZ')).setPosition(x, topAt(x, z) + SEAT.plate + size * 0.45 * Math.sin(lean), z))
     add(plate, (px, py) => void tint.copy(colors.bone).lerp(colors.blood, py < FLAT ? 0.75 : 0.18 + 0.3 * roughAt(px * 3, py * 5)))
   }
   for (const [x, z, size] of LUMPS) {
     const lump = new THREE.IcosahedronGeometry(size, 2)
     lump.scale(1, 0.5, 0.8)
-    lump.translate(x, FLAT * 0.6, z)
+    lump.translate(x, topAt(x, z) + SEAT.lump, z)
     add(lump, (px, _py, pz) => void tint.copy(colors.brain).lerp(colors.blood, 0.25 + 0.55 * roughAt(px * 4, pz * 4)))
   }
+  surface.geometry.dispose()
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
