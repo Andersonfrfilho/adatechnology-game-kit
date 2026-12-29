@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import { REVOLVERS } from './support/revolvers'
 
 const FRAME = 1 / 60
 /** What a hand may be off the gun it has hold of while two bodies pull at it, metres; and one simply on its grip. */
@@ -87,10 +88,12 @@ const scene = (weapon: string, side: Side = 'R', chance = 0, cameraMode: 'first'
   return { gunner, target, disarmer, heard, step, until, send, side, loose: () => loose }
 }
 
+/** Cases that fail today (spec 032, evidence.md, T2.2): the list only goes down, and `it.fails` speaks up when one starts to pass. */
+const PENDING: readonly string[] = ['revolver_38', 'taurus_82']
+
 describe.each(['pistol', 'remington_870'] as const)('a gun taken from the hands: %s', (held) => {
   const own = held === 'pistol' ? 'glock_17' : held
-  const taken: ReadonlyArray<readonly [string, Side]> = held === 'pistol' ? [['glock_17', 'R'], ['glock_19', 'L'], ['desert_eagle_mark_xix', 'R'], ['colt_python', 'R']] : [['remington_870', 'R'], ['remington_870', 'L']]
-  it.each(taken)('%s in the %s hand: seized by the barrel, pulled about, wrested and held by the one who took it', { timeout: 110000 }, (weapon, side) => {
+  const seized = (weapon: string, side: Side): void => {
     const { gunner, disarmer, heard, until, send, step } = scene(weapon, side)
     send('seize')
     until(() => heard.includes('seized'), 420)
@@ -129,7 +132,10 @@ describe.each(['pistol', 'remington_870'] as const)('a gun taken from the hands:
     expect(disarmer.reach.gun!.R.positionError).toBeLessThan(ON_GRIP)
     expect(disarmer.reach.gun!.L.positionError).toBeLessThan(ON_GRIP)
     expect(heard).toEqual(['seized', 'taken'])
-  })
+  }
+  const SEIZED: ReadonlyArray<readonly [string, Side]> = held === 'pistol' ? [['glock_17', 'R'], ['glock_19', 'L'], ['desert_eagle_mark_xix', 'R'], ...REVOLVERS.map((id) => [id, 'R'] as const)] : [['remington_870', 'R'], ['remington_870', 'L']]
+  if (held === 'pistol') it('every pending weapon is one of the cases', () => expect(PENDING.filter((id) => !SEIZED.some(([weapon]) => weapon === id))).toEqual([]))
+  for (const [weapon, side] of SEIZED) (PENDING.includes(weapon) ? it.fails : it)(`${weapon} in the ${side} hand: seized by the barrel, pulled about, wrested and held by the one who took it`, { timeout: 110000 }, () => seized(weapon, side))
   it('is kept by pulling it back, and he goes back to where he stood', { timeout: 60000 }, () => {
     const { gunner, target, disarmer, heard, until, send } = scene(own)
     const stood = target.avatar.root.position.clone()
@@ -145,8 +151,11 @@ describe.each(['pistol', 'remington_870'] as const)('a gun taken from the hands:
     expect(gunner.reach!.R.positionError).toBeLessThan(ON_GRIP)
     expect(target.avatar.root.position.distanceTo(stood)).toBeLessThan(0.05)
   })
-  it.each([[-0.12, 0.42], [0.5, 0.3], [0.1, 0.3]] as const)('knocked out of the hand it falls to the ground, and is picked up from there, %s to the left and %s ahead', { timeout: 60000 }, (x, z) => {
-    const { gunner, heard, until, send, loose, step } = scene(own)
+  it.each([
+    ...([[-0.12, 0.42], [0.5, 0.3], [0.1, 0.3]] as const).map(([x, z]) => [own, x, z] as const),
+    ...(held === 'pistol' ? REVOLVERS.map((id) => [id, -0.12, 0.42] as const) : []),
+  ])('%s knocked out of the hand falls to the ground, and is picked up from there, %s to the left and %s ahead', { timeout: 60000 }, (weapon, x, z) => {
+    const { gunner, heard, until, send, loose, step } = scene(weapon)
     send('knock')
     until(() => heard.includes('dropped'), 420)
     until(() => loose()!.still, 240)

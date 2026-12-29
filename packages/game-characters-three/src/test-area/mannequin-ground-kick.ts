@@ -119,7 +119,7 @@ export const groundKickWayOf = (kind: Extract<pure.KickKind, 'low' | 'stomp'>, r
 export const groundKickPartOf = (region: pure.AimRegion): pure.GroundKickRegion => (groundReactionOf(region) === 'head' ? 'head' : 'ribs')
 
 /** A body down taking a kick or a punch: the region, seconds since, the side of the body it came from (+1 its left), whether the body lies on its face, the way it is pushed (world, unit), how far (metres: a punch comes down on the body and does not move it) and how much of the push is done. */
-export type GroundKicked = { readonly region: pure.GroundBlowRegion; t: number; readonly side: number; readonly prone: boolean; readonly way: readonly [number, number]; readonly push: number; done: number; /** The next frame shows `t` as it is: the time counts from the one after. */ held?: boolean; /** How fast its time runs (1 when left out). */ readonly pace?: number; /** The reaction it takes over from, of another place: it goes as this one comes (`groundKickedOver`). */ readonly over?: { readonly region: pure.GroundBlowRegion; readonly side: number; readonly prone: boolean; readonly weight: number } }
+export type GroundKicked = { readonly region: pure.GroundBlowRegion; t: number; readonly side: number; readonly prone: boolean; readonly way: readonly [number, number]; readonly push: number; done: number; /** The next frame shows `t` as it is: the time counts from the one after. */ held?: boolean; /** How fast its time runs (1 when left out). */ readonly pace?: number; /** The share of the reaction the player's legs leave each limb (`leaveLegsOut`; the whole of it when left out). */ limbs?: Record<pure.GroundLimb, number>; /** The reaction it takes over from, of another place: it goes as this one comes (`groundKickedOver`). */ readonly over?: { readonly region: pure.GroundBlowRegion; readonly side: number; readonly prone: boolean; readonly weight: number } }
 
 /** The blow taken by `body` from who stands at (`x`, `z`), pushed `push` metres by it. */
 export const groundKickedOf = (region: pure.GroundBlowRegion, body: LyingBody, x: number, z: number, push: number): GroundKicked => {
@@ -139,14 +139,64 @@ export const groundKickedOver = (last: GroundKicked | null, kicked: GroundKicked
   const left = last ? pure.groundKickReactionWeightOf(last.t) : 0
   if (!last || left <= 0) return kicked
   const { region, side, prone } = last
-  if (region === kicked.region && side === kicked.side && prone === kicked.prone) return { ...kicked, t: left * pure.GROUND_KICK.rise, held: true }
-  return { ...kicked, held: true, over: { region, side, prone, weight: left } }
+  // (the limbs go on from as far as the player's legs let them)
+  const limbs = last.limbs && { limbs: last.limbs }
+  if (region === kicked.region && side === kicked.side && prone === kicked.prone) return { ...kicked, ...limbs, t: left * pure.GROUND_KICK.rise, held: true }
+  return { ...kicked, ...limbs, held: true, over: { region, side, prone, weight: left } }
 }
 
 /** Lays the reaction of `kicked` on `pose`, with what is left of the one it takes over from. */
-export const layGroundKicked = (skeleton: pure.Skeleton, pose: Float64Array, { region, side, prone, t, over }: GroundKicked): void => {
-  pure.layGroundKickReaction(skeleton, pose, region, side, pure.groundKickReactionWeightOf(t), prone)
-  if (over) pure.layGroundKickReaction(skeleton, pose, over.region, over.side, over.weight * (1 - Math.min(1, t / pure.GROUND_KICK.rise)), over.prone)
+export const layGroundKicked = (skeleton: pure.Skeleton, pose: Float64Array, { region, side, prone, t, over, limbs }: GroundKicked): void => {
+  pure.layGroundKickReaction(skeleton, pose, region, side, pure.groundKickReactionWeightOf(t), prone, limbs)
+  if (over) pure.layGroundKickReaction(skeleton, pose, over.region, over.side, over.weight * (1 - Math.min(1, t / pure.GROUND_KICK.rise)), over.prone, limbs)
+}
+
+/** A limb drawn in against the player's legs stops this deep in them, metres; the share of its way it gets back a second; the halvings that find it. CHOSEN. */
+const PRESSED = 0.012
+const GIVEN_BACK = 6
+const HALVINGS = 4
+/** The leg struck answers by this much whatever is in its way: it is all that shows the blow. CHOSEN. */
+const STRUCK_LEAST = 0.4
+/**
+ * How far each limb is drawn in by the reaction of `kicked` (`GroundKicked.limbs`): an arm or a knee stops on the leg of the player kneeling there, whoever struck the body, it does not go through it. The head, the neck
+ * and the trunk take the blow whole (owner: who is struck always shows it). `depthAt` lays the body with the reaction as it is and says how deep those legs are in it; the body is left laid.
+ */
+export const leaveLegsOut = (kicked: GroundKicked, dt: number, depthAt: () => number): void => {
+  const last = kicked.limbs
+  const from = last ?? { armL: 1, armR: 1, legL: 1, legR: 1 }
+  const limbs = { ...from }
+  kicked.limbs = limbs
+  for (const limb of pure.GROUND_LIMBS) limbs[limb] = Math.min(1, from[limb] + GIVEN_BACK * dt)
+  // (it begins with the room there is for the whole of it: as it comes the limb is not taken back)
+  const { t } = kicked
+  if (!last) kicked.t = Math.max(t, pure.GROUND_KICK.rise)
+  const whole = depthAt()
+  if (last && whole <= PRESSED) return
+  const most = { ...limbs }
+  // (taken back no faster than it came)
+  const came = dt / pure.GROUND_KICK.rise
+  const givenUp = came > 0 ? came / Math.max(came, pure.groundKickReactionWeightOf(t)) : 0
+  const leastOf = (limb: pure.GroundLimb): number => Math.max(last ? from[limb] - givenUp : 0, limb === kicked.region ? STRUCK_LEAST : 0)
+  if (whole > PRESSED) {
+    for (const limb of pure.GROUND_LIMBS) limbs[limb] = Math.min(most[limb], Math.max(0, leastOf(limb)))
+    // (legs in it with its limbs where they lie are not their doing)
+    const least = Math.max(PRESSED, depthAt() + 1e-3)
+    if (whole <= least) Object.assign(limbs, most)
+    else for (const limb of pure.GROUND_LIMBS) {
+      let low = limbs[limb], high = most[limb]
+      if (high <= low) continue
+      limbs[limb] = high
+      if (depthAt() <= least) continue
+      for (let turn = 0; turn < HALVINGS; turn++) {
+        limbs[limb] = (low + high) / 2
+        if (depthAt() > least) high = limbs[limb]
+        else low = limbs[limb]
+      }
+      limbs[limb] = low
+    }
+  }
+  kicked.t = t
+  depthAt()
 }
 
 /** One frame (`dt` s) of a ground kick taken: the push along the kick moves `place` (smooth, `push` metres in all); false once the reaction is over. */

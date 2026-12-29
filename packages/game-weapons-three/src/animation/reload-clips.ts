@@ -79,16 +79,24 @@ function magazineReload(context: ClipContext, kind: ReloadKind): Draft {
   return draft
 }
 
+// loading round by round has no fixed length (the rule sets it by the rounds), so those clips are written over one unit and stretched to the rule's duration
+const UNIT = 1
+
 // the revolver's reload: radians the muzzle goes up and down
 export const REVOLVER_RELOAD = { up: 0.5, down: 0.05 } as const
 
-/** Revolver: crane opens, spent cases fall, rounds go in (all at once with a speed loader), crane closes: 1.3 s. */
+/** Revolver: crane opens, spent cases fall, rounds go in (all at once with a speed loader), crane closes: 1.3 s. Round by round (the `feed` clip brings each) it is written over one unit, stretched to the rule's seconds, and stays open until the last is in. */
 function revolverReload(kind: ReloadKind): Draft {
-  const events = [sound(0, 'cylinder_open'), cue(0.32, 'eject_casing', { from: 'chambers' }), sound(0.32, 'cylinder_eject'), sound(1.2, 'cylinder_close')]
-  if (kind !== 'one_by_one') events.push(cue(0.7, 'move_in', { from: 'chambers' }), sound(0.7, 'speedloader'), ...feedTrip(0.34, 0.5, 0.7, 1.0))
+  const oneByOne = kind === 'one_by_one'
+  const end = oneByOne ? UNIT : 1.3
+  // where the cases leave, where the cylinder begins to close and how long it takes
+  const at = oneByOne ? { eject: 0.12, close: 0.9, closing: 0.08, shut: 0.97, swing: 0.08 } : { eject: 0.32, close: 1.05, closing: 0.2, shut: 1.2, swing: 0.22 }
+  const events = [sound(0, 'cylinder_open'), cue(at.eject, 'eject_casing', { from: 'chambers' }), sound(at.eject, 'cylinder_eject'), sound(at.shut, 'cylinder_close')]
+  if (!oneByOne) events.push(cue(0.7, 'move_in', { from: 'chambers' }), sound(0.7, 'speedloader'), ...feedTrip(0.34, 0.5, 0.7, 1.0))
   // the shooting hand keeps the grip while the support hand works the cylinder: the muzzle rises for the cases to fall, then dips only a hair for the rounds (a deeper dip carried the weapon arm's elbow in front of the near plane)
-  const tilt = [turn(ROOT, 'z', 0, 0.28, 0, REVOLVER_RELOAD.up), turn(ROOT, 'z', 0.38, 0.22, REVOLVER_RELOAD.up, -REVOLVER_RELOAD.down), turn(ROOT, 'z', 1.0, 0.24, -REVOLVER_RELOAD.down, 0)]
-  return { tweens: [turn('crane', 'x', 0, 0.22, 0, -1.25), turn('crane', 'x', 1.05, 0.2, -1.25, 0), ...tilt], events, end: 1.3 }
+  const dip = oneByOne ? { rise: 0.1, fall: 0.13, long: 0.08, back: 0.9, home: 0.1 } : { rise: 0.28, fall: 0.38, long: 0.22, back: 1.0, home: 0.24 }
+  const tilt = [turn(ROOT, 'z', 0, dip.rise, 0, REVOLVER_RELOAD.up), turn(ROOT, 'z', dip.fall, dip.long, REVOLVER_RELOAD.up, -REVOLVER_RELOAD.down), turn(ROOT, 'z', dip.back, dip.home, -REVOLVER_RELOAD.down, 0)]
+  return { tweens: [turn('crane', 'x', 0, at.swing, 0, -1.25), turn('crane', 'x', at.close, at.closing, -1.25, 0), ...tilt], events, end }
 }
 
 /** Break action: the barrels fold down, the cases drop, a shell goes in each chamber (two on a double barrel, one on a single tube) and the barrels close: 1.2 s. */
@@ -114,8 +122,6 @@ const beltReload = (context: ClipContext): Draft => ({
   end: 1.55,
 })
 
-// loading round by round has no fixed length (the rule sets it by the rounds), so these are written over one unit and stretched to the rule's duration
-const UNIT = 1
 
 function tubeReload(context: ClipContext, kind: ReloadKind): Draft {
   const { parts, family } = context

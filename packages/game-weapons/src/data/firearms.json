@@ -8792,7 +8792,10 @@
         "reload": 2.4,
         "perRound": 1,
         "clear": 1.2
-      }
+      },
+      "acceptsCalibers": [
+        "38spl"
+      ]
     },
     "mass": 1.3,
     "dimensions": {

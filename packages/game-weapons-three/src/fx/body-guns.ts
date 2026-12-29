@@ -32,6 +32,8 @@ export interface BodyGunRequest {
   readonly supportGrip?: SupportGrip
   /** It is taken up empty: a pistol's slide stands open. */
   readonly empty?: boolean
+  /** The rounds in a revolver (`FirearmInHandOptions.rounds`). */
+  readonly rounds?: number
   readonly finish?: string
   /** The stock on a gun made with more than one, by its accessory's id. */
   readonly stock?: string
@@ -106,7 +108,7 @@ export const createBodyGuns = (): BodyGuns => {
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, forend, sights, empty, counted = false, low = false }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, forend, sights, empty, rounds, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -142,6 +144,7 @@ export const createBodyGuns = (): BodyGuns => {
         hands,
         ...(supportGrip ? { supportGrip } : {}),
         ...(empty ? { empty } : {}),
+        ...(rounds === undefined ? {} : { rounds }),
         ...(sights ? { sights } : {}),
         ...(stock && CATALOGUE.get(stock)?.stock ? { stock: CATALOGUE.get(stock)!.stock! } : {}),
         ...(forend ? { forend } : {}),

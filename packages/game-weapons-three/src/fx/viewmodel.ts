@@ -3,7 +3,7 @@ import { createToolClipPlayer, FIRST_PERSON_LAYER, toolAnimationStep, warnOnce }
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
-import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
+import { createRng, doubleActionSecondsOf, handgunOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
 import { ease } from '../animation/clip-builder'
 import { buildToolClips } from '../animation/clip-set'
@@ -27,6 +27,8 @@ import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
 import { applyCondition } from '../models/condition'
 import { cartridgeShape } from '../models/cartridge'
 import { drawRevolver, revolverView } from './revolver-cylinder'
+import { DRY_FROM, pullShape } from './sidearm-fire'
+import { HAMMER_COCKED } from '../animation/shot-clips'
 import { modelKit } from '../models/kit'
 import { createVfxRenderer } from '@adatechnology/game-vfx-three'
 import type { VfxRenderer } from '@adatechnology/game-vfx-three'
@@ -401,6 +403,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       nextChamber: 0,
       cylinderStep: null,
       hammerCocked: false,
+      pulling: undefined,
+      dryTurns: 0,
       attachments: null,
       attachmentsSignature: '',
       suppressed: onTool?.suppressed ?? hasSuppressor(fitted),
@@ -752,7 +756,18 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const parts = current.model.parts
     if (parts.family !== 'revolver' || !parts.chambers) return
     const view = revolverView({ chambers: parts.chambers.length, ammo: tool?.ammo ?? parts.chambers.length, cocked: current.hammerCocked })
-    current.cylinderStep = drawRevolver(parts, view, current.cylinderStep, dt)
+    const pulling = tool?.pulling
+    const was = current.pulling
+    current.pulling = pulling
+    if (was !== undefined && was >= DRY_FROM && pulling === undefined && view.fired === parts.chambers.length) current.dryTurns += 1
+    if (reloading) current.dryTurns = 0
+    const shape = pulling === undefined ? null : pullShape(handgunOf(current.id), pulling)
+    // in the pull the trigger has the cylinder: no easing behind it
+    current.cylinderStep = drawRevolver(parts, { ...view, step: view.step + current.dryTurns + (shape?.turn ?? 0) }, shape ? null : current.cylinderStep, dt)
+    // held back until the shot, whose clip drops it; a dry or lost pull lets it down here
+    const hammer = parts.hammer
+    if (hammer && shape) hammer.rotation.z = HAMMER_COCKED * shape.turn
+    else if (hammer && was !== undefined && !current.hammerCocked && secondsSinceShot > dt) hammer.rotation.z = 0
   }
 
   /** A gun held in one hand beside another has its stock folded; back in two hands it is as the rule says. */
@@ -826,8 +841,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       const step = toolAnimationStep(event)
       if (!step || (worked && event.type !== 'shot')) return
       const last = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'pistol' && tool.ammo === 0
-      // a revolver fired from a hammer thumbed back only drops it; any other shot has the trigger cock it first
-      const fromCock = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'revolver' && current.hammerCocked
+      // a revolver whose hammer a thumb or the pull already has back only drops it
+      const fromCock = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'revolver' && (current.hammerCocked || doubleActionSecondsOf(handgunOf(current.id)) > 0)
       if (event.type === 'shot') current.hammerCocked = false
       // a lever of three positions goes to safe from the mode it is at, and back to it
       if (event.type === 'safety' && step.type === 'play' && current.model.parts.selectorStep !== undefined) return void player.apply({ ...step, variant: tool.mode })

@@ -32,7 +32,7 @@ export abstract class WeaponCommands extends WeaponCore {
   /** Thumbs the hammer back (single action) or lets it down by hand; only a revolver has a hammer to work, and not while it is busy. Returns whether it is cocked now. */
   setHammer(cocked: boolean): boolean {
     const a = this.action
-    if (a.kind !== 'firearm' || a.family !== 'revolver' || this._reloading || this._fault || this._clearing || this._safety || this.clock < this.drawEnd - EPS) return this._hammerCocked
+    if (a.kind !== 'firearm' || a.family !== 'revolver' || this._reloading || this.pull || this._fault || this._clearing || this._safety || this.clock < this.drawEnd - EPS) return this._hammerCocked
     if (cocked === this._hammerCocked) return cocked
     this._hammerCocked = cocked
     this.emit({ type: 'hammer', cocked, at: this.clock })
@@ -113,6 +113,7 @@ export abstract class WeaponCommands extends WeaponCore {
   }
 
   draw(): void {
+    this.dropPull()
     const seconds = this.drawDuration()
     this.drawEnd = this.clock + seconds
     this._phase = { id: 'draw', start: this.clock, end: this.drawEnd }
@@ -142,6 +143,7 @@ export abstract class WeaponCommands extends WeaponCore {
     // topping up a tube that was left unchambered ends with the stroke too
     const owed = this._unchambered && asked.step !== null && asked.tail === 0 ? ACTION_DELAY_SECONDS + ((a.kind === 'firearm' ? a.timings?.cycle : undefined) ?? ACTION_WORK_SECONDS) : 0
     const plan = pacedReload(owed ? { ...asked, total: asked.total + owed, tail: owed } : asked, this.beltPace * (this.keepsOld() ? KEEP_OLD_PACE : 1))
+    this.dropPull()
     this._reloading = true
     this._hammerCocked = false
     this.loadStep = plan.step
@@ -149,7 +151,7 @@ export abstract class WeaponCommands extends WeaponCore {
     this.reloadKind = plan.kind
     this.reloadEnd = this.clock + plan.first
     this._phase = { id: 'reload', start: this.clock, end: this.clock + plan.total }
-    this.emit({ type: 'reload', phase: 'start', kind: plan.kind, at: this.clock })
+    this.emit({ type: 'reload', phase: 'start', kind: plan.kind, at: this.clock, ...(plan.step === null ? {} : { rounds: plan.rounds }) })
     const stages = reloadStages(a, plan, this.clock)
     const closing = owed && a.family ? RELOAD_STAGES[a.family].empty.find((entry) => entry.stage !== 'round_in') : undefined
     if (closing) stages.push({ stage: closing.stage, at: this.clock + plan.total - plan.tail + ACTION_DELAY_SECONDS * this.beltPace })
@@ -232,6 +234,7 @@ export abstract class WeaponCommands extends WeaponCore {
     this._locked = this._heldOpen = false
     this._fault = null
     this._clearing = false
+    this.dropPull()
     this._phase = null
     this.scheduled = []
     this.readyAt = this.clock

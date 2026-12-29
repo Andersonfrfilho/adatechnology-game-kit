@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import { REVOLVERS, REVOLVER_ENDS } from './support/revolvers'
 
 const FRAME = 1 / 60
 const eyes = new THREE.Vector3()
@@ -72,7 +73,7 @@ describe('lying with a pistol', () => {
     ['glock_17', 'R', 'male'],
     ['beretta_92fs', 'L', 'female'],
     ['desert_eagle_mark_xix', 'R', 'female'],
-    ['colt_python', 'L', 'male'],
+    ...REVOLVERS.map((id) => [id, 'L', 'male'] as const),
   ] as const)('%s in the %s hand, %s: down on the elbows with both hands on it, crawls and gets up', { timeout: 90000 }, (weapon, side, sex) => {
     const { gunner, view, at, play, lowest } = rig(weapon, side, sex)
     play(40)
@@ -179,7 +180,7 @@ describe('a pistol worked lying on the belly', () => {
     if (!start()) return false
     const other = side === 'R' ? 'L' : 'R'
     const box = new THREE.Box3(), part = new THREE.Box3(), head = new THREE.Vector3(), point = new THREE.Vector3()
-    const seated = weapon === 'colt_python' && label === 'reload_empty' ? undefined : SEATED[label.split(' ')[0]!]
+    const seated = REVOLVERS.includes(weapon) && label === 'reload_empty' ? undefined : SEATED[label.split(' ')[0]!]
     const behind: number[] = []
     const most = { off: 0, twisted: 0, trails: 0, jump: 0, seated: 0 }, least = { gun: Infinity, wrists: Infinity, elbow: Infinity, otherElbow: Infinity, head: Infinity }
     let last: THREE.Vector3 | null = null, frames = 0
@@ -237,6 +238,8 @@ describe('a pistol worked lying on the belly', () => {
     ['desert_eagle_mark_xix', 'R', 'female', 'waist'],
     ['colt_python', 'L', 'female', 'waist'],
     ['colt_python', 'R', 'male', 'waist'],
+    // the other revolvers by their two ends (25 s each: all six were run once, all passed)
+    ...REVOLVER_ENDS.map((id) => [id, 'R', 'male', 'waist'] as const),
   ] as const)('%s in the %s hand, %s, %s holster', { timeout: 110000 }, (weapon, side, sex, holster) => {
     const made = rig(weapon, side, sex, holster)
     const { gunner, play } = made
@@ -250,7 +253,8 @@ describe('a pistol worked lying on the belly', () => {
       expect(gunner.reach![side].positionError, 'fired: the hand on the gun').toBeLessThan(WORKED_OFF)
     }
     play(30)
-    for (const kind of ['reload', 'reload_empty'] as const) expect(done(kind, () => gunner.act(kind, RELOADS * (weapon === 'colt_python' ? 4 / 3 : 1) * gunner.beltPace)), kind).toBe(true)
+    for (const kind of ['reload', 'reload_empty'] as const) expect(done(kind, () => gunner.act(kind, RELOADS * (REVOLVERS.includes(weapon) ? 4 / 3 : 1) * gunner.beltPace)), kind).toBe(true)
+    if (REVOLVERS.includes(weapon)) expect(done('rounds', () => gunner.act('reload', undefined, false, 3)), 'rounds').toBe(true)
     for (const kind of ['rack', 'clear', 'check', 'inspect', 'cock', 'decock', 'safety_on', 'safety_off'] as const) done(kind, () => gunner.act(kind))
     // the holster on the chest is under the body
     expect(gunner.refusesLying('main')).toBe(holster === ('chest' as string) ? 'chest' : null)

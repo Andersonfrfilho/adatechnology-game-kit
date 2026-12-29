@@ -7,7 +7,8 @@ import { createArsenal } from '@adatechnology/game-weapons'
 import { createWeaponsTestModule } from '../src'
 import { RELOAD_CUES, RELOAD_CUE_IDS, reloadCueSteps, soundProfileOf } from '../src/audio'
 import { HAND_SOUNDS } from '../src/audio/mechanical-sounds'
-import { CYLINDER_CUES, cuesOf } from '../src/fx/sidearm-sounds'
+import { cuesOf } from '../src/fx/sidearm-sounds'
+import { CYLINDER_CUES, roundCues } from '../src/fx/sidearm-cylinder'
 import { buildToolClips } from '../src/animation/clip-set'
 import { buildWeaponModelById } from '../src/models'
 import { auditWeapons } from './support/weapon-audit'
@@ -237,7 +238,7 @@ describe('the test room logs a sound per cue', () => {
 describe('what a handgun sounds like in the hands of a body', () => {
   it('every sound of every action is one the synth plays, but what lands on the ground (the host has the floor)', () => {
     const at = { dropped: 0, on: 0, under: 0, home: 1, rackBack: 1, slideHome: 1 }
-    const cues = [...Object.values(cuesOf(at, { over: 0, home: 1, end: 2 })).flat(), ...CYLINDER_CUES].map(([, id]) => id)
+    const cues = [...Object.values(cuesOf(at, { over: 0, home: 1, end: 2 })).flat(), ...CYLINDER_CUES, ...roundCues(2)].map(([, id]) => id)
     expect(new Set(cues).size).toBeGreaterThan(10)
     for (const id of new Set(cues)) expect(reloadCueSteps(id).length + (HAND_SOUNDS[id]?.length ?? 0), id).toBeGreaterThan(0)
   })

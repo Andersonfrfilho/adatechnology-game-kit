@@ -1,5 +1,7 @@
-import type { MountKind } from '@adatechnology/game-weapons'
+import type { CylinderContract, MountKind } from '@adatechnology/game-weapons'
 import type * as THREE_NS from 'three'
+
+import type { CylinderWay } from './cylinder-turn'
 import type { PortSide } from './eject-port'
 import type { Coat } from './finishes'
 
@@ -109,6 +111,8 @@ export interface ModelOptions {
   m1887?: number
   /** Launcher type: `rpg`, `m72`, `at4`, `carl`, `flame`, `flameDIY`. */
   lt?: string
+  /** A revolver's cylinder as its contract says: the way it turns, its latch and its ejector. */
+  cylinder?: CylinderContract
   /** A pack the body wears (the tanks of a flamethrower) is built apart from the gun (`ModelParts.worn`) instead of as part of it. */
   separateWorn?: boolean
   /** The bow drawn: `compound`, `recurve` or `crossbow`. */
@@ -248,8 +252,14 @@ export interface ModelParts {
   /** What pushes the cases out of a revolver's cylinder: the rod, the star and the cases, sliding back along the cylinder by `ejectorStroke`, metres. */
   ejector?: THREE_NS.Object3D
   ejectorStroke?: number
+  /** The way a revolver's cylinder turns; its chambers are numbered against it. */
+  cylinderWay?: CylinderWay
   /** The brass of each chamber's round on the ejector, hidden while it is inside the cylinder. */
   cases?: THREE_NS.Object3D[]
+  /** By chamber, the head of a fired case, with the firing pin's mark. */
+  struck?: THREE_NS.Object3D[]
+  /** Chambers the last reload left with no case, counted as the fired ones are. */
+  emptyChambers?: number
   /** The latch that frees the crane. */
   latch?: THREE_NS.Object3D
   /** The way the latch goes to free it: ahead (1) or back (-1). */
