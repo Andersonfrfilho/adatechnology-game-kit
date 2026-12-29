@@ -1,0 +1,1348 @@
+{
+ "ak_47": {
+  "holdsOpen": {
+   "value": false,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "rifles – like the AK – that do not feature a last round automatic bolt hold open device"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/russia-assault-rifles/ak-akm-eng/",
+   "quote": "The charging handle was permanently attached to the right side of the bolt carrier",
+   "note": "Reciprocation follows from attachment to the carrier"
+  },
+  "selector": {
+   "value": {
+    "place": "right side of receiver, large lever",
+    "positions": [
+     "safe (up)",
+     "auto (middle)",
+     "semi (down)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "three settings: safe (up), full-auto (center), and semi-auto (down)"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "at rear of magazine well, ahead of trigger guard",
+    "hand": null
+   },
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "the lever-type magazine release is far more resistant to freezing conditions",
+   "note": "Source gives only the kind; place is general knowledge and not quoted; hand/finger not found"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Cant the magazine forward so the lug on the front ... then pull the magazine to the rear"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "a rifle that does not have one will expose its action to debris",
+   "note": "Not applicable: no last-round hold-open"
+  },
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "strip a round from the magazine and into the chamber",
+   "note": "Inferred from loading sequence: round is chambered before firing"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "The AK-47 with the metal stock can also be fired with the stock folded",
+   "note": "AK-47 fixed wood; AKS folds downward (under), not fold_left/right"
+  },
+  "rpm": {
+   "value": "600-800",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Rate of fire cyclic 600-800 rpm"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Magazine capacity 30 rds"
+  },
+  "emptyMassKg": {
+   "value": 3.47,
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "Without magazine: 3.47 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.88,
+    "folded": 0.645
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "880 mm ... (stock folded)",
+   "note": "folded is AKS"
+  },
+  "barrelM": {
+   "value": 0.415,
+   "source": "https://modernfirearms.net/en/assault-rifles/russia-assault-rifles/ak-akm-eng/",
+   "quote": "Barrel length, mm 415"
+  },
+  "muzzleSpeed": {
+   "value": null,
+   "source": null,
+   "quote": null,
+   "note": "Not found on a line that could be quoted"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "threaded muzzle (size not quoted)",
+    "source": "https://en.wikipedia.org/wiki/AK-47",
+    "quote": "The muzzle is threaded for the installation of various muzzle devices"
+   },
+   "sideOpticRail": {
+    "value": "not on basic early rifle; some older models and all current 100-series have it",
+    "source": "https://en.wikipedia.org/wiki/AK-47",
+    "quote": "All current AKs (100 series) and some older models have side rails"
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "grenadeLauncher": {
+    "value": "screw-on muzzle grenade launcher (hand-grenade cup)",
+    "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+    "quote": "screwing the launcher onto the weapon"
+   },
+   "bayonet": {
+    "value": "6H2/6H3 knife bayonet",
+    "source": "https://en.wikipedia.org/wiki/AK-47",
+    "quote": "a 387 mm (15.2 in) long 6H3 bayonet"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%B2%D1%82%D0%BE%D0%BC%D0%B0%D1%82_%D0%9A%D0%B0%D0%BB%D0%B0%D1%88%D0%BD%D0%B8%D0%BA%D0%BE%D0%B2%D0%B0",
+   "quote": "сообщает ей быстрое движение вправо-вверх-вперед",
+   "note": "Kalashnikov family article; case goes right, up and forward"
+  }
+ },
+ "akm": {
+  "holdsOpen": {
+   "value": false,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "rifles – like the AK – that do not feature a last round automatic bolt hold open device"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/russia-assault-rifles/ak-akm-eng/",
+   "quote": "The charging handle was permanently attached to the right side of the bolt carrier",
+   "note": "Reciprocation follows from attachment to the carrier"
+  },
+  "selector": {
+   "value": {
+    "place": "right side of receiver, large lever",
+    "positions": [
+     "safe (up)",
+     "auto (middle)",
+     "semi (down)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "three settings: safe (up), full-auto (center), and semi-auto (down)"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "at rear of magazine well, ahead of trigger guard",
+    "hand": null
+   },
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "the lever-type magazine release is far more resistant to freezing conditions",
+   "note": "Source gives only the kind; place is general knowledge and not quoted; hand/finger not found"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Cant the magazine forward so the lug on the front ... then pull the magazine to the rear"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "a rifle that does not have one will expose its action to debris",
+   "note": "Not applicable: no last-round hold-open"
+  },
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "Gas-operated, long-stroke piston, closed rotating bolt"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "AKM, AKML: 880 mm",
+   "note": "AKMS folds downward under the receiver"
+  },
+  "rpm": {
+   "value": 600,
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "Cyclic rate of fire:600 rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "10-, 20-, or 30-round detachable box magazines"
+  },
+  "emptyMassKg": {
+   "value": 3.3,
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "AKM: 3.3 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.88,
+    "folded": null,
+    "AKMS": [
+     0.92,
+     0.655
+    ]
+   },
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "920 mm (36.2 in) stock extended / 655 mm (25.8 in) stock folded"
+  },
+  "barrelM": {
+   "value": 0.415,
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "Barrel length 415 mm"
+  },
+  "muzzleSpeed": {
+   "value": 715,
+   "source": "https://en.wikipedia.org/wiki/AKM",
+   "quote": "Muzzle velocity 715 m/s"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "M14x1 left hand",
+    "source": "https://arsenalinc.com/usa/bulgarian-slant-cut-compensator-for-akm-7-62-x-39-mm-14-x-1-mm-left-hand-threads.html",
+    "quote": "Bulgarian Slant Cut Compensator for AKM (7.62 x 39 mm) 14 x 1 mm Left Hand Threads",
+    "note": "Retailer page. en.wikipedia AKM says barrel is pinned in non-threaded trunnion (refers to breech end)"
+   },
+   "sideOpticRail": {
+    "value": "night versions only (AKML, AKMN)",
+    "source": "https://en.wikipedia.org/wiki/AKM",
+    "quote": "The AKML comes equipped with a side-rail used to attach a night vision device"
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": "AKMSN variant only",
+    "source": "https://en.wikipedia.org/wiki/AKM",
+    "quote": "The AKMSN model ... additionally a flash hider and bipod"
+   },
+   "grenadeLauncher": {
+    "value": "GP-25 family 40 mm",
+    "source": "https://en.wikipedia.org/wiki/AK-47",
+    "quote": "All current model AKM rifles can mount under-barrel 40 mm grenade launchers such as the GP-25"
+   },
+   "bayonet": {
+    "value": "6H3 / 6H4 knife bayonet",
+    "source": "https://en.wikipedia.org/wiki/AKM",
+    "quote": "comes supplied with ... a M1959 6H4 or 6H3-type bayonet"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%B2%D1%82%D0%BE%D0%BC%D0%B0%D1%82_%D0%9A%D0%B0%D0%BB%D0%B0%D1%88%D0%BD%D0%B8%D0%BA%D0%BE%D0%B2%D0%B0",
+   "quote": "сообщает ей быстрое движение вправо-вверх-вперед",
+   "note": "Kalashnikov family article; case goes right, up and forward"
+  }
+ },
+ "ak_74": {
+  "holdsOpen": {
+   "value": false,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "rifles – like the AK – that do not feature a last round automatic bolt hold open device"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/russia-assault-rifles/ak-akm-eng/",
+   "quote": "The charging handle was permanently attached to the right side of the bolt carrier",
+   "note": "Reciprocation follows from attachment to the carrier"
+  },
+  "selector": {
+   "value": {
+    "place": "right side of receiver, large lever",
+    "positions": [
+     "safe (up)",
+     "auto (middle)",
+     "semi (down)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "three settings: safe (up), full-auto (center), and semi-auto (down)"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "at rear of magazine well, ahead of trigger guard",
+    "hand": null
+   },
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "the lever-type magazine release is far more resistant to freezing conditions",
+   "note": "Source gives only the kind; place is general knowledge and not quoted; hand/finger not found"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Cant the magazine forward so the lug on the front ... then pull the magazine to the rear"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "a rifle that does not have one will expose its action to debris",
+   "note": "Not applicable: no last-round hold-open"
+  },
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "Gas-operated, long-stroke piston, closed rotating bolt"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "The AKS-74 ... is a variant of the AK-74 equipped with a side-folding metal shoulder stock",
+   "note": "AKS-74 and AK-74M fold left"
+  },
+  "rpm": {
+   "value": 650,
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "Cyclic: 650 rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "30-round AK-74 and 45-round RPK-74 detachable box magazine"
+  },
+  "emptyMassKg": {
+   "value": 3.07,
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "AK-74: 3.07 kg",
+   "note": "ru.wikipedia gives 3.3 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.943,
+    "folded": null,
+    "AKS-74 folded": 0.69
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "AKS-74 (stock folded): 690 mm"
+  },
+  "barrelM": {
+   "value": 0.415,
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "Barrel length 415 mm"
+  },
+  "muzzleSpeed": {
+   "value": "880-900",
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "Muzzle velocity 880–900 m/s"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "M24x1.5 right hand",
+    "source": "https://armsofamerica.com/thread-adapter-14-1-lh-to-24mm-x-1-5",
+    "quote": "adapts it up to the modern Russian 24mm RH thread design",
+    "note": "Retailer page"
+   },
+   "sideOpticRail": {
+    "value": "AK-74N, AKS-74N (and AK-74M); not base AK-74",
+    "source": "https://en.wikipedia.org/wiki/AK-74",
+    "quote": "AK-74N, AKS-74N and AKS-74UN ... side dovetail rail for mounting optical sights"
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "grenadeLauncher": {
+    "value": "GP-25 40 mm",
+    "source": "https://en.wikipedia.org/wiki/AK-74",
+    "quote": "Main articles: 6KH4 bayonet, 6KH5 bayonet, and GP-25"
+   },
+   "bayonet": {
+    "value": "6H4 / 6H5 knife bayonet",
+    "source": "https://en.wikipedia.org/wiki/AK-74",
+    "quote": "military version of the rifle include a 6H4 or 6H5 type bayonet"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-74",
+   "quote": "выбрасывается вправо через окно ствольной коробки"
+  }
+ },
+ "aks_74u": {
+  "holdsOpen": {
+   "value": false,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "rifles – like the AK – that do not feature a last round automatic bolt hold open device"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/russia-assault-rifles/ak-akm-eng/",
+   "quote": "The charging handle was permanently attached to the right side of the bolt carrier",
+   "note": "Reciprocation follows from attachment to the carrier"
+  },
+  "selector": {
+   "value": {
+    "place": "right side of receiver, large lever",
+    "positions": [
+     "safe (up)",
+     "auto (middle)",
+     "semi (down)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "three settings: safe (up), full-auto (center), and semi-auto (down)"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "at rear of magazine well, ahead of trigger guard",
+    "hand": null
+   },
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "the lever-type magazine release is far more resistant to freezing conditions",
+   "note": "Source gives only the kind; place is general knowledge and not quoted; hand/finger not found"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Cant the magazine forward so the lug on the front ... then pull the magazine to the rear"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "a rifle that does not have one will expose its action to debris",
+   "note": "Not applicable: no last-round hold-open"
+  },
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/AKS-74U",
+   "quote": "Gas-operated, long-stroke piston, closed rotating bolt"
+  },
+  "stock": {
+   "value": "fold_left",
+   "source": "https://en.wikipedia.org/wiki/AK-74",
+   "quote": "The stock ... is folded to the left side of the receiver",
+   "note": "Quote describes AKS-74 stock; AKS-74U uses the same side folder"
+  },
+  "rpm": {
+   "value": "650-700",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A%D0%A1-74%D0%A3",
+   "quote": "Скорострельность, выстрелов/мин 650—700",
+   "note": "en.wikipedia: about 700"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/AKS-74U",
+   "quote": "20-, 30-round AK-74, 45-round RPK-74 detachable box magazine"
+  },
+  "emptyMassKg": {
+   "value": 2.7,
+   "source": "https://en.wikipedia.org/wiki/AKS-74U",
+   "quote": "Mass 2.7 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.73,
+    "folded": 0.49
+   },
+   "source": "https://en.wikipedia.org/wiki/AKS-74U",
+   "quote": "730 mm (28.7 in) (stock extended)490 mm (19.3 in) (stock folded)"
+  },
+  "barrelM": {
+   "value": 0.2065,
+   "source": "https://en.wikipedia.org/wiki/AKS-74U",
+   "quote": "Barrel length 206.5 mm"
+  },
+  "muzzleSpeed": {
+   "value": 735,
+   "source": "https://en.wikipedia.org/wiki/AKS-74U",
+   "quote": "Muzzle velocity 735 m/s"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": "https://en.wikipedia.org/wiki/AKS-74U",
+    "quote": "The muzzle device locks into the gas block with a spring-loaded detent pin",
+    "note": "Thread size not found on an opened page"
+   },
+   "sideOpticRail": {
+    "value": "AKS-74UN and late production",
+    "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A%D0%A1-74%D0%A3",
+    "quote": "В поздних версиях АКС-74У на левой стороне ствольной коробки появилась боковая планка"
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "grenadeLauncher": {
+    "value": "no GP-25; suppressed BS-1 30 mm only",
+    "source": "https://en.wikipedia.org/wiki/AKS-74U",
+    "quote": "cannot mount a bayonet or standard under-barrel grenade launcher"
+   },
+   "bayonet": {
+    "value": "none",
+    "source": "https://en.wikipedia.org/wiki/AKS-74U",
+    "quote": "The AKS-74U cannot mount a bayonet"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-74",
+   "quote": "выбрасывается вправо через окно ствольной коробки",
+   "note": "Quote is from the AK-74 (parent design) article"
+  }
+ },
+ "ak_12": {
+  "bolt": {
+   "value": null,
+   "source": null,
+   "quote": null,
+   "note": "No explicit AK-12 statement found (Kalashnikov design, expected closed)"
+  },
+  "holdsOpen": {
+   "value": false,
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12",
+   "quote": "в серийной версии отказались от двусторонней схемы автомата, от затворной задержки"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://athlonoutdoors.com/article/kalashnikov-concern-ak-12-rifle/",
+   "quote": "the charging handle reciprocates along with the bolt",
+   "note": "Article covers a pre-production gun; side inferred"
+  },
+  "selector": {
+   "value": {
+    "place": "receiver side lever with ambidextrous controls; right side as AK, extra finger shelf",
+    "positions": [
+     "safe",
+     "auto",
+     "2-round burst",
+     "semi"
+    ],
+    "ambidextrous": null
+   },
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12",
+   "quote": "предохранитель — АВ (автоматический огонь) — 2 (очередь 2 выстрела) — ОД (одиночные)",
+   "note": "Ambidextrous conflicts: same ru article says serial version dropped the two-sided layout"
+  },
+  "release": {
+   "value": null,
+   "source": null,
+   "quote": null,
+   "note": "Serial AK-12 magazine catch description not found"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": null,
+   "note": "Not stated; uses AK-74 magazines"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12",
+   "quote": "отказались ... от затворной задержки",
+   "note": "No hold-open on serial model"
+  },
+  "stock": {
+   "value": "fold_left",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12",
+   "quote": "складывающимся влево регулируемым по длине (4 позиции) прикладом",
+   "note": "Both folding and adjustable (retracting); 6 positions from 2020"
+  },
+  "rpm": {
+   "value": 700,
+   "source": "https://en.wikipedia.org/wiki/AK-12",
+   "quote": "cyclic rate of fire of 700 rounds per minute"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/AK-12",
+   "quote": "a standard magazine capacity of 30 rounds"
+  },
+  "emptyMassKg": {
+   "value": 3.5,
+   "source": "https://en.wikipedia.org/wiki/AK-12",
+   "quote": "an empty weight of 3.5 kg",
+   "note": "Infobox says 3.7 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.94,
+    "folded": 0.73
+   },
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12",
+   "quote": "940/730 (с разложенным/ со сложеным прикладом)",
+   "note": "en.wikipedia infobox: 922 mm full length"
+  },
+  "barrelM": {
+   "value": 0.415,
+   "source": "https://en.wikipedia.org/wiki/AK-12",
+   "quote": "It has a barrel length of 415 mm"
+  },
+  "muzzleSpeed": {
+   "value": "880-900",
+   "source": "https://en.wikipedia.org/wiki/AK-12",
+   "quote": "880–900 m/s (2,887–2,953 ft/s) (AK-12)"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "no thread for brake: bayonet-type mount (2018); birdcage hider on 2023",
+    "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12",
+    "quote": "дульный тормоз устанавливается на байонет вместо резьбы"
+   },
+   "sideOpticRail": {
+    "value": "none; replaced by top Picatinny",
+    "source": "https://en.wikipedia.org/wiki/AK-12",
+    "quote": "side dovetail rail ... was replaced by a Picatinny rail"
+   },
+   "rails": {
+    "value": "top, plus handguard top, bottom and sides",
+    "source": "https://en.wikipedia.org/wiki/AK-12",
+    "quote": "additional rails on the handguard's top, bottom, and sides"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "grenadeLauncher": {
+    "value": "GP-25/GP-34",
+    "source": "https://en.wikipedia.org/wiki/AK-12",
+    "quote": "40 mm GP-25/GP-34 single-shot underbarrel grenade launcher"
+   },
+   "bayonet": {
+    "value": "knife bayonet accepted",
+    "source": "https://en.wikipedia.org/wiki/AK-12",
+    "quote": "can also be fitted with a quick detachable sound suppressor and a bayonet"
+   }
+  },
+  "ejects": {
+   "value": null,
+   "source": null,
+   "quote": null,
+   "note": "No AK-12 specific statement found (expected right)"
+  }
+ },
+ "rpk": {
+  "holdsOpen": {
+   "value": false,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "rifles – like the AK – that do not feature a last round automatic bolt hold open device"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/russia-assault-rifles/ak-akm-eng/",
+   "quote": "The charging handle was permanently attached to the right side of the bolt carrier",
+   "note": "Reciprocation follows from attachment to the carrier"
+  },
+  "selector": {
+   "value": {
+    "place": "right side of receiver, large lever",
+    "positions": [
+     "safe (up)",
+     "auto (middle)",
+     "semi (down)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://en.wikipedia.org/wiki/AK-47",
+   "quote": "three settings: safe (up), full-auto (center), and semi-auto (down)"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "at rear of magazine well, ahead of trigger guard",
+    "hand": null
+   },
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "the lever-type magazine release is far more resistant to freezing conditions",
+   "note": "Source gives only the kind; place is general knowledge and not quoted; hand/finger not found"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://en.wikisource.org/wiki/AK-47_Operator%27s_Manual",
+   "quote": "Cant the magazine forward so the lug on the front ... then pull the magazine to the rear"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": "https://www.thefirearmblog.com/blog/2016/10/30/6-reasons-ak-47-reliable-rifle-world-guide-kalashnikovs-magic-aspiring-gun-designers-part-ii/",
+   "quote": "a rifle that does not have one will expose its action to debris",
+   "note": "Not applicable: no last-round hold-open"
+  },
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "Gas-operated, rotating bolt; closed bolt"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "fixed laminated wood \"club-foot\" buttstock",
+   "note": "RPKS has side-folding stock"
+  },
+  "rpm": {
+   "value": 600,
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "Rate of fire 600 rounds/min"
+  },
+  "capacity": {
+   "value": 40,
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "30-, 40-round box magazine, 75-round drum magazine"
+  },
+  "emptyMassKg": {
+   "value": 4.8,
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "Mass 4.8 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 1.04,
+    "folded": null
+   },
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "Length 1,040 mm"
+  },
+  "barrelM": {
+   "value": 0.59,
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "Barrel length 590 mm"
+  },
+  "muzzleSpeed": {
+   "value": 745,
+   "source": "https://en.wikipedia.org/wiki/RPK",
+   "quote": "Muzzle velocity 745 m/s"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "threaded muzzle (M14x1 LH expected, not quoted)",
+    "source": "https://en.wikipedia.org/wiki/RPK",
+    "quote": "The barrel has a threaded muzzle"
+   },
+   "sideOpticRail": {
+    "value": "RPKN / RPKSN only",
+    "source": "https://en.wikipedia.org/wiki/RPK",
+    "quote": "RPKN, RPKSN ... have a side rail mounting on the left side of the receiver"
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": "folding bipod, fixed to barrel near muzzle",
+    "source": "https://en.wikipedia.org/wiki/RPK",
+    "quote": "The barrel also features a folding bipod mounted near the muzzle"
+   },
+   "grenadeLauncher": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bayonet": {
+    "value": "none (no lug)",
+    "source": "https://en.wikipedia.org/wiki/RPK",
+    "quote": "the gas block lacks both a bayonet lug"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%B2%D1%82%D0%BE%D0%BC%D0%B0%D1%82_%D0%9A%D0%B0%D0%BB%D0%B0%D1%88%D0%BD%D0%B8%D0%BA%D0%BE%D0%B2%D0%B0",
+   "quote": "сообщает ей быстрое движение вправо-вверх-вперед",
+   "note": "Kalashnikov family article; case goes right, up and forward"
+  }
+ },
+ "fn_fal": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "the breech is completely locked: firing is auto-",
+   "note": "Locked, chambered round at firing; en.wikipedia: closed tilting breechblock"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "holding open device ... pushes ... the breech block, which is thus held to the rear"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": false
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "The cocking handle is located on the left side of the receiver and does not reciprocate"
+  },
+  "selector": {
+   "value": {
+    "place": "left side of trigger frame",
+    "positions": [
+     "safe (S)",
+     "semi (R)",
+     "auto (A)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "left side of trigger frame",
+   "note": "Manual OCR shows S as \"5\"; ambidextrous false inferred from left-side-only lever; OCR reads \"Chonge lever\"; positions R and A from the firing instructions"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "catch at rear of magazine well",
+    "hand": null
+   },
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "The magazine is then secured at the rear by the magazine catch",
+   "note": "Kind (paddle-like lever) is interpretation; hand/finger not stated"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Insert a filled magazine obliquely in the housing"
+  },
+  "boltRelease": {
+   "value": "depress the holding-open device lever",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "depress the lever of the holding open device"
+  },
+  "rpm": {
+   "value": "650-700",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "650-700 rpm."
+  },
+  "capacity": {
+   "value": 20,
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Method of feed: 20-round magazme."
+  },
+  "muzzleSpeed": {
+   "value": 840,
+   "source": "https://en.wikipedia.org/wiki/FN_FAL",
+   "quote": "Muzzle velocity 840 m/s"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "recoil spring is housed in the butt of the rifle in fixed butt configurations"
+  },
+  "emptyMassKg": {
+   "value": 4.325,
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Rifle without magazine: 4.325 kgs",
+   "note": "en.wikipedia 4.25; modernfirearms 4.45"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 1.09,
+    "folded": null
+   },
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Overall length . 1,090 mm"
+  },
+  "barrelM": {
+   "value": 0.533,
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Barrel length . 533 mm"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "no screw thread data; long flash hider doubles as rifle-grenade launcher",
+    "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+    "quote": "serving as both flash-hider and grenade-launcher"
+   },
+   "sideOpticRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": "light bipod on some versions only",
+    "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+    "quote": "Some versions, such as the Austrian Stg.58 or Brazilian LAR came with light bipods"
+   },
+   "grenadeLauncher": {
+    "value": "muzzle-launched rifle grenades",
+    "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+    "quote": "long flash hider which also doubles as a rifle grenade launcher"
+   },
+   "bayonet": {
+    "value": "bayonet lug",
+    "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+    "quote": "most of these rifles contain bayonet lugs"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "the case is then thrown out of the gun to the right"
+  }
+ },
+ "fn_parafal": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "the breech is completely locked: firing is auto-",
+   "note": "Locked, chambered round at firing; en.wikipedia: closed tilting breechblock"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "holding open device ... pushes ... the breech block, which is thus held to the rear"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": false
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "The cocking handle is located on the left side of the receiver and does not reciprocate",
+   "note": "50.63 has a folding cocking handle"
+  },
+  "selector": {
+   "value": {
+    "place": "left side of trigger frame",
+    "positions": [
+     "safe (S)",
+     "semi (R)",
+     "auto (A)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "left side of trigger frame",
+   "note": "Manual OCR shows S as \"5\"; ambidextrous false inferred from left-side-only lever; OCR reads \"Chonge lever\"; positions R and A from the firing instructions"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "catch at rear of magazine well",
+    "hand": null
+   },
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "The magazine is then secured at the rear by the magazine catch",
+   "note": "Kind (paddle-like lever) is interpretation; hand/finger not stated"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Insert a filled magazine obliquely in the housing"
+  },
+  "boltRelease": {
+   "value": "depress the holding-open device lever",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "depress the lever of the holding open device"
+  },
+  "rpm": {
+   "value": "650-700",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "650-700 rpm."
+  },
+  "capacity": {
+   "value": 20,
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "Method of feed: 20-round magazme."
+  },
+  "muzzleSpeed": {
+   "value": 840,
+   "source": "https://en.wikipedia.org/wiki/FN_FAL",
+   "quote": "Muzzle velocity 840 m/s"
+  },
+  "stock": {
+   "value": "folding (side not verified)",
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "FAL 50.63 or FAL Para rifle, with folding skeleton butt and short barrel"
+  },
+  "emptyMassKg": {
+   "value": 3.77,
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "Weight empty, kg 4,45 (3,77 - FN FAL \"Para\")"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.99,
+    "folded": 0.736
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "(990 - FN FAL \"Para\")"
+  },
+  "barrelM": {
+   "value": 0.431,
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+   "quote": "533 (431 - FN FAL \"Para\")",
+   "note": "Conflict: modernfirearms 431, en.wikipedia 440, pt.wikipedia 436"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "flash hider/grenade launcher",
+    "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+    "quote": "serving as both flash-hider and grenade-launcher"
+   },
+   "sideOpticRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "grenadeLauncher": {
+    "value": "muzzle-launched rifle grenades",
+    "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+    "quote": "long flash hider which also doubles as a rifle grenade launcher"
+   },
+   "bayonet": {
+    "value": "bayonet lug (generic FAL)",
+    "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-fal-eng/",
+    "quote": "most of these rifles contain bayonet lugs"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+   "quote": "the case is then thrown out of the gun to the right",
+   "note": "Generic FAL manual"
+  }
+ },
+ "hk_g3a3": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://archive.org/download/MManuals/Hk91.pdf",
+   "quote": "Let cocking lever snap forward ... The rifle is loaded",
+   "note": "Roller-delayed, chambered before firing; inferred"
+  },
+  "holdsOpen": {
+   "value": false,
+   "source": "https://athlonoutdoors.com/article/k-stands-for-short-ptr-k3p/",
+   "quote": "there’s no last round bolt hold open"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": false
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g3-eng/",
+   "quote": "folding cocking handle ... at the left side, and does not reciprocate"
+  },
+  "selector": {
+   "value": {
+    "place": "left side of trigger group housing above trigger guard",
+    "positions": [
+     "S (safe)",
+     "E (semi)",
+     "F (auto)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g3-eng/",
+   "quote": "marked “S – E – F” (Safe – Single shots – Full auto)",
+   "note": "Ambidextrous lever only on optional later trigger packs (en.wikipedia)"
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "right side push button; a release lever also exists on the housing",
+    "hand": null
+   },
+   "source": "https://archive.org/download/MManuals/Hk91.pdf",
+   "quote": "Remove magazine by pushing magazine catch button to the left",
+   "note": "Finger not stated; paddle not mentioned in manual"
+  },
+  "seating": {
+   "value": "straight",
+   "source": "https://archive.org/download/MManuals/Hk91.pdf",
+   "quote": "Insert filled magazine into the magazine well until the magazine catch locks",
+   "note": "Inferred: no rocking mentioned"
+  },
+  "boltRelease": {
+   "value": {
+    "action": "slap cocking handle down out of notch",
+    "notch": "recess in the cocking lever housing (handle swung up into it)"
+   },
+   "source": "https://athlonoutdoors.com/article/k-stands-for-short-ptr-k3p/",
+   "quote": "Sweep the cocking handle to the rear and up into its locking notch ... slap the handle down"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+   "quote": "G3A3: ... a fixed solid plastic buttstock"
+  },
+  "rpm": {
+   "value": "500-600",
+   "source": "https://archive.org/download/MManuals/HkG3AutomaticRifleCal7.62mmNato_text.pdf",
+   "quote": "Cyclic rate 500 - 600 r.p.m."
+  },
+  "capacity": {
+   "value": 20,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g3-eng/",
+   "quote": "Magazine capacity, rounds 20"
+  },
+  "emptyMassKg": {
+   "value": 4.38,
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+   "quote": "4.38 kg (9.66 lb) (G3A3)",
+   "note": "Original manual: 4.25 kg; modernfirearms 4.5"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 1.025,
+    "folded": null
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+   "quote": "Length 1,025 mm",
+   "note": "Manual 1020; modernfirearms 1023"
+  },
+  "barrelM": {
+   "value": 0.45,
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+   "quote": "Barrel length 450 mm"
+  },
+  "muzzleSpeed": {
+   "value": "780-800",
+   "source": "https://archive.org/download/MManuals/HkG3AutomaticRifleCal7.62mmNato_text.pdf",
+   "quote": "Muzzle velocity ... (780 - 800 m/s)"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "slotted flash suppressor (grenade spigot); thread not found",
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+    "quote": "a slotted flash suppressor which can also be used to attach a bayonet"
+   },
+   "sideOpticRail": {
+    "value": "no rail; STANAG claw mount recesses",
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+    "quote": "The receiver housing has recesses that work with STANAG claw"
+   },
+   "rails": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "bipod": {
+    "value": "detachable bipod",
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+    "quote": "a detachable bipod (not included with rifles that have a perforated plastic handguard)"
+   },
+   "grenadeLauncher": {
+    "value": "HK79 40 mm; also rifle grenades",
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+    "quote": "mount a 40 mm HK79 under-barrel grenade launcher"
+   },
+   "bayonet": {
+    "value": "knife bayonet above barrel, via adapter in cocking tube",
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+    "quote": "require an adapter to be inserted into the end of the cocking tube"
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://archive.org/download/MManuals/HkG3AutomaticRifleCal7.62mmNato_text.pdf",
+   "quote": "On the right side of the receiver is the ejection part."
+  }
+ },
+ "fn_scar_h": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+   "quote": "The rifle uses a \"tappet\" type of closed gas",
+   "note": "Weak quote; closed rotating bolt not stated explicitly"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+   "quote": "after the last cartridge in the magazine has been fired and locks the bolt",
+   "note": "Civilian SCAR 17S manual"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": true
+   },
+   "source": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+   "quote": "THE SCAR 16S/17S RIFLE HAS A RECIPROCATING CHARGING HANDLE",
+   "note": "Swappable to either side; default left is not quoted. 17S manual"
+  },
+  "selector": {
+   "value": {
+    "place": "trigger module, above and just rear of trigger, both sides",
+    "positions": [
+     "S (safe)",
+     "1 (semi)",
+     "A (auto)"
+    ],
+    "ambidextrous": true
+   },
+   "source": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+   "quote": "ambidextrous safety selector located on the trigger module",
+   "note": "Manual covers S and 1 only; auto position order for Mk17 not verified"
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "both sides, just in front of the trigger guard",
+    "hand": null
+   },
+   "source": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+   "quote": "Press the ambidextrous magazine release located just in front of the trigger guard",
+   "note": "Finger not stated"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": null,
+   "note": "Not stated on any opened page"
+  },
+  "boltRelease": {
+   "value": "press bolt release on left side above magazine release, or pull charging handle back and release",
+   "source": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+   "quote": "press inward on the bolt release, or pull the charging handle"
+  },
+  "stock": {
+   "value": "folding and length-adjustable (side not verified)",
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-scar-eng/",
+   "quote": "A side-folding polymer buttstock is adjustable for length of pull",
+   "note": "Folds and adjusts; right side NOT stated by any opened page"
+  },
+  "rpm": {
+   "value": "550-600",
+   "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+   "quote": "SCAR-H: 550 rounds/min",
+   "note": "modernfirearms gives 600"
+  },
+  "capacity": {
+   "value": 20,
+   "source": "https://modernfirearms.net/en/assault-rifles/belgium-assault-rifles/fn-scar-eng/",
+   "quote": "the Mk.17 SCAR-H uses proprietary 20-round magazines"
+  },
+  "emptyMassKg": {
+   "value": 3.58,
+   "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+   "quote": "3.58 kg (7.9 lb) (SCAR-H)",
+   "note": "modernfirearms 3.86"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.965,
+    "folded": 0.711
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+   "quote": "965 mm (38.0 in) stock extended, 711 mm (28.0 in) stock folded (SCAR-H)",
+   "note": "modernfirearms 997/770"
+  },
+  "barrelM": {
+   "value": 0.4,
+   "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+   "quote": "400 mm (16 in) (SCAR-H)",
+   "note": "modernfirearms 406"
+  },
+  "muzzleSpeed": {
+   "value": 710,
+   "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+   "quote": "SCAR-H: 710 m/s"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": null,
+    "quote": null,
+    "note": "Muzzle thread size not found"
+   },
+   "sideOpticRail": {
+    "value": "Picatinny side rails (two, removable)",
+    "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+    "quote": "two removable side rails and a bottom one"
+   },
+   "rails": {
+    "value": "integral top, two sides, bottom",
+    "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+    "quote": "integral, uninterrupted Picatinny rail on the top"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "grenadeLauncher": {
+    "value": "FN40GL / Mk 13 Mod 0 (EGLM) 40 mm",
+    "source": "https://en.wikipedia.org/wiki/FN_SCAR",
+    "quote": "officially referred to as the FN40GL, or Mk 13 Mod 0, is a 40 mm grenade launcher"
+   },
+   "bayonet": {
+    "value": null,
+    "source": null,
+    "quote": null
+   }
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+   "quote": "fired cases are ejected to the right side",
+   "note": "Civilian 17S manual"
+  }
+ }
+}

@@ -8,7 +8,8 @@ import { createBodyGuns } from '../src/fx/body-guns'
 
 // Owner, 2026-12-25: "add a coronhada nas pistolas", on the region of the body the aim is on.
 const FRAME = 1 / 60
-const MENU = Object.keys(HANDGUNS).filter((id) => !WEAPONS.find((def) => def.id === id)?.offMenu)
+// Every revolver, off the menu or not; a pistol off the menu stays out (the G2C, specs/032-revolver-no-manequim/evidence.md).
+const WHIPPED = Object.keys(HANDGUNS).filter((id) => { const def = WEAPONS.find((each) => each.id === id); return def?.category === 'revolver' || !def?.offMenu })
 /** Where a man standing 0.6 m ahead is hit, metres of the world ahead of the feet: [to the body's left, up, ahead]. */
 const PLACES = { head: [0, 1.62, 0.52], chest: [0, 1.32, 0.48], ribs: [-0.12, 1.2, 0.5], stomach: [0, 1.17, 0.48], side: [0.12, 1.23, 0.48] } as const
 
@@ -62,7 +63,7 @@ const INTO = 0.5
 const BUTT_FIRST = 1.15
 
 describe('the blow with the butt of a handgun', () => {
-  it.each(MENU.flatMap((weapon) => (['R', 'L'] as const).map((side) => ({ weapon, side }))))('$weapon, $side: the butt lands on the region, in both cameras, and the hands take the gun again', ({ weapon, side }) => {
+  it.each(WHIPPED.flatMap((weapon) => (['R', 'L'] as const).map((side) => ({ weapon, side }))))('$weapon, $side: the butt lands on the region, in both cameras, and the hands take the gun again', ({ weapon, side }) => {
     for (const mode of ['first', 'third'] as const) {
       const { gunner, step, nearest, landed } = scene(weapon, side, mode)
       for (const [name, [x, y, z]] of Object.entries(PLACES)) {

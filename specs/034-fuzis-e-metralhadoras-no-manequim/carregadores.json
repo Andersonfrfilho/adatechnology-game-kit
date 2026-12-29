@@ -1,0 +1,1219 @@
+{
+  "magazines": [
+    {
+      "id": "usgi_30",
+      "name": "USGI STANAG 30 (M16/M4)",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "aluminium",
+      "emptyMassKg": 0.11,
+      "loadedMassKg": 0.48,
+      "lengthMm": 180,
+      "issued": [
+        "colt_m4a1",
+        "colt_m16a2"
+      ],
+      "guns": [
+        "colt_m4a1",
+        "colt_m16a2",
+        "hk416",
+        "taurus_t4",
+        "imbel_ia2",
+        "fn_scar_l",
+        "l85a2",
+        "iwi_tavor"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+          "quote": "Empty magazine ... 4 oz 0.11 kg"
+        },
+        "loadedMassKg": {
+          "url": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+          "quote": "Loaded magazine ... 1 lb 1 oz 0.48 kg"
+        },
+        "lengthMm": {
+          "url": "https://en.wikipedia.org/wiki/M16_rifle",
+          "quote": "{{convert|7.1|in|cm|abbr=out}} long"
+        },
+        "material": {
+          "url": "https://en.wikipedia.org/wiki/M16_rifle",
+          "quote": "Standard USGI aluminum 30-round M16 magazines"
+        },
+        "capacity": {
+          "url": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+          "quote": "MAGAZINE. 30 cartridge capacity."
+        }
+      },
+      "notes": "lengthMm = 7.1 in converted. Gun list is the STANAG interface; only the M16A2/M4A1 issue is sourced to this exact magazine."
+    },
+    {
+      "id": "usgi_20",
+      "name": "M16 20-round",
+      "cartridge": "5.56x45",
+      "capacity": 20,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": 0.32,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "colt_m16a2",
+        "colt_m4a1"
+      ],
+      "sources": {
+        "loadedMassKg": {
+          "url": "https://ru.wikipedia.org/wiki/АКМ",
+          "quote": "M16 (1962) ... 20 патр. магазин — 0,32 кг"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/M16_rifle",
+          "quote": "The M16 originally used a 20-round magazine"
+        }
+      },
+      "notes": "Material and empty mass pending."
+    },
+    {
+      "id": "hk_steel_30",
+      "name": "H&K steel maritime 30 (HK416/MR556/SA80)",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "steel",
+      "emptyMassKg": 0.25,
+      "loadedMassKg": null,
+      "lengthMm": 190,
+      "issued": [
+        "hk416"
+      ],
+      "guns": [
+        "hk416"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://www.rooftopdefense.com/product/heckler-koch-maritime-steel-magazine/",
+          "quote": "Weight (empty): .54 lb. (.25 kg)"
+        },
+        "lengthMm": {
+          "url": "https://www.rooftopdefense.com/product/heckler-koch-maritime-steel-magazine/",
+          "quote": "Length: 7.48 inches (190 mm)"
+        },
+        "material": {
+          "url": "https://www.rooftopdefense.com/product/heckler-koch-maritime-steel-magazine/",
+          "quote": "Heckler & Koch Maritime Steel Magazine"
+        },
+        "emptyMassKg_2": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "24. HK MR556 SBR ... ... Weight, Magazine: 0.246 kg"
+        }
+      },
+      "notes": "Retailer and journalist figures, not an H&K sheet. 'issued' for HK416 is inferred from it being the H&K factory magazine; no quote read saying so. TFB does not name the MR556 magazine type.",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "emag_30",
+      "name": "Magpul EMAG 30",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": 0.13,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "l85a2"
+      ],
+      "guns": [
+        "l85a2"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://www.gov.uk/government/news/troops-in-afghanistan-get-new-lightweight-rifle-magazines",
+          "quote": "Made from a polymer, the EMAG weighs 130g compared to its metal equivalent of 249g"
+        },
+        "issued": {
+          "url": "https://en.wikipedia.org/wiki/SA80",
+          "quote": "30-round detachable polymer Magpul EMAG"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/SA80",
+          "quote": "30-round detachable polymer Magpul EMAG"
+        }
+      },
+      "notes": "Issued in British service replacing metal magazine."
+    },
+    {
+      "id": "sa80_metal_30",
+      "name": "SA80 metal 30 (pre-EMAG)",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": null,
+      "emptyMassKg": 0.249,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "l85a2"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://www.gov.uk/government/news/troops-in-afghanistan-get-new-lightweight-rifle-magazines",
+          "quote": "compared to its metal equivalent of 249g"
+        }
+      },
+      "notes": "Source says only 'metal'; earlier Colt aluminium magazines also issued (Wikipedia SA80).",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "pmag_30",
+      "name": "Magpul PMAG 30 Gen3",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": 0.119,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "colt_m4a1",
+        "colt_m16a2",
+        "hk416",
+        "taurus_t4",
+        "imbel_ia2",
+        "fn_scar_l",
+        "l85a2",
+        "iwi_tavor"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/magpul-pmag-gen3",
+          "quote": "Weight4.2 oz"
+        },
+        "material": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/magpul-pmag-gen3",
+          "quote": "Industry-standard polymer AR magazine"
+        }
+      },
+      "notes": "4.2 oz converted. magpul.com refused automated fetch (403); maker figure unread.",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "ia2_alu_30",
+      "name": "IMBEL IA2 30, aluminium",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "aluminium",
+      "emptyMassKg": null,
+      "loadedMassKg": 0.5,
+      "lengthMm": null,
+      "issued": [
+        "imbel_ia2"
+      ],
+      "guns": [
+        "imbel_ia2"
+      ],
+      "sources": {
+        "loadedMassKg": {
+          "url": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+          "quote": "Peso do carregador completo (30 tiros): Alumínio ... 0,50kg"
+        },
+        "capacity": {
+          "url": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+          "quote": "Peso do carregador completo (30 tiros): Alumínio ... 0,50kg"
+        }
+      },
+      "notes": "Manual lists aluminium and steel."
+    },
+    {
+      "id": "ia2_steel_30",
+      "name": "IMBEL IA2 30, steel",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "steel",
+      "emptyMassKg": null,
+      "loadedMassKg": 0.63,
+      "lengthMm": null,
+      "issued": [
+        "imbel_ia2"
+      ],
+      "guns": [
+        "imbel_ia2"
+      ],
+      "sources": {
+        "loadedMassKg": {
+          "url": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+          "quote": "Peso do carregador completo (30 tiros) ... Aço ... 0,63kg"
+        },
+        "capacity": {
+          "url": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+          "quote": "Peso do carregador completo (30 tiros) ... Aço ... 0,63kg"
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "scar_l_30",
+      "name": "FN SCAR 16S factory",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": null,
+      "emptyMassKg": 0.22,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "fn_scar_l"
+      ],
+      "guns": [
+        "fn_scar_l"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "14. FN SCAR 16S ... Weight, Magazine: Same as 11, 0.220 kg"
+        },
+        "capacity": {
+          "url": "https://s3.amazonaws.com/files.ammunitiondepot.com/fn-firearms/carbines-discontinued/fn-scar-16s-17s-owners-manual-2016.pdf",
+          "quote": "30-rounds (standard-capacity magazine)"
+        }
+      },
+      "notes": "TFB equates it to the FN FNC magazine and does not state capacity. Material pending."
+    },
+    {
+      "id": "tavor_poly_30",
+      "name": "Tavor polymer STANAG 30",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "iwi_tavor"
+      ],
+      "guns": [
+        "iwi_tavor"
+      ],
+      "sources": {
+        "material": {
+          "url": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+          "quote": "Magazine Type ... Polymer NATO STANAG type"
+        }
+      },
+      "notes": "Empty mass pending. TFB gives SAR-21 'same as 8' (Colt LE6920, 0.106 kg), magazine not identified, so not assigned.",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "t4_30",
+      "name": "Taurus T4 30",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "taurus_t4"
+      ],
+      "guns": [
+        "taurus_t4"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://pt.wikipedia.org/wiki/Taurus_T4",
+          "quote": "Carregador destacável de 30 cartuchos"
+        }
+      },
+      "notes": "Make, material, mass pending."
+    },
+    {
+      "id": "g36_30",
+      "name": "G36 30 translucent",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": 0.127,
+      "loadedMassKg": 0.483,
+      "lengthMm": null,
+      "issued": [
+        "hk_g36",
+        "hk_g36k",
+        "hk_g36c"
+      ],
+      "guns": [
+        "hk_g36",
+        "hk_g36k",
+        "hk_g36c"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+          "quote": "An empty G36 magazine weighs 127 g (4.5 oz)"
+        },
+        "loadedMassKg": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+          "quote": "a fully loaded magazine weighs 483 g"
+        },
+        "material": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+          "quote": "moulded with translucent shock-resistant plastic"
+        },
+        "emptyMassKg_2": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "21. HK G36K ... Weight, Magazine: 0.136 kg"
+        }
+      },
+      "notes": "Wikipedia mass is marked citation needed. de.wikipedia cites 483 g loaded.",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "g36_100",
+      "name": "G36 100 drum (C-Mag)",
+      "cartridge": "5.56x45",
+      "capacity": 100,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g36",
+        "hk_g36k",
+        "hk_g36c"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://de.wikipedia.org/wiki/HK_G36",
+          "quote": "Trommelmagazin: 100 Patronen"
+        },
+        "exists": {
+          "url": "https://en.wikipedia.org/wiki/Beta_C-Mag",
+          "quote": "A Heckler & Koch G36 of the German Army equipped with a Beta C-Mag"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "aug_30",
+      "name": "Steyr AUG 30 translucent",
+      "cartridge": "5.56x45",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": 0.124,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "steyr_aug_a1"
+      ],
+      "guns": [
+        "steyr_aug_a1"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://www.thefirearmblog.com/blog/2016/01/16/tfbs-rifle-subgun-weight-omnibus-heavy-rifle-part-2-3/",
+          "quote": "51. STEYR AUG A3 ... Weight, Magazine: 0.124 kg"
+        },
+        "emptyMassKg_2": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/steyr-aug-mag-30-translucent",
+          "quote": "Weight5.2 oz"
+        },
+        "emptyMassKg_3": {
+          "url": "https://spartanat.com/de/review-magpul-pmag30-steyr-aug-f88-f90",
+          "quote": "Beide liegen leer bei 180 Gramm"
+        },
+        "material": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/steyr-aug-mag-30-translucent",
+          "quote": "translucent polymer body"
+        }
+      },
+      "notes": "Three disagreeing values; none is a maker or manual.",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "aug_10",
+      "name": "Steyr AUG 10",
+      "cartridge": "5.56x45",
+      "capacity": 10,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "steyr_aug_a1"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Steyr_AUG",
+          "quote": "10-, 30- and 42-round proprietary detachable box magazines"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "aug_42",
+      "name": "Steyr AUG 42",
+      "cartridge": "5.56x45",
+      "capacity": 42,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "steyr_aug_a1"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Steyr_AUG",
+          "quote": "10-, 30- and 42-round proprietary detachable box magazines"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "famas_25",
+      "name": "FAMAS F1 25",
+      "cartridge": "5.56x45",
+      "capacity": 25,
+      "material": "steel",
+      "emptyMassKg": 0.15,
+      "loadedMassKg": 0.45,
+      "lengthMm": null,
+      "issued": [
+        "famas"
+      ],
+      "guns": [
+        "famas"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+          "quote": "of the empty magazine ... 0.150 kg"
+        },
+        "loadedMassKg": {
+          "url": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+          "quote": "of the magazine fitted with 25 cartridges ... 0.450 kg"
+        },
+        "material": {
+          "url": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+          "quote": "The 25 cartridge magazine has a steel frame, a shoe-plate, a follower spring and a plastic follower plate"
+        },
+        "capacity": {
+          "url": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+          "quote": "of the magazine fitted with 25 cartridges ... 0.450 kg"
+        }
+      },
+      "notes": "A French manual copy in scratch (pdf/famasfr.txt, source URL not recorded) gives 0,150 empty and 0,475 loaded with brass cartridges."
+    },
+    {
+      "id": "ak47_slab_30",
+      "name": "AK-47 early slab-sided 30",
+      "cartridge": "7.62x39",
+      "capacity": 30,
+      "material": "steel",
+      "emptyMassKg": 0.43,
+      "loadedMassKg": 0.916,
+      "lengthMm": 248,
+      "issued": [
+        "ak_47"
+      ],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "early slab-sided steel AK-47 30-round ... weighed 430 g (0.95 lb) empty"
+        },
+        "loadedMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "slab-sided steel430 g ... 916 g"
+        },
+        "lengthMm": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "Early steel AK-47 magazines are 9.75 in (248 mm) long"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "early slab-sided steel AK-47 30-round ... weighed 430 g (0.95 lb) empty"
+        }
+      },
+      "notes": "ru.wikipedia table gives 0,82 kg loaded."
+    },
+    {
+      "id": "akm_steel_30",
+      "name": "AKM ribbed steel 30",
+      "cartridge": "7.62x39",
+      "capacity": 30,
+      "material": "steel",
+      "emptyMassKg": 0.33,
+      "loadedMassKg": 0.819,
+      "lengthMm": null,
+      "issued": [
+        "akm"
+      ],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "later steel AKM 30-round magazines ... weighing 0.33 kg (0.73 lb) empty"
+        },
+        "loadedMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "ribbed stamped-steel330 g ... 819 g"
+        },
+        "length_note": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "later ribbed steel AKM and newer plastic ... are about 1 in (25 mm) shorter"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "later steel AKM 30-round magazines ... weighing 0.33 kg (0.73 lb) empty"
+        }
+      },
+      "notes": "ru.wikipedia gives 0,66 kg loaded."
+    },
+    {
+      "id": "ak762_plastic_30",
+      "name": "7.62x39 steel-reinforced plastic 30",
+      "cartridge": "7.62x39",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": 0.25,
+      "loadedMassKg": 0.739,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "ABS plastic weighing 0.25 kg (0.55 lb) empty"
+        },
+        "loadedMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "steel-reinforced plastic250 g ... 739 g"
+        }
+      },
+      "notes": "",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "akm_alloy_30",
+      "name": "AKM light alloy 30",
+      "cartridge": "7.62x39",
+      "capacity": 30,
+      "material": "aluminium",
+      "emptyMassKg": 0.17,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "0.17 kg (0.37 lb) (light alloy)"
+        },
+        "emptyMassKg_2": {
+          "url": "https://en.wikipedia.org/wiki/AKM",
+          "quote": "aluminium body ... weighing 0.19 kg (0.42 lb) empty"
+        }
+      },
+      "notes": "Withdrawn quickly. 0.17 cites the Soviet manual.",
+      "capacitySourcePending": true
+    },
+    {
+      "id": "akm_10",
+      "name": "AK 7.62x39 10",
+      "cartridge": "7.62x39",
+      "capacity": 10,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "There are also 10-, 20-, and 40-round box magazines"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "akm_20",
+      "name": "AK 7.62x39 20",
+      "cartridge": "7.62x39",
+      "capacity": 20,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-47",
+          "quote": "There are also 10-, 20-, and 40-round box magazines"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "rpk_40",
+      "name": "RPK 40 box",
+      "cartridge": "7.62x39",
+      "capacity": 40,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "rpk"
+      ],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/RPK",
+          "quote": "most commonly used with a 40-round box magazine or a 75-round drum magazine"
+        },
+        "unassigned": {
+          "url": "https://ru.wikipedia.org/wiki/Ручной_пулемёт_Калашникова",
+          "quote": "0,2 (коробчатый магазин)"
+        }
+      },
+      "notes": "ru.wikipedia 0,2 kg box figure states no capacity, so not assigned."
+    },
+    {
+      "id": "rpk_75",
+      "name": "RPK 75 drum",
+      "cartridge": "7.62x39",
+      "capacity": 75,
+      "material": null,
+      "emptyMassKg": 0.9,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "rpk"
+      ],
+      "guns": [
+        "ak_47",
+        "akm",
+        "rpk"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://ru.wikipedia.org/wiki/Ручной_пулемёт_Калашникова",
+          "quote": "0,9 (барабанный магазин)"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/RPK",
+          "quote": "75-round drum magazine"
+        }
+      },
+      "notes": "Consistent with the same infobox: RPK 5,6 kg empty drum vs 6,8 loaded drum. Listed issued for RPK; no quote on issue scale."
+    },
+    {
+      "id": "ak74_30",
+      "name": "AK-74 polymer 30",
+      "cartridge": "5.45x39",
+      "capacity": 30,
+      "material": "polymer",
+      "emptyMassKg": 0.23,
+      "loadedMassKg": 0.551,
+      "lengthMm": null,
+      "issued": [
+        "ak_74",
+        "aks_74u",
+        "ak_12"
+      ],
+      "guns": [
+        "ak_74",
+        "aks_74u",
+        "ak_12"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "The empty weight of a 30-round AK-74 box magazine is 230 g (8.1 oz)"
+        },
+        "loadedMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "steel-reinforced plastic230 g ... 551 g"
+        },
+        "material": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "steel-reinforced plastic230 g"
+        },
+        "compat": {
+          "url": "https://en.wikipedia.org/wiki/AK-12",
+          "quote": "backward compatible with box magazines from the AK-74 and RPK-74"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "The empty weight of a 30-round AK-74 box magazine is 230 g (8.1 oz)"
+        }
+      },
+      "notes": "ru.wikipedia table: 0,53 kg (AK74) / 0,50 kg (AK74M) loaded. AK-12's own 30-round magazine may differ; its mass is pending. | No ak_12 é suposição: o carregador próprio dele não foi achado com massa."
+    },
+    {
+      "id": "rpk74_45",
+      "name": "RPK-74 45",
+      "cartridge": "5.45x39",
+      "capacity": 45,
+      "material": "polymer",
+      "emptyMassKg": 0.3,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_74",
+        "aks_74u",
+        "ak_12"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "The empty weight of a 45-round RPK-74 box magazine is 300 g (11 oz)"
+        },
+        "emptyMassKg_2": {
+          "url": "https://ru.wikipedia.org/wiki/РПК-74",
+          "quote": "0,3 (пластмассовый магазин)"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "The empty weight of a 45-round RPK-74 box magazine is 300 g (11 oz)"
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "ak545_60",
+      "name": "5.45x39 60-round casket",
+      "cartridge": "5.45x39",
+      "capacity": 60,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_74",
+        "aks_74u",
+        "ak_12"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-74",
+          "quote": "60-round casket magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "ak12_95",
+      "name": "AK-12 / RPK-16 95 drum",
+      "cartridge": "5.45x39",
+      "capacity": 95,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "ak_12"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/AK-12",
+          "quote": "95-round drum magazine from the RPK-16"
+        }
+      },
+      "notes": "AK-74 article says 96-round. Mass pending."
+    },
+    {
+      "id": "fal_steel_20",
+      "name": "FAL 20 steel",
+      "cartridge": "7.62x51",
+      "capacity": 20,
+      "material": "steel",
+      "emptyMassKg": 0.25,
+      "loadedMassKg": 0.73,
+      "lengthMm": null,
+      "issued": [
+        "fn_fal",
+        "fn_parafal"
+      ],
+      "guns": [
+        "fn_fal",
+        "fn_parafal"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+          "quote": "Magazine (steel) empty: 250 g"
+        },
+        "loadedMassKg": {
+          "url": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+          "quote": "Magazine (steel) filled 20 rounds Ball Ammn.: 730 g"
+        },
+        "emptyMassKg_2": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "13. FN G-SERIES FAL ... Weight, Magazine: 0.240 kg"
+        },
+        "capacity": {
+          "url": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf",
+          "quote": "Magazine (steel) filled 20 rounds Ball Ammn.: 730 g"
+        }
+      },
+      "notes": "TFB gives 0.240 kg for 'FN G-series FAL' magazine."
+    },
+    {
+      "id": "fal_30",
+      "name": "FAL 30 box",
+      "cartridge": "7.62x51",
+      "capacity": 30,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "fn_fal",
+        "fn_parafal"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/FN_FAL",
+          "quote": "20- or 30-round detachable box magazine, 50-round drum magazine"
+        }
+      },
+      "notes": "Family-wide statement. Mass pending."
+    },
+    {
+      "id": "fal_50",
+      "name": "FAL 50 drum",
+      "cartridge": "7.62x51",
+      "capacity": 50,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "fn_fal",
+        "fn_parafal"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/FN_FAL",
+          "quote": "20- or 30-round detachable box magazine, 50-round drum magazine"
+        }
+      },
+      "notes": "Family-wide statement. Mass pending."
+    },
+    {
+      "id": "g3_steel_20",
+      "name": "G3 20 steel",
+      "cartridge": "7.62x51",
+      "capacity": 20,
+      "material": "steel",
+      "emptyMassKg": 0.26,
+      "loadedMassKg": 0.752,
+      "lengthMm": null,
+      "issued": [
+        "hk_g3a3"
+      ],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "either steel (260 g) or aluminium (140 g) 20-round ... box magazines"
+        },
+        "loadedMassKg": {
+          "url": "https://archive.org/download/MManuals/HkG3AutomaticRifleCal7.62mmNato_text.pdf",
+          "quote": "Weight of the steel magazine, filled ... 0.752 kg"
+        },
+        "emptyMassKg_2": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "20. HK G3 ... Weight, Magazine (Steel): 0.268 kg"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "either steel (260 g) or aluminium (140 g) 20-round ... box magazines"
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "g3_aluminium_20",
+      "name": "G3 20 aluminium",
+      "cartridge": "7.62x51",
+      "capacity": 20,
+      "material": "aluminium",
+      "emptyMassKg": 0.14,
+      "loadedMassKg": 0.622,
+      "lengthMm": null,
+      "issued": [
+        "hk_g3a3"
+      ],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "either steel (260 g) or aluminium (140 g) 20-round ... box magazines"
+        },
+        "loadedMassKg": {
+          "url": "https://archive.org/download/MManuals/HkG3AutomaticRifleCal7.62mmNato_text.pdf",
+          "quote": "Weight of the aluminium magazine, filled ... 0.622 kg"
+        },
+        "emptyMassKg_2": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "20. HK G3 ... Weight, Magazine (Aluminum): 0.134 kg"
+        },
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "either steel (260 g) or aluminium (140 g) 20-round ... box magazines"
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "g3_5",
+      "name": "G3 5 box",
+      "cartridge": "7.62x51",
+      "capacity": 5,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "5-, 10-, 20-, 30-, or 40-round detachable box, and 50-round and 100-round drum magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "g3_10",
+      "name": "G3 10 box",
+      "cartridge": "7.62x51",
+      "capacity": 10,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "5-, 10-, 20-, 30-, or 40-round detachable box, and 50-round and 100-round drum magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "g3_30",
+      "name": "G3 30 box",
+      "cartridge": "7.62x51",
+      "capacity": 30,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "5-, 10-, 20-, 30-, or 40-round detachable box, and 50-round and 100-round drum magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "g3_40",
+      "name": "G3 40 box",
+      "cartridge": "7.62x51",
+      "capacity": 40,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "5-, 10-, 20-, 30-, or 40-round detachable box, and 50-round and 100-round drum magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "g3_50",
+      "name": "G3 50 drum",
+      "cartridge": "7.62x51",
+      "capacity": 50,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "5-, 10-, 20-, 30-, or 40-round detachable box, and 50-round and 100-round drum magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "g3_100",
+      "name": "G3 100 drum",
+      "cartridge": "7.62x51",
+      "capacity": 100,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "hk_g3a3"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3",
+          "quote": "5-, 10-, 20-, 30-, or 40-round detachable box, and 50-round and 100-round drum magazine"
+        }
+      },
+      "notes": "Mass pending."
+    },
+    {
+      "id": "scar_h_20",
+      "name": "FN SCAR 17S/Mk17 20",
+      "cartridge": "7.62x51",
+      "capacity": 20,
+      "material": "steel",
+      "emptyMassKg": 0.242,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [
+        "fn_scar_h"
+      ],
+      "guns": [
+        "fn_scar_h"
+      ],
+      "sources": {
+        "emptyMassKg": {
+          "url": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/",
+          "quote": "15. FN SCAR 17S ... Weight, Magazine: 0.242 kg"
+        },
+        "emptyMassKg_2": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/fn-scar-17-20rd-factory-mag",
+          "quote": "Weight7.2 oz"
+        },
+        "material": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/fn-scar-17-20rd-factory-mag",
+          "quote": "The factory 20-rounder is a steel body"
+        },
+        "capacity": {
+          "url": "https://www.rifleconfigurator.com/catalog/magazines/fn-scar-17-20rd-factory-mag",
+          "quote": "The factory 20-rounder is a steel body"
+        }
+      },
+      "notes": ""
+    },
+    {
+      "id": "scar_h_30",
+      "name": "SCAR-H 30",
+      "cartridge": "7.62x51",
+      "capacity": 30,
+      "material": null,
+      "emptyMassKg": null,
+      "loadedMassKg": null,
+      "lengthMm": null,
+      "issued": [],
+      "guns": [
+        "fn_scar_h"
+      ],
+      "sources": {
+        "capacity": {
+          "url": "https://en.wikipedia.org/wiki/FN_SCAR",
+          "quote": "SCAR-H: 20- to 30-round box magazines"
+        }
+      },
+      "notes": "Mass pending."
+    }
+  ],
+  "conflicts": [
+    "usgi_30 empty: TM 0.11 kg (manual); Wikipedia note quotes SureFire 3.9 oz (0.111).",
+    "famas_25 loaded: English manual 0.450 kg; French manual copy 0.475 kg with brass cartridges (URL not recorded).",
+    "aug_30 empty: TFB 0.124; Rifle Configurator 5.2 oz (0.147); Spartanat 0.180 kg.",
+    "scar_h_20 empty: TFB 0.242; Rifle Configurator 7.2 oz (0.204).",
+    "g36_30 empty: Wikipedia 0.127 (citation needed); TFB 0.136.",
+    "hk_steel_30 empty: Rooftop 0.25; TFB 0.246; gov.uk 'metal equivalent' of EMAG 0.249 (type unnamed).",
+    "g3 empty: Wikipedia steel 0.260 / alu 0.140; TFB 0.268 / 0.134. Manual gives loaded only.",
+    "fal_steel_20 empty: FN manual 0.250; TFB 0.240 (capacity unstated).",
+    "akm_alloy_30 empty: 0.17 (citing Soviet manual) vs 0.19 (Wikipedia AKM).",
+    "7.62x39 30 loaded: en.wikipedia 0.916 (slab) / 0.819 (AKM steel); ru.wikipedia 0,82 (AK) / 0,66 (AKM).",
+    "ak74_30 loaded: en 0.551; ru 0,53 (AK74) / 0,50 (AK74M).",
+    "95-round (AK-12 article) vs 96-round (AK-74 article) RPK-16 drum."
+  ],
+  "pending": [
+    "Empty mass of issued magazine: imbel_ia2 (loaded only), taurus_t4, iwi_tavor.",
+    "Empty mass: usgi_20; AK 10/20/40; 5.45 60 and 95; AUG 10/42; FAL 30/50; G3 5/10/30/40/50/100; SCAR-H 30; G36 drum.",
+    "AK-12's own 30-round magazine mass; SCAR-L material; T4 magazine make/material; lengths for most magazines; magazine masses from Magpul (site refused fetch).",
+    "hk_steel_30: capacidade 30 sem página que a diga",
+    "sa80_metal_30: capacidade 30 sem página que a diga",
+    "pmag_30: capacidade 30 sem página que a diga",
+    "tavor_poly_30: capacidade 30 sem página que a diga",
+    "g36_30: capacidade 30 sem página que a diga",
+    "aug_30: capacidade 30 sem página que a diga",
+    "ak762_plastic_30: capacidade 30 sem página que a diga",
+    "akm_alloy_30: capacidade 30 sem página que a diga"
+  ]
+}

@@ -42,7 +42,7 @@ export const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'th
   }
   const joint = (id: string): THREE.Vector3 => root.getObjectByName(id)!.getWorldPosition(new THREE.Vector3())
   const model = (): THREE.Object3D => gunner.gun!.tool.model
-  const part = (name: 'pump'): THREE.Object3D => (gunner.gun!.tool as unknown as { parts: Record<string, THREE.Object3D> }).parts[name]!
+  const part = (name: string): THREE.Object3D => (gunner.gun!.tool as unknown as { parts: Record<string, THREE.Object3D> }).parts[name]!
   const support = side === 'R' ? 'L' : 'R'
   step(90)
   return { gunner, step, joint, model, part, support, aim: (to: number) => { pitch = to }, goes, side }

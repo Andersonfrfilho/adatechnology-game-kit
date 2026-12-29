@@ -2,14 +2,13 @@ import type { PistolWhip } from '@adatechnology/game-weapons'
 
 import { RELOAD_SAMPLE_HITS } from '../audio/samples'
 import { FITS, PRESS } from './sidearm-accessories'
-import { CYLINDER_SWAP } from './sidearm-cylinder'
 import { HAMMERS } from './sidearm-hammer'
 import { LEVERS } from './sidearm-levers'
 import { RACKS, TAP } from './sidearm-slide'
 import type { SidearmAction } from './sidearm-action'
 import type { OnSidearmSound, SidearmSound } from './sidearm-sound'
 
-type Cue = readonly [at: number, id: SidearmSound]
+export type Cue = readonly [at: number, id: SidearmSound]
 
 export interface SidearmMoments { readonly dropped: number; readonly on: number; readonly under: number; readonly home: number; readonly rackBack: number; readonly slideHome: number }
 export interface HolsterMoments { readonly over: number; readonly home: number; readonly end: number }
@@ -28,6 +27,9 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments, whip: Pick<Pisto
     clear: [[TAP.hit, 'mag_seat'], ...racked(RACKS.clear)],
     check: racked(RACKS.check),
     inspect: [],
+    // of a gun fed by magazines, whose hands sound them themselves (`createMagazineGunActions`)
+    hold_open: [],
+    let_go: [],
     cock: [[HAMMERS.cock.to - 0.03, 'hammer_cock']],
     decock: [[HAMMERS.decock.to, 'hammer_down']],
     safety_on: [],
@@ -41,9 +43,6 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments, whip: Pick<Pisto
     whip: whip ? [[whip.lands, 'pistol_swing']] : [],
   }
 }
-
-/** The sounds of a revolver's reload (`CYLINDER_SWAP`). */
-export const CYLINDER_CUES: readonly Cue[] = [[CYLINDER_SWAP.open, 'cylinder_open'], [CYLINDER_SWAP.pushed, 'cylinder_eject'], [CYLINDER_SWAP.home, 'speedloader'], [CYLINDER_SWAP.closed, 'cylinder_close']]
 
 /** Plays the cues of `cues` whose time comes between `before` and `now` (action seconds, `pace` of them to a second). */
 export const playCues = (cues: readonly Cue[], before: number, now: number, pace: number, play: OnSidearmSound): void => {

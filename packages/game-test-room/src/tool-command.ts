@@ -32,6 +32,8 @@ export const runToolCommand = (tool: WeaponState, request: ToolCommand, hands: T
       return hands.letGo(request.hand ?? 'R') ? { ok: true } : { ok: false, reason: 'idle' }
     case 'rack':
       return tool.rackByHand() ? { ok: true } : { ok: false, reason: 'nothing' }
+    case 'hold_open':
+      return tool.holdOpen(request.on) ? { ok: true } : { ok: false, reason: 'nothing' }
     default:
       return { ok: false, reason: 'unknown' }
   }

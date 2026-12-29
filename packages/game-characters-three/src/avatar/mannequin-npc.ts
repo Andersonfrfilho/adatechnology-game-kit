@@ -400,9 +400,10 @@ export type HurtHand = {
   /**
    * Takes the arm of the side of `place` in `pose` (the body as it is drawn, `posed` its posed skeleton, filled here) to the place carried by its joint, eased in by `w`; `rest` is what the arm
    * is held near. Answers the distance of the hand from the place (metres). A solve that stops more than `SEED_ABOVE` short, from a hanging arm that cannot get round the trunk, is made again from `seed` (the
-   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays.
+   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays. With `dt`, the seconds of the frame, an arm that finds another way
+   * round goes over to it in `SWITCH_SECONDS`, not in the frame (the distance answered is of where it goes).
    */
-  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number, seed?: Float64Array | null): number
+  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number, seed?: Float64Array | null, dt?: number): number
   /** Forgets the last solve (a new blow). */
   reset(): void
 }
@@ -413,6 +414,12 @@ const REPAIR_PASSES = 6
 const REPAIR_WITHIN = 0.0005
 /** A hand that stops this far from the place (metres) tries again from the guard's arm. */
 const SEED_ABOVE = 0.03
+/**
+ * A solve this far from the last one (degrees of any joint in a frame of 1/60 s) went over to another way round (the elbow out instead of in), and the seconds the arm takes to follow: at once, the
+ * shoulder jumped up to 7 cm in a frame, three or four times a blow; in a quarter of a second, the hands were late to the face for the next blow.
+ */
+const SWITCH_OVER = 8
+const SWITCH_SECONDS = 0.1
 
 /** The fingers' joints that keep out of the skin too, after the palm, the elbow and the forearm. */
 const OVER_FACE = ['indexPIP', 'indexDIP', 'middlePIP', 'middleDIP', 'littleDIP', 'thumbIP'] as const
@@ -432,6 +439,12 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
   const points = new Float64Array(POINTS * 3)
   const first = new Float64Array(POINTS * 3)
   let solved: Float64Array | null = null
+  /** The arm as it was laid last, and how far it was from the solve it went over to, `switched` seconds ago. */
+  let laid: Float64Array | null = null
+  let off: Float64Array | null = null
+  let switched = 0
+  /** The arm all of these are of. */
+  let side: 'L' | 'R' | null = null
   const ref = (id: string): [number, number, number] => {
     const j = skeleton.index.get(id)!
     return [skeleton.reference[j * 3]!, skeleton.reference[j * 3 + 1]!, skeleton.reference[j * 3 + 2]!]
@@ -491,8 +504,14 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
     return [c[(4 + o) * 4 + 3]!, c[o * 4 + 3]!, (c[(2 + o) * 4 + 2]! + c[(2 + o) * 4 + 3]!) / 2, (c[(4 + o) * 4 + 2]! + c[(4 + o) * 4 + 3]!) / 2, c[(2 + o) * 4 + 2]! + (c[(2 + o) * 4 + 3]! - c[(2 + o) * 4 + 2]!) * 0.85]
   }
   return {
-    reset: () => void (solved = null),
-    reach(pose, posed, rest, place, w, seed) {
+    reset: () => {
+      solved = laid = off = null
+    },
+    reach(pose, posed, rest, place, w, seed, dt) {
+      if (place.side !== side) {
+        solved = laid = off = null
+        side = place.side
+      }
       let solver = solvers[place.side]
       if (!solver) {
         const side = place.side
@@ -558,7 +577,18 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
         if (again < miss) miss = again
         else slots.forEach((slot, i) => (pose[slot] = kept[i]!))
       }
+      if (dt !== undefined && solved && laid && slots.some((slot, i) => Math.abs(pose[slot]! - solved![i]!) > SWITCH_OVER * Math.max(1, dt * 60))) {
+        off = laid.map((angle, i) => angle - pose[slots[i]!]!)
+        switched = 0
+      }
       solved = Float64Array.from(slots.map((slot) => pose[slot]!))
+      switched += dt ?? 0
+      if (off && switched < SWITCH_SECONDS) {
+        const u = switched / SWITCH_SECONDS
+        const left = 1 - u * u * (3 - 2 * u)
+        slots.forEach((slot, i) => (pose[slot] = pose[slot]! + off![i]! * left))
+      } else off = null
+      if (dt !== undefined) laid = Float64Array.from(slots.map((slot) => pose[slot]!))
       return miss
     },
   }

@@ -10,7 +10,7 @@ type Point = readonly [number, number, number]
 type HandPoint = { position: [number, number, number]; quaternion: [number, number, number, number] }
 type Closed = { readonly fist: pure.Closure; readonly digits: readonly pure.Closure[] }
 type Part = NonNullable<NonNullable<HeldDigit['regrips']>[string]>
-type Regrip = { readonly shift: readonly [number, number, number]; readonly turn: HeldAnchor['quaternion']; readonly from: Float64Array; readonly to: Float64Array; readonly gap: number; readonly place: RegripPlace; readonly slides: boolean }
+type Regrip = { readonly shift: readonly [number, number, number]; readonly turn: HeldAnchor['quaternion']; readonly from: Float64Array; readonly to: Float64Array; readonly gap: number; readonly place: RegripPlace; readonly slides: boolean; /** The hand closed again at each of `ON_THE_WAY`, for one that stays closed as it goes. */ readonly way: readonly Float64Array[] | null }
 
 /** Where the hand is round its grip: turned about its lateral axis and rolled about the tool's length (radians), and moved along the tool, up and out of it (metres). */
 export type RegripPlace = readonly [turn: number, roll: number, ahead: number, up: number, out: number]
@@ -26,6 +26,15 @@ const FARTHEST = 0.05, TURNED_MOST = 0.75
 /** The thumb lifted off the tool, on its way from one side of it to another (degrees), and how much the other fingers loosen while the hand goes round. */
 const LIFTED: Readonly<Record<string, number>> = { 'thumbCMC.flexion': 50, 'thumbCMC.abduction': 55 }
 const LOOSENED = 0.23
+/**
+ * The thumb of a hand that stays closed (`firm`) as it goes round: it straightens out beside the grip, opens away from it and, with the hand nearly there, comes across behind it at once. Each joint has its
+ * share of the way (from, to). Not before: with the hand less far round, the neck of the grip is between the thumb and the other side. Found by search, the drawn thumb against the drawn gun, a man's hand and a woman's.
+ */
+const COMES_ACROSS: Readonly<Record<string, readonly [from: number, to: number]>> = { 'thumbCMC.flexion': [0.833, 0.853], 'thumbCMC.abduction': [0.67, 0.915] }
+const STRAIGHTENS: readonly [from: number, to: number] = [0.487, 0.767]
+/** Where on its way a hand that stays closed (`firm`) is closed on the tool again: from one grip straight to the other its fingers would leave it. */
+const ON_THE_WAY = [0.2, 0.4, 0.6, 0.8] as const
+const ROUND_GRIP = /^(middle|ring|little)/
 
 export type Regrips = {
   /** Where the hand is asked to be with what it has gone round of the grip: the grip's own frame when nothing. */
@@ -51,6 +60,13 @@ export const createRegrips = (options: {
   const { working } = tool
   const lifted = Float64Array.from(slots, () => NaN)
   for (const joint of ['thumbCMC', 'thumbMCP', 'thumbIP']) for (const { name } of skeleton.defs[skeleton.index.get(`${joint}${tool.side}`)!]!.axes) lifted[slots.indexOf(pure.poseSlot(skeleton, `${joint}${tool.side}`, name))] = LIFTED[`${joint}.${name}`] ?? 0
+  /** The share of the way each slot of the thumb goes in (`COMES_ACROSS`); null: not of the thumb. */
+  const across: (readonly [number, number] | null)[] = Array.from(slots, () => null)
+  for (const joint of ['thumbCMC', 'thumbMCP', 'thumbIP']) for (const { name } of skeleton.defs[skeleton.index.get(`${joint}${tool.side}`)!]!.axes) across[slots.indexOf(pure.poseSlot(skeleton, `${joint}${tool.side}`, name))] = COMES_ACROSS[`${joint}.${name}`] ?? STRAIGHTENS
+  const roundGrip = Array.from(slots, () => false)
+  skeleton.defs.forEach(({ id }, i) => {
+    if (ROUND_GRIP.test(id) && id.endsWith(tool.side)) for (let k = 0; k < skeleton.slotCount[i]!; k++) roundGrip[slots.indexOf(skeleton.slot[i]! + k)] = true
+  })
   const targets = tool.digits?.working ?? []
   const found = new Map<string, Regrip | null>()
   const anglesOf = ({ fist, digits }: Closed): Float64Array => {
@@ -111,6 +127,16 @@ export const createRegrips = (options: {
       return { place, cost }
     }).sort((one, other) => one.cost - other.cost)[0]!.place
   }
+  const wayTo = (anchor: HeldAnchor): Float64Array[] => ON_THE_WAY.map((share) => anglesOf(options.closed({
+    offset: working.offset.clone().add(anchor.offset.clone().sub(working.offset).multiplyScalar(share)), quaternion: working.quaternion.clone().slerp(anchor.quaternion, share),
+  }, [])))
+  /** An angle that goes from `now` by the ones of `way` to `there`. */
+  const goneBy = (way: readonly Float64Array[], i: number, now: number, there: number, share: number): number => {
+    const next = ON_THE_WAY.findIndex((at) => at > share), after = next < 0 ? way.length : next
+    const from = after === 0 ? 0 : ON_THE_WAY[after - 1]!, to = after === way.length ? 1 : ON_THE_WAY[after]!
+    const start = after === 0 ? now : way[after - 1]![i]!, end = after === way.length ? there : way[after]![i]!
+    return start + ((end - start) * (share - from)) / (to - from)
+  }
   const gripFor = (own: HeldDigit, part: Part, place: RegripPlace): Regrip => {
     const anchor = anchorAt(place)
     // the index keeps off the trigger meanwhile, and the thumb where it holds the tool alone
@@ -118,7 +144,7 @@ export const createRegrips = (options: {
       ? { digit: own.digit, at: from(point, anchor) }
       : { digit: target.digit, at: from((part.keeps ? target.pressed : target.clear) ?? target.alone ?? target.at, anchor), ...(target.along && !target.clear ? { along: along(target.along, anchor) } : {}) }))
     const [ready, worked] = [part.from, part.to].map((point) => options.closed(anchor, laid(point))) as [Closed, Closed]
-    return { shift: anchor.offset.clone().sub(working.offset).applyQuaternion(working.quaternion.clone().invert()).toArray() as [number, number, number], turn: working.quaternion.clone().invert().multiply(anchor.quaternion), from: anglesOf(ready), to: anglesOf(worked), gap: shortOf(own, part, place).short, place, slides: part.slides ?? false }
+    return { shift: anchor.offset.clone().sub(working.offset).applyQuaternion(working.quaternion.clone().invert()).toArray() as [number, number, number], turn: working.quaternion.clone().invert().multiply(anchor.quaternion), from: anglesOf(ready), to: anglesOf(worked), gap: shortOf(own, part, place).short, place, slides: part.slides ?? false, way: part.firm ? wayTo(anchor) : null }
   }
   const regripOf = (name: string): Regrip | null => {
     const known = found.get(name)
@@ -155,7 +181,12 @@ export const createRegrips = (options: {
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i]!, there = grip.from[i]! + (grip.to[i]! - grip.from[i]!) * gone, up = lifted[i]!
         const now = pose[slot]! + (there - pose[slot]!) * share
-        pose[slot] = grip.slides ? now : Number.isNaN(up) ? now * (1 - LOOSENED * midway) : now + (up - now) * midway
+        const window = grip.way ? across[i] : null
+        if (window) {
+          pose[slot] = pose[slot]! + (there - pose[slot]!) * Math.min(1, Math.max(0, (share - window[0]) / (window[1] - window[0])))
+          continue
+        }
+        pose[slot] = grip.way && roundGrip[i] ? goneBy(grip.way, i, pose[slot]!, there, share) : grip.slides ? now : Number.isNaN(up) ? now * (1 - LOOSENED * midway) : now + (up - now) * midway
       }
     },
     of: regripOf,

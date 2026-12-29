@@ -1,4 +1,4 @@
-import { CALIBERS, HANDGUNS, WEAPONS, handgunOf } from '@adatechnology/game-weapons'
+import { doubleActionSecondsOf, CALIBERS, HANDGUNS, WEAPONS, handgunOf } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -97,6 +97,13 @@ describe('every handgun keeps its contract', () => {
     step()
     if (parts.hammer) expect(parts.hammer.rotation.z > down + 0.5).toBe(contract.ready === 'cocked')
     let farthest = 0, highest = 0, lowest = Infinity
+    // a double action has its hammer taken back by the pull, before the shot
+    if (doubleActionSecondsOf(contract) > 0) {
+      for (let share = 0; share <= 0.8; share += 0.2) {
+        fire.update(FRAME, { fired: 0, last: false, handled: false, pulling: share })
+        highest = Math.max(highest, (parts.hammer?.rotation.z ?? 0) - down)
+      }
+    }
     step(1)
     for (let i = 0; i < 60; i++) {
       step()
