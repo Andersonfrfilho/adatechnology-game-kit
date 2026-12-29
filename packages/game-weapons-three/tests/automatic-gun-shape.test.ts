@@ -10,7 +10,7 @@ import { strayParts } from './support/connected-parts'
 
 /** Automatic rifles and machine guns not yet redrawn with the moving pieces of their contracts (spec 034): the list only shrinks. */
 const NOT_REDRAWN: ReadonlySet<string> = new Set([
-  'colt_m16a2', 'hk416', 'taurus_t4', 'imbel_ia2', 'hk_g36', 'hk_g36k', 'hk_g36c', 'steyr_aug_a1', 'famas', 'iwi_tavor', 'l85a2', 'fn_scar_l', 'ak_47', 'akm', 'ak_74', 'aks_74u', 'ak_12', 'rpk',
+  'colt_m16a2', 'hk416', 'taurus_t4', 'imbel_ia2', 'hk_g36', 'hk_g36k', 'hk_g36c', 'steyr_aug_a1', 'famas', 'iwi_tavor', 'l85a2', 'fn_scar_l', 'ak_47', 'akm', 'ak_74', 'aks_74u', 'ak_12',
   'fn_fal', 'fn_parafal', 'hk_g3a3', 'fn_scar_h', 'browning_m2', 'm134',
 ])
 const redrawn = Object.keys(AUTOMATIC_GUNS).filter((id) => !NOT_REDRAWN.has(id))

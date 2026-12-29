@@ -220,10 +220,12 @@ function buildBarrel({ kit, group, parts, caliber, m240 }: Build, muzzle: number
   cylinderX(group, S(14.5), S(48), M.metal, X(398), GAS, 0, 20)
   cylinderX(group, S(27), S(23), M.dark, X(369), GAS, 0, 26)
   cylinderX(group, S(29), S(7), M.metal, X(357), GAS, 0, 26)
-  for (let i = 0; i < 14; i++) {
-    const turn = (i / 14) * PI * 2
-    box(group, S(22), S(4), S(7), M.dark, X(369), GAS + Math.cos(turn) * S(27), Math.sin(turn) * S(27)).rotation.x = turn
-  }
+  sharp(kit, () => {
+    for (let i = 0; i < 14; i++) {
+      const turn = (i / 14) * PI * 2
+      box(group, S(22), S(4), S(7), M.dark, X(369), GAS + Math.cos(turn) * S(27), Math.sin(turn) * S(27)).rotation.x = turn
+    }
+  })
   cylinderX(group, S(20), S(236), M.metal, X(634), GAS, 0, 24)
   cylinderX(group, S(26), S(62), M.metal, X(777), GAS, 0, 26, S(23))
   // the front sight between its ears, on a ring round the barrel
@@ -264,9 +266,9 @@ function buildHandguard(build: Build): void {
   sidePlate(kit, group, gun([[560, 118], [808, 122], [808, 202], [594, 200], [560, 184]]), -0.023, 0.023, M.rubber)
   for (const side of [-1, 1]) {
     box(group, S(196), S(30), 0.0062, M.dark, X(690), GAS + S(14), side * 0.025)
-    for (let i = 0; i < 11; i++) box(group, 0.0053, S(27), 0.0044, M.dark, X(599 + i * 18.2), GAS + S(14), side * 0.029)
+    sharp(kit, () => { for (let i = 0; i < 11; i++) box(group, 0.0053, S(27), 0.0044, M.dark, X(599 + i * 18.2), GAS + S(14), side * 0.029) })
     for (const x of [592, 788]) cylinderZ(group, S(6), 0.0016, M.steel, X(x + (x < 600 ? 4 : -4)), GAS - S(12), side * 0.0232, 14)
-    for (let i = 0; i < 4; i++) box(group, S(30), S(7), 0.0012, M.hole, X(624 + i * 44), GAS - S(21), side * 0.0229)
+    sharp(kit, () => { for (let i = 0; i < 4; i++) box(group, S(30), S(7), 0.0012, M.hole, X(624 + i * 44), GAS - S(21), side * 0.0229) })
   }
 }
 

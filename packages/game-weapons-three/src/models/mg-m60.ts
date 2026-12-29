@@ -190,7 +190,7 @@ function buildHandguard({ kit, group }: Build): void {
   const slots = Array.from({ length: 9 }, (_, i) => slot(744 + i * 38))
   for (const side of [-1, 1]) piercedPlate(kit, group, [[A(1190), low], [A(712), low], [A(712), high - S(6)], [A(1190), high - S(6)]], slots, Math.min(side * half, side * (half - 0.0018)), Math.max(side * half, side * (half - 0.0018)), M.metal)
   // the top of it: bars between the slots, whole at the rear
-  for (let i = 0; i < 8; i++) box(group, S(25), S(7), half * 2 - 0.0008, M.metal, A(744 + i * 38 + 19), high - S(5), 0)
+  sharp(kit, () => { for (let i = 0; i < 8; i++) box(group, S(25), S(7), half * 2 - 0.0008, M.metal, A(744 + i * 38 + 19), high - S(5), 0) })
   box(group, S(20), S(7), half * 2 - 0.0008, M.metal, A(722), high - S(5), 0)
   box(group, S(118), S(7), half * 2 - 0.0008, M.metal, A(1130), high - S(5), 0)
   solid(kit, group, [
@@ -221,7 +221,7 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
   cylinderX(group, S(27), S(300), M.metal, A(530), GAS, 0, 26)
   for (const x of [387, 668]) {
     cylinderX(group, S(29.5), S(16), M.dark, A(x), GAS, 0, 26)
-    for (let i = 0; i < 16; i++) { const turn = (i / 16) * PI * 2; box(group, S(14), S(3.5), S(5), M.metal, A(x), GAS + Math.cos(turn) * S(29.6), Math.sin(turn) * S(29.6)).rotation.x = turn }
+    sharp(kit, () => { for (let i = 0; i < 16; i++) { const turn = (i / 16) * PI * 2; box(group, S(14), S(3.5), S(5), M.metal, A(x), GAS + Math.cos(turn) * S(29.6), Math.sin(turn) * S(29.6)).rotation.x = turn } })
   }
   cylinderY(group, S(13), S(34), M.metal, A(513), GAS - S(40), 0, 18)
   cylinderY(group, S(15), S(8), M.dark, A(513), GAS - S(54), 0, 18)
@@ -236,7 +236,7 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
     for (const [from, to, radius, end] of [[162, 144, 0.0118, 0.0128], [144, 42, 0.0128, 0.0126], [42, 3, 0.0126, 0.0094]] as const) {
       heatify(parts.glow, boredX(kit, group, { radius, radiusEnd: end, bore: hider, length: A(to) - A(from), material: M.dark, x: (A(from) + A(to)) / 2, segments: 24 }))
     }
-    for (let i = 0; i < 6; i++) { const turn = (i / 6) * PI * 2 + PI / 6; box(group, S(92), 0.0028, 0.0044, M.hole, A(88), Math.cos(turn) * 0.0121, Math.sin(turn) * 0.0121).rotation.x = turn }
+    sharp(kit, () => { for (let i = 0; i < 6; i++) { const turn = (i / 6) * PI * 2 + PI / 6; box(group, S(92), 0.0028, 0.0044, M.hole, A(88), Math.cos(turn) * 0.0121, Math.sin(turn) * 0.0121).rotation.x = turn } })
   })
   boreBottom(kit, group, { muzzle: length, bore: hollow })
 }

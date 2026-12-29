@@ -148,7 +148,7 @@ function buildReceiver(build: Build): void {
   // the rib along the right the handle runs under, with the teeth of its rear
   sidePlate(kit, group, gun([[540, 377], [1180, 377], [1180, 384], [540, 384]]), RECEIVER - 0.0001, RECEIVER + 0.0016, M.metal)
   sidePlate(kit, group, gun([[540, 404], [1180, 404], [1180, 411], [540, 411]]), RECEIVER - 0.0001, RECEIVER + 0.0016, M.metal)
-  for (let i = 0; i < 10; i++) box(group, S(9), S(18), 0.0022, M.dark, X(556 + i * 20), Y(394), RECEIVER + 0.0002)
+  sharp(kit, () => { for (let i = 0; i < 10; i++) box(group, S(9), S(18), 0.0022, M.dark, X(556 + i * 20), Y(394), RECEIVER + 0.0002) })
 }
 
 /** The hinged feed cover, long as the receiver, and the tray the belt goes through under it. It is hinged at its front, so it is hung on a pivot that looks back: the clip lifts it by the rear. */
@@ -355,7 +355,7 @@ function buildSights({ kit, group, parts, late }: Build): void {
   for (const [x, y, radius] of [[1606, 258, 11], [1622, 272, 7], [1759, 252, 7]] as const) cylinderZ(group, S(radius), 0.0142, M.dark, X(x), Y(y), 0, 14)
   // the leaf, lying along the gun, the marks of its ranges and the slide with its two knobs
   sidePlate(kit, group, gun([[1592, 219], [1640, 219], [1784, 231], [1796, 238], [1796, 246], [1760, 246], [1592, 236]]), -0.0036, 0.0036, M.metal)
-  for (let i = 0; i < 14; i++) box(group, S(2.4), S(11), 0.0078, M.hole, X(1642 + i * 8), Y(224.5 + i * 0.68), 0)
+  sharp(kit, () => { for (let i = 0; i < 14; i++) box(group, S(2.4), S(11), 0.0078, M.hole, X(1642 + i * 8), Y(224.5 + i * 0.68), 0) })
   cylinderZ(group, S(15), 0.0165, M.dark, X(1607), Y(224), 0, 20)
   cylinderZ(group, S(9), 0.019, M.metal, X(1607), Y(224), 0, 16)
   for (const side of [-1, 1]) sidePlate(kit, group, gun([[1566, 230], [1569, 218], [1573, SIGHT - 2], [1580, SIGHT - 2], [1584, 214], [1596, 218], [1596, 232]]), Math.min(side * 0.0009, side * 0.0052), Math.max(side * 0.0009, side * 0.0052), M.dark)

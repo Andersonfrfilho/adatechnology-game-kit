@@ -74,7 +74,7 @@ function buildParaStock({ kit, group }: Build): void {
     for (let i = 0; i < 8; i++) cylinderX(group, S(13), S(3.4), M.dark, X(96 + i * 6), Y(y), 0, 18)
   }
   sidePlate(kit, group, gun([[76, 178], [84, 172], [92, 178], [92, 338], [86, 350], [78, 344]]), -0.0165, 0.0165, M.dark)
-  for (let i = 0; i < 11; i++) box(group, S(5), S(7), 0.031, M.rubber, X(PARA.butt + 2.5), Y(190 + i * 14), 0)
+  sharp(kit, () => { for (let i = 0; i < 11; i++) box(group, S(5), S(7), 0.031, M.rubber, X(PARA.butt + 2.5), Y(190 + i * 14), 0) })
   box(group, S(6), S(152), 0.029, M.rubber, X(76), Y(260), 0)
   for (const y of [180, 340]) cylinderZ(group, S(6), 0.035, M.steel, X(84), Y(y), 0, 12)
 }
@@ -90,7 +90,7 @@ function buildStock({ kit, group }: Build): void {
   sidePlate(kit, group, gun([[36, 214], [52, 204], [52, 429], [42, 427], [36, 400]]), -0.0195, 0.0195, M.dark)
   sidePlate(kit, group, gun([[15, 198], [28, 194], [46, 178], [66, 178], [70, 204], [52, 206], [36, 216], [36, 246], [22, 222]]), -0.0045, 0.0045, M.metal)
   torus(group, new THREE.TorusGeometry(S(13), 0.0016, 6, 14), M.metal, X(57), Y(182), 0)
-  for (let i = 0; i < 13; i++) box(group, 0.0022, 0.0034, 0.036, M.rubber, X(35), Y(252 + i * 13), 0)
+  sharp(kit, () => { for (let i = 0; i < 13; i++) box(group, 0.0022, 0.0034, 0.036, M.rubber, X(35), Y(252 + i * 13), 0) })
   // the frame it is bolted to, raked as the end of the receiver
   sidePlate(kit, group, gun([[436, 176], [449, 171], [492, 334], [474, 326]]), -0.0241, 0.0241, M.metal)
 }
@@ -172,7 +172,7 @@ function buildBelt({ kit, group, parts }: Build): void {
     cylinderX(belt, 0.0045, 0.0355, M.brass, -0.012, y, z, 10)
     cylinderX(belt, 0.0046, 0.0052, M.brass, 0.0083, y, z, 10, 0.0032)
     cylinderX(belt, 0.0028, 0.015, M.copper, 0.0178, y, z, 8, 0.0007)
-    box(belt, 0.013, 0.0076, 0.0098, M.dark, -0.004, y, z)
+    sharp(kit, () => box(belt, 0.013, 0.0076, 0.0098, M.dark, -0.004, y, z))
   }
 }
 
@@ -259,10 +259,10 @@ function buildParaHandguard({ kit, group }: Build): void {
   // the rails: one on each side behind the cover, one under it, and the block that clamps that one
   for (const side of [-1, 1]) {
     box(group, S(130), S(44), 0.0102, M.dark, X(1025), Y(270), side * 0.0172)
-    for (let i = 0; i < 7; i++) box(group, S(10), S(39), 0.0042, M.dark, X(968 + i * 18.6), Y(270), side * 0.0236)
+    sharp(kit, () => { for (let i = 0; i < 7; i++) box(group, S(10), S(39), 0.0042, M.dark, X(968 + i * 18.6), Y(270), side * 0.0236) })
   }
   box(group, S(236), S(31), 0.0212, M.dark, X(1078), Y(305.5), 0)
-  for (let i = 0; i < 11; i++) box(group, S(10), S(9), 0.0178, M.dark, X(972 + i * 21.2), Y(322), 0)
+  sharp(kit, () => { for (let i = 0; i < 11; i++) box(group, S(10), S(9), 0.0178, M.dark, X(972 + i * 21.2), Y(322), 0) })
   sidePlate(kit, group, gun([[956, 294], [1004, 294], [1004, 340], [998, 346], [956, 346]]), -0.0142, 0.0142, M.metal)
   cylinderZ(group, S(9), 0.0308, M.dark, X(982), Y(327), 0, 16)
   // the front of the receiver, that carries the gas tube and the collar of the bipod

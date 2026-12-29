@@ -1368,26 +1368,13 @@
     }
   },
   "rpk": {
-    "builder": "rifle",
+    "builder": "rpk",
     "caliber": "7,62×39",
     "length": 1040,
     "barrel": 590,
     "options": {
-      "wood": 1,
-      "stock": "ak",
-      "mag": "curved",
-      "hg": "wood",
-      "hgFrac": 0.42,
-      "gas": 1,
-      "charge": 1,
-      "ak": 1,
-      "rod": 1,
-      "bayo": 0,
       "rpm": 600,
-      "rel": 0.4,
-      "bipod": 1,
-      "magLen": 1.4,
-      "kalashnikov": 1
+      "rel": 0.4
     }
   },
   "sig_mpx": {
