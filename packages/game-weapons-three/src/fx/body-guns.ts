@@ -70,6 +70,8 @@ export interface BodyGuns {
   readonly shown: BodyGun | null
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
+  /** The gun takes both hands (`LONG_GUNS.hands`), asked before one is made. */
+  bothHands(weapon: string): boolean
   /** The hand holds the gun another way with this stock than with the one before it (absent: the one it is born with). */
   regrips(weapon: string, stock: string, before: string | undefined): boolean
   /** What is in the place of a gun's own forend among what is on it, which the support hand holds another way; undefined: nothing. */
@@ -96,6 +98,8 @@ const takenBy = (weapon: string): readonly AttachmentDef[] => {
   const caliber = (action?.kind === 'firearm' ? CALIBERS.find(({ id }) => id === action.caliber) : undefined) ?? null
   return def ? ATTACHMENTS.filter((part) => canFit(def, part, [], { caliber, catalogue: CATALOGUE }).ok) : []
 }
+
+const takesBoth = (weapon: string): boolean => longGunOf(weapon)?.hands === 2
 
 export const createBodyGuns = (): BodyGuns => {
   const caliberOf = (weapon: string) => {
@@ -164,7 +168,7 @@ export const createBodyGuns = (): BodyGuns => {
       return {
         tool,
         works,
-        bothHands: longGunOf(weapon)?.hands === 2,
+        bothHands: takesBoth(weapon),
         holster: holster ? { socket: holsterSocket, root: holster.root } : null,
         pouch: pouch ? { socket: pouchSocket, root: pouch.root } : carrier ? { socket: pouchSocket, root: carrier.root } : null,
         kit: kit ? { socket: kitSocket, root: kit.root } : null,
@@ -197,6 +201,7 @@ export const createBodyGuns = (): BodyGuns => {
       return shown
     },
     finishesOf,
+    bothHands: takesBoth,
     regrips(weapon, stock, before = WEAPONS.find(({ id }) => id === weapon)?.fitted?.find(({ mount }) => mount === 'stock')?.id) {
       const gripOf = (id: string | undefined) => (id ? CATALOGUE.get(id)?.stock?.grip : undefined)
       return gripOf(stock) !== gripOf(before)
