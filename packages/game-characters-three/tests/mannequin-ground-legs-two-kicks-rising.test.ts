@@ -14,6 +14,8 @@ vi.mock('@adatechnology/game-characters', async (original) => {
 const HIPS_STEP = 0.02
 /** Frames both kicks and the way back of the second take. */
 const BOTH = 110
+/** Frames after which nothing of a blow taken shows any more (0.9 s of it, `GROUND_KICK.seconds`). */
+const OVER = 70
 
 /** Two kicks pressed at once at the hips of a body that begins to get up as the first is there. MEASURED: the deepest a leg gets, metres, with the body jumping to its rise in brackets. */
 it.each([
@@ -50,4 +52,25 @@ it.each([
   expect(play.fight.hits).toBe(hits + 2)
   expect(step).toBeLessThan(HIPS_STEP)
   expect(deepest).toBeLessThan(deep)
+}, 600_000)
+
+it('one struck as it lay gets up from where it lies after the blow is over too', async () => {
+  const { play, frames, node, settle, lieFor } = await openLyingBench('average_f', 'third')
+  settle('pelvis', 'left', [0.8])
+  const { hits } = play.fight
+  expect(play.kick('front')).toBe(true)
+  const downOf = (): string | null => play.npcOf('average_f')!.kick.down
+  frames(120, () => play.fight.hits > hits)
+  let hips = node('pelvis').setY(0)
+  let step = 0
+  let waited = 0
+  for (; waited < 400 && downOf() !== 'rise'; waited++) {
+    if (waited === OVER) lieFor(0)
+    hips = node('pelvis').setY(0)
+    frames(1)
+    step = node('pelvis').setY(0).distanceTo(hips)
+  }
+  expect(downOf()).toBe('rise')
+  expect(waited).toBeGreaterThan(OVER - 10)
+  expect(step).toBeLessThan(HIPS_STEP)
 }, 600_000)
