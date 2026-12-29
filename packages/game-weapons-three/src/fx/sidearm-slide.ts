@@ -76,7 +76,7 @@ export interface ThrownRound {
   /** Leaves the port of the gun standing at `position`, `quaternion` (root space). */
   leave(what: Thrown, position: THREE_NS.Vector3, quaternion: THREE_NS.Quaternion): void
   /** The round in the chamber, as far out of it as the slide is `open` (metres back from home): seen in the port. */
-  seat(open: number): void
+  seat(open: number, /** It is the spent case of the shot, not a whole round. */ spent?: boolean): void
   /** Moves it on; the speed it comes down with on the frame it lands, else 0. */
   update(dt: number): number
   /** Lays it on its way, in the frame of the gun it was a child of. */
@@ -95,7 +95,11 @@ export const createThrownRound = (THREE: Three, model: WeaponModel, cartridge: {
   const whole = new THREE.Group(), drawnRound = buildRound(kit, cartridge.dims, cartridge.shape).group
   drawnRound.position.x = -length / 2
   whole.add(drawnRound)
-  model.root.add(chambered, whole, casing.group)
+  const spentCase = buildCasing(kit, cartridge.dims, cartridge.shape).group
+  spentCase.visible = false
+  spentCase.name = 'chambered-case'
+  chambered.name = 'chambered-round'
+  model.root.add(chambered, whole, casing.group, spentCase)
   const flying = {
     round: createFalling(THREE, whole, { radius: round.radius, collider: () => roundCollider(round.radius, length), ...(loose ? { loose } : {}) }),
     casing: createFalling(THREE, casing.group, { radius: casing.radius, collider: () => casingCollider(casing.radius, casing.length), ...(loose ? { loose } : {}) }),
@@ -108,16 +112,19 @@ export const createThrownRound = (THREE: Three, model: WeaponModel, cartridge: {
   const chamber = model.parts.chamber ? model.root.worldToLocal(model.parts.chamber.getWorldPosition(new THREE.Vector3())) : null
   return {
     leave(what, at, facing) {
-      chambered.visible = false
+      chambered.visible = spentCase.visible = false
       if (what === 'nothing') return
       from.position.copy(port).applyQuaternion(facing).add(at)
       from.quaternion.copy(facing)
       flying[what].leave(from, velocity.copy(direction).applyQuaternion(facing).multiplyScalar(THROW.speed), THROW.spin)
     },
-    seat(open) {
+    seat(open, spent = false) {
       if (!chamber) return
-      chambered.visible = open > 0.001
+      chambered.visible = !spent && open > 0.001
+      spentCase.visible = spent && open > 0.001
       chambered.position.copy(chamber).x -= open
+      // a case lies about its middle, a round from its base
+      spentCase.position.copy(chamber).x += length / 2 - open
     },
     update: (dt) => Math.max(...both.map((each) => each.update(dt))),
     lay(gunInverse) {

@@ -1,5 +1,5 @@
 import { LOADS_THEN_WORKS, RELOAD_STAGES } from './reload-stages'
-import type { ReloadKind, ReloadRequest, ReloadStageId, WeaponAction } from './types'
+import type { FirearmAction, ReloadKind, ReloadRequest, ReloadStageId, WeaponAction } from './types'
 
 export type ReloadableAction = Extract<WeaponAction, { kind: 'firearm' | 'launcher' }>
 
@@ -63,6 +63,12 @@ export const planReload = (action: ReloadableAction, ammo: number, capacity: num
   }
   const seconds = kind === 'empty' ? action.timings?.reloadEmpty ?? baseSeconds(action) : baseSeconds(action)
   return { kind, step: null, first: seconds, total: seconds, rounds: 0, tail: 0 }
+}
+
+/** The action worked on a tube left or cut short with nothing chambered: the round in hand seated, the stroke, and the closing stage of the family's table. */
+export const planChambering = (action: FirearmAction): { readonly seconds: number; readonly closesAt: number; readonly stage: ReloadStageId | undefined } => {
+  const closing = action.family ? RELOAD_STAGES[action.family].empty.find((entry) => entry.stage !== 'round_in') : undefined
+  return { seconds: ACTION_DELAY_SECONDS + (action.timings?.cycle ?? ACTION_WORK_SECONDS), closesAt: ACTION_DELAY_SECONDS, stage: closing?.stage }
 }
 
 /** The same reload done `pace` times slower (faster under 1): lying on the belly, hurt, tired. */

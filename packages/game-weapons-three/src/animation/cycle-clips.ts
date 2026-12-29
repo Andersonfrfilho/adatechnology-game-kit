@@ -17,10 +17,13 @@ export function boltStroke(start: number, hold = 0): Tween[] {
   ]
 }
 
+/** The pump's cycle, seconds: when the forend goes back and forward, how long each way takes, when the case leaves the port and the whole. */
+export const PUMP_CYCLE = { back: 0.22, forward: 0.36, stroke: 0.11, eject: 0.3, seconds: 0.5 } as const
+
 /** The manual action after each shot: the pump slides, the bolt cycles or the lever works. The gallery's times (0.5, 0.82 and 0.55 s) are the rule's `timings.cycle`. */
 export function cycleClip(context: ClipContext): AnimationClipSpec | undefined {
   const { parts, family } = context
-  if (family === 'pump' && parts.pump) return composeClip('cycle', [move('pump', 'x', 0.22, 0.11, 0, PUMP_TRAVEL), move('pump', 'x', 0.36, 0.11, PUMP_TRAVEL, 0)], [cue(0.3, 'eject_casing')], 0.5)
+  if (family === 'pump' && parts.pump) return composeClip('cycle', [move('pump', 'x', PUMP_CYCLE.back, PUMP_CYCLE.stroke, 0, PUMP_TRAVEL), move('pump', 'x', PUMP_CYCLE.forward, PUMP_CYCLE.stroke, PUMP_TRAVEL, 0)], [cue(PUMP_CYCLE.eject, 'eject_casing')], PUMP_CYCLE.seconds)
   if ((family === 'bolt' || family === 'boltmag') && parts.bolt && parts.boltHandle) return composeClip('cycle', boltStroke(0.3), [cue(0.5, 'eject_casing')], 0.82)
   if (family === 'lever' && parts.lever) return composeClip('cycle', [turn('lever', 'z', 0.22, 0.13, 0, LEVER_TURN), turn('lever', 'z', 0.38, 0.13, LEVER_TURN, 0)], [cue(0.3, 'eject_casing')], 0.55)
   return undefined

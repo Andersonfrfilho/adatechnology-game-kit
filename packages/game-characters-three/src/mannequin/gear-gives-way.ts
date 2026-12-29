@@ -3,10 +3,13 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { THREE_NS } from '../three'
 
 import { beltGearOf, chestGearOf } from './carry-slots'
-import type { CarrySockets } from './carry-slots'
+import type { CarrySockets, SocketSeat } from './carry-slots'
+import type { WornRide } from './carry-wear'
 
 /** A hip bent less than this leaves what hangs from the belt alone, radians. */
 const FROM = 0.5
+/** The same for what has slid to the hips' sides, where there is no fold: a leg drawn up beside a body that crawls is under it at once. */
+const FROM_LAIN = 0.15
 /** The most a piece turns out about the belt, radians: lying on the thigh of a leg drawn up. */
 const FULL = 1.75
 const HALVINGS = 7
@@ -19,8 +22,9 @@ const ACROSS = [-1, 0, 1] as const
 /**
  * What hangs from the belt before the hips is turned out by a thigh that comes up under it (a knee on the floor, a squat), as a pouch rides on the leg of a man who kneels: about the belt, no further
  * than the thigh asks for. Lying on the belly it is slid round to the hips' sides, off the floor, and what is on the vest to the ribs' sides. The sockets turn, so what is on them and the hand that goes there go along.
+ * All of it rides on the belt or the vest it hangs from (`rides`), which the folds of the hips and the belly push out; `userData.seat` is where each socket is on it, slid but not turned nor pushed: what bends with the belt piece by piece starts from there.
  */
-export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skeleton, sockets: CarrySockets): ((posed: pure.PosedSkeleton) => void) => {
+export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skeleton, sockets: CarrySockets, rides: { readonly belt: () => WornRide | null; readonly vest: () => WornRide | null } = { belt: () => null, vest: () => null }): ((posed: pure.PosedSkeleton) => void) => {
   const at = (id: string): number => skeleton.index.get(id)!
   const pelvis = at('pelvis')
   const legs = (['R', 'L'] as const).map((side) => ({ hip: at(`hip${side}`), knee: at(`knee${side}`) }))
@@ -31,6 +35,19 @@ export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skelet
     socket, half, length, lain, stood: { position: socket.position.clone(), quaternion: socket.quaternion.clone() }, rest: socket.quaternion.clone(), turned: 0,
   }))
   const onVest = chestGearOf(sockets).map(({ socket, lain }) => ({ socket, lain, stood: { position: socket.position.clone(), quaternion: socket.quaternion.clone() } }))
+  const all = [...pieces.map((piece) => ({ ...piece, on: 'belt' as const })), ...onVest.map((piece) => ({ ...piece, on: 'vest' as const }))].map(({ socket, on, ...piece }) => {
+    const seat: SocketSeat = { position: socket.position.clone(), quaternion: 'rest' in piece ? piece.rest : socket.quaternion }
+    socket.userData.seat = seat
+    return { socket, on, seat: seat.position }
+  })
+  /** Every socket back where it was fitted or has slid to, before anything is read of it; then out with what it hangs from. */
+  const ride = (): void => {
+    const on = { belt: rides.belt(), vest: rides.vest() }
+    for (const { socket, on: worn, seat } of all) {
+      seat.copy(socket.position)
+      if (on[worn] && socket.children.length) on[worn](socket.position)
+    }
+  }
   let slid = 0
   const { proximal, mid } = skeleton.measures.sections.thigh
   const [thick, thin] = [proximal.depth / 2, mid.depth / 2]
@@ -47,9 +64,11 @@ export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skelet
     return false
   }
   return (posed) => {
+    for (const { socket, seat } of all) socket.position.copy(seat)
     const q = pelvis * 4
     pelvisTurn.set(-posed.orientation[q]!, -posed.orientation[q + 1]!, -posed.orientation[q + 2]!, posed.orientation[q + 3]!)
     const faced = Math.min(1, Math.max(0, (down.set(0, -1, 0).applyQuaternion(pelvisTurn).z - FACE_DOWN.from) / (FACE_DOWN.full - FACE_DOWN.from)))
+    const starts = FROM + (FROM_LAIN - FROM) * faced
     const isSliding = faced !== slid
     slid = faced
     if (isSliding) for (const { socket, stood, lain } of onVest) {
@@ -68,7 +87,7 @@ export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skelet
         const thigh = axis.length()
         axis.divideScalar(thigh)
         const bent = down.set(0, -1, 0).angleTo(axis)
-        if (bent < FROM || !isMet(piece, angle, thigh)) continue
+        if (bent < starts || !isMet(piece, angle, thigh)) continue
         let low = angle, high = FULL
         for (let i = 0; i < HALVINGS; i++) {
           const middle = (low + high) / 2
@@ -76,11 +95,12 @@ export const createGearGivesWay = (THREE: typeof THREE_NS, skeleton: pure.Skelet
           else high = middle
         }
         // eased in from where it starts to count: the hip's own roundness is not the thigh's
-        angle = angle + (high - angle) * Math.min(1, (bent - FROM) / FROM)
+        angle = angle + (high - angle) * Math.min(1, (bent - starts) / starts)
       }
       if (angle === piece.turned && !isSliding) continue
       piece.turned = angle
       piece.socket.quaternion.setFromAxisAngle(xAxis, -angle).premultiply(piece.rest)
     }
+    ride()
   }
 }

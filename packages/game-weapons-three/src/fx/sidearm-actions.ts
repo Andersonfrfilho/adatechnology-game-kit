@@ -107,7 +107,7 @@ type RoundStep = (typeof ROUND_PLACES)[number] | 'there'
 export type Round = Record<RoundStep, number> & { isEmpty: boolean }
 const ROUND_STEPS = [...ROUND_PLACES, 'there'] as const satisfies readonly RoundStep[]
 /** The hand of an arm on its way round a body lying on its belly, 0 at the belt, 1 at the gun; root space, reused from call to call. */
-export type FlankRoute = (along: number) => Frame
+export type FlankRoute = (along: number, /** The arm at the belt, degrees, where what is taken there is not a magazine. */ belt?: ArrayLike<number>) => Frame
 export interface SidearmActions {
   /** The support hand's other holds, each in the frame of what it holds: the magazine's own, or the gun's (`rack`). */
   readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun' | 'piece' | 'gun_open' | 'gun_pushed' | 'loader'; /** The digit laid on a point of the gun, in its frame. */ readonly digit?: DigitAt; /** The working thumb lies across the grip meanwhile, out of the way. */ readonly aside?: boolean; /** The palm alone works it: the fingers stay straight (a slap under a magazine). */ readonly flat?: boolean }>>>

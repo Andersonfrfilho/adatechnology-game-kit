@@ -68,6 +68,8 @@ export interface RoomAvatarState {
   /** The feet are off the floor: a jump or a fall (not a ladder, not flying). An avatar plays its jump and its landing by it; left out, on the floor. */
   airborne?: boolean
   crouch: boolean
+  /** Crouched where there is no room to go down on a knee and turn on it (`RoomAvatar.kneelsAt`): it squats. */
+  tight?: boolean
   /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
   squat?: number
   /** How far the body is risen on its toes, metres (a hand reaching above the head). */
@@ -227,6 +229,13 @@ export interface RoomAvatar {
    * nothing of (one that ends face down, the player's from there). Without `headElevation` it turns nothing.
    */
   falling?(): boolean
+  /**
+   * Called after each `update`: a body whose place on the floor is not under its feet any more (it goes down on a knee, and turns on it) asks its player to go there. `move` takes the player, stopped by what
+   * is in the way, and answers how far it went; the body stays with it.
+   */
+  settlePlace?(move: (dx: number, dz: number) => readonly [number, number]): void
+  /** Crouching now would put the body on a knee: where on the floor (world), and how far round it the feet reach as it turns. The room walks it out of what is nearer first. Null: it would not. */
+  kneelsAt?(): { readonly x: number; readonly z: number; readonly radius: number } | null
   /**
    * The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. With its `end` (the body
    * back on its guard) a press of the punch while a blow plays is kept and throws the next one at that blow's contact (`opensAtOf` of game-player, window 1 by default), not at the end of its way back.

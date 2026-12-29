@@ -7,6 +7,7 @@ import { buildBow } from './bow'
 import { buildBreakAction } from './break-action'
 import { buildBreakLauncher } from './break-launcher'
 import { deriveFrames } from './attachments/mount-frames'
+import { boreIn } from './muzzle-bore'
 import { buildBullpup } from './bullpup'
 import { coatOf, finishesOf } from './finishes'
 import type { WeaponFinish } from './finishes'
@@ -26,6 +27,11 @@ import { partRegistry } from './part-registry'
 import { buildPistol } from './pistol'
 import { buildRevolver } from './revolver'
 import { buildRifle } from './rifle'
+import { buildAa12 } from './shotgun-aa12'
+import { buildSaiga } from './shotgun-saiga'
+import { buildKsg } from './shotgun-ksg'
+import { buildM4 } from './shotgun-m4'
+import { buildSpas } from './shotgun-spas'
 import { buildKar98 } from './rifle-kar98'
 import { buildVss } from './rifle-vss'
 import { addHandgunLevers } from './handgun-levers'
@@ -33,13 +39,13 @@ import { buildSlingshot } from './slingshot'
 import { buildMp40 } from './smg-mp40'
 import { buildMp9 } from './smg-mp9'
 import { buildPpsh } from './smg-ppsh'
-import type { BuiltModel, ModelOptions, ModelParts, WeaponModel } from './types'
+import type { BuiltModel, ModelOptions, ModelParts, StockStyle, WeaponModel } from './types'
 
 export type { ModelFamily, ModelOptions, ModelParts, WeaponModel } from './types'
 
 /** One weapon of the gallery as `data/models.json` keeps it: the builder, the measures in mm and the builder's options. */
 export interface ModelEntry {
-  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl'
+  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
   readonly caliber: string
   readonly length: number
   readonly barrel: number
@@ -70,6 +76,11 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
   pistol: buildPistol,
   revolver: buildRevolver,
   rifle: buildRifle,
+  saiga: buildSaiga,
+  aa12: buildAa12,
+  ksg: buildKsg,
+  m4: buildM4,
+  spas: buildSpas,
   bullpup: buildBullpup,
   p90: (kit) => buildP90(kit),
   break: buildBreakAction,
@@ -89,6 +100,9 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
   vss: buildVss,
   mgl: buildMgl,
 }
+
+/** Builders of long guns whose still pieces are joined by material, as a handgun's are: they draw many small ones. */
+const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas'])
 
 /** Builders whose model is drawn at its real size: it is only moved so that its rear is at the origin, not stretched to a length along x. */
 const UNSTRETCHED: ReadonlySet<ModelEntry['builder']> = new Set(['launcher', 'standaloneLauncher', 'bow', 'slingshot'])
@@ -118,6 +132,8 @@ export interface BuildWeaponModelOptions {
   readonly worn?: 'attached' | 'separate'
   /** The finish of a gun made in more than one (`finishesOf`); the default is the one the catalogue draws. */
   readonly finish?: WeaponFinish
+  /** The stock on a gun that comes with more than one (`ModelParts.stockSwap`), in place of its factory's. */
+  readonly stock?: StockStyle
   /** Fibre-optic sights put on a handgun instead of its own: a red end on the post, green ones at the rear. */
   readonly sights?: 'fiber'
   /** Every piece its own mesh, as its builder drew it, for a check of each of them; the default joins what does not move (`joinParts`). */
@@ -142,6 +158,7 @@ const buildEntry = (kit: ModelKit, id: string, entry: ModelEntry, options: Build
   if (modelOptions.chambers && id in ARCHETYPE_MODELS) modelOptions.chambers = 6 // a generic weapon holds six, not the brand's capacity
   const coat = options.finish && coatOf(id, options.finish)
   if (coat) modelOptions.coat = coat
+  if (options.stock) Object.assign(modelOptions, { cabo: options.stock.grip, finish: options.stock.finish })
   if (options.worn === 'separate') modelOptions.separateWorn = true
   const built = BUILDERS[entry.builder](kit, modelOptions)
   const contract = handgunOf(id)
@@ -153,10 +170,11 @@ const buildEntry = (kit: ModelKit, id: string, entry: ModelEntry, options: Build
     root.add(built.group)
     built.group.position.x = -new THREE.Box3().setFromObject(built.group).min.x
   } else root = fitLength(kit, built.group, entry.length / 1000)
-  if (contract && !options.apart) joinParts(kit, built.group, built.parts, JSON.stringify([ARCHETYPE_MODELS[id] ?? id, modelOptions, options.finish, options.sights]))
+  if ((contract || JOINED.has(entry.builder)) && !options.apart) joinParts(kit, built.group, built.parts, JSON.stringify([ARCHETYPE_MODELS[id] ?? id, modelOptions, options.finish, options.sights]))
   root.name = id
   markKitOrigin(root, { owner: 'game-weapons-three', kind: 'weapon', id })
   const model: WeaponModel = { id, root, inner: built.group, parts: built.parts }
   if (!built.parts.frames) built.parts.frames = deriveFrames(THREE, model)
+  built.parts.bore = boreIn(entry.caliber, built.parts.frames.barrelRadius)
   return model
 }
