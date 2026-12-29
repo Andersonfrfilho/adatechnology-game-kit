@@ -13,6 +13,9 @@ export const LENS_ROOM = {
   /** The most it goes back and forth, metres a second. */
   in: 1.2,
   out: 0.3,
+  /** Seconds it stays back after the last part that asked for it (or a blow of its own: `step`'s `stays`), and those it takes to gather speed then: the hands of who is hit come and go by the lens, and the view went back and forth with each. */
+  stays: 0.2,
+  gathers: 0.2,
   /** How far ahead of now, seconds, each part is looked for along the way it goes: the view is there before the fist. */
   lead: 0.1,
   /** In somebody's arms the other's shoulder is against the face all along: the view stands this far back, coming and going this slowly (metres, metres a second), and answers to no hand that goes by. */
@@ -50,8 +53,11 @@ const smooth = (x: number): number => {
 }
 
 export type LensRoom = {
-  /** A frame: `eye` (world) the body's eyes, `camera` the view (null: not the first person, it lets go at once), `around` the other bodies near, `held` in somebody's arms. */
-  step(eye: THREE_NS.Vector3, camera: THREE_NS.Object3D | null, around: ArmsAround | null, dt: number, held?: boolean): void
+  /**
+   * A frame: `eye` (world) the body's eyes, `camera` the view (null: not the first person, it lets go at once), `around` the other bodies near; `held`: in somebody's arms;
+   * `stays`: it goes back but not forth (a blow of its own is on).
+   */
+  step(eye: THREE_NS.Vector3, camera: THREE_NS.Object3D | null, around: ArmsAround | null, dt: number, held?: boolean, stays?: boolean): void
   /** `eye` taken back along the look by what the last `step` came to. */
   pull(eye: THREE_NS.Vector3): THREE_NS.Vector3
 }
@@ -67,6 +73,10 @@ export const createLensRoom = (THREE: Three): LensRoom => {
   const to = new Float64Array(3)
   let known = 0
   let back = 0
+  /** Seconds since anything asked for the view to be as far back as it is. */
+  let unasked = 0
+  /** What the parts on their way asked for last frame: in a blow of its own and already back, the view does not go for one asked for in one frame alone (a hand in guard that starts and stops). */
+  let cameLast = 0
   /** How far back the view has to be for a ball of `radius` at (`x`, `y`, `z`) of the view. */
   const asks = (x: number, y: number, z: number, radius: number, halfAcross: number, halfUp: number): number => {
     const deep = LENS_ROOM.clear - (z - radius)
@@ -75,7 +85,7 @@ export const createLensRoom = (THREE: Three): LensRoom => {
     return Math.min(LENS_ROOM.most, deep) * (1 - smooth(past / SOFT)) * (1 - smooth((-z - radius) / BEHIND))
   }
   return {
-    step(eye, camera, around, dt, held = false) {
+    step(eye, camera, around, dt, held = false, stays = false) {
       if (!camera || !around) {
         back = 0
         known = 0
@@ -84,6 +94,7 @@ export const createLensRoom = (THREE: Three): LensRoom => {
       camera.getWorldDirection(ahead)
       if (held) {
         known = 0
+        unasked = cameLast = 0
         back = back < LENS_ROOM.held ? Math.min(LENS_ROOM.held, back + LENS_ROOM.heldRate * dt) : Math.max(LENS_ROOM.held, back - LENS_ROOM.out * dt)
         return
       }
@@ -93,6 +104,7 @@ export const createLensRoom = (THREE: Three): LensRoom => {
       const halfUp = LENS_ROOM.clear * Math.tan(((lens.fov ?? 72) * Math.PI) / 360)
       const halfAcross = halfUp * (lens.aspect ?? 16 / 9)
       let wanted = 0
+      let comes = 0
       const count = around.count()
       for (let b = 0; b < count; b++) {
         const body = around.bodies[b]!
@@ -116,11 +128,12 @@ export const createLensRoom = (THREE: Three): LensRoom => {
           const o = (b * PROBES.length + k) * 3
           if (b < known && dt > 0) {
             const gone = Math.hypot(to[0]! - last[o]!, to[1]! - last[o + 1]!, to[2]! - last[o + 2]!)
-            const on = gone > 0 ? Math.min(LENS_ROOM.lead / dt, REACH / gone) : 0
+            // (the view goes as fast as a slow part comes: it needs no lead on it)
+            const on = gone > 0 ? Math.min(LENS_ROOM.lead / dt, REACH / gone) * smooth(gone / dt / LENS_ROOM.in - 1) : 0
             // half way there and all the way: a fist that passes by is not read only past the eye
             for (let share = 0.5; share <= 1; share += 0.5) {
               const s = on * share
-              wanted = Math.max(wanted, asks(to[0]! + (to[0]! - last[o]!) * s, to[1]! + (to[1]! - last[o + 1]!) * s, to[2]! + (to[2]! - last[o + 2]!) * s, probe[3], halfAcross, halfUp))
+              comes = Math.max(comes, asks(to[0]! + (to[0]! - last[o]!) * s, to[1]! + (to[1]! - last[o + 1]!) * s, to[2]! + (to[2]! - last[o + 2]!) * s, probe[3], halfAcross, halfUp))
             }
           }
           last[o] = to[0]!
@@ -129,7 +142,10 @@ export const createLensRoom = (THREE: Three): LensRoom => {
         }
       }
       known = Math.min(count, FOLLOWED)
-      back = wanted > back ? Math.min(wanted, back + LENS_ROOM.in * dt) : Math.max(wanted, back - LENS_ROOM.out * dt)
+      wanted = Math.max(wanted, stays && back > 0 ? Math.min(comes, cameLast) : comes)
+      cameLast = comes
+      unasked = stays || wanted >= back ? 0 : unasked + dt
+      back = wanted > back ? Math.min(wanted, back + LENS_ROOM.in * dt) : Math.max(wanted, back - LENS_ROOM.out * smooth((unasked - LENS_ROOM.stays) / LENS_ROOM.gathers) * dt)
     },
     pull(eye) {
       return back > 0 ? eye.addScaledVector(ahead, -back) : eye
