@@ -1,7 +1,6 @@
 import { skeleton } from '@adatechnology/game-characters'
 
-import { FALL_SIDES, fallSideOf } from './fall-side'
-import type { FALL_SIDE } from './fall-side'
+import { FALL_SIDE, FALL_SIDES, fallSideOf } from './fall-side'
 import type { CrowdStore } from './store'
 import { BALANCE } from './types'
 import type { Corpse, Region } from './types'
@@ -131,6 +130,49 @@ export const liesOf = (bodies: DownBodies): readonly Lie[] =>
     const mid = (axis: number): number => (points[AT.kneeL + axis]! + points[AT.kneeR + axis]!) / 2
     return [points[AT.neck]!, points[AT.neck + 2]!, points[AT.pelvis]!, points[AT.pelvis + 2]!, mid(0), mid(2)]
   })
+
+/** How far apart the body lying is looked at for something in its place (m): under half a cell of the grid. */
+const ROOM_PROBE = 0.2
+/** Points (x, z each) all along the body as it lies on each side (`FALL_SIDES`), its crown included, in the frame it fell in: what `roomySideOf` asks the grid about. */
+export const roomOf = (bodies: DownBodies): readonly Lie[] =>
+  FALL_SIDES.map((side) => {
+    const points = new Float64Array(DOWN_BODY_SIZE)
+    skeleton.bodyTrackAt(bodies[side].fall, LATEST, points)
+    const at = ([a, b, share]: Part['from'], axis: number): number => points[a + axis]! + (points[b + axis]! - points[a + axis]!) * share
+    return PARTS.flatMap(({ from: start, to: end, radius, region }) => {
+      const [x, z] = [at(start, 0), at(start, 2)]
+      const [dx, dz] = [at(end, 0) - x, at(end, 2) - z]
+      const long = Math.hypot(dx, dz)
+      const whole = region === 0 && long > 0 ? 1 + radius / long : 1
+      const count = Math.max(1, Math.ceil((long * whole) / ROOM_PROBE))
+      return Array.from({ length: count + 1 }, (_, k) => [x + (dx * whole * k) / count, z + (dz * whole * k) / count]).flat()
+    })
+  })
+
+const probe = { x: 0, z: 0 }
+/**
+ * The side (`FALL_SIDE`) a body that would go down to `side` at `(x, z)`, turned `yaw`, does go down to: that one when it can lie there, else one where it can, else the one with the least of the
+ * body in something `blocked` (a wall, a car, a closed door). `odd` says which side a body with no room behind it looks at first; one with no room beside it falls back before it falls against its push.
+ */
+export const roomySideOf = (room: readonly Lie[], side: number, x: number, z: number, yaw: number, height: number, odd: boolean, blocked: (x: number, z: number) => boolean): number => {
+  const other = side === FALL_SIDE.back ? (odd ? FALL_SIDE.left : FALL_SIDE.right) : FALL_SIDE.back
+  let best = side
+  let least = Infinity
+  for (const candidate of [side, other, FALL_SIDES.length - side - other]) {
+    const points = room[candidate]!
+    let inside = 0
+    for (let k = 0; k < points.length; k += 2) {
+      placed(x, z, yaw, points[k]! * height, points[k + 1]! * height, probe)
+      if (blocked(probe.x, probe.z)) inside++
+    }
+    if (inside < least) {
+      best = candidate
+      least = inside
+    }
+    if (inside === 0) break
+  }
+  return best
+}
 
 type Place = { x: number; z: number }
 /** `(x, z)` of a body in the frame it fell in, at `(atX, atZ)` turned `yaw`, as a place of the world, into `out`. */

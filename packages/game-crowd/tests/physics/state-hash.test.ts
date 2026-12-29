@@ -42,6 +42,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // d7079746: the two fields more of the store (above); left out of the hash it is 587b14e7 again
     // 54be18a: the reaction to a round in the store and the seventh cause of fall (above); left out of the hash it is d7079746 again
     // 4b7bdd5: the place of a lying body (above); with the old layout it is 54be18a again
-    expect(hashCrowdState(crowd)).toBe('4b7bdd5')
+    // 267a83d6: a body beside the wall goes down to a side where it has room (`roomySideOf`); left on the side it is thrown to, it is 4b7bdd5 again
+    expect(hashCrowdState(crowd)).toBe('267a83d6')
   })
 })

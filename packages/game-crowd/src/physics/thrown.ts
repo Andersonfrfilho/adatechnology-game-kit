@@ -1,3 +1,7 @@
+import { skeleton } from '@adatechnology/game-characters'
+
+import { clearWayOf } from '../corpse-rest'
+import { roomOf, roomySideOf } from '../down-body'
 import { fallSideOf } from '../fall-side'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
@@ -96,6 +100,18 @@ export function createThrown(ctx: PhysicsContext): Thrown {
   const size = Math.min(MAX_POOL, options.pool)
   const pool = createThrownPool(size)
   const identityOf = (i: number): number => store.identity[i]!
+  const room = roomOf(ctx.options.balance?.bodies ?? skeleton.KNOCKOUT_BODIES)
+
+  /** The side agent `i` flies on and lands on: the one it is thrown to if it has room where the flight ends (its arc, or the first thing in its way). It is drawn on that side from the start. */
+  const landingSideOf = (i: number, { vx, vy, vz }: ThrownCandidate): number => {
+    const speed = Math.hypot(vx, vz)
+    const yaw = store.renderYaw[i]!
+    const height = store.height[i] || 1
+    const seconds = (vy + Math.sqrt(vy * vy + 2 * ctx.gravity * (store.y[i]! + CENTRE_HEIGHT * height))) / ctx.gravity
+    const [dirX, dirZ] = speed > 0 ? [vx / speed, vz / speed] : [0, 0]
+    const way = clearWayOf(store.x[i]!, store.z[i]!, dirX, dirZ, speed * seconds, grid.blocked)
+    return roomySideOf(room, fallSideOf(vx, vz, yaw, store.identity[i]!), store.x[i]! + dirX * way, store.z[i]! + dirZ * way, yaw, height, store.identity[i]! % 2 === 1, grid.blocked)
+  }
 
   const assign = (candidates: ThrownCandidate[]): number => {
     let free = 0
@@ -120,7 +136,7 @@ export function createThrown(ctx: PhysicsContext): Thrown {
       if (store.state[i] === STATE.PILE_STEP) ctx.releasePileStep(i)
       store.balance[i] = BALANCE.THROWN
       store.thrown[i] = slot
-      store.fallSide[i] = fallSideOf(candidate.vx, candidate.vz, store.renderYaw[i]!, store.identity[i]!)
+      store.fallSide[i] = landingSideOf(i, candidate)
       store.vx[i] = store.vz[i] = store.pushX[i] = store.pushZ[i] = 0
       store.aimX[i] = store.aimZ[i] = 0
     }

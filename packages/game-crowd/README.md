@@ -201,4 +201,6 @@ ground grid (`floor` is kept on each agent for a game that adds floors).
 
 ## Knock down by a car (`knockDown`, spec 008 T6.26)
 
+A body goes down to the side it is thrown to when it has room to lie there on the grid, else to a side where it has, else to the one with the least of it in something blocked (one look at the grid as it falls, dies on its feet or takes off).
+
 `crowd.knockDown(i, { x, z })` shoves only agent `i` and asks the balance to make it fall (cause `SHOVE`): it lies, slides with the push and gets up in the `game-crowd` time. Without `physics.balance` it falls back to a one-second stun. It is not the area `blast`. `createRunOver` (`game-vehicles-driving`) calls it in the knock band.

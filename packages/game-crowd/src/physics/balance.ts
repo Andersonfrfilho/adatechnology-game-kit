@@ -1,4 +1,5 @@
 import { clearWayOf } from '../corpse-rest'
+import { roomOf, roomySideOf } from '../down-body'
 import { FALL_SIDES, fallSideOf } from '../fall-side'
 import { hitFallSideOf } from '../hit-reaction'
 import { SALT, unit } from '../identity'
@@ -45,6 +46,7 @@ export type Balance = {
 export function createBalance(ctx: PhysicsContext): Balance {
   const { store } = ctx
   const requests: FallRequest[] = []
+  const room = roomOf(ctx.options.balance!.bodies)
   const balanceOptions = (): Required<CrowdBalanceOptions> => ctx.options.balance!
 
   const stabilityOf = (i: number): number => (ctx.typeOf(i).balance?.stability ?? 1) * store.stability[i]!
@@ -87,7 +89,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.fallCause[i] = cause
     const wx = store.vx[i]! + store.pushX[i]!
     const wz = store.vz[i]! + store.pushZ[i]!
-    store.fallSide[i] = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
+    const thrownTo = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
+    store.fallSide[i] = roomySideOf(room, thrownTo, store.x[i]!, store.z[i]!, store.renderYaw[i]!, store.height[i] || 1, store.identity[i]! % 2 === 1, ctx.grid.blocked)
     store.landed[i] = 0
     store.vx[i] = store.vz[i] = 0
     store.pushX[i]! /= GROUND_MASS_FACTOR

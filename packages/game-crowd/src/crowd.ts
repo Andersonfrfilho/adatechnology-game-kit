@@ -2,7 +2,7 @@ import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
-import { LIE_PELVIS, corpseLiesAt, liesOf } from './down-body'
+import { LIE_PELVIS, corpseLiesAt, corpseSideOf, liesOf, roomOf, roomySideOf } from './down-body'
 import type { DownBodies } from './down-body'
 import { fallSideOf } from './fall-side'
 import { HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
@@ -183,6 +183,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const physics = resolvePhysics(options.physics)
   const downBodies = physics.balance?.bodies ?? skeleton.KNOCKOUT_BODIES
   const lies = liesOf(downBodies)
+  const room = roomOf(downBodies)
   const huntAlways = options.hunt?.always === true
   const hitRules: HitReactionRules | null = options.hitReaction === false ? null : { ...HIT_REACTION_DEFAULTS, ...options.hitReaction }
   const minChaseSpeed = options.hunt?.minChaseSpeed ?? 0
@@ -767,7 +768,12 @@ export function createCrowd(options: CrowdOptions): Crowd {
       ...(flinch ? { flinch } : {}),
     }
   }
-  const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
+  const corpseAdd = (i: number, draw: () => number = R): void => {
+    const body = restingCorpse(corpseOf(i, draw() * 10), grid.blocked)
+    // one that dies on its feet goes down where there is room for it; one that was down lies as it lay
+    const isUp = body.balance === BALANCE.STANDING || body.balance === BALANCE.STAGGERING
+    corpses.add(isUp ? { ...body, side: roomySideOf(room, corpseSideOf(body), body.x, body.z, body.yaw, body.height || 1, Z.identity[i]! % 2 === 1, grid.blocked) } : body)
+  }
 
   const meal = { x: 0, z: 0 }
   /** How far agent `i` is from the middle of a dead body (left in `meal`): its pelvis where the crowd lays bodies down, its place in the ledger as the game's without. */
