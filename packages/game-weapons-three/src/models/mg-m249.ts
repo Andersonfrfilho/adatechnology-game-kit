@@ -430,6 +430,7 @@ export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(145),
     receiverWidth: RECEIVER * 2,
     handguardEnd: X(isPara ? 1371 : 1209),
+    handguardUnder: -0.08,
     magazineX: X(FEED),
     gripX: X(640),
     hasRail: true,

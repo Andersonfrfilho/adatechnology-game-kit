@@ -312,6 +312,7 @@ export function buildM60(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(100),
     receiverWidth: RECEIVER * 2,
     handguardEnd: A(703),
+    handguardUnder: -0.07,
     magazineX: A(FEED),
     gripX: at(1424, 420)[0],
     hasRail: false,

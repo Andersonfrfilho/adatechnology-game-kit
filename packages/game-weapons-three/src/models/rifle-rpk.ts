@@ -296,6 +296,7 @@ export function buildRpk(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(82),
     receiverWidth: RECEIVER * 2,
     handguardEnd: X(640),
+    handguardUnder: -0.03,
     magazineX: X(963),
     gripX: X(1156),
     hasRail: false,
