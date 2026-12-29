@@ -5,7 +5,7 @@ import { peep } from './details'
 import { drawnSolidsOf, movedSolids } from './drawn-solids'
 import { extrudedProfile } from './extruded-profile'
 import { sharedGeometry } from './geometry-cache'
-import { heatify } from './kit'
+import { APERTURE_GEOMETRIES, heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid, type Section } from './loft'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
@@ -274,7 +274,7 @@ function buildSights(build: Build, front: number, towerFrom: number): void {
   for (const side of [-1, 1]) sidePlate(kit, group, moved(build, [[0.264, 0.05], [0.301, 0.05], [0.29, 0.0625], [0.276, 0.0625]]), side * 0.0114 - 0.0013, side * 0.0114 + 0.0013, M.metal)
   const drum = boredX(kit, group, { radius: 0.0096, bore: 0.0042, length: 0.015, material: M.metal, x, y: SIGHT_Y, segments: 16 })
   // the four openings round the drum
-  cylinderY(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y + 0.0096, 0, 10)
+  const over = cylinderY(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y + 0.0096, 0, 10)
   for (const side of [-1, 1]) cylinderZ(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y, side * 0.0096, 10)
   cylinderY(group, 0.0029, 0.0022, M.hole, x, SIGHT_Y - 0.0096, 0, 10)
   parts.aperture = peep(kit, group, x - 0.0087, SIGHT_Y, 0, 0.0018)
@@ -282,7 +282,10 @@ function buildSights(build: Build, front: number, towerFrom: number): void {
   // the tower, wider than the cocking tube so that it wraps it
   sidePlate(kit, group, [[towerFrom, -0.012], [front + 0.015, -0.012], [front + 0.015, 0.034], [front + 0.009, 0.05], [front - 0.009, 0.05], [front - 0.013, 0.041], [towerFrom, 0.035]], -0.0128, 0.0128, M.metal)
   const post = box(group, 0.0026, 0.015, 0.0024, M.dark, front, SIGHT_Y - 0.0075, 0)
-  tubeX(group, 0.0118, 0.013, M.metal, front, SIGHT_Y, 0, 20)
+  const hood = tubeX(group, 0.0118, 0.013, M.metal, front, SIGHT_Y, 0, 20)
+  // the eye looks through the drum and through the ring, onto the top of the post: it does not rest the line on the crown of either
+  parts.sightRings = [drum, over, hood]
+  for (const { geometry } of [drum, over, hood]) APERTURE_GEOMETRIES.add(geometry)
   // the plug of the cocking tube at the front
   cylinderX(group, 0.0075, 0.004, M.dark, front + 0.016, TUBE_Y, 0, 12)
   parts.sights = [drum, post]
