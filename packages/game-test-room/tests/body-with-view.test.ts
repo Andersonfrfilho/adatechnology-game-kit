@@ -57,4 +57,23 @@ describe('the body of a player who walks', () => {
     expect(off).toBeLessThan(1e-3)
     room.dispose()
   })
+
+  // drawn between the last two steps of the world, half a step of the room, it went 3 mm in a frame and 11 in the next, and the legs posed to it dragged both feet
+  it('goes evenly at more frames a second than the room has steps', () => {
+    const root = new THREE.Group()
+    const room = makeRoom({ avatar: { root, update: () => undefined }, cameraMode: 'third' })
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS' }))
+    for (let i = 0; i < 72; i++) room.update(1 / 144)
+    const went: number[] = []
+    let was = root.position.z
+    for (let i = 0; i < 72; i++) {
+      room.update(1 / 144)
+      went.push(Math.abs(root.position.z - was))
+      was = root.position.z
+    }
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyS' }))
+    expect(Math.min(...went)).toBeGreaterThan(0.005)
+    expect(Math.max(...went) - Math.min(...went)).toBeLessThan(1e-4)
+    room.dispose()
+  })
 })
