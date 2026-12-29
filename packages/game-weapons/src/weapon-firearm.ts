@@ -133,7 +133,7 @@ export abstract class WeaponFirearm extends WeaponAttachments {
       return energy * f * f
     }
     const bloomNow = this.extraAt(t)
-    const spread = a.spreadDeg + bloomNow
+    const spread = a.spreadDeg + bloomNow + this.unsteadyDeg
     const aim = sampleCone(dir, spread, this.rng)
     const pellets = cal.pellets ?? 1
     const pelletSpread = pellets > 1 ? a.pelletSpreadDeg ?? 0.8 : 0

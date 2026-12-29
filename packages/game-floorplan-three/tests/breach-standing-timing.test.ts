@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest'
 
 import { THREE, houseOf, planOf } from './helpers/houses'
 import { physicsOption } from './setup-physics'
+import { SOFT_BRICK } from './helpers/soft-brick'
 
 // What a body bumps into (`breach.standing`, read by `blocks`) is the world's damage, not the paint: a wall's repaint may wait in the deadline queue.
 
 function setup(deferred: boolean) {
-  const world = createDestruction({ seed: 5 })
+  const world = createDestruction({ seed: 5, materials: SOFT_BRICK })
   const scene = new THREE.Scene()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
   const houseRenderer = houseOf(planOf('sobrado', 3), { destruction: world, destructionRenderer: renderer })

@@ -113,6 +113,7 @@ Recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeç
 - Uma perna quebrada arrasta e as duas rastejam, mesmo que `state().body.crawl` do corpo de segmentos já seja verdadeiro com uma. O peito sozinho não muda nada.
 - Limiares com histerese e todos os números em `data/wound-capabilities.json`; o jogo troca por `rules`. Não criar outra lista de regiões: são os `SegmentId` e as `AimRegion`.
 - O andar do ferido: `skeleton.createWoundGait(esqueleto)` (`step`, `walk`, `stand`, `layTrunk`; números em `skeleton/wound-gait.json`). No manequim, `avatar.setWounds(capabilities)`; não misturar outro clipe de mancar por cima.
+- As mãos do ferido: no manequim, `handsUseOf(capabilities)` (`game-characters-three`, `test-area/mannequin-hands.ts`) é a única leitura (`keeps`, `works`, `both`, `strength`, `shake`); golpe novo passa por `blowByArms` e arma que cai por `letFall`. Mão grave solta a arma; braço ferido treme a arma, nunca a câmera. Arma de duas mãos pergunta `both`.
 
 ## Queda de nocaute e luta (`skeleton/falls.ts`, `skeleton/bout.ts`)
 - `fallOf(skeleton, { direction, cause: 'knockout', energy })` cai mole para o lado que o golpe empurra (`knockoutSideOf`: `KNOCKOUT_CLIPS` trás, esquerda, direita), fica `KNOCKOUT_LIE` (4 s) no chão e levanta em 3,7 a 3,8 s; `fallClipIdsOf(cause)` lista os clipes de chão para pedir fora do quadro, `fallReady(skeleton, cause)` diz se chegaram. O `get_up` da rasteira levanta em 4,0 s.

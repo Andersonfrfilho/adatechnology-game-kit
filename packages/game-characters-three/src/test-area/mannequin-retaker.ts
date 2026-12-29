@@ -2,6 +2,7 @@ import type { Three } from '../three'
 import { createHeldRig } from '../mannequin/held-tool-rig'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { DisarmRules, DisarmWay, Disarmer } from './mannequin-disarmer'
+import { armArrives } from './mannequin-hands'
 import type { GunnerStep, MannequinGunner } from './mannequin-gunner'
 import { createSeizeHold, seizedTo } from './seize-hold'
 import type { SeizeHold } from './seize-hold'
@@ -17,7 +18,7 @@ const HE_TUGS = 0.4
 const MISSED = 1.1
 
 /** What came of asking for it: under way, or why not. */
-export type RetakeAnswer = 'goes' | 'nobody' | 'busy' | 'far'
+export type RetakeAnswer = 'goes' | 'nobody' | 'busy' | 'far' | 'hurt'
 export type Retaker = {
   readonly phase: 'step' | 'seize' | 'wrest' | 'settle' | 'strike' | null
   /** The player's hand on the gun. */
@@ -55,6 +56,8 @@ export const createRetaker = (options: {
     phase = next
     t = 0
   }
+  /** The arms are enough for it: to seize a gun takes both, a blow the one it is thrown with. */
+  const canGo = ({ hands }: MannequinGunner, how: DisarmWay): boolean => !hands || disarmer.gun?.works === false || (how === 'seize' ? hands.both : hands.works('L') || hands.works('R'))
   const letGo = (): void => {
     hold?.rig.dispose()
     hold?.tool.dispose()
@@ -90,6 +93,12 @@ export const createRetaker = (options: {
     }
     go('seize')
   }
+  /** How he holds his gun, with his wounds. */
+  const gripOf = ({ works, tool: { side, single } }: NonNullable<Disarmer['gun']>): { readonly hands: 1 | 2; readonly strength?: number } => {
+    if (!works) return { hands: 2 }
+    const hands: 1 | 2 = single < 0.5 ? 2 : 1
+    return { hands, strength: disarmer.hands?.strength(side, hands) ?? 1 }
+  }
   const strike = (body: MannequinGunner): void => {
     const { avatar } = body, held = disarmer.gun!.tool
     const wrist = disarmer.target!.avatar.mannequin.nodes.get(`wrist${held.side}`)!
@@ -100,8 +109,8 @@ export const createRetaker = (options: {
     })
     avatar.onStrikeContact(() => {
       avatar.onStrikeContact(null)
-      if (phase !== 'strike' || !disarmer.gun) return
-      if (rules.knocked({ hands: 2 }, chance()) === 'kept') {
+      if (phase !== 'strike' || !disarmer.gun || !armArrives(body.hands, avatar)) return
+      if (rules.knocked(gripOf(disarmer.gun), chance()) === 'kept') {
         options.onChange?.('withheld')
         return
       }
@@ -139,6 +148,7 @@ export const createRetaker = (options: {
       const body = options.gunner(), gun = disarmer.gun?.tool
       if (!body || !gun || disarmer.phase !== 'armed') return 'nobody'
       if (phase || !body.isFree) return 'busy'
+      if (!canGo(body, how)) return 'hurt'
       const { root } = body.avatar
       front.set(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y))
       const him = disarmer.target!.avatar.root.position
@@ -171,7 +181,7 @@ export const createRetaker = (options: {
       t += dt
       const body = options.gunner()
       // he fell, or the player did
-      if (!body || (phase !== 'settle' && phase !== 'strike' && !disarmer.gun)) return end()
+      if (!body || (phase !== 'settle' && !canGo(body, way)) || (phase !== 'settle' && phase !== 'strike' && !disarmer.gun)) return end()
       if (phase === 'step') {
         if (t < stepped) return
         if (way === 'knock') strike(body)
@@ -205,7 +215,7 @@ export const createRetaker = (options: {
           sinceTug -= HE_TUGS
           seizing.tug()
         }
-        seizing.update(dt, { hands: 2 })
+        seizing.update(dt, gripOf(disarmer.gun!))
         pull(null, PULL.held, eased((t - REACHES) / 0.2), { mirror, t, shake: PULL.shake })
         strain.by.z += 0.05 * Math.max(-0.5, Math.min(1, 1 - seizing.hold))
         disarmer.gun!.tool.strain = strain

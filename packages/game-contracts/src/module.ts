@@ -467,7 +467,9 @@ export type ToolCommand =
   | { readonly type: 'underbarrel'; readonly on: boolean }
   /** The action was worked by hand: the round in the chamber left the tool. */
   | { readonly type: 'rack' }
-  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean }
+  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean; /** How far off the aim an arm that shakes sends the rounds, degrees. */ readonly unsteadyDeg?: number; /** Whose tool; default the right hand's. */ readonly hand?: ToolHand }
+  /** The hand lets go of its tool: a reload under way stops where it got to. */
+  | { readonly type: 'let_go'; readonly hand?: ToolHand }
 
 /** `ok`, or why nothing happened (the rule's refusal: `no_mount`, `interface`, `occupied`, `busy`...); `seconds` is how long the work takes. */
 export interface ToolCommandResult {

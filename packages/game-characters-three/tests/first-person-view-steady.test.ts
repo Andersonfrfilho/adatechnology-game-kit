@@ -52,6 +52,39 @@ it.each(['walk', 'run'] as const)('what is laid on the eye while the body is pos
   avatar.dispose()
 })
 
+it('what is laid on the eye stays where it is in the view held still in a blow the body turns to', () => {
+  const { avatar, skeleton } = open(['walk', 'run', 'punch_right', 'fight_guard'])
+  const camera = new THREE.PerspectiveCamera()
+  camera.rotation.y = Math.PI
+  camera.updateMatrixWorld(true)
+  avatar.setView('first', camera)
+  // who it strikes is well to its side: the body turns to them, the look does not
+  avatar.aimStrikes(() => Object.assign((out: Float64Array) => (out.set([0.5, 1.4, 0.5]), true), { stoops: false }))
+  const [left, right] = [skeleton.index.get('eyeL')! * 3, skeleton.index.get('eyeR')! * 3]
+  const laid = new THREE.Vector3()
+  avatar.setHeld({
+    apply(_pose, { position }) {
+      laid.set((position[left]! + position[right]!) / 2, (position[left + 1]! + position[right + 1]!) / 2, (position[left + 2]! + position[right + 2]!) / 2)
+      avatar.steadiedEye(laid)
+    },
+  })
+  const frame = (): void => {
+    avatar.root.rotation.y = 0
+    avatar.update(1 / 60, { speed: 0, running: false, crouch: false, down: false })
+  }
+  for (let i = 0; i < 20; i++) frame()
+  expect(avatar.strike('punch_right')).not.toBeNull()
+  let most = 0, turned = 0
+  for (let i = 0; i < 90; i++) {
+    frame()
+    most = Math.max(most, avatar.root.localToWorld(laid.clone()).distanceTo(avatar.viewEye()))
+    turned = Math.max(turned, Math.abs(avatar.root.rotation.y))
+  }
+  expect(turned).toBeGreaterThan(0.3)
+  expect(most).toBeLessThan(1e-4)
+  avatar.dispose()
+})
+
 /** The most the soles come down in one frame of a run let go, metres: the whole height of the stride (1 to 2 cm) in one frame is a drop. */
 const SET_DOWN = 0.005
 

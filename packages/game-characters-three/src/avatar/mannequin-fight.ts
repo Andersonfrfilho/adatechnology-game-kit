@@ -180,6 +180,8 @@ export type Fight = {
   readonly mask: Float64Array
   /** The strike pressed while another plays, kept to begin once that one has landed; null with none. */
   readonly waiting: string | null
+  /** Lets go of the one kept: it is not thrown. */
+  unwait(): void
   /** Throws strike or kick `id` now, or after the contact of the one playing: answers the seconds until its contact; null for an id that is not thrown here or whose clip is missing. */
   press(id: string): number | null
   /** Advances the layer; `moving` is whether the body walks. The clips' own clock goes on by `run` (default `dt`): 0 holds a blow at its start while the body steps in for it. */
@@ -208,6 +210,8 @@ export type Fight = {
   guard(on: boolean): void
   /** The guard is held (`guard(true)`). */
   readonly guarding: boolean
+  /** Lets go of everything, the guard and the blows playing and kept: what was played eases out and lands nothing. */
+  drop(): void
   /** The clock of the strike playing and its times, for the measures. */
   readonly timeline: { readonly time: number; readonly times: StrikeTimes } | null
 }
@@ -337,6 +341,9 @@ export const createFight = (options: FightOptions): Fight => {
     get waiting() {
       return buffered
     },
+    unwait() {
+      buffered = null
+    },
     get started() {
       return started
     },
@@ -435,6 +442,24 @@ export const createFight = (options: FightOptions): Fight => {
     },
     get guarding() {
       return guarding
+    },
+    drop() {
+      guarding = false
+      buffered = null
+      if (state === 'off') return
+      const clipOfGuard = compiledOf(GUARD_CLIP)
+      if (!clipOfGuard) return
+      // from the pose it is in, back to the guard as the layer fades out
+      from.set(pose)
+      prev = null
+      fade = 0
+      fadeLength = FIGHT_BLEND_OUT
+      state = 'guard'
+      clip = clipOfGuard
+      strike = null
+      time = 0
+      hold = 0
+      leaving = true
     },
     reachOf: (id) => (leadNow(), reaches.get(id) ?? 0),
     fistOf: (id) => (leadNow(), fists.get(id) ?? null),

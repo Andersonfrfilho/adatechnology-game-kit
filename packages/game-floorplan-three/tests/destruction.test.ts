@@ -1,4 +1,5 @@
 import { createDestruction } from '@adatechnology/game-destruction'
+import type { MaterialDef } from '@adatechnology/game-destruction'
 import type { DestructionEvent } from '@adatechnology/game-contracts'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 import { describe, expect, it } from 'vitest'
@@ -8,6 +9,7 @@ import type { StructureRangeItem } from '../src/destruction/types'
 import type { BufferGeometry, InstancedMesh, Material, Mesh, MeshLambertMaterial, Object3D } from 'three'
 import { THREE, houseOf, planOf } from './helpers/houses'
 import { physicsOption } from './setup-physics'
+import { SOFT_BRICK } from './helpers/soft-brick'
 
 /** What the tests read of a part of the structure. */
 /** A breach mask as the shells and units carry it (`userData.breachMask`, `userData.breachCore`). */
@@ -17,9 +19,9 @@ type StructurePiece = { id: string; role: string; aabb: number[]; y0: number; y1
 
 // The third slice: the house bound to the destruction of its structure (a vertex range per piece, brick courses at LOD 0, spalls and the rebar cage
 // from the renderer) with a real world of @adatechnology/game-destruction and the real renderer of @adatechnology/game-destruction-three.
-function setup(options: { template?: string; seed?: number; onDamage?: (...args: unknown[]) => void } = {}) {
+function setup(options: { template?: string; seed?: number; onDamage?: (...args: unknown[]) => void; materials?: MaterialDef[] } = {}) {
   const plan = planOf(options.template ?? 'sobrado', options.seed ?? 3)
-  const world = createDestruction({ seed: 5 })
+  const world = createDestruction({ seed: 5, ...(options.materials && { materials: options.materials }) })
   const scene = new THREE.Scene()
   const renderer = createDestructionRenderer(THREE, { physics: physicsOption(), scene, world })
   const { house } = houseOf(plan, { destruction: world, destructionRenderer: renderer, onDamage: options.onDamage })
@@ -234,7 +236,7 @@ describe('fracture and reset', () => {
   })
 
   it('takes the marks of a brick that comes out away with it', () => {
-    const { d, world, renderer, centre, run, events } = setup()
+    const { d, world, renderer, centre, run, events } = setup({ materials: SOFT_BRICK })
     const decals = renderer.stats().decals
     world.hitPart(d.id!, 'wall_0_0', { type: 'ballistic', point: centre('wall_0_0'), direction: [0, 0, -1], energy: 2e4, caliber: 12 })
     run(0.2)
@@ -317,7 +319,7 @@ describe('a wall cut where its units came out, at full detail', () => {
   })
 
   it('breaks a brick where a rifle round goes through it: a crater cut through the brick, the rest of the brick and the wall around it stay', () => {
-    const s = setup()
+    const s = setup({ materials: SOFT_BRICK })
     const at = s.centre('wall_0_0')
     s.world.hitPart(s.d.id!, 'wall_0_0', { type: 'ballistic', point: at, direction: [0, 0, -1], energy: 2100, caliber: 7.62, source: 'test' })
     s.run(0.2)

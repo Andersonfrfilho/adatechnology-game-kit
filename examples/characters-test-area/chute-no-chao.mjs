@@ -239,7 +239,7 @@ try {
     }
     await tab.waitForTimeout(1500)
   }
-  // first person, looking up at a body on the floor: the ordinary kick, not the ground kick (the strike thrown is read, and no ground kick is counted)
+  // first person, looking up, over a body on the floor and nobody else in reach: the ground kick all the same (the strike thrown is read, and the ground kick is counted)
   await run((/** @type {'third'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'third')
   await sweepDown('the kick looking up')
   await run(() => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.pause())
@@ -269,7 +269,7 @@ try {
   const upAfter = await step()
   console.log(`chute-no-chao: looking up: strike ${upStrike}, ground kicks thrown ${upBefore.thrown} -> ${upAfter.thrown}`)
   log.push(`looking up: strike ${upStrike}, ground kicks thrown ${upBefore.thrown} -> ${upAfter.thrown}`)
-  if (upAfter.thrown !== upBefore.thrown || /^kick_(low|stomp)_/.test(String(upStrike))) failed ||= 'the kick looking up was a ground kick'
+  if (upAfter.thrown !== upBefore.thrown + 1 || !/^kick_(low|stomp)_/.test(String(upStrike))) failed ||= 'the kick looking up was no ground kick'
   // first person, walking: the room's own camera, W held toward the old man, a few frames in (the view sways, the body is the walker's)
   await run((/** @type {'first'} */ m) => /** @type {RoomWindow} */ (/** @type {unknown} */ (window)).__testRoom.setCameraMode(m), 'first')
   await run((id) => {
