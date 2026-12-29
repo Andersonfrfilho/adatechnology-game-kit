@@ -8,9 +8,10 @@ import { modelKit } from '../src/models/kit'
 import { buildWeaponModelById } from '../src/models'
 
 const kit = modelKit(THREE)
-const catalogue = createArsenal().attachments
-/** Every accessory whose size was read somewhere (`dims` with a `source`) and what the drawing may miss it by, metres. */
-const SIZED = [...catalogue.values()].filter(({ source, dims, kind }) => source !== undefined && dims !== undefined && ['grip', 'optic', 'laser'].includes(kind))
+const arsenal = createArsenal()
+const catalogue = arsenal.attachments
+/** Every accessory of the carbine whose size was read somewhere (`dims` with a `source`; the forends of the 12 gauge have their own tests) and what the drawing may miss it by, metres. */
+const SIZED = [...catalogue.values()].filter(({ id, source, dims, kind }) => source !== undefined && dims !== undefined && ['grip', 'optic', 'laser'].includes(kind) && arsenal.canFit('colt_m4a1', id, { fitted: [] }).ok)
 const OFF = 0.006
 
 const drawn = (id: string, mount: string, on = false) => {

@@ -1543,7 +1543,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (alone || waits) return false
       // a long gun: the support hand only switches what is already on it
       if (switching) {
-        if (action !== 'press' || gone !== null || longActions!.active || (slingGun?.away ?? 0) > 0 || !switching.start(mount)) return false
+        if (action !== 'press' || gone !== null || longActions!.active || (slingGun?.away ?? 0) > 0 || !switching.start(mount, id)) return false
         waits = { on: 'press', until: LONG_GUN_TIMES.press.click }
         return true
       }
