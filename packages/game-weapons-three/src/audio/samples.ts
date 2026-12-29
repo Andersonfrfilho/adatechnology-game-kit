@@ -37,6 +37,8 @@ export const GUNSHOT_SAMPLE: SampleDefaults = {
   falloff: { model: 'inverse_square', k: 0.0005, minGain: 0.0006 },
   cutoffK: 0.04,
   priority: 3,
+  // a shot covers what is around it for a moment, as it does the ear
+  ducks: { buses: ['voices', 'world', 'ambience', 'weather'], depth: 0.8, hold: 0.16, release: 0.5 },
 }
 const SUPPRESSED_SAMPLE: SampleDefaults = { ...GUNSHOT_SAMPLE, gain: 0.55, crossover: { from: 10, to: 50 }, falloff: { model: 'inverse_square', k: 0.004, minGain: 0.0008 } }
 /** A launcher firing (`launcher_40mm`, `rocket_launch`): a near take only, carried far like a shot but below its level. */
@@ -72,6 +74,16 @@ export function weaponSampleDefaults(sound: { readonly id: string; readonly cate
   return { ...base, ...overrides[sound.id] }
 }
 
+/** Three voices of a shot ring at once at most, so a burst stays shot by shot. */
+const GUNSHOT_CHOKE = { voices: 3, fade: 0.06 } as const
+
+/** A recording the host already has on its engine, with the numbers a weapon plays it at. */
+export const weaponNumbersOf = (sample: SampleSound): SampleSound => ({
+  ...sample,
+  ...weaponSampleDefaults({ id: sample.id, category: 'armas' }),
+  ...(isGunshot(sample.id) ? { choke: GUNSHOT_CHOKE } : {}),
+})
+
 /** The bank of the recorded weapon sounds, every url through `url` (or `baseUrl`). Gunshots choke at three voices. */
 export function weaponSampleBank(options: WeaponSampleOptions): SoundBank {
   const bank = sampleBankFromManifest(options.manifest, { id: 'weapons_three_samples', ...(options.url ? {} : { baseUrl: options.baseUrl ?? '' }), defaults: (sound) => weaponSampleDefaults(sound, options.sounds) })
@@ -84,7 +96,7 @@ export function weaponSampleBank(options: WeaponSampleOptions): SoundBank {
       close: remap(sample.close) ?? [],
       ...(sample.far ? { far: remap(sample.far) ?? [] } : {}),
       ...(tiers ? { tiers } : {}),
-      ...(isGunshot(sample.id) ? { choke: { voices: 3, fade: 0.06 } } : {}),
+      ...(isGunshot(sample.id) ? { choke: GUNSHOT_CHOKE } : {}),
     }
   })
   return { id: bank.id, samples: withCuts(samples, KIT_SAMPLE_CUTS) }

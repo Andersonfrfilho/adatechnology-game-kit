@@ -2,11 +2,18 @@ import { skeleton } from '@adatechnology/game-characters'
 
 import { SALT, unit } from './identity'
 
-/** The side a limp body lies on, in the body's own frame: the knockouts of `game-characters` (`KNOCKOUT_CLIPS`; there is no forward one). */
-export const FALL_SIDE = { back: 0, left: 1, right: 2 } as const
+/** The side a limp body lies on, in the body's own frame: the knockouts of `game-characters` (`KNOCKOUT_CLIPS`); `front`, face down, only by a fall of its own (over a low wall). */
+export const FALL_SIDE = { back: 0, left: 1, right: 2, front: 3 } as const
 
 /** The names of the sides, by their number (`store.fallSide`). */
-export const FALL_SIDES = ['back', 'left', 'right'] as const satisfies readonly (keyof typeof FALL_SIDE)[]
+export const FALL_SIDES = ['back', 'left', 'right', 'front'] as const satisfies readonly (keyof typeof FALL_SIDE)[]
+
+/** What agent `i` of a store does while `rolling` is not 0: the roll of its side, or hurled. */
+export const rollOf = (rolling: number, side: number): skeleton.UndeadRoll | skeleton.UndeadDrop => (rolling >= DROPS ? skeleton.UNDEAD_DROPS[rolling - DROPS]! : skeleton.UNDEAD_ROLLS[rolling === HURLED ? 'hurled' : FALL_SIDES[side]!])
+/** The side (`FALL_SIDE`) a body lies on once it has gone down that way. */
+export const liesOf = ({ lies }: { readonly lies: 'back' | 'left' | 'right' | 'prone' }): number => FALL_SIDE[lies === 'prone' ? 'front' : lies]
+/** `store.rolling` of a body that rolls, of one that is hurled, and from which on it is one switched off where it stood: `DROPS + n`, drop `n` of `skeleton.UNDEAD_DROPS`. */
+export const [ROLLS, HURLED, DROPS] = [1, 2, 3] as const
 
 /** Design value, no source: below this speed (m/s) the motion of a body does not say where it falls, its identity does. */
 const FALL_MOTION = 0.5

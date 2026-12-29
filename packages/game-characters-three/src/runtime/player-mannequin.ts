@@ -1,4 +1,10 @@
-import { ANTHROPOMETRY_REFERENCE, skeleton as pure } from '@adatechnology/game-characters'
+import { ANTHROPOMETRY_REFERENCE, skeleton as pure, skinning } from '@adatechnology/game-characters'
+import type { MannequinClothes } from '../mannequin/clothes'
+import type { JointCover } from '../mannequin/joint-skin'
+
+import { createUniform } from '../mannequin/uniform'
+import type { UniformLook } from '../mannequin/uniform'
+import type { CarryLook } from '../mannequin/carry-wear'
 
 import { createMannequin, defaultHairOf } from '../mannequin'
 import type { HairStyle, MannequinColors } from '../mannequin'
@@ -27,6 +33,9 @@ export type PlayerMannequinBody = {
   readonly muscularity?: pure.Muscularity
 }
 
+/** How the player's body looks. */
+export type PlayerLook = Pick<PlayerMannequinOptions, 'colors' | 'hair' | 'clothes' | 'coverJoints' | 'uniform'> & { /** How its vest looks; given, it is worn from the start. */ readonly carry?: CarryLook }
+
 export type PlayerMannequinOptions = {
   readonly THREE: Three
   /** Default the median adult man. */
@@ -34,6 +43,12 @@ export type PlayerMannequinOptions = {
   readonly colors?: Partial<MannequinColors>
   /** Default the body's usual cut (`defaultHairOf`). */
   readonly hair?: HairStyle
+  /** Clothes painted on the skin (default none). */
+  readonly clothes?: MannequinClothes
+  /** Skin over the joints instead of the test body's balls and pins (`MannequinOptions.coverJoints`). */
+  readonly coverJoints?: JointCover
+  /** A uniform's pieces over those clothes (`createUniform`). */
+  readonly uniform?: UniformLook
   /** Solves a ground clip's keys off the frame (`OffFrame.solve`); left out, they are solved on this thread one per macrotask. */
   readonly solve?: CrowdSolve
   /** It will crouch on one knee with a gun (`MannequinAvatar.setKneel`): those clips are asked for ahead too, the knee of the first side first. */
@@ -65,6 +80,8 @@ export const sharedSolve = (solve: CrowdSolve, known?: ReadonlyMap<string, unkno
   type Waiting = { readonly wanted: () => boolean; readonly apply: (out: never) => void; readonly settled: () => void }
   const jobs = new Map<string, { done: boolean; out?: unknown; waiting: Waiting[] }>([...(known ?? [])].map(([key, out]) => [key, { done: true, out, waiting: [] }]))
   return (kind, input, here, wanted, apply, settled) => {
+    // the fit of a skin is of one bake only, and its input is the whole mesh: naming it by its text took longer than solving it (14 s for eight bodies)
+    if (kind.id === skinning.skinWeightsKind.id) return solve(kind, input, here, wanted, apply, settled)
     const key = solveKeyOf(kind, input)
     const asked = jobs.get(key)
     if (asked?.done) {
@@ -142,6 +159,22 @@ export const askGroundKeys = (skeleton: pure.Skeleton, id: string, animationOf: 
   )
 }
 
+/** Asks the keys of kick clip `id` of `skeleton` off the frame: until they are there the body does not throw it (`MannequinAvatar.strike` answers null). */
+export const askKickKeys = (skeleton: pure.Skeleton, id: string, solve: CrowdSolve, wanted: () => boolean = () => true, settled: () => void = () => undefined): void => {
+  if (pure.kickKeysReady(skeleton, id)) {
+    settled()
+    return
+  }
+  solve(
+    pure.kickKeysKind,
+    { measures: skeleton.measures, clip: id },
+    () => ({ clip: id, keys: pure.solveKickKeys(skeleton, id) }),
+    wanted,
+    (out) => pure.seedKickKeys(skeleton, out.clip, out.keys),
+    settled,
+  )
+}
+
 /** The ground clips of a body with a handgun in the hand of `side`: down on a knee, lying on the elbows, and the crawl. */
 export const armedGroundClips = (side: pure.Side): readonly string[] => {
   const hand = side === 'R' ? 'r' : 'l'
@@ -158,8 +191,11 @@ export const createPlayerMannequin = (options: PlayerMannequinOptions): Mannequi
     shadow: true,
     hair: options.hair ?? defaultHairOf({ sex: body.sex, age: body.age ?? ADULT_AGE }),
     ...(options.colors ? { colors: options.colors } : {}),
+    ...(options.clothes ? { clothes: options.clothes } : {}),
+    ...(options.coverJoints ? { coverJoints: options.coverJoints } : {}),
   })
   mannequin.root.name = 'player-mannequin'
+  const uniform = options.uniform ? createUniform(options.THREE, mannequin, options.uniform) : null
   const animationOf = animationsFor(skeleton)
   let alive = true
   const solve = options.solve ?? solveHere
@@ -170,6 +206,7 @@ export const createPlayerMannequin = (options: PlayerMannequinOptions): Mannequi
   return Object.assign(avatar, {
     dispose() {
       alive = false
+      uniform?.dispose()
       dispose()
     },
   })

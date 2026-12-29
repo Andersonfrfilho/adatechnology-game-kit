@@ -24,8 +24,8 @@ export function createAudioSink(engine: AudioEngine): EngineSink {
       playing.set(handle.id, handle)
       return { id: handle.id }
     },
-    stop(handle) {
-      playing.get(handle.id)?.stop()
+    stop(handle, fade) {
+      playing.get(handle.id)?.stop(fade)
       playing.delete(handle.id)
     },
     loop(sound, options): LoopHandle {

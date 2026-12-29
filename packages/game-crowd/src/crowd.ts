@@ -1,9 +1,11 @@
+import { approachOf } from './approach'
+import type { ApproachRules } from './approach'
 import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
-import { fallSideOf } from './fall-side'
-import { HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
+import { FALL_SIDE, fallSideOf, liesOf, rollOf } from './fall-side'
+import { deathBlowOf, HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
 import type { HitReactionRules } from './hit-reaction'
 import defaults from './data/defaults.json'
 import { createDoors } from './doors'
@@ -20,15 +22,19 @@ import type { CrowdPhysicsOptions } from './physics/options'
 import { createPhysicsStats } from './physics/context'
 import type { PhysicsStats } from './physics/context'
 import type { ThrownPool } from './physics/thrown'
+import { BLINDED, EYELESS, eyeBitsOf, hitChestSide, hitLimb, rottedEyes, wearDown } from './limb-damage'
 import { createRng } from './rng'
-import { AGENT_FIELDS, createStore } from './store'
+import { AGENT_FIELDS, createStore, TORN_SIZE } from './store'
 import { createMovableContacts, shoveStep } from './movables'
 import type { CrowdMovable, CrowdShove } from './movables'
 import type { CrowdUpdateContext, CrowdView, PlayerCrowdLike } from './crowd-api'
 import { CROWD_BODY } from './shots'
 import type { CrowdStore } from './store'
-import { BALANCE, FALL_CAUSE, STATE } from './types'
+import { BALANCE, FALL_CAUSE, MISSING, STATE } from './types'
 import type { Corpse, CrowdBlast, CrowdDamageResult, CrowdEventMap, CrowdEventName, CrowdHit, CrowdImpact, CrowdPack, CrowdTraits, CrowdTarget, CrowdType } from './types'
+
+/** Seconds from committing the arm to contact (spec 033). Also the clock of the mannequin's reach. */
+export const LIMB_WINDUP = 0.45
 
 export type CrowdNumbers = typeof defaults.numbers
 export type CrowdBand = { readonly max: number; readonly dt: number }
@@ -112,7 +118,8 @@ export type Crowd = {
   /** Emits an `effect` event, as the crowd's own (for the behaviours). */
   effect(payload: CrowdEventMap['effect']): void
   typeIndex(id: string): number
-  spawn(x: number, z: number, type?: number): number
+  /** `born`: the infection age and the outfit it has, by their ids in the pack (default drawn by the pack's shares). */
+  spawn(x: number, z: number, type?: number, born?: { readonly age?: string; readonly outfit?: string }): number
   remove(i: number): void
   update(dt: number, context?: CrowdUpdateContext): void
   dispose(): void
@@ -133,6 +140,10 @@ export type Crowd = {
   setHunt(hunt: ((i: number, tdt: number) => boolean) | null): void
   /** The chase speed of agent `i` now (the stalker's sprint, the drowned in water; G 67343 `zChaseSpeed`). */
   chaseSpeed(i: number): number
+  /** The way agent `i` comes at something it hunts `d` metres off in the direction `(ux, uz)`: the direction it walks in and the share of its speed (`CrowdTraits.approach`). Scratch: read at once. */
+  approach(i: number, ux: number, uz: number, d: number): Readonly<Float64Array>
+  /** Agent `i` throws itself at what it hunts, if it has a mind to (`CrowdTraits.lunge`): `true` once it does, and the crowd moves it till it is over. */
+  lunge(i: number, ux: number, uz: number, d: number, tdt: number): boolean
   /** The furniture the agents bump into and may shove (`CrowdMovable`): the host sets it when it changes, the agents stop at its faces. */
   setMovables(list: readonly CrowdMovable[]): void
   /** What the agents leaned on each movable in the last update, their forces added: the host moves the piece if the sum beats its friction. */
@@ -149,6 +160,18 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 const NO_TRAITS: CrowdTraits = {}
 const { FLINCH_SIZE } = skeleton
 const TAU_APPROX = 6.2832
+/** Round its prey (m) a body that fights by limbs goes round the ones before it: the gap it keeps to them (m) and the share of its speed it steps aside with. Design values, no source. */
+const QUEUE_WITHIN = 5
+const QUEUE_GAP = 0.15
+/** A slow body bites and strikes what is within this angle of the way it faces (rad). */
+const FACES_WITHIN = 0.6
+const SIDE_STEP = 0.7
+/** Metres of free ground one that comes round, or reels, wants before it off the straight way. */
+const LOOKS_AHEAD = 1.1
+/** Metres from middle to middle a lunge stops at: it does not go through whom it gets hold of. */
+const LUNGE_STOPS = 0.5
+/** Metres to the side of its way within which another body stops a lunge. */
+const LUNGE_WIDE = 0.4
 const TURN = 6.28
 /**
  * The crowd: a literal port of the team game's horde (`jogo.js` G 66714-67430). One struct of arrays, relevance bands R0-R3 with hysteresis, perception
@@ -192,11 +215,24 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const WALK_DOWN = 0.6
   // the attack pose by distance with hysteresis (in at 1.6 m, out at 2.2 m), squared: the renderer drew it, the simulation reads it
   const ATTACK_ENTER = 2.56
+  /** Design values: the body `hitReaction.push` is given for, kg, and how long a blow stopped by a hit takes to be tried again, seconds. */
+  const PUSH_MASS = 75
+  const CHECKED_SECONDS = 0.65
+  /** Design values: from how near a mouth bites (m), and the room left between two bodies pressed together. */
+  const MOUTH_REACH = 0.4
+  const MOUTH_ROOM = 0.12
+  /** Nearer than this (m) the way to the target is looked along at every step. */
+  const LOOKED_ALONG = 3
   const ATTACK_LEAVE = 4.84
   const HC = N.hashCell
   const HN = Math.floor(grid.size / HC)
   const hHead = new Int32Array(HN * HN).fill(-1)
   const hNext = new Int32Array(Z.capacity)
+  /** Where each agent that is getting up will stand. */
+  const standsX = new Float32Array(Z.capacity)
+  const standsZ = new Float32Array(Z.capacity)
+  const standsAt: [number, number] = [0, 0]
+  const isGettingUp = (i: number): boolean => engine.active && balanceOn && Z.balance[i] === BALANCE.GETTING_UP
   const hashTouched = new Int32Array(Z.capacity)
   let hashTouchedN = 0
   const pile = new Float32Array(FW * FW)
@@ -230,7 +266,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     })
   }
   const typeIndexById = new Map(types.map((type, index) => [type.id, index]))
-  const noises: { x: number; z: number; r: number }[] = []
+  /** Each is heard for as long as the slowest band takes to think again: every one within reach hears it once, at its own turn. */
+  const noises: { x: number; z: number; r: number; age: number }[] = []
+  const NOISE_LASTS = Math.max(...BANDS.map(({ dt }) => dt))
   const stats: Crowd['stats'] = { bands: [0, 0, 0, 0], slots: 0, kills: 0, heads: 0, physics: createPhysicsStats() }
   const corpses = createCorpseLedger<Corpse>({ max: N.corpsesMax, seconds: N.corpseSeconds, sinkSeconds: N.corpseSinkSeconds })
   // the host's view of the ground (`updateCorpses`): a corpse in it is never taken away; one function made once, so a step allocates nothing
@@ -250,7 +288,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const set = listeners.get(event)
     if (set) for (const listener of set) (listener as (event: CrowdEventMap[K]) => void)(payload)
   }
-  const emitNoise = (x: number, z: number, r: number): void => void noises.push({ x, z, r })
+  const emitNoise = (x: number, z: number, r: number): void => void noises.push({ x, z, r, age: 0 })
   doors.on('noise', (e) => emitNoise(e.x, e.z, e.radius))
   doors.on('sound', (e) => emit('sound', { ...e, distance: target ? Math.hypot(e.position[0] - target.state.x, e.position[2] - target.state.z) : 0 }))
   doors.on('effect', (e) => emit('effect', e))
@@ -280,7 +318,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.vy[i] = 0
     Z.abilityTimer[i] = 0
     Z.eaten[i] = 0
-    Z.stuck[i] = 0
+    Z.stuck[i] = Z.over[i] = Z.lunge[i] = 0
     Z.stepCell[i] = -1
     Z.burn[i] = 0
     Z.hunts[i] = -1
@@ -300,15 +338,20 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
   }
 
-  const spawn = (x: number, z: number, catForce = -1): number => {
+  const spawn = (x: number, z: number, catForce = -1, born: { readonly age?: string; readonly outfit?: string } = {}): number => {
     if (Z.n >= Z.capacity) return -1
     const i = Z.n++
     const c = catForce >= 0 ? catForce : catTable[Math.floor(R() * catTable.length)]!
     const C = types[c]!
-    const ai = pack.ages.indexOf(pick(pack.ages))
+    // drawn even when it is told: the stream of a scene is the same either way
+    const drawnAge = pack.ages.indexOf(pick(pack.ages))
+    const toldAge = born.age === undefined ? -1 : pack.ages.findIndex(({ id }) => id === born.age)
+    const ai = toldAge >= 0 ? toldAge : drawnAge
     const maxAge = C.traits?.maxAge
     const A = pack.ages[maxAge !== undefined ? Math.min(ai, maxAge) : ai]!
-    const ri = pack.outfits.indexOf(pick(pack.outfits))
+    const drawnOutfit = pack.outfits.indexOf(pick(pack.outfits))
+    const toldOutfit = born.outfit === undefined ? -1 : pack.outfits.findIndex(({ id }) => id === born.outfit)
+    const ri = toldOutfit >= 0 ? toldOutfit : drawnOutfit
     const RO = pack.outfits[ri]!
     Z.x[i] = x
     Z.z[i] = z
@@ -322,11 +365,12 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.build[i] = (bb < 0.3 ? 0.85 + R() * 0.1 : bb < 0.8 ? 0.95 + R() * 0.13 : 1.08 + R() * 0.17) * (C.build || (C.scale ? 1.3 : 1))
     const heavy = bb >= 0.8
     const thin = bb < 0.3
-    Z.chaseSpeed[i] = Math.max(minChaseSpeed, C.speed.chase * A.speed * (thin ? 1.05 : heavy ? 0.9 : 1) * (0.92 + R() * 0.16))
+    Z.chaseSpeed[i] = Math.max(C.traits?.limbCombat ? 0 : minChaseSpeed, C.speed.chase * A.speed * (thin ? 1.05 : heavy ? 0.9 : 1) * (0.92 + R() * 0.16))
     Z.wanderSpeed[i] = C.speed.wander * A.speed * (0.8 + R() * 0.4)
     Z.hpMax[i] = Z.hp[i] = C.health * A.health * (thin ? 0.9 : heavy ? 1.15 : 1)
     Z.headHp[i] = pack.segments.head
     Z.armHp[i * 2] = Z.armHp[i * 2 + 1] = pack.segments.arm
+    Z.torn.fill(0, i * TORN_SIZE, (i + 1) * TORN_SIZE)
     Z.legHp[i * 2] = Z.legHp[i * 2 + 1] = pack.segments.leg
     Z.missing[i] = 0
     Z.helmet[i] = RO.helmet ? 1 : 0
@@ -347,6 +391,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.steering[i] = 0
     Z.pause[i] = 0
     Z.attackPose[i] = 0
+    Z.strikeArm[i] = 2
+    Z.grabArm[i] = 2
     Z.arms[i] = 0
     Z.phase[i] = R() * 10
     Z.band[i] = 3
@@ -356,6 +402,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.color[i] = RO.color || pack.palette[Math.floor(R() * pack.palette.length)]!
     Z.skin[i] = R()
     seatPhysics(Z, i, { seed: seed32, serial: serial++, baseMass: physics.contact?.baseMass ?? 70, personality: physics.personality })
+    if (C.traits?.limbCombat) Z.missing[i] = C.traits.soundSeeker ? BLINDED : A.sight < 1 ? rottedEyes(unit(Z.identity[i]!, 0, SALT.EYES)) : 0
     special(i)
     emit('spawn', { agent: i, type: C.id })
     return i
@@ -377,6 +424,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.armHp[i * 2 + 1] = Z.armHp[j * 2 + 1]!
     Z.legHp[i * 2] = Z.legHp[j * 2]!
     Z.legHp[i * 2 + 1] = Z.legHp[j * 2 + 1]!
+    Z.torn.copyWithin(i * TORN_SIZE, j * TORN_SIZE, (j + 1) * TORN_SIZE)
     Z.flinch.copyWithin(i * FLINCH_SIZE, j * FLINCH_SIZE, (j + 1) * FLINCH_SIZE)
     if (target) {
       if (target.state.grabbedBy === j) target.state.grabbedBy = i
@@ -489,6 +537,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
   }
   const losClear = grid.losClear
+  const isBlinded = (i: number): boolean => (Z.missing[i]! & BLINDED) === BLINDED
+  /** How it goes by its ears: by nature, or because its eyes are gone. */
+  const seeksSound = (i: number, traits: CrowdTraits): CrowdTraits['soundSeeker'] => traits.soundSeeker ?? (isBlinded(i) ? EYELESS.seeks : undefined)
 
   // ----- piles against walls -----
   const groundAt = (c: number, _y: number): number => {
@@ -497,15 +548,234 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (k === 2 || (k === 1 && occH[c]! <= _y + 0.05)) return occH[c]!
     return moundOn ? pile[c]! + moundHeight[c]! / 1000 : pile[c]!
   }
+  /** Whether cell `c` is a low wall the dead fall over. Its height is from the floor, not from the bodies that lie at its foot: nobody climbs it on their backs. */
+  const isFoldable = (c: number, rule: CrowdTraits['foldsOver']): rule is NonNullable<CrowdTraits['foldsOver']> => rule !== undefined && occ[c] === 2 && occH[c]! >= rule.minHeight && occH[c]! <= rule.maxHeight
   const blockedAt = (i: number, x: number, z: number): boolean => {
     const c = cellOf(x, z)
     if (c < 0) return true
     const k = occ[c]
     const y = Z.y[i]!
     if (k === 0 || k === 3) return (moundOn ? pile[c]! + moundHeight[c]! / 1000 : pile[c]!) > y + 0.5 && Z.state[i] !== STATE.AIRBORNE
-    if (k === 2 && y + 0.5 >= occH[c]!) return false
+    if (k === 2 && y + 0.5 >= occH[c]! && (y >= occH[c]! - 0.05 || !isFoldable(c, T(i).traits?.foldsOver))) return false
     if (Z.state[i] === STATE.AIRBORNE && occH[c]! <= y) return false
     return true
+  }
+  /** Where one stands that pushes another over a wall: behind it, from and to, and to its side (metres, middle to middle). Design values, no source: arms' length. */
+  const PUSHES = { near: 0.2, within: 0.95, aside: 0.45 } as const
+  /** Metres across: past this it is no wall but a platform. */
+  const FOLD_THICKEST = 1.05
+  /** Whether nothing but low walls agent `i` folds over stands between it and (x, z), one at least: it sees over them, and a dead body does not think of the way round. */
+  const seesOverLowWall = (i: number, x: number, z: number, rule: NonNullable<CrowdTraits['foldsOver']>): boolean => {
+    const [dx, dz] = [x - Z.x[i]!, z - Z.z[i]!]
+    const steps = Math.ceil(Math.hypot(dx, dz) / (GC / 2))
+    let isThere = false
+    for (let k = 1; k < steps; k++) {
+      const c = cellOf(Z.x[i]! + (dx * k) / steps, Z.z[i]! + (dz * k) / steps)
+      if (c < 0) return false
+      if (occ[c] === 0 || occ[c] === 3) continue
+      if (occ[c] !== 2 || occH[c]! - Z.y[i]! > rule.maxHeight) return false
+      isThere = true
+    }
+    return isThere
+  }
+  /** Whether others that walk press on the back of agent `i`, which goes along (ux, uz): within their reach of it, and behind it. */
+  const isPushedOn = (i: number, ux: number, uz: number): boolean => {
+    for (let k = 0; k < Z.n; k++) {
+      if (k === i || Z.crawl[k] || Z.over[k]! > 0 || (engine.active && Z.balance[k] !== BALANCE.STANDING)) continue
+      const [dx, dz] = [Z.x[k]! - Z.x[i]!, Z.z[k]! - Z.z[i]!]
+      const behind = -(dx * ux + dz * uz)
+      if (behind > PUSHES.near && behind < PUSHES.within && Math.abs(dx * uz - dz * ux) < PUSHES.aside && Z.dvx[k]! * ux + Z.dvz[k]! * uz > 0) return true
+    }
+    return false
+  }
+  /** Metres round where a body comes down over a low wall in which another one already lies, rises or is coming down: along the way it goes, and to its sides. */
+  const LANDS_ON = { along: 0.95, aside: 0.5 } as const
+  /** Seconds the dead lean on a low wall before their weight takes them over: the soonest, and how much later the last of them goes. */
+  const LEANS_FOR = { least: 0.3, more: 1.9 } as const
+  const leansFor = (i: number): number => LEANS_FOR.least + LEANS_FOR.more * ((Z.identity[i]! * 0.618034) % 1)
+  /** Whether a body on the floor, or one on its way down to it, takes the place (x, z) agent `i` would fall on. */
+  const isLandingTaken = (i: number, x: number, z: number, ux: number, uz: number): boolean => {
+    for (let k = 0; k < Z.n; k++) {
+      if (k === i) continue
+      let [kx, kz] = [Z.x[k]!, Z.z[k]!]
+      if (Z.over[k]! > 0) {
+        const { to, aside } = skeleton.OVER_WALL_WAYS[Z.overWay[k]!]!
+        const [vx, vz] = [Math.sin(Z.yaw[k]!), Math.cos(Z.yaw[k]!)]
+        kx = Z.overX[k]! + vx * to + vz * aside
+        kz = Z.overZ[k]! + vz * to - vx * aside
+      } else if (!engine.active || (Z.balance[k] !== BALANCE.FALLEN && Z.balance[k] !== BALANCE.GETTING_UP)) continue
+      const [dx, dz] = [kx - x, kz - z]
+      if (Math.abs(dx * ux + dz * uz) < LANDS_ON.along && Math.abs(dx * uz - dz * ux) < LANDS_ON.aside) return true
+    }
+    return false
+  }
+  /** Agent `i`, stopped by `hitCell`, starts over it (true; also while it leans there, the floor on the other side taken) when it is a low wall with floor on the other side. */
+  const foldOver = (i: number, hitCell: number, rule: NonNullable<CrowdTraits['foldsOver']>): boolean => {
+    if (!isFoldable(hitCell, rule) || Z.crawl[i] || (engine.active && Z.balance[i] !== BALANCE.STANDING)) return false
+    // square to the wall: the axis it is walking along the most
+    const dx = Z.dvx[i]!
+    const dz = Z.dvz[i]!
+    const [ux, uz] = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]
+    let enter = -1
+    let leave = -1
+    for (let along = 0; along < FOLD_THICKEST + 0.6; along += 0.05) {
+      const c = cellOf(Z.x[i]! + ux * along, Z.z[i]! + uz * along)
+      if (c < 0) return false
+      if (occ[c] === 2 || occ[c] === 5) {
+        if (occH[c]! > rule.maxHeight) return false
+        if (enter < 0) enter = along
+      } else if (enter >= 0) {
+        leave = along
+        break
+      }
+    }
+    if (enter < 0 || leave < 0 || leave - enter > FOLD_THICKEST) return false
+    const middle = (enter + leave) / 2
+    // its left is (uz, -ux) of the way it goes
+    const way = isPushedOn(i, ux, uz) ? 1 : 0
+    const { to, aside } = skeleton.OVER_WALL_WAYS[way]!
+    const landsX = Z.x[i]! + ux * (middle + to) + uz * aside
+    const landsZ = Z.z[i]! + uz * (middle + to) - ux * aside
+    if (blockedAt(i, landsX, landsZ)) return false
+    if (isLandingTaken(i, landsX, landsZ, ux, uz)) {
+      // it goes the moment there is room
+      Z.stuck[i] = leansFor(i)
+      return true
+    }
+    Z.over[i] = 1e-3
+    Z.overHeight[i] = occH[hitCell]!
+    Z.overWay[i] = way
+    Z.overX[i] = Z.x[i]! + ux * middle
+    Z.overZ[i] = Z.z[i]! + uz * middle
+    Z.yaw[i] = Math.atan2(ux, uz)
+    Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.dvx[i] = Z.dvz[i] = Z.steering[i] = Z.stuck[i] = 0
+    return true
+  }
+  /** Goes on over the wall: at the end it lies on the other side as any that fell, and gets up from there. */
+  const stepOver = (i: number, dt: number): void => {
+    Z.over[i]! += dt
+    const way = skeleton.OVER_WALL_WAYS[Z.overWay[i]!]!
+    const seconds = Math.min(Z.over[i]!, way.seconds)
+    const along = way.alongAt(seconds)
+    const aside = way.asideAt(seconds)
+    const [ux, uz] = [Math.sin(Z.yaw[i]!), Math.cos(Z.yaw[i]!)]
+    // from where it stood to the wall in the first moments
+    const ease = 1 - Math.exp(-dt * 7)
+    Z.x[i]! += (Z.overX[i]! + ux * along + uz * aside - Z.x[i]!) * (seconds < 0.5 ? ease : 1)
+    Z.z[i]! += (Z.overZ[i]! + uz * along - ux * aside - Z.z[i]!) * (seconds < 0.5 ? ease : 1)
+    // off the bodies it may have stood on: its way over is from the floor
+    Z.y[i]! -= Z.y[i]! * ease
+    Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * ease
+    Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.renderSpeed[i] = 0
+    if (Z.over[i]! < way.seconds) return
+    Z.over[i] = 0
+    // it lies the way it slumped
+    Z.yaw[i] = Z.renderYaw[i] = Z.yaw[i]! + way.turn
+    if (!engine.active || !balanceOn) return
+    Z.balance[i] = BALANCE.FALLEN
+    Z.balanceTimer[i] = 0
+    Z.fallSide[i] = way.lies === 'back' ? FALL_SIDE.back : FALL_SIDE.front
+    Z.landed[i] = 1
+  }
+  /** Agent `i` may throw itself at what is `d` metres off in the direction `(ux, uz)`: true once it does. */
+  /** When each prey was last thrown at (the crowd's clock; -1: the target). */
+  const thrownAt = new Map<number, number>()
+  /**
+   * Everybody by square metre, whatever their distance to the target: laid out at the first question of a step, not at all when nobody asks.
+   * The hash of the separation will not do: it leaves out the ones far from the target, and the ones who only came near it in this step.
+   */
+  const cellHead = new Int32Array(HN * HN).fill(-1)
+  const laid = new Int32Array(Z.capacity)
+  let laidN = 0
+  const cellNext = new Int32Array(Z.capacity)
+  let areCellsLaid = false
+  const cellAlong = (v: number): number => Math.min(HN - 1, Math.max(0, Math.floor(v + HALF)))
+  const layCells = (): void => {
+    for (let k = 0; k < laidN; k++) cellHead[laid[k]!] = -1
+    laidN = 0
+    for (let j = 0; j < Z.n; j++) {
+      const cell = cellAlong(Z.z[j]!) * HN + cellAlong(Z.x[j]!)
+      if (cellHead[cell] === -1) laid[laidN++] = cell
+      cellNext[j] = cellHead[cell]!
+      cellHead[cell] = j
+    }
+    areCellsLaid = true
+  }
+  /** Who is within `reach` metres of agent `i`, more or less, into `near`: how many. */
+  const near = new Int32Array(Z.capacity)
+  const nearTo = (i: number, reach: number): number => {
+    if (!areCellsLaid) layCells()
+    let count = 0
+    // half a metre more: they have moved since the cells were laid
+    const around = reach + 0.5
+    const lastX = cellAlong(Z.x[i]! + around)
+    const lastZ = cellAlong(Z.z[i]! + around)
+    for (let qz = cellAlong(Z.z[i]! - around); qz <= lastZ; qz++)
+      for (let qx = cellAlong(Z.x[i]! - around); qx <= lastX; qx++)
+        for (let j = cellHead[qz * HN + qx]!; j !== -1; j = cellNext[j]!) if (j !== i && j < Z.n) near[count++] = j
+    return count
+  }
+  /** Another of them stands between `i` and what is `d` metres on along (ux, uz). */
+  const isBehindAnother = (i: number, ux: number, uz: number, d: number): boolean => {
+    for (let k = nearTo(i, d + LUNGE_WIDE) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.floor[j] !== Z.floor[i]) continue
+      const [rx, rz] = [Z.x[j]! - Z.x[i]!, Z.z[j]! - Z.z[i]!]
+      const on = rx * ux + rz * uz
+      if (on > 0 && on < d && Math.abs(rx * uz - rz * ux) < LUNGE_WIDE) return true
+    }
+    return false
+  }
+  const tryLunge = (i: number, ux: number, uz: number, d: number, tdt: number): boolean => {
+    const rules = traits(i).lunge
+    if (!rules || Z.cooldown[i]! > 0 || d < rules.from || d > rules.to || Z.crawl[i] || Z.limp[i] || Z.balance[i] !== BALANCE.STANDING || !(usableArm(i, 0) || usableArm(i, 1))) return false
+    // once a second it thinks of it, each at its own moment
+    const at = moanClock + unit(Z.identity[i]!, 0, SALT.LUNGE)
+    const second = Math.floor(at)
+    if (second === Math.floor(at - tdt) || unit(Z.identity[i]!, second, SALT.LUNGE) >= rules.chance) return false
+    if (!isTurnedTo(i, Z.x[i]! + ux * d, Z.z[i]! + uz * d) || waySide(i, ux, uz) !== 0 || !isWayClear(i, ux, uz, d)) return false
+    // a horde takes turns: one at a time at each prey, and none through the one before it
+    const prey = Z.hunts[i]!
+    const last = thrownAt.get(prey)
+    if ((last !== undefined && moanClock >= last && moanClock - last < rules.apart) || isBehindAnother(i, ux, uz, d)) return false
+    thrownAt.set(prey, moanClock)
+    Z.lunge[i] = 1e-3
+    Z.cooldown[i] = rules.every[0] + (rules.every[1] - rules.every[0]) * unit(Z.identity[i]!, second, SALT.PACE)
+    Z.yaw[i] = Math.atan2(ux, uz)
+    Z.vx[i] = Z.vz[i] = 0
+    // heard as it sinks: whoever knows them steps aside
+    sound(voice(i), 1, Z.x[i]!, 1.6, Z.z[i]!, target ? Math.hypot(Z.x[i]! - target.state.x, Z.z[i]! - target.state.z) : 0)
+    return true
+  }
+  /** On with it, `(dx, dz)` the way from its target: it takes what it comes up to in time (whoever hunts another looks for itself), and falls past the rest. */
+  const stepLunge = (i: number, dt: number, d: number, alive: boolean): void => {
+    const was = Z.lunge[i]!
+    const now = (Z.lunge[i] = was + dt)
+    if (Z.balance[i] !== BALANCE.STANDING || Z.state[i]! > STATE.CHASE || Z.crawl[i]) {
+      Z.lunge[i] = 0
+      return
+    }
+    const { goes, reaches, misses, seconds } = skeleton.UNDEAD_LUNGE
+    const step = skeleton.undeadLungeAt(now) - skeleton.undeadLungeAt(was)
+    // while it sinks it still turns after its prey; once off the floor it goes where it went
+    if (now < goes && target && alive && Z.hunts[i]! < 0) Z.yaw[i] = Math.atan2(target.state.x - Z.x[i]!, target.state.z - Z.z[i]!)
+    Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * (1 - Math.exp(-dt * 9))
+    const [x, z] = [Z.x[i]! + Math.sin(Z.yaw[i]!) * step, Z.z[i]! + Math.cos(Z.yaw[i]!) * step]
+    const isAtBody = step > 0 && Z.hunts[i]! < 0 && target !== null && alive && Math.hypot(target.state.x - x, target.state.z - z) < LUNGE_STOPS
+    if (!isAtBody && !blockedAt(i, x, z)) {
+      Z.x[i] = x
+      Z.z[i] = z
+    }
+    Z.vx[i] = Z.vz[i] = Z.dvx[i] = Z.dvz[i] = Z.renderSpeed[i] = 0
+    if (Z.hunts[i]! < 0 && alive && target && now > reaches && now < misses && d < N.attackRange && target.state.grabbedBy < 0 && Math.abs(target.state.y - Z.y[i]!) < N.attackHeight) {
+      // its hands are on them already: the blow of the next step is the hold
+      Z.lunge[i] = 0
+      Z.strikeArm[i] = usableArm(i, 1) ? 1 : 0
+      Z.state[i] = STATE.SWING
+      Z.stateTimer[i] = 0
+      return
+    }
+    if (now >= seconds) Z.lunge[i] = 0
   }
   const tryStep = (i: number, hitCell: number): boolean => {
     if (pileN >= N.pileMax) return false
@@ -570,6 +840,19 @@ export function createCrowd(options: CrowdOptions): Crowd {
       groanBudget = N.voiceEvery
     }
   }
+  /** A number from 0 to 1 that is the agent's own: its voice draws nothing from the crowd's dice, which move it. */
+  const ownShare = (identity: number): number => ((Math.imul(identity + 1, 0x9e3779b1) >>> 8) & 0xffff) / 0x10000
+  let moanClock = 0
+  /** Agent `i` moans when its own time comes round, whatever it is doing. One whose turn finds the others at it keeps quiet until the next. */
+  const moan = (i: number, dt: number, d: number, [from, to]: NonNullable<CrowdTraits['moans']>): void => {
+    if (d >= N.voiceDistance) return
+    const own = ownShare(Z.identity[i]!)
+    const every = from + (to - from) * own
+    const at = moanClock / every + own * 7
+    if (Math.floor(at) === Math.floor(at - dt / every) || groanBudget > 0) return
+    sound(voice(i), 1, Z.x[i]!, Z.y[i]! + (Z.crawl[i] || Z.balance[i] === BALANCE.FALLEN ? 0.3 : Z.height[i]! * 1.6), Z.z[i]!, d)
+    groanBudget = N.voiceEvery
+  }
   const screamAt = (i: number, x: number, z: number): void => {
     const tr = traits(i).caller!
     sound('scream_hoarse', 1, x, 1.6, z, target ? Math.hypot(x - target.state.x, z - target.state.z) : 0)
@@ -587,12 +870,121 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
 
   // ----- attack on the target -----
+  const usableArm = (i: number, side: number): boolean =>
+    Z.armHp[i * 2 + side]! > 0 && !(Z.missing[i]! & (side === 0 ? MISSING.ARM_L | MISSING.ARM_L_BROKEN : MISSING.ARM_R | MISSING.ARM_R_BROKEN))
+
+  /** How near agent `i` has to be to do its target harm: an arm's length, or with no arm left as near as the two bodies stand, for its mouth. */
+  const reachOf = (i: number): number =>
+    !traits(i).limbCombat || usableArm(i, 0) || usableArm(i, 1) ? N.attackRange : Math.min(N.attackRange, Math.max(MOUTH_REACH, N.separation * Z.build[i]! + N.targetBody + MOUTH_ROOM))
+
+  // a body between an attacker and its prey: a pack that fights by limbs cannot reach through it, so the one behind waits
+  const isScreened = (i: number, d: number): boolean => {
+    const ux = (target!.state.x - Z.x[i]!) / (d || 1)
+    const uz = (target!.state.z - Z.z[i]!) / (d || 1)
+    for (let k = nearTo(i, d) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.state[j] === STATE.DORMANT || Z.crawl[j] || Z.balance[j] === BALANCE.FALLEN) continue
+      const ex = Z.x[j]! - Z.x[i]!
+      const ez = Z.z[j]! - Z.z[i]!
+      const along = ex * ux + ez * uz
+      if (along > 0.1 && along < d - 0.1 && Math.abs(ex * uz - ez * ux) < N.separation * Z.build[j]!) return true
+    }
+    return false
+  }
+
+  /**
+   * The side (1 or -1, 0: the way is clear) agent `i` steps to because a body stands right before it on its way `(ux, uz)`: the one behind goes round, it does not walk on into the back of
+   * the one that has stopped. Away from the middle of that body, and by its identity when that one is dead ahead.
+   */
+  const waySide = (i: number, ux: number, uz: number): number => {
+    const room = 2 * (physics.contact?.radius ?? N.separation) + QUEUE_GAP
+    let nearest = room
+    let side = 0
+    for (let k = nearTo(i, room) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.state[j] === STATE.DORMANT || Z.crawl[j] || Z.balance[j] === BALANCE.FALLEN) continue
+      const ex = Z.x[j]! - Z.x[i]!
+      const ez = Z.z[j]! - Z.z[i]!
+      const along = ex * ux + ez * uz
+      const across = ex * uz - ez * ux
+      if (along <= 0 || along >= nearest || Math.abs(across) > room / 2) continue
+      nearest = along
+      side = Math.abs(across) > 0.05 ? -Math.sign(across) : Z.identity[i]! % 2 === 0 ? 1 : -1
+    }
+    return side
+  }
+
+  /** Whether the way `(ux, uz)` of agent `i` runs into something close by: it is up against it, or behind the ones that are, and it presses on. */
+  const isAtWall = (i: number, ux: number, uz: number): boolean => {
+    for (let ahead = LOOKS_AHEAD; ahead <= 2 * LOOKS_AHEAD; ahead += LOOKS_AHEAD / 2) if (blockedAt(i, Z.x[i]! + ux * ahead, Z.z[i]! + uz * ahead)) return true
+    return blockedAt(i, Z.x[i]! + (ux * LOOKS_AHEAD) / 2, Z.z[i]! + (uz * LOOKS_AHEAD) / 2)
+  }
+  /** Whether agent `i` could walk straight on to what is `d` metres off. */
+  const isWayClear = (i: number, ux: number, uz: number, d: number): boolean => {
+    for (let ahead = GC / 2; ahead < d; ahead += GC / 2) if (blockedAt(i, Z.x[i]! + ux * ahead, Z.z[i]! + uz * ahead)) return false
+    return true
+  }
+  /** What `isWayClear` last said of each agent, whom it was said of and in which fifth of a second of its own: a long way is looked along again only then. */
+  const clearWas = new Uint8Array(Z.capacity)
+  const clearOf = new Uint32Array(Z.capacity)
+  const clearAt = new Float64Array(Z.capacity).fill(-1)
+  const isLongWayClear = (i: number, ux: number, uz: number, d: number): boolean => {
+    if (d < LOOKED_ALONG) return isWayClear(i, ux, uz, d)
+    const identity = Z.identity[i]!
+    const at = Math.floor(moanClock * 5 + ownShare(identity))
+    if (clearOf[i] !== identity || clearAt[i] !== at) {
+      clearOf[i] = identity
+      clearAt[i] = at
+      clearWas[i] = isWayClear(i, ux, uz, d) ? 1 : 0
+    }
+    return clearWas[i] === 1
+  }
+  const way = new Float64Array(3)
+  const own = new Float64Array(2)
+  /**
+   * The way agent `i` takes instead of the straight one `(ux, uz)` to what it hunts, `d` metres off, and the share of its speed: into `way`. As far off the straight way as there is ground to walk
+   * on; with none that way it goes by `(roundX, roundZ)`, the one that goes round things.
+   */
+  const comeAt = (i: number, ux: number, uz: number, d: number, rules: ApproachRules, roundX = ux, roundZ = uz): void => {
+    approachOf(Z.identity[i]!, moanClock, d, rules, own)
+    way[0] = roundX
+    way[1] = roundZ
+    way[2] = own[1]!
+    for (let share = 1; share >= 0; share -= 0.5) {
+      const c = Math.cos(own[0]! * share)
+      const s = Math.sin(own[0]! * share)
+      const x = ux * c + uz * s
+      const z = uz * c - ux * s
+      if (blockedAt(i, Z.x[i]! + x * LOOKS_AHEAD, Z.z[i]! + z * LOOKS_AHEAD) || blockedAt(i, Z.x[i]! + x * LOOKS_AHEAD * 0.5, Z.z[i]! + z * LOOKS_AHEAD * 0.5)) continue
+      way[0] = x
+      way[1] = z
+      return
+    }
+  }
+
+  /** Whether agent `i` has `(x, z)` before it: one that turns slowly (`turnRate`) and has just got up with its back to it turns about first. */
+  const isTurnedTo = (i: number, x: number, z: number): boolean => {
+    if (traits(i).turnRate === undefined) return true
+    const off = Math.atan2(x - Z.x[i]!, z - Z.z[i]!) - Z.renderYaw[i]!
+    return Math.cos(off) > Math.cos(FACES_WITHIN)
+  }
+
   const attack = (i: number, d: number, tdt: number): void => {
     Z.attackTimer[i]! -= tdt
-    if (Z.attackTimer[i]! > 0) return
+    if (Z.attackTimer[i]! > 0 || !isTurnedTo(i, target!.state.x, target!.state.z)) return
     Z.attackTimer[i] = N.attackEvery / Z.aggression[i]!
     const C = T(i)
     const tr = C.traits ?? NO_TRAITS
+    if (tr.limbCombat) {
+      const left = usableArm(i, 0)
+      const right = usableArm(i, 1)
+      if (!left && !right && (Z.missing[i]! & MISSING.JAW) !== 0) return
+      Z.strikeArm[i] = !left ? (right ? 1 : 2) : !right || Z.armHp[i * 2]! >= Z.armHp[i * 2 + 1]! ? 0 : 1
+      Z.state[i] = STATE.SWING
+      Z.stateTimer[i] = LIMB_WINDUP
+      Z.attackTimer[i] = Math.max(0.65, Z.attackTimer[i]! - LIMB_WINDUP)
+      return
+    }
     if (tr.heavySwing && R() < tr.heavySwing.chance) {
       Z.state[i] = STATE.SWING
       Z.stateTimer[i] = tr.heavySwing.windUp
@@ -626,10 +1018,31 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const corte = hit.cut ?? 0
     const regiao = hit.region
     const impact = hit.impact
+    const limbCombat = C.traits?.limbCombat === true
     // the body takes the blow whatever stops the round (a helmet)
     const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules, riseSeconds: physics.balance?.getUpSeconds ?? 1 }) : null
+    const push = C.hitReaction?.push ?? 0
+    if (impact && push > 0 && engine.active) {
+      const speed = (push * impact.strength * PUSH_MASS) / (Z.mass[i]! || PUSH_MASS)
+      Z.pushX[i]! += impact.direction[0] * speed
+      Z.pushZ[i]! += impact.direction[2] * speed
+    }
     let morreu = false
     let headshot = false
+    /** An arm hurt down to `points`: what its hand was doing ends. */
+    const loosenHand = (side: number, points: number): void => {
+      if (Z.armHp[i * 2 + side]! <= 0 && Z.state[i] === STATE.SWING && Z.strikeArm[i] === side) {
+        // A hand cut during its reach cancels that attempt; the next one can select the other hand.
+        Z.state[i] = STATE.CHASE
+        Z.attackTimer[i] = Math.max(Z.attackTimer[i]!, 0.65)
+      }
+      // (it bites with the arm that holds: the blow it was at and the hold end by themselves)
+      if (Z.armHp[i * 2 + side]! <= points && target?.state.grabbedBy === i && Z.grabArm[i] === side) {
+        target.release()
+        Z.grabArm[i] = 2
+        if (Z.state[i] === STATE.GRAB) Z.state[i] = STATE.CHASE
+      }
+    }
     if (regiao === 0) {
       if (proj && Z.helmet[i] && cal!.class === 'pistol') {
         Z.helmet[i] = 0
@@ -637,31 +1050,55 @@ export function createCrowd(options: CrowdOptions): Crowd {
         sound('impact', 1, Z.x[i]!, Z.height[i]! * 1.75, Z.z[i]!, dist)
         return { died: false }
       }
-      const mata = proj ? (cal!.skull === 1 || dist <= cal!.skull) && dano >= N.skullMinDamage : dano * 3 >= Z.headHp[i]!
+      // something blunt has to break the skull, blow after blow; a bare hand or a foot never does
+      const blunt = limbCombat && !proj && corte === 0 ? hit.limb : undefined
+      const legacyFatal = blunt ? blunt.breaks > 0 && dano >= Z.headHp[i]! : proj ? (cal!.skull === 1 || dist <= cal!.skull) && dano >= N.skullMinDamage : dano * 3 >= Z.headHp[i]!
+      // a round through the skull kills; a blow has to break it
+      const mata = limbCombat && hit.fatalHit !== undefined ? hit.fatalHit && (proj || legacyFatal) : legacyFatal
       if (mata) {
         morreu = true
         headshot = true
         if (dano > N.skullTakeDamage || (cal && N.skullTakeWithin[cal.id as keyof typeof N.skullTakeWithin] !== undefined && dist < N.skullTakeWithin[cal.id as keyof typeof N.skullTakeWithin]!)) Z.missing[i]! |= 1
+      } else if (limbCombat && hit.eyes && hit.fatalHit === false) {
+        // across the face: the eyes go and the skull holds
+        Z.hp[i]! -= dano
       } else {
         Z.hp[i]! -= dano * 3
         Z.headHp[i]! -= dano
+        if (blunt && blunt.breaks === 0) Z.headHp[i] = Math.max(1, Z.headHp[i]!)
         if (dano > N.jawDamage && draw() < N.jawChance) Z.missing[i]! |= 512
       }
+      if (limbCombat && hit.eyes) Z.missing[i] = (Z.missing[i]! | eyeBitsOf(hit.eyes)) >>> 0
     } else if (regiao === 1) {
       let m = C.multipliers.torso
       if (RO.vest && proj) m *= cal!.class === 'pistol' ? RO.vest.pistol : RO.vest.rifle
       Z.hp[i]! -= dano * m
+      if (limbCombat && (proj || corte >= 0.5) && dano * m >= N.hitStunDamage) Z.missing[i]! |= MISSING.OPEN_CHEST
+      const piece = hit.segment ?? 0
+      if (limbCombat && hit.limb && hitChestSide(Z, i, piece, hit.limb, A.limb * (RO.vest && proj ? (cal!.class === 'pistol' ? RO.vest.pistol : RO.vest.rifle) : 1))) {
+        effect({ effect: 'limb', point: impact ? [...impact.point] : [Z.x[i]!, Z.height[i]! * 1.25, Z.z[i]!], agent: i, region: piece === 1 ? 2 : 3, severed: true })
+        engine.balance?.requestFall(i, FALL_CAUSE.SHOT, 1)
+        loosenHand(piece - 1, 0)
+      }
     } else {
       const perna = regiao >= 4
       const lado = regiao & 1
       const mm = (perna ? C.multipliers.legs : C.multipliers.arms) * A.limb * (RO.limb || 1)
       const segArr = perna ? Z.legHp : Z.armHp
       const k = i * 2 + (perna ? lado : regiao === 3 ? 1 : 0)
-      segArr[k]! -= dano * mm
+      const wasDisabled = segArr[k]! <= 0
+      const byLimb = limbCombat ? hit.limb : undefined
+      const became = byLimb ? hitLimb(Z, i, regiao, hit.segment ?? 0, byLimb, A.limb * (RO.limb || 1)) : null
+      if (!byLimb) segArr[k]! -= dano * mm
       Z.hp[i]! -= dano * mm * 0.5
       const max = perna ? pack.segments.leg : pack.segments.arm
       if (perna && segArr[k]! <= max * 0.5) Z.limp[i] = 1
-      if (segArr[k]! <= 0) {
+      // the first leg lost takes it down; asked before it is marked as a crawler, who has nowhere to fall
+      if (limbCombat && perna && !wasDisabled && segArr[k]! <= 0) engine.balance?.requestFall(i, FALL_CAUSE.SHOT, 1)
+      if (byLimb) {
+        if (became && perna) Z.crawl[i] = 1
+        if (became) effect({ effect: 'limb', point: impact ? [...impact.point] : [Z.x[i]!, Z.height[i]! * (perna ? [0.5, 0.25, 0.06] : [1.2, 1, 0.8])[hit.segment ?? 0]!, Z.z[i]!], agent: i, region: regiao, severed: became === 'off' })
+      } else if (!wasDisabled && segArr[k]! <= 0) {
         const arranca = corte >= 0.5 || dano * mm > max * 0.9
         if (perna) {
           Z.crawl[i] = 1
@@ -671,20 +1108,41 @@ export function createCrowd(options: CrowdOptions): Crowd {
         else Z.missing[i]! |= regiao === 3 ? 64 : 32
         effect({ effect: 'limb', point: [Z.x[i]!, Z.height[i]! * (perna ? 0.5 : 1.2), Z.z[i]!], agent: i, region: regiao, severed: arranca })
       }
+      if (limbCombat) {
+        if (perna && segArr[k]! <= 0) {
+          // The lost support is permanent even when the leg remains attached.
+          Z.crawl[i] = 1
+          if (target?.state.grabbedBy === i) {
+            target.release()
+            Z.grabArm[i] = 2
+          }
+          if (Z.state[i] === STATE.GRAB || Z.state[i] === STATE.SWING) Z.state[i] = STATE.CHASE
+          Z.attackTimer[i] = Math.max(Z.attackTimer[i]!, 0.65)
+        } else if (!perna) loosenHand(lado, max * 0.5)
+      }
     }
-    if (Z.hp[i]! <= 0) morreu = true
+    if (limbCombat) {
+      wearDown(Z, i, 0, true)
+      if (regiao === 0 && Z.headHp[i]! <= 0) morreu = headshot = true
+    } else if (Z.hp[i]! <= 0) morreu = true
     // a round that is known bleeds where it went in; a hit that only has a region, at that region's height
     if (impact) blood(impact.point[0], impact.point[1], impact.point[2], Z.age[i]!, regiao === 0 ? 120 : 30, morreu, i, impact.direction)
     else blood(Z.x[i]!, regiao === 0 ? Z.height[i]! * 1.65 : regiao === 1 ? Z.height[i]! * 1.2 : Z.height[i]! * 0.7, Z.z[i]!, Z.age[i]!, regiao === 0 ? 120 : 30, morreu, i)
     if (morreu) {
+      if (impact && hitRules) engine.balance?.diesOf(i, deathBlowOf(Z, i, impact, C, hitRules))
       if (deferDeath) deferKill(i)
       else kill(i, headshot, draw)
       return { died: morreu, headshot }
     }
     const st = Z.state[i]
     const isBusy = st === STATE.GRAB || st === STATE.PILE_STEP || st === STATE.AIRBORNE
-    const isHeavy = dano >= N.hitStunDamage
-    if (!isBusy && reaction && reaction.kind !== 'none' && engine.balance?.stagger(i)) {
+    const isHeavy = dano >= N.hitStunDamage && !C.hitReaction?.numb
+    if (reaction?.kind === 'check') {
+      if (st === STATE.SWING) {
+        Z.state[i] = STATE.CHASE
+        Z.attackTimer[i] = Math.max(Z.attackTimer[i]!, CHECKED_SECONDS)
+      }
+    } else if (!isBusy && reaction && reaction.kind !== 'none' && engine.balance?.stagger(i)) {
       // it staggers instead of standing stunned: a heavy hit stops it again (`isRecoiling`), and either way what it was at is lost
       if (isHeavy) Z.balanceTimer[i] = 0
       if (Z.state[i] === STATE.CALLING || Z.state[i] === STATE.SWING) Z.state[i] = STATE.CHASE
@@ -755,10 +1213,26 @@ export function createCrowd(options: CrowdOptions): Crowd {
       vx,
       vz,
       identity: Z.identity[i]!,
+      type: Z.type[i]!,
+      infectionAge: Z.age[i]!,
+      outfit: Z.outfit[i]!,
+      helmet: Z.helmet[i] === 1,
       side: isDown ? Z.fallSide[i]! : isJustHit(Z, i) ? hitFallSideOf(Z, i, vx, vz) : fallSideOf(vx, vz, Z.renderYaw[i]!, Z.identity[i]!),
       balance: balance === BALANCE.FALLEN && Z.landed[i] ? BALANCE.THROWN : balance,
       balanceSeconds: Z.balanceTimer[i]!,
       ...(flinch ? { flinch } : {}),
+      ...(Z.rolling[i] ? rolledOut(i) : {}),
+    }
+  }
+  /** Where and how the roll agent `i` dies on leaves its body: its way was clear when it began. */
+  const rolledOut = (i: number): Partial<Corpse> => {
+    const way = rollOf(Z.rolling[i]!, Z.fallSide[i]!)
+    const from = Z.balanceTimer[i]!
+    const left = (way.alongAt(way.seconds) - way.alongAt(from)) * way.ahead
+    const spin = Z.yaw[i]! - Z.renderYaw[i]!
+    return {
+      x: Z.x[i]! + Math.sin(Z.yaw[i]!) * left, z: Z.z[i]! + Math.cos(Z.yaw[i]!) * left, yaw: Z.yaw[i]! + way.turn, vx: 0, vz: 0, balance: BALANCE.THROWN,
+      side: liesOf(way), roll: { rolling: Z.rolling[i]!, side: Z.fallSide[i]!, from, spin: Math.atan2(Math.sin(spin), Math.cos(spin)) },
     }
   }
   const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
@@ -804,14 +1278,30 @@ export function createCrowd(options: CrowdOptions): Crowd {
       Z.vx[i] = Z.vz[i] = 0
       Z.stateTimer[i]! -= tdt
       if (Z.stateTimer[i]! <= 0) {
-        const hs = tr.heavySwing!
         Z.state[i] = STATE.CHASE
-        Z.attackTimer[i] = 2
-        sound('impact', 1.4, Z.x[i]!, 1, Z.z[i]!, d)
-        if (d < hs.range && alive && P) {
-          P.hurt(C.damage, i)
-          P.knock(hs.knock)
-          emit('message', { id: 'swing_knock', seconds: 1.5, type: C.id })
+        if (tr.limbCombat && alive && P && d < N.attackRange && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight && losClear(Z.x[i]!, Z.z[i]!, P.state.x, P.state.z)) {
+          const side = Z.strikeArm[i]!
+          const hasArm = side < 2 && usableArm(i, side)
+          const handCanGrab = hasArm && Z.armHp[i * 2 + side]! > pack.segments.arm * 0.5
+          const noJaw = (Z.missing[i]! & MISSING.JAW) !== 0
+          if (!hasArm && (noJaw || d > reachOf(i))) return true
+          if (P.state.grabbedBy < 0 && handCanGrab && !Z.crawl[i] && R() < C.bite * (P.state.crouch ? N.crouchBite : 1) * Z.aggression[i]!) {
+            P.grab(i, noJaw)
+            Z.grabArm[i] = side
+            Z.state[i] = STATE.GRAB
+          } else {
+            P.hurt(C.damage * (Z.crawl[i] ? N.crawlDamage : 1), i)
+          }
+          sound('impact', 1, Z.x[i]!, Z.height[i]!, Z.z[i]!, d)
+        } else if (tr.heavySwing) {
+          const hs = tr.heavySwing
+          Z.attackTimer[i] = 2
+          sound('impact', 1.4, Z.x[i]!, 1, Z.z[i]!, d)
+          if (d < hs.range && alive && P) {
+            P.hurt(C.damage, i)
+            P.knock(hs.knock)
+            emit('message', { id: 'swing_knock', seconds: 1.5, type: C.id })
+          }
         }
       }
       return true
@@ -851,8 +1341,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
       return true
     }
     if (st === STATE.SEEKING_SOUND) {
-      const ss = tr.soundSeeker ?? { arrive: 1, loseChase: 3, hitRadius2: 1.1 }
-      if (alive && d < 2.5) {
+      const ss = seeksSound(i, tr) ?? { arrive: 1, loseChase: 3, hitRadius2: 1.1 }
+      if (alive && d < (tr.soundSeeker ? 2.5 : EYELESS.smells)) {
         Z.state[i] = STATE.CHASE
         return false
       }
@@ -888,8 +1378,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
     for (const plugin of plugins) if (plugin.ability?.(crowd, i, { d, dx, dz, tdt, band: b, alive })) return true
     if (!alive) return false
     if (Z.hunts[i]! >= 0 && st <= 1 && hunt) return hunt(i, tdt)
+    if (tr.lunge && st === STATE.CHASE && b === 0 && P && P.state.grabbedBy < 0 && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight && tryLunge(i, -dx / (d || 1), -dz / (d || 1), d, tdt)) return true
     // the blind one does not follow the target across the map: it only goes where it heard
-    if (tr.soundSeeker && st === STATE.CHASE && d > tr.soundSeeker.loseChase) {
+    const seeks = seeksSound(i, tr)
+    if (seeks && st === STATE.CHASE && d > seeks.loseChase) {
       Z.state[i] = STATE.SEEKING_SOUND
       Z.wx[i] = P!.state.x
       Z.wz[i] = P!.state.z
@@ -983,9 +1475,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** The shared stream with the physics off (the game's order); a counter-based draw of the agent with it on. */
   const physicsDraw = (i: number, salt: number): (() => number) => (engine.active ? () => unit(Z.identity[i]!, engine.ctx.step, salt) : R)
   const hurtOther = (j: number, amount: number): void => {
-    Z.hp[j]! -= amount
+    const isDead = wearDown(Z, j, amount, traits(j).limbCombat === true)
     blood(Z.x[j]!, Z.height[j]! * 1.2, Z.z[j]!, Z.age[j]!, 30, false, j)
-    if (Z.hp[j]! <= 0) deferKill(j)
+    if (isDead) deferKill(j)
   }
   const deferKill = (j: number): void => {
     if (!killQ.includes(j)) killQ.push(j)
@@ -1057,6 +1549,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const update = (dt: number, context: CrowdUpdateContext = {}): void => {
     if (context.target !== undefined) target = context.target
     groanBudget -= dt
+    moanClock += dt
     nightF = context.nightFactor ?? 0
     const P = target
     const px = P ? P.state.x : (context.flowTarget?.[0] ?? 0)
@@ -1078,6 +1571,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       flow.cell = pc
     }
     flowStep(N.flowBudgetMs, flowCells)
+    areCellsLaid = false
     // spatial hash for R0
     if (engine.active) {
       for (let k = 0; k < hashTouchedN; k++) hHead[hashTouched[k]!] = -1
@@ -1085,8 +1579,17 @@ export function createCrowd(options: CrowdOptions): Crowd {
     } else hHead.fill(-1)
     for (let i = 0; i < Z.n; i++) {
       if (Z.band[i] !== 0 || (engine.active && Z.balance[i] === BALANCE.THROWN)) continue
-      const hx = Math.floor(Z.x[i]! + HALF)
-      const hz = Math.floor(Z.z[i]! + HALF)
+      // one that is getting up already takes the room it will stand in: whoever is there steps aside while it rises
+      const isRising = isGettingUp(i)
+      if (isRising) {
+        standsAt[0] = Z.x[i]!
+        standsAt[1] = Z.z[i]!
+        engine.balance!.risesTo(i, standsAt)
+        standsX[i] = standsAt[0]
+        standsZ[i] = standsAt[1]
+      }
+      const hx = Math.floor((isRising ? standsX[i]! : Z.x[i]!) + HALF)
+      const hz = Math.floor((isRising ? standsZ[i]! : Z.z[i]!) + HALF)
       if (hx < 0 || hz < 0 || hx >= HN || hz >= HN) continue
       const h = hz * HN + hx
       if (engine.active && hHead[h] === -1) hashTouched[hashTouchedN++] = h
@@ -1108,7 +1611,22 @@ export function createCrowd(options: CrowdOptions): Crowd {
       Z.band[i] = b
       if (Z.hitLeft[i]! > 0) Z.hitLeft[i] = Math.max(0, Z.hitLeft[i]! - dt)
       B[b as 0 | 1 | 2 | 3]++
-      if (engine.active && Z.balance[i] === BALANCE.THROWN) continue
+      const moans = traits(i).moans
+      if (moans) moan(i, dt, d, moans)
+      if (engine.active && Z.balance[i] === BALANCE.THROWN) {
+        Z.over[i] = 0
+        continue
+      }
+      if (Z.lunge[i]! > 0) {
+        stepLunge(i, dt, d, !!P && P.state.alive)
+        continue
+      }
+      if (Z.over[i]! > 0) {
+        // nothing it is hit with stops it half way over: it would be left inside the wall
+        if (engine.active) Z.balance[i] = BALANCE.STANDING
+        stepOver(i, dt)
+        continue
+      }
       const grounded = engine.active && balanceOn && (Z.balance[i] === BALANCE.FALLEN || Z.balance[i] === BALANCE.GETTING_UP)
       const C = T(i)
       const tr = C.traits ?? NO_TRAITS
@@ -1129,13 +1647,13 @@ export function createCrowd(options: CrowdOptions): Crowd {
       }
       Z.cooldown[i]! -= dt
       // the battle's hunt: whoever is not busy chases the target while it lives (`CrowdHunt.always`)
-      if (huntAlways && alive && (Z.state[i] === STATE.WANDER || Z.state[i] === STATE.SEEKING_SOUND)) {
+      if (huntAlways && alive && !isBlinded(i) && (Z.state[i] === STATE.WANDER || Z.state[i] === STATE.SEEKING_SOUND)) {
         Z.state[i] = STATE.CHASE
         Z.lost[i] = 0
       }
       if (Z.alertIn[i]! > 0) {
         Z.alertIn[i]! -= dt
-        if (Z.alertIn[i]! <= 0 && Z.state[i] === 0 && !tr.soundSeeker) {
+        if (Z.alertIn[i]! <= 0 && Z.state[i] === 0 && !seeksSound(i, tr)) {
           Z.state[i] = STATE.CHASE
           Z.lost[i] = 0
         }
@@ -1153,13 +1671,17 @@ export function createCrowd(options: CrowdOptions): Crowd {
           let sees = false
           const A = pack.ages[Z.age[i]!]!
           const vis = C.perception.sight * (1 - N.nightSight * nightF) * (P!.state.crouch ? N.crouchSight : 1) * A.sight
-          if (d < vis) {
+          const blinded = isBlinded(i)
+          if (d < vis && !blinded) {
             const fx = Math.sin(Z.yaw[i]!)
             const fz = Math.cos(Z.yaw[i]!)
             const cone = (-dx * fx - dz * fz) / (d || 1)
-            if ((cone > N.sightCone || d < N.sightNear) && (Z.floor[i] === P!.state.floor || d < 5) && (Z.floor[i] || P!.state.floor || losClear(Z.x[i]!, Z.z[i]!, px, pz))) sees = true
+            // what is on the side of an eye it lost it has to turn to
+            const lostThere = Z.missing[i]! & BLINDED && Z.missing[i]! & (dz * fx - dx * fz > 0 ? MISSING.EYE_L : MISSING.EYE_R)
+            if ((cone > (lostThere ? EYELESS.oneEyedCone : N.sightCone) || d < (lostThere ? EYELESS.smells : N.sightNear)) && (Z.floor[i] === P!.state.floor || d < 5) && (Z.floor[i] || P!.state.floor || losClear(Z.x[i]!, Z.z[i]!, px, pz))) sees = true
           }
-          if (C.perception.smell && d < C.perception.smell * (P!.state.bleeding || P!.state.scentTimer > 0 ? 2 : 1)) sees = true // smell
+          const smell = blinded ? Math.min(EYELESS.smells, C.perception.smell || EYELESS.smells) : C.perception.smell
+          if (smell && d < smell * (!blinded && (P!.state.bleeding || P!.state.scentTimer > 0) ? 2 : 1)) sees = true // smell
           if (sees) {
             if (Z.state[i] === 0) groan(i, d)
             Z.state[i] = STATE.CHASE
@@ -1175,9 +1697,11 @@ export function createCrowd(options: CrowdOptions): Crowd {
         }
         for (let k = 0; k < noises.length && (Z.state[i] === 0 || Z.state[i] === STATE.SEEKING_SOUND); k++) {
           const Nz = noises[k]!
+          // the game this crowd replays heard only at the very step of the noise: its packs keep it
+          if (Nz.age > 0 && (!tr.limbCombat || Nz.age >= tdt)) continue
           const hear = Nz.r * (C.perception.hearing / N.hearingBase) * pack.ages[Z.age[i]!]!.hearing
           if ((Z.x[i]! - Nz.x) ** 2 + (Z.z[i]! - Nz.z) ** 2 < hear * hear) {
-            if (tr.soundSeeker) {
+            if (seeksSound(i, tr)) {
               Z.state[i] = STATE.SEEKING_SOUND
               Z.wx[i] = Nz.x
               Z.wz[i] = Nz.z
@@ -1210,6 +1734,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
               tx = -dx / d
               tz = -dz / d
             } // the path goes round: straight against the wall (pyramid)
+            else if (tr.foldsOver && b === 0 && d < N.pyramidRange && sameL && seesOverLowWall(i, px, pz, tr.foldsOver)) {
+              tx = -dx / d
+              tz = -dz / d
+            }
             else if (c >= 0) {
               const W = flow.win
               const cx = c % FW
@@ -1231,9 +1759,34 @@ export function createCrowd(options: CrowdOptions): Crowd {
             } // runs from the fight after calling
             sp = chaseSpeed(i) * (P && P.state.screamBoost > 0 ? N.screamSpeed : 1)
             if (!alive) sp = Z.wanderSpeed[i]!
-            if (d < N.attackRange && alive && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) {
+            else if (tr.approach && Z.state[i] === STATE.CHASE && !isAtWall(i, tx, tz)) {
+              // the field only knows eight ways and brings whoever leaves it back onto the same line: with the ground clear to them, it is off the real way to them that each strays
+              const isClear = alive && sameL && isLongWayClear(i, -dx / (d || 1), -dz / (d || 1), d)
+              if (isClear) comeAt(i, -dx / (d || 1), -dz / (d || 1), d, tr.approach, tx, tz)
+              else {
+                // round things it keeps to the way that leads round them, at its own pace
+                approachOf(Z.identity[i]!, moanClock, d, tr.approach, own)
+                way[0] = tx
+                way[1] = tz
+                way[2] = own[1]!
+              }
+              tx = way[0]!
+              tz = way[1]!
+              sp *= way[2]!
+            }
+            const reach = reachOf(i)
+            if (tr.limbCombat && alive && d < QUEUE_WITHIN && d >= reach) {
+              const side = waySide(i, tx, tz)
+              if (side !== 0) {
+                const ahead = tx
+                tx = tz * side
+                tz = -ahead * side
+                sp *= SIDE_STEP
+              }
+            }
+            if (d < reach && alive && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) {
               sp = 0
-              if (!isRecoiling(i) && slots < N.attackSlots - (Z.aggression[i]! < 1 ? RESERVED_SLOTS : 0)) {
+              if (!isRecoiling(i) && !(tr.limbCombat && isScreened(i, d)) && slots < N.attackSlots - (Z.aggression[i]! < 1 ? RESERVED_SLOTS : 0)) {
                 slots++
                 attack(i, d, tdt)
               }
@@ -1268,9 +1821,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
                 const qz = hz + oz
                 if (qx < 0 || qz < 0 || qx >= HN || qz >= HN) continue
                 for (let j = hHead[qz * HN + qx]!; j !== -1; j = hNext[j]!) {
-                  if (j === i || Z.state[j] === STATE.PILE_STEP || Z.state[j] === STATE.DORMANT || (balanceOn && (Z.balance[j] === BALANCE.FALLEN || Z.balance[j] === BALANCE.GETTING_UP))) continue
-                  const ex = Z.x[i]! - Z.x[j]!
-                  const ez = Z.z[i]! - Z.z[j]!
+                  if (j === i || Z.state[j] === STATE.PILE_STEP || Z.state[j] === STATE.DORMANT || (balanceOn && Z.balance[j] === BALANCE.FALLEN)) continue
+                  const isRising = isGettingUp(j)
+                  const ex = Z.x[i]! - (isRising ? standsX[j]! : Z.x[j]!)
+                  const ez = Z.z[i]! - (isRising ? standsZ[j]! : Z.z[j]!)
                   const e2 = ex * ex + ez * ez
                   const rr = N.separation * (Z.build[i]! + Z.build[j]!)
                   if (e2 < rr * rr * 1.6 && e2 > 1e-6) {
@@ -1345,15 +1899,15 @@ export function createCrowd(options: CrowdOptions): Crowd {
         } else if (occ[hitCell] === 2 || (occ[hitCell] === 0 && pile[hitCell]! > 0)) {
           // stuck on the wall or the pile: becomes a step of the pyramid
           Z.stuck[i]! += engine.active && balanceOn ? dt * (1 + engine.pressureRatio(i)) : dt
-          if (Z.stuck[i]! > 0.35 + 0.5 * Z.skin[i]!) {
+          if (Z.stuck[i]! > (tr.foldsOver ? leansFor(i) : 0.35 + 0.5 * Z.skin[i]!)) {
             Z.stuck[i] = 0
-            tryStep(i, hitCell)
+            if (!tr.foldsOver || (!foldOver(i, hitCell, tr.foldsOver) && !isFoldable(hitCell, tr.foldsOver))) tryStep(i, hitCell)
           }
         }
       } else if (Z.stuck[i]! > 0) Z.stuck[i]! -= dt
       // the target's body (`targetBody`, its radius; 0, the game's horde, lets the agents through it): an agent on its level never stands inside it (pressed against it, the load passes
       // through the pressure, `playerPressure`)
-      if (N.targetBody > 0 && P && P.state.alive && Z.state[i] !== STATE.AIRBORNE && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight) {
+      if (N.targetBody > 0 && P && P.state.alive && P.state.grabbedBy !== i && Z.state[i] !== STATE.AIRBORNE && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight) {
         const ox = Z.x[i]! - P.state.x
         const oz = Z.z[i]! - P.state.z
         const keep = N.separation * Z.build[i]! + N.targetBody
@@ -1391,19 +1945,24 @@ export function createCrowd(options: CrowdOptions): Crowd {
       Z.phase[i]! += dt * (Z.renderSpeed[i]! < 0.05 ? 0.15 : N.cadenceBase + N.cadencePerSpeed * Z.renderSpeed[i]!) * Z.cadenceFactor[i]!
       if (physics.deterministic) {
         const attacking = Z.state[i] === STATE.CHASE && alive
-        Z.attackPose[i] = attacking && (Z.x[i]! - P!.state.x) ** 2 + (Z.z[i]! - P!.state.z) ** 2 < (Z.attackPose[i] ? ATTACK_LEAVE : ATTACK_ENTER) ? 1 : 0
+        const windup = alive && Z.state[i] === STATE.SWING && traits(i).limbCombat
+        Z.attackPose[i] = (attacking || windup) && (Z.x[i]! - P!.state.x) ** 2 + (Z.z[i]! - P!.state.z) ** 2 < (Z.attackPose[i] ? ATTACK_LEAVE : ATTACK_ENTER) ? 1 : 0
       }
       // walking without attacking: the body points where it goes
       if (spd > 0.35 && Z.state[i]! <= 1 && !Z.attackPose[i]) Z.yaw[i] = Math.atan2(Z.vx[i]!, Z.vz[i]!)
       let dy = Z.yaw[i]! - Z.renderYaw[i]!
       dy -= Math.round(dy / TAU_APPROX) * TAU_APPROX
-      Z.renderYaw[i]! += dy * Math.min(1, dt * (Z.state[i] === STATE.AIRBORNE ? 20 : 9))
+      let turned = dy * Math.min(1, dt * (Z.state[i] === STATE.AIRBORNE ? 20 : 9))
+      const { turnRate } = traits(i)
+      // a slow body that lies does not turn about on the floor towards what it was after
+      if (turnRate !== undefined) turned = balanceOn && (Z.balance[i] === BALANCE.FALLEN || Z.balance[i] === BALANCE.GETTING_UP) ? 0 : Math.max(-turnRate * dt, Math.min(turnRate * dt, turned))
+      Z.renderYaw[i]! += turned
     }
     engine.endStep()
     shoves = movables.flush()
     if (pileColumns.length) collapsePileColumns(Z, pileColumns, FW * FW, stepRelease)
     killQFlush()
-    noises.length = 0
+    for (let k = noises.length - 1; k >= 0; k--) if ((noises[k]!.age += dt) >= NOISE_LASTS) noises.splice(k, 1)
     stats.slots = slots
   }
 
@@ -1522,7 +2081,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     sound,
     effect,
     typeIndex: (id) => typeIndexById.get(id) ?? -1,
-    spawn: (x, z, type = -1) => spawn(x, z, type),
+    spawn: (x, z, type = -1, born) => spawn(x, z, type, born),
     remove,
     update,
     dispose: () => engine.dispose(),
@@ -1541,6 +2100,17 @@ export function createCrowd(options: CrowdOptions): Crowd {
       hunt = next
     },
     chaseSpeed,
+    lunge: tryLunge,
+    approach(i, ux, uz, d) {
+      const rules = traits(i).approach
+      if (rules) comeAt(i, ux, uz, d, rules)
+      else {
+        way[0] = ux
+        way[1] = uz
+        way[2] = 1
+      }
+      return way
+    },
     setMovables: (list) => movables.set(list),
     movableAt: (x, z, radius) => movables.list[movables.at(x, z, 0, radius)?.index ?? -1] ?? null,
     get shoves() {

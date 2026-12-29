@@ -43,6 +43,7 @@ export const BODY_SOUND_IDS = [
   'cloth_rustle',
   'body_fall',
   'fall_damage',
+  'bone_crack',
   'player_hurt',
   'player_breath_run',
   'player_death',

@@ -35,9 +35,10 @@ const scratchOf = (skeleton: Skeleton): Scratch => {
   return scratch
 }
 const ARMS = MOTION_GROUPS.indexOf('arms')
+const PELVIS = MOTION_GROUPS.indexOf('pelvis')
 
 /** Turns a posed body as a whole about its root (the pelvis) by the unit quaternion `q` and puts the root at `(rootX, rootY, rootZ)`. */
-const turnBody = (posed: Pick<PosedSkeleton, 'position' | 'orientation'>, count: number, qx: number, qy: number, qz: number, qw: number, rootX: number, rootY: number, rootZ: number): void => {
+export const turnBody = (posed: Pick<PosedSkeleton, 'position' | 'orientation'>, count: number, qx: number, qy: number, qz: number, qw: number, rootX: number, rootY: number, rootZ: number): void => {
   const { position, orientation } = posed
   const pivotX = position[0]!
   const pivotY = position[1]!
@@ -71,8 +72,16 @@ const turnBody = (posed: Pick<PosedSkeleton, 'position' | 'orientation'>, count:
  * limbs unfold, and unfolding them under it first would push it up. No allocation after a skeleton's first call; `out` is neither `a` nor `b`.
  */
 export const mixPoses = (skeleton: Skeleton, a: MixablePose, b: MixablePose, w: number, out: MixablePose, armsWeight: number = w, rootWeight: number = w): void => {
+  UNIFORM.fill(w)
+  UNIFORM[ARMS] = armsWeight
+  mixBy(skeleton, a, b, w, UNIFORM, rootWeight, out)
+}
+const UNIFORM = new Float64Array(MOTION_GROUPS.length)
+/** `mixPoses` with a share of the way for each part of the body (`MOTION_GROUPS`); the pelvis' is the body's place and turn too. */
+export const mixPosesByGroup = (skeleton: Skeleton, a: MixablePose, b: MixablePose, weights: ArrayLike<number>, out: MixablePose): void => mixBy(skeleton, a, b, weights[PELVIS]!, weights, weights[PELVIS]!, out)
+const mixBy = (skeleton: Skeleton, a: MixablePose, b: MixablePose, w: number, weights: ArrayLike<number>, rootWeight: number, out: MixablePose): void => {
   const { pose, posed, groups } = scratchOf(skeleton)
-  for (let k = 0; k < pose.length; k++) pose[k] = a.angles[k]! + (b.angles[k]! - a.angles[k]!) * (groups[k] === ARMS ? armsWeight : w)
+  for (let k = 0; k < pose.length; k++) pose[k] = a.angles[k]! + (b.angles[k]! - a.angles[k]!) * weights[groups[k]!]!
   // the root (pelvis) turns and goes as a whole: built unturned here, then turned by the quaternion between the two (its angles have more than one way of saying a turn)
   for (let k = 0; k < 3; k++) pose[k] = 0
   for (let k = 0; k < skeleton.slotCount[0]!; k++) pose[skeleton.slot[0]! + k] = 0
@@ -106,6 +115,58 @@ export const mixPoses = (skeleton: Skeleton, a: MixablePose, b: MixablePose, w: 
   for (let k = 0; k < skeleton.slotCount[0]!; k++) out.angles[skeleton.slot[0]! + k] = (w < 0.5 ? a : b).angles[skeleton.slot[0]! + k]!
   out.low = low
 }
+
+const LIMITS = new WeakMap<Skeleton, { readonly min: Float64Array; readonly max: Float64Array }>()
+/** The range of each pose slot. */
+export const limitsOf = (skeleton: Skeleton): { readonly min: Float64Array; readonly max: Float64Array } => {
+  let limits = LIMITS.get(skeleton)
+  if (limits) return limits
+  limits = { min: new Float64Array(skeleton.poseSize).fill(-Infinity), max: new Float64Array(skeleton.poseSize).fill(Infinity) }
+  for (let i = 1; i < skeleton.count; i++) {
+    for (let k = 0; k < skeleton.slotCount[i]!; k++) {
+      limits.min[skeleton.slot[i]! + k] = skeleton.min[i * 3 + k]!
+      limits.max[skeleton.slot[i]! + k] = skeleton.max[i * 3 + k]!
+    }
+  }
+  LIMITS.set(skeleton, limits)
+  return limits
+}
+/**
+ * `out` the body of `from` with `delta` degrees more at each joint (inside its range), leaning as a whole over its feet by `front` (forward) and `side` (to its left) radians; its feet stay on the
+ * floor it stood on. No allocation after a skeleton's first call; `out` is not `from`.
+ */
+export const bendPose = (skeleton: Skeleton, from: MixablePose, delta: ArrayLike<number>, front: number, side: number, out: MixablePose): void => {
+  const { pose, posed } = scratchOf(skeleton)
+  const { min, max } = limitsOf(skeleton)
+  for (let k = 0; k < pose.length; k++) pose[k] = delta[k] === 0 ? from.angles[k]! : Math.min(Math.max(max[k]!, from.angles[k]!), Math.max(Math.min(min[k]!, from.angles[k]!), from.angles[k]! + delta[k]!))
+  for (let k = 0; k < 3; k++) pose[k] = 0
+  for (let k = 0; k < skeleton.slotCount[0]!; k++) pose[skeleton.slot[0]! + k] = 0
+  poseSkeleton(skeleton, pose, posed, false)
+  const q = from.orientation
+  const [ax, az, aw] = [Math.sin(front / 2), -Math.sin(side / 2), Math.cos(front / 2) * Math.cos(side / 2)]
+  const length = 1 / Math.hypot(ax, az, aw)
+  const [x, z, w] = [ax * length, az * length, aw * length]
+  const high = from.position[1]!
+  turnBody(
+    posed, skeleton.count,
+    w * q[0]! + x * q[3]! - z * q[1]!, w * q[1]! + z * q[0]! - x * q[2]!, w * q[2]! + x * q[1]! + z * q[3]!, w * q[3]! - x * q[0]! - z * q[2]!,
+    from.position[0]! + high * Math.sin(side), high, from.position[2]! + high * Math.sin(front),
+  )
+  // the foot that carried it still does: read at the ankles and the toes, the body's own lowest point is not looked for again
+  let [was, is] = [Infinity, Infinity]
+  for (const name of FEET) {
+    const at = skeleton.index.get(name)! * 3 + 1
+    was = Math.min(was, from.position[at]!)
+    is = Math.min(is, posed.position[at]!)
+  }
+  for (let k = 0; k < posed.position.length; k += 3) posed.position[k + 1] = posed.position[k + 1]! + was - is
+  out.position.set(posed.position)
+  out.orientation.set(posed.orientation)
+  out.angles.set(posed.angles)
+  for (let k = 0; k < skeleton.slotCount[0]!; k++) out.angles[skeleton.slot[0]! + k] = from.angles[skeleton.slot[0]! + k]!
+  out.low = from.low
+}
+const FEET = ['toesL', 'toesR'] as const
 
 /** Raises or lowers a posed body as a whole until its pelvis is `height` metres over the floor, or as low as its lowest point on the floor lets it. */
 export const liftPose = (pose: MixablePose, height: number): void => {
@@ -175,4 +236,54 @@ export const tumblePose = (skeleton: Skeleton, from: MixablePose, pitch: number,
   out.angles.set(from.angles)
   out.low = lowestOf(groundOf(skeleton).volume, posed)
   liftPose(out, height)
+}
+
+/** One swing of a limp joint in the air: its slot, how far it goes to either side of `rest` (degrees), and its turns a second. */
+type LimpSwing = { readonly slot: number; readonly rest: number; readonly far: number; readonly rate: number; readonly phase: number }
+/** Design values, no source: how far the joints of a body with no tone swing as it tumbles. The small ones trail the big ones (`rate`, `phase`); a hinge only folds. */
+const LIMP_SWINGS: readonly (readonly [joint: string, axis: string, rest: number, far: number, rate: number])[] = [
+  ['lumbar', 'flexion', 4, 20, 1.3], ['lumbar', 'lateralFlexion', 0, 12, 1.1], ['thoracic', 'flexion', 3, 12, 1.5], ['thoracic', 'twist', 0, 16, 1.2],
+  ['neck', 'flexion', 0, 22, 2], ['neck', 'lateralFlexion', 0, 16, 1.7], ['head', 'flexion', 0, 9, 2.3],
+  ['shoulder', 'flexion', 50, 62, 1.5], ['shoulder', 'abduction', 48, 34, 1.2], ['elbow', 'flexion', 44, 40, 2.1], ['wrist', 'flexion', 0, 38, 2.7],
+  ['hip', 'flexion', 24, 34, 1.2], ['hip', 'abduction', 12, 12, 1], ['knee', 'flexion', 46, 42, 1.7], ['ankle', 'flexion', -12, 12, 2.2],
+]
+const LIMP_CACHE = new WeakMap<Skeleton, readonly LimpSwing[]>()
+const limpSwingsOf = (skeleton: Skeleton): readonly LimpSwing[] => {
+  let swings = LIMP_CACHE.get(skeleton)
+  if (!swings) {
+    const made: LimpSwing[] = []
+    for (const [joint, axis, rest, far, rate] of LIMP_SWINGS)
+      for (const id of skeleton.index.has(joint) ? [joint] : [`${joint}L`, `${joint}R`]) {
+        const j = skeleton.index.get(id)
+        const k = j === undefined ? -1 : skeleton.defs[j]!.axes.findIndex((entry) => entry.name === axis)
+        if (j !== undefined && k >= 0) made.push({ slot: skeleton.slot[j]! + k, rest, far, rate: id.endsWith('R') ? rate * 1.17 : rate, phase: made.length * 2.4 })
+      }
+    LIMP_CACHE.set(skeleton, (swings = made))
+  }
+  return swings
+}
+
+/**
+ * `out` the body of `from` with no tone, `seconds` into being thrown: every joint swings on its own clock about a loose, half folded rest, each within its range, no two bodies alike (`seed`, 0 to
+ * 1). `share` (0 to 1) is how much of it shows: a body is let go as it leaves the ground and lies as its fall says when it lands. The pelvis stays as `from` has it. No allocation after a
+ * skeleton's first call; `out` is not `from`.
+ */
+export const limpPose = (skeleton: Skeleton, from: MixablePose, seconds: number, seed: number, share: number, out: MixablePose): void => {
+  const { pose, posed } = scratchOf(skeleton)
+  pose.set(from.angles)
+  for (const { slot, rest, far, rate, phase } of limpSwingsOf(skeleton)) {
+    const own = 0.75 + 0.5 * ((seed * 97 + phase) % 1)
+    const swung = rest + far * Math.sin((seconds * rate * own + seed * 5) * 2 * Math.PI + phase)
+    pose[slot] = pose[slot]! + (swung - pose[slot]!) * share
+  }
+  for (let k = 0; k < 3; k++) pose[k] = 0
+  for (let k = 0; k < skeleton.slotCount[0]!; k++) pose[skeleton.slot[0]! + k] = 0
+  poseSkeleton(skeleton, pose, posed)
+  const q = from.orientation
+  turnBody(posed, skeleton.count, q[0]!, q[1]!, q[2]!, q[3]!, from.position[0]!, from.position[1]!, from.position[2]!)
+  out.position.set(posed.position)
+  out.orientation.set(posed.orientation)
+  out.angles.set(posed.angles)
+  for (let k = 0; k < skeleton.slotCount[0]!; k++) out.angles[skeleton.slot[0]! + k] = from.angles[skeleton.slot[0]! + k]!
+  out.low = lowestOf(groundOf(skeleton).volume, posed)
 }

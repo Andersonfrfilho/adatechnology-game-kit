@@ -291,13 +291,13 @@
   },
   {
     "id": "blood",
-    "color": 7997964,
+    "color": 7997966,
     "opacity": 0.92,
     "stainColor": 3874068,
     "viscosity": 4,
     "density": 1060,
     "dryTime": 600,
-    "gloss": 0.75,
+    "gloss": 0.4,
     "leavesMark": true,
     "drink": {
       "thirst": 10,
@@ -313,13 +313,13 @@
   },
   {
     "id": "old_blood",
-    "color": 7085078,
+    "color": 3808274,
     "opacity": 0.92,
     "stainColor": 2758158,
     "viscosity": 4,
     "density": 1060,
     "dryTime": 360,
-    "gloss": 0.7,
+    "gloss": 0.4,
     "leavesMark": true,
     "drink": {
       "thirst": 10,

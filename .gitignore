@@ -12,6 +12,7 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 examples/characters-test-area/.falls
+examples/characters-test-area/.falls-horde
 examples/characters-test-area/.grips
 examples/test-room/base
 examples/audio-test-area/shots/body-reel/

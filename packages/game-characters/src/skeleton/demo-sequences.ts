@@ -3,6 +3,8 @@ import { monotone as curveThrough } from './monotone'
 import { shapeMotion } from './motion'
 import { sideGaitLegs } from './side-step'
 import { crouchLegs, plantStance, WALK_STANCE } from './stance'
+import { treadLegs } from './tread'
+import type { Tread } from './tread'
 import type { SideGait } from './side-step'
 import type { Motion } from './motion'
 import type { Crouch, Stance } from './stance'
@@ -49,6 +51,8 @@ export type DemoSequence = {
   readonly crouch?: Crouch
   /** A sideways gait (the step-close walk, the gallop): the legs of the keys are solved for the body from the feet's paths when the sequence is compiled for it (`sideGaitLegs`). */
   readonly side?: SideGait
+  /** The legs of the cycle told by where its feet are set down (`treadLegs`), whatever the trunk does over them. */
+  readonly tread?: Tread
   /** A move of the whole body over the floor (a crouch down or up, a jump, a landing): the legs and the root of every key are solved for the body from the pelvis' drop and reach and the flight (`shapeMotion`). */
   readonly motion?: Motion
   /** A run: the body leaves the floor between one foot and the other, no more than what the legs may push it up by (`gaitLiftOf`, m/s^2) allows. */
@@ -414,6 +418,134 @@ const LAND = ((): DemoSequence => {
   )
 })()
 
+
+/*
+ * Undead gaits. Design values, no source: a body that no longer balances itself. The dead leg swings stiff and late, the trunk hunches and lurches onto the other one, the head
+ * hangs to a side and both arms reach at different heights. The feet are told apart from it (`undeadTread`): the one that carries the body stays where it was set down.
+ */
+/** A stride on two uneven legs, shares of the hip height and of the stride: the dead one carries the body for less, is set down short and comes forward along the floor; the good one hurries over. */
+const undeadTread = (dead: 'L' | 'R', severity: number): Tread => {
+  const bad = { touchdown: 0, duty: 0.58 - 0.06 * severity, ahead: 0.27 - 0.03 * severity, lift: 0.012, heelRise: 14, droop: 16 }
+  const good = { touchdown: 0.5 - 0.02 * severity, duty: 0.64 + 0.04 * severity, ahead: 0.34, lift: 0.06, heelRise: 26, droop: 4 }
+  return { ...(dead === 'L' ? { L: bad, R: good } : { L: good, R: bad }), stride: 1.02 - 0.2 * severity, sink: 0.075, bob: 0.02, sway: 0.045 + 0.02 * severity }
+}
+
+/** The head and the neck of a slack body hang at the end of their range, never past it. */
+const CONE = 0.98
+const NECK_RANGE: Readonly<Record<string, number>> = { 'thoracic.flexion': 36, 'lumbar.flexion': 54, 'head.flexion': 15, 'head.lateralFlexion': 15, 'neck.flexion': 30, 'neck.lateralFlexion': 30, 'thoracic.lateralFlexion': 7, 'lumbar.lateralFlexion': 7 }
+const withinNeck = (angles: Record<string, number>): Record<string, number> => {
+  const within = { ...angles }
+  for (const joint of ['head', 'neck', 'thoracic', 'lumbar']) {
+    const names = [`${joint}.flexion`, `${joint}.lateralFlexion`]
+    // flexion and side bend share one cone at the joint: both are scaled together back inside it
+    const reach = Math.hypot(...names.map((name) => (within[name] ?? 0) / (NECK_RANGE[name] ?? 30)))
+    if (reach <= CONE) continue
+    for (const name of names) if (within[name] !== undefined) within[name] = within[name] * (CONE / reach)
+  }
+  return within
+}
+
+/** One moment of the bite: seconds, trunk, neck, head, its roll, jaw, both shoulders' reach and spread, elbows. It ends as it is at the contact (0.44 s), the mouth open again: a hold goes round from there. The trunk leans in and the neck goes back against it: the face is on the prey, not on the floor. */
+const BITE = [
+  [0, 14, -8, -6, 8, 6, 80, 12, 25],
+  [0.3, -4, -10, -8, 4, 33, 118, 42, 18],
+  [0.44, 26, -12, 0, 0, 33, 82, 56, 82],
+  [0.5, 28, -12, 6, -4, 0, 72, 70, 100],
+  [0.62, 26, -12, 0, -15, 0, 70, 74, 104],
+  [0.74, 26, -10, 2, 15, 0, 70, 74, 104],
+  [0.88, 22, -18, -10, -10, 24, 68, 72, 100],
+  [0.98, 28, -10, 6, 8, 0, 70, 72, 102],
+  [1.3, 26, -12, 0, 0, 33, 82, 56, 82],
+] as const
+
+/** The right hand works on its own: a beat behind the left one, round the hold once it has it (`BITE_HOLD`, where the hold's loop begins). */
+const [BITE_HOLD, BITE_BEHIND] = [0.44, 0.17]
+const biteAt = (t: number, column: number): number => {
+  const end = BITE[BITE.length - 1]![0]
+  const at = t >= BITE_HOLD && t - BITE_BEHIND < BITE_HOLD ? t - BITE_BEHIND + end - BITE_HOLD : Math.max(0, t - BITE_BEHIND)
+  const k = Math.max(1, BITE.findIndex(([time]) => time >= at))
+  const [a, b] = [BITE[k - 1]!, BITE[k]!]
+  return a[column]! + ((b[column]! - a[column]!) * (at - a[0])) / (b[0] - a[0])
+}
+/** How far the head rolls as it tears: the neck of a dead body pulls, it does not shake. */
+const TEAR_ROLL = 0.55
+
+const UNDEAD_BITE: DemoSequence = { ...sequence('undead_bite', 'Undead grab and bite', 'Agarrão e mordida de morto-vivo', BITE.map(([t, trunk, neck, head, roll, jaw, reach, spread, elbow]) => key(t, withinNeck({
+  'pelvis.flexion': trunk * 0.3, 'lumbar.flexion': trunk * 0.4, 'thoracic.flexion': trunk * 0.5,
+  'neck.flexion': neck, 'head.flexion': head, 'head.lateralFlexion': roll * TEAR_ROLL, 'neck.lateralFlexion': roll * TEAR_ROLL, 'jaw.opening': jaw,
+  'shoulderL.flexion': reach, 'shoulderR.flexion': biteAt(t, 6) - 8, 'shoulderL.abduction': spread, 'shoulderR.abduction': biteAt(t, 7),
+  'elbowL.flexion': elbow, 'elbowR.flexion': biteAt(t, 8) + 8, 'wristL.flexion': 30, 'wristR.flexion': 30,
+  // its weight hangs on the other: the knees give, one more than the other, the feet flat
+  'hipL.flexion': 14 + trunk * 0.5, 'kneeL.flexion': 22 + trunk * 0.5, 'ankleL.dorsiflexion': 8 + trunk * 0.3, 'hipR.flexion': 9 + trunk * 0.3, 'kneeR.flexion': 15 + trunk * 0.3, 'ankleR.dorsiflexion': 6 + trunk * 0.3,
+  'hipL.internalRotation': 12, 'hipR.internalRotation': -8,
+}), t === 0 ? { label: 'bite' } : {}))), loop: false }
+
+type UndeadGait = { readonly id: string; readonly en: string; readonly pt: string; readonly seconds: number; readonly dead: 'L' | 'R'; readonly severity: number; readonly arms?: Partial<Record<'L' | 'R', UndeadArm>> }
+/** What an arm does while the body walks: hangs and swings late, hangs with the elbow locked half bent, or is held out at the prey. */
+type UndeadArm = 'hang' | 'hooked' | 'reach'
+
+const undeadArm = (side: 'L' | 'R', arm: UndeadArm, turn: number): Record<string, number> => {
+  // the two arms never move together, and in each the forearm trails the arm and the hand the forearm: a pendulum of three
+  const late = side === 'L' ? 0 : 1.9
+  const swing = (degrees: number, behind: number): number => degrees * (Math.sin(turn - behind - late) + 0.28 * Math.sin(2 * (turn - behind) - late * 1.7))
+  if (arm === 'reach') return { [`shoulder${side}.flexion`]: 74 + swing(6, 1.1), [`shoulder${side}.abduction`]: 8 + swing(2, 1.6), [`elbow${side}.flexion`]: 34 + swing(8, 1.8), [`wrist${side}.flexion`]: 46 + swing(10, 2.6) }
+  if (arm === 'hooked') return { [`shoulder${side}.flexion`]: 14 + swing(6, 2), [`shoulder${side}.abduction`]: 12 + swing(2, 2.3), [`elbow${side}.flexion`]: 58 + swing(8, 2.6), [`wrist${side}.flexion`]: 54 + swing(12, 3.4) }
+  return { [`shoulder${side}.flexion`]: 8 + swing(11, 2.4), [`shoulder${side}.abduction`]: 13 + swing(2.5, 2.8), [`elbow${side}.flexion`]: 31 + swing(9, 3.1), [`wrist${side}.flexion`]: 20 + swing(11, 3.8) }
+}
+
+const undeadGait = ({ id, en, pt, seconds, dead, severity, arms = {} }: UndeadGait): DemoSequence => {
+  const good = dead === 'L' ? 'R' : 'L'
+  const towards = dead === 'L' ? 1 : -1
+  const keys: SequenceKey[] = []
+  for (let i = 0; i <= CYCLE_KEYS; i++) {
+    const p = i / CYCLE_KEYS
+    const turn = p * 2 * Math.PI
+    const lurch = Math.pow(Math.max(0, Math.sin(turn)), 2)
+    const bow = 10 + 5 * lurch
+    const angles: Record<string, number> = {
+      [`hip${dead}.abduction`]: 6 + 8 * severity,
+      // the leg it drags is turned out, the other knee falls in
+      [`hip${dead}.internalRotation`]: -16,
+      [`hip${good}.internalRotation`]: 12,
+      'pelvis.flexion': bow,
+      'pelvis.twist': towards * (8 + 6 * Math.sin(turn)),
+      'pelvis.lateralFlexion': towards * severity * (3 - 9 * lurch),
+      'lumbar.flexion': 12,
+      'lumbar.lateralFlexion': towards * (-3 + 12 * severity * lurch),
+      'thoracic.flexion': 14,
+      'thoracic.twist': -towards * (6 + 5 * Math.sin(turn - 0.7)),
+      'thoracic.lateralFlexion': towards * (6 + 8 * severity * lurch),
+      // bent over, the neck goes back against the trunk: it stares at its prey (within 15 degrees of level), the head hung to a side
+      'neck.flexion': -23 + 4 * lurch,
+      'neck.lateralFlexion': -towards * (15 + 4 * Math.sin(turn - 1.4)),
+      'head.flexion': -6 + 3 * lurch,
+      'head.lateralFlexion': -towards * (9 + 3 * Math.sin(turn - 2)),
+      'jaw.opening': 8 + 4 * Math.sin(turn - 1.2),
+      ...undeadArm('L', arms.L ?? 'hang', turn),
+      ...undeadArm('R', arms.R ?? 'hang', turn),
+    }
+    keys.push(key(p * seconds, withinNeck(angles), i === 0 ? { label: en } : {}))
+  }
+  return { ...sequence(id, en, pt, keys, true), tread: undeadTread(dead, severity) }
+}
+
+type UndeadWalk = { readonly id: string; readonly dead: 'L' | 'R'; readonly arms: Readonly<Record<'L' | 'R', UndeadArm>> }
+const ARM_SETS: readonly (readonly [string, UndeadArm, UndeadArm])[] = [
+  ['hang', 'hang', 'hang'], ['hooked_left', 'hooked', 'hang'], ['hooked_right', 'hang', 'hooked'],
+  ['reach', 'reach', 'reach'], ['reach_left', 'reach', 'hang'], ['reach_right', 'hang', 'reach'],
+]
+/** The walks of an unhurt dead body, a side that drags by what the arms do: a horde of one clip holds up the same hand. `undead_walk` drags the left and lets both arms hang. */
+export const UNDEAD_WALKS: readonly UndeadWalk[] = (['L', 'R'] as const).flatMap((dead) =>
+  ARM_SETS.map(([name, left, right]) => ({ id: dead === 'L' && name === 'hang' ? 'undead_walk' : `undead_walk_${dead === 'L' ? 'left' : 'right'}_${name}`, dead, arms: { L: left, R: right } })))
+
+export const UNDEAD_GAITS: readonly DemoSequence[] = [
+  ...UNDEAD_WALKS.map(({ id, dead, arms }) => undeadGait({ id, en: 'Undead walk', pt: 'Andar de morto-vivo', seconds: 1.36, dead, severity: 0.55, arms })),
+  undeadGait({ id: 'undead_limp_left', en: 'Undead limp (left leg)', pt: 'Morto-vivo manco (perna esquerda)', seconds: 1.5, dead: 'L', severity: 1, arms: { R: 'hooked' } }),
+  undeadGait({ id: 'undead_limp_right', en: 'Undead limp (right leg)', pt: 'Morto-vivo manco (perna direita)', seconds: 1.5, dead: 'R', severity: 1, arms: { L: 'hooked' } }),
+]
+
+const UNDEAD_CLIPS: readonly DemoSequence[] = [...UNDEAD_GAITS, UNDEAD_BITE]
+
 /** The same sequence with the arms held out by `degrees` of shoulder abduction (a key that sets its own abduction keeps it): the legs, the hips or the trunk move through where the arms hang. */
 const armsOut = (source: DemoSequence, degrees: number): DemoSequence => ({ ...source, keys: source.keys.map((k) => ({ ...k, angles: { ...lr('shoulder.abduction', degrees), ...k.angles } })) })
 
@@ -425,7 +557,7 @@ const REST = {}
 // fingertip-to-floor norm of Tveter et al. 2014 (the fingertips of an adult under 50 reach the floor), with the gap the clip still leaves pinned there
 const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('clavicle.protraction', -10), lr('clavicle.elevation', 4.5), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
 
-export const DEMO_SEQUENCES: readonly DemoSequence[] = [
+export const DEMO_SEQUENCES: readonly DemoSequence[] = [...UNDEAD_CLIPS, 
   sequence('fingers_open_close', 'Fingers: open and close', 'Dedos: abrir e fechar', [key(0, fingers(-25, 0, 0), { label: 'open' }), key(1.2, mix(fingers(80, 90, 65), thumb(25, 0, 45, 70)), { label: 'close' }), key(2.4, fingers(-25, 0, 0))]),
   sequence('fingers_pinch', 'Fingers: pinch', 'Dedos: pinça', [
     key(0, mix(lr('indexMCP.flexion', 0), thumb(0, 0, 0, 0)), { label: 'open' }),
@@ -580,6 +712,7 @@ export const solveLegs: LegSolve = (skeleton, source, times, poses) => {
   const phases = Array.from(times, (t) => t / source.duration)
   if (source.crouch) crouchLegs(skeleton, source.crouch, poses)
   if (source.stance) plantStance(skeleton, source.stance, phases, poses)
+  if (source.tread) treadLegs(skeleton, source.tread, phases, poses)
   if (source.side) sideGaitLegs(skeleton, source.side, source.duration, phases, poses)
 }
 

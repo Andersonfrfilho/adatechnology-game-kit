@@ -5,6 +5,7 @@ import { CELL, CROWD_DEFAULTS, STATE, createCrowd, createDoors, createNavGrid, c
 import type { CrowdPack, CrowdTarget, CrowdType } from '../src'
 
 const pack = undeadCrowdPack() as unknown as CrowdPack
+const limbPack: CrowdPack = undeadCrowdPack({ limbCombat: true })
 
 const makeTarget = (x = 0, z = 0) => {
   const log: string[] = []
@@ -118,6 +119,97 @@ describe('createCrowd', () => {
     expect(crowd.store.n).toBe(0)
     expect(crowd.corpses.count).toBe(1)
     expect(log).toContain('release')
+  })
+
+  it('opted-in walkers use independent limb reserves and fall only when a leg reaches zero', () => {
+    const crowd = createCrowd({ pack: limbPack, seed: 5, capacity: 4 })
+    const i = crowd.spawn(0, 0, 0)
+    crowd.store.age[i] = 1 // limb factor 1
+    crowd.store.outfit[i] = 0 // no limb protection
+    const effective = (amount: number) => amount / 0.8 // walker arm/leg multiplier
+    crowd.damage(i, { region: 4, amount: effective(39), distance: 1 })
+    expect(crowd.store.legHp[i * 2]).toBeCloseTo(41)
+    expect(crowd.store.limp[i]).toBe(0)
+    crowd.damage(i, { region: 4, amount: effective(1), distance: 1 })
+    expect(crowd.store.legHp[i * 2]).toBeCloseTo(40)
+    expect(crowd.store.limp[i]).toBe(1)
+    crowd.damage(i, { region: 4, amount: effective(40), distance: 1, cut: 0.49 })
+    expect(crowd.store.legHp[i * 2]).toBeCloseTo(0)
+    expect(crowd.store.crawl[i]).toBe(1)
+    expect(crowd.store.missing[i]! & 128).toBeTruthy()
+    expect(crowd.store.legHp[i * 2 + 1]).toBe(80)
+    expect(crowd.store.hp[i]).toBeCloseTo(60)
+  })
+
+  it('opted-in walkers disable one arm at 30 and break it at zero without affecting the other', () => {
+    const crowd = createCrowd({ pack: limbPack, seed: 5, capacity: 4 })
+    const i = crowd.spawn(0, 0, 0)
+    crowd.store.age[i] = 1
+    crowd.store.outfit[i] = 0
+    const effective = (amount: number) => amount / 0.8
+    crowd.damage(i, { region: 2, amount: effective(29), distance: 1 })
+    expect(crowd.store.armHp[i * 2]).toBeCloseTo(31)
+    crowd.damage(i, { region: 2, amount: effective(1), distance: 1 })
+    expect(crowd.store.armHp[i * 2]).toBeCloseTo(30)
+    expect(crowd.store.armHp[i * 2 + 1]).toBe(60)
+    crowd.damage(i, { region: 2, amount: effective(30), distance: 1, cut: 0.49 })
+    expect(crowd.store.armHp[i * 2]).toBeCloseTo(0)
+    expect(crowd.store.missing[i]! & 32).toBeTruthy()
+    expect(crowd.store.armHp[i * 2 + 1]).toBe(60)
+  })
+
+  it('a cut cancels the committed reach and the next attempt uses the surviving arm', () => {
+    const { target, log } = makeTarget()
+    const crowd = createCrowd({ pack: limbPack, random: () => 0.99, capacity: 4, grid: createNavGrid({ size: 64 }), flow: { clock: () => 0 }, hunt: { always: true }, target })
+    const i = crowd.spawn(0, 0, 0)
+    crowd.store.age[i] = 1
+    crowd.store.outfit[i] = 0
+    crowd.store.state[i] = STATE.SWING
+    crowd.store.stateTimer[i] = 0.25
+    crowd.store.strikeArm[i] = 1
+    crowd.store.armHp[i * 2 + 1] = 1
+    crowd.damage(i, { region: 3, amount: 1.5 / 0.8, distance: 1, cut: 0.5 })
+    expect(crowd.store.state[i]).toBe(STATE.CHASE)
+    expect(log).toEqual([])
+
+    crowd.store.attackTimer[i] = 0
+    crowd.store.next[i] = 0
+    crowd.store.band[i] = 0
+    crowd.update(1 / 60)
+    expect(crowd.store.state[i]).toBe(STATE.SWING)
+    expect(crowd.store.strikeArm[i]).toBe(0)
+    for (let step = 0; step < 32; step++) crowd.update(1 / 60)
+    expect(log.some((line) => line.startsWith('hurt:'))).toBe(true)
+  })
+
+  it('fatalHit kills only an opted-in walker after the helmet check', () => {
+    const crowd = createCrowd({ pack: limbPack, seed: 5, capacity: 4 })
+    const i = crowd.spawn(0, 0, 0)
+    crowd.store.helmet[i] = 1
+    const hit = { region: 0 as const, amount: 1, distance: 20, caliber: { id: '9x19', class: 'pistol' as const, skull: 0 } }
+    expect(crowd.damage(i, { ...hit, fatalHit: true }).died).toBe(false)
+    expect(crowd.store.helmet[i]).toBe(0)
+    const result = crowd.damage(i, { ...hit, fatalHit: true })
+    expect(result).toEqual({ died: true, headshot: true })
+    expect(crowd.store.n).toBe(0)
+
+    const jaw = createCrowd({ pack: limbPack, seed: 5, capacity: 4 })
+    const jawTarget = jaw.spawn(0, 0, 0)
+    expect(jaw.damage(jawTarget, { ...hit, fatalHit: false }).died).toBe(false)
+
+    const human = { ...pack.types[0]!, id: 'human', traits: undefined }
+    const people = createCrowd({ pack: { ...pack, types: [human] }, seed: 5, capacity: 4 })
+    const person = people.spawn(0, 0, 0)
+    people.store.helmet[person] = 0
+    expect(people.damage(person, { region: 0, amount: 1, distance: 20, caliber: { id: '9x19', class: 'pistol', skull: 0 }, fatalHit: true }).died).toBe(false)
+  })
+
+  it('a battle chase speed floor does not speed up opted-in Lentos and still applies to other types', () => {
+    const crowd = createCrowd({ pack: limbPack, seed: 7, capacity: 4, hunt: { always: true, minChaseSpeed: 4.6 } })
+    const lento = crowd.spawn(0, 0, 0)
+    const runner = crowd.spawn(4, 0, 1)
+    expect(crowd.store.chaseSpeed[lento]).toBeLessThan(4.6)
+    expect(crowd.store.chaseSpeed[runner]).toBeGreaterThanOrEqual(4.6)
   })
 
   it('the dead over the cap sink out of the player\'s view and are never taken in view (updateCorpses)', () => {

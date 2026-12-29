@@ -45,5 +45,5 @@ export type { AnimalFate, AnimalFateState, AnimalOutbreak, Carcass, OutbreakOpti
 export { UNDEAD_CROWD_SOURCES, undeadCrowdPack } from './crowd'
 export type { UndeadCrowdPack } from './crowd'
 /** How an undead body looks as the mannequin: the colours by sex. */
-export { UNDEAD_MANNEQUIN_LOOKS } from './mannequin-look'
+export { UNDEAD_MANNEQUIN_LOOKS, drawUndeadLooks, drawUndeadOutfits, turnedLookOf } from './mannequin-look'
 export type { UndeadMannequinLook } from './mannequin-look'
