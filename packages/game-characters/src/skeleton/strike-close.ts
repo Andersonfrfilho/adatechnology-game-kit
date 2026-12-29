@@ -224,6 +224,8 @@ const ROUND = [[0, 0, -1], [0, -0.7, -0.7], [0, -1, 0], [1, 0, 0], [0.7, 0, -0.7
 const WAYS = WAY_SHARES.length + ROUND.length + 2
 /** An arm this deep (metres) in a surface it rests on is still taken as out of it. */
 const RESTING = 0.005
+/** How deep a hand that strikes may be in somebody's arm in its way (metres, of the two shells): a thin arm is struck on its outer part, the fingers round it. */
+const PRESSED = 0.035
 /** What a body `late` moves in a frame is read off these joints (its arms by their own shoulders: a trunk that turns takes them three times as far as itself); past `LEAD_MOST` (metres) it did not move, it was put there. */
 const LEAD_JOINTS = ['head', 'thoracic', 'shoulderL', 'shoulderR'] as const
 const LEADS = LEAD_JOINTS.length * 3
@@ -258,6 +260,8 @@ type Arm = {
   readonly shown: ArmMemory
   /** Seconds the hand has stood waiting for a clear way. */
   waited: number
+  /** The second hand of a blow of both is still in the arms it pressed on. */
+  pressed: boolean
 }
 
 export type ArmClearance = {
@@ -265,7 +269,7 @@ export type ArmClearance = {
    * Takes the arms of `pose` (the body stood by `stand` at `place`) out of the first `count` of `others` and of each other: `first` is the arm that keeps its way (the one that strikes), the other
    * gives way to it; null keeps the last one until both arms are let go. Answers how far the middle knuckles of `first` were moved (metres). An arm that enters nothing is left as it is, no hand
    * goes faster than `handSpeed`. `dt` is the frame (seconds), `contactIn` how far the blow of `first` is from landing, when known: whatever still holds that arm back is let go over what is left of it.
-   * `both`: the other hand strikes too (a shove): it is let go as `first` is, and keeps its way over the arms of `others`, as `first` does.
+   * `both`: the other hand strikes too (a shove): it is let go as `first` is, and presses on the arms of `others` (`PRESSED`); once it no longer strikes it is taken out of them at the rate it is let go by, not at once.
    */
   clear(pose: Float64Array, stand: boolean | 'airborne', place: { readonly x: number; readonly y?: number; readonly z: number; readonly yaw: number }, others: readonly ClearanceBody[], count: number, first: Side | null, dt: number, contactIn?: number, both?: boolean): number
   /** Forgets how the arms were held back: the next `clear` starts from the arms of `pose` as they are drawn now (`drawn`: it posed), or with none from its own pose alone. */
@@ -318,6 +322,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       asked: armMemory(all.length),
       shown: armMemory(all.length),
       waited: 0,
+      pressed: false,
     }
   }
   const arms: Readonly<Record<Side, Arm>> = { L: armOf('L'), R: armOf('R') }
@@ -401,8 +406,8 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     return deepest
   }
 
-  /** Whether the arm, as it is posed now (its points from `from` on, moved `shift` of the way `home`), is out of the heads and trunks near and of `other` (the body's own other arm), or (`theirs`) out of the arms of the bodies near. */
-  const isClear = (arm: Arm, other: Float64Array | null, theirs: boolean, from = 0, shift = 0): boolean => {
+  /** Whether the arm, as it is posed now (its points from `from` on, moved `shift` of the way `home`), is out of the heads and trunks near and of `other` (the body's own other arm), or (`theirs`) no deeper than `rests` in the arms of the bodies near. */
+  const isClear = (arm: Arm, other: Float64Array | null, theirs: boolean, from = 0, shift = 0, rests = 0): boolean => {
     const p = posed.position
     for (let k = from; k < POINTS; k++) {
       const a = arm.from[k]!, b = arm.to[k]!, u = arm.share[k]!
@@ -419,7 +424,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
         const c = turn[n * 5]!, s = turn[n * 5 + 1]!
         const lx = x * c + z * s + turn[n * 5 + 2]!, ly = y + turn[n * 5 + 3]!, lz = z * c - x * s + turn[n * 5 + 4]!
         const its = volumeOf(body.skeleton)
-        if (depthInArm(its.capsules.L, body.posed, lx, ly, lz, radius) > 0 || depthInArm(its.capsules.R, body.posed, lx, ly, lz, radius) > 0) return false
+        if (depthInArm(its.capsules.L, body.posed, lx, ly, lz, radius) > rests || depthInArm(its.capsules.R, body.posed, lx, ly, lz, radius) > rests) return false
       }
     }
     return true
@@ -707,21 +712,21 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       poseSkeleton(skeleton, pose, posed, stand)
     }
     /** The first clear fold from `from` on, up to `most`: the arm goes on from where it was, so it stops on the surface it met and does not leap to another. */
-    const nextFold = (from: number, most: number, theirs: boolean): number => {
+    const nextFold = (from: number, most: number, theirs: boolean, rests = 0): number => {
       if (from >= most) return from
       foldTo(from)
-      if (isClear(arm, other, theirs) || (arm.swing > 0 && !other && !theirs && sunkOf(arm) <= RESTING)) return from
+      if (isClear(arm, other, theirs, 0, 0, rests) || (arm.swing > 0 && !other && !theirs && sunkOf(arm) <= RESTING)) return from
       let step = (most - from) / FOLD_STEPS
       let fold = from
       for (let tries = 0; tries < FOLD_STEPS; tries++) {
         fold += step
         foldTo(fold)
-        if (isClear(arm, other, theirs)) break
+        if (isClear(arm, other, theirs, 0, 0, rests)) break
       }
       for (let half = 0; half < FOLD_HALVES; half++) {
         step /= 2
         foldTo(fold - step)
-        if (isClear(arm, other, theirs)) fold -= step
+        if (isClear(arm, other, theirs, 0, 0, rests)) fold -= step
       }
       return fold
     }
@@ -741,7 +746,13 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       if (Math.hypot(p[knuckle]! - x, p[knuckle + 1]! - y, p[knuckle + 2]! - z) < far) fold = otherway
       else arm.elbowFirst = !arm.elbowFirst
     }
-    if (other) fold = nextFold(fold, config.armFold, !strikes)
+    if (other && (strikes || arm.pressed)) fold = nextFold(fold, config.armFold, true, PRESSED)
+    if (other && !strikes) {
+      const out = nextFold(fold, config.armFold, true)
+      const most = arm.pressed ? Math.max(fold, arm.fold + back) : 1
+      arm.pressed = out > most
+      fold = Math.min(out, most)
+    }
     arm.fold = fold
     foldTo(fold)
   }
@@ -753,7 +764,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   }
   /** An arm still in somebody folds or swings its elbow out: the one that leaves the hand the nearest to where it goes. */
   const foldOrSwing = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, back: number, strikes: boolean): void => {
-    const { all, drawn, swing, fold, elbowFirst } = arm
+    const { all, drawn, swing, fold, elbowFirst, pressed } = arm
     const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
     for (let s = 0; s < all.length; s++) unfolded[s] = pose[all[s]!]!
     for (let c = 0; c < 3; c++) handAt[c] = posed.position[j + c]!
@@ -771,6 +782,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
     arm.swing = swing
     arm.fold = fold
     arm.elbowFirst = elbowFirst
+    arm.pressed = pressed
     poseSkeleton(skeleton, pose, posed, stand)
     swingElbow(arm, pose, stand, back)
     if (arm.swing > 0 || arm.drawn > drawn) {
@@ -798,6 +810,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const forget = (arm: Arm, pose: Float64Array | undefined, drawn: PosedSkeleton | undefined): void => {
     const j = skeleton.index.get(`middleMCP${arm.side}`)! * 3
     arm.waited = 0
+    arm.pressed = false
     for (let k = 0; k < 2; k++) {
       const last = k === 0 ? arm.asked : arm.shown
       last.behind = false
@@ -847,6 +860,7 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
       const x = posed.position[j]!, y = posed.position[j + 1]!, z = posed.position[j + 2]!
       clearArm(arms[first], pose, stand, null, dt, contactIn)
       clearArm(arms[first === 'L' ? 'R' : 'L'], pose, stand, volume.capsules[first], dt, both ? contactIn : undefined, both)
+      if (both) arms[first === 'L' ? 'R' : 'L'].pressed = true
       return Math.hypot(arms[first].shown.knuckle[0]! - x, arms[first].shown.knuckle[1]! - y, arms[first].shown.knuckle[2]! - z)
     },
   }

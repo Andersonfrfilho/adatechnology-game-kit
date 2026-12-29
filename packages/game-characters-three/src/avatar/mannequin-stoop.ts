@@ -17,6 +17,13 @@ export const standingTurnOf = (beside: number): number => (Math.abs(beside) <= (
 /** The share of the way to the contact the turn takes, and the seconds it takes to turn back. */
 const TURN_SHARE = 0.6
 const TURN_BACK = 0.35
+/**
+ * A body walking round who it strikes leaves them to a side as the punch goes: how far there the arm still gets by itself, degrees, across its own chest and to its own side (its cone there is
+ * `STRIKE_AIM_CONE`). The body turns by what is past it, from the first of it, no faster than this, degrees a second (somebody passed at half a metre goes round by some 65).
+ */
+const REACHED_ACROSS = 20
+const REACHED_OWN = 45
+const WALK_TURN = 180
 /** Nearer than its own front foot a low target would be struck through the player's leg: this much of it is let go, metres. */
 const TOO_NEAR = 0.05
 /** CHOSEN: how much nearer than a fist both shoulders have to be for the two palms to get there, metres. */
@@ -58,8 +65,8 @@ export type FistStoop = {
   face(target: ArrayLike<number>, contactIn: number, yaw: number, near?: boolean): void
   /** The blow `face` turned for lands this many seconds later (its clip waits for the step): the body faces its target until then. */
   wait(seconds: number): void
-  /** The target of a blow `face` made no turn for stands at `bearing` from the body now (world, radians): past what the arm does by itself the body turns to it. */
-  follow(bearing: number): void
+  /** The target of a punch thrown walking with `hand` stands at `bearing` from the body now (world, radians), told every frame until it lands: the body turns by what is past the arm's own reach there. */
+  follow(bearing: number, hand: 'L' | 'R'): void
   /** The radians `face` would turn the body by to `target`. */
   turnTo(target: ArrayLike<number>): number
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
@@ -122,6 +129,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   let turnFrom = 0, turnTo = 0, turnNow = 0, turnT = 1, turnSeconds = TURN_BACK, turnBackIn = 0
   /** The yaw (world) the turn goes to while the punch is on its way; null with none to make. */
   let facing: number | null = null
+  /** The target a walking punch follows this frame, and the turn made for it so far, over the other one. */
+  let followed: { readonly bearing: number; readonly across: 1 | -1 } | null = null
+  let walkTurn = 0
   const turnToward = (angle: number, seconds: number): void => {
     turnFrom = turnNow
     turnTo = angle
@@ -221,8 +231,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     wait(seconds) {
       if (turnBackIn > 0) turnBackIn += seconds
     },
-    follow(bearing) {
-      if (ahead !== null) ahead = bearing
+    follow(bearing, hand) {
+      followed = { bearing, across: hand === 'R' ? 1 : -1 }
     },
     turnTo: (target) => faceOf(target, FACED_STANDING, 0),
     release,
@@ -233,7 +243,8 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       active = false
       rate = 1
       facing = ahead = null
-      turnFrom = turnTo = turnNow = turnBackIn = 0
+      turnFrom = turnTo = turnNow = turnBackIn = walkTurn = 0
+      followed = null
       turnT = 1
     },
     turn(dt, yaw) {
@@ -252,7 +263,17 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       }
       if (facing !== null) turnTo = Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw))
       turnT = Math.min(1, turnT + dt / turnSeconds)
-      return (turnNow = turnFrom + (turnTo - turnFrom) * smoothstep(turnT))
+      turnNow = turnFrom + (turnTo - turnFrom) * smoothstep(turnT)
+      let past = 0
+      if (followed) {
+        const off = followed.bearing - yaw - turnTo
+        const beside = Math.atan2(Math.sin(off), Math.cos(off))
+        past = Math.sign(beside) * Math.max(0, Math.abs(beside) - ((beside * followed.across > 0 ? REACHED_ACROSS : REACHED_OWN) * Math.PI) / 180)
+        followed = null
+      }
+      const most = (WALK_TURN * Math.PI * dt) / 180
+      walkTurn += Math.min(most, Math.max(-most, past - walkTurn))
+      return turnNow + walkTurn
     },
     facesFrom: (yaw) => facing ?? (ahead !== null && Math.abs(Math.atan2(Math.sin(ahead - yaw), Math.cos(ahead - yaw))) > (FACED_STANDING * Math.PI) / 180 ? ahead : yaw),
     lay(pose, stand, target, dt) {
@@ -278,7 +299,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       return down
     },
     get turned() {
-      return turnNow
+      return turnNow + walkTurn
     },
     get turnLeft() {
       return turnTo - turnNow

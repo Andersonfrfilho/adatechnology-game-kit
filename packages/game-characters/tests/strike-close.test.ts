@@ -88,6 +88,49 @@ describe('the clearance of the arms', () => {
   })
 })
 
+describe('the second hand of a shove at somebody whose arms are before the chest', () => {
+  // both arms of the player ahead, the forearms of the other across the way of the left one
+  const ahead = poseOf({ 'shoulderL.flexion': 70, 'elbowL.flexion': 20, 'shoulderR.flexion': 70, 'elbowR.flexion': 20 })
+  const crossed = pure.createPosedSkeleton(skeleton)
+  pure.poseSkeleton(skeleton, poseOf({ 'shoulderL.flexion': 60, 'elbowL.flexion': 100, 'shoulderR.flexion': 60, 'elbowR.flexion': 100 }), crossed, true)
+  const them: pure.ClearanceBody = { skeleton, posed: crossed, x: 0, y: 0, z: 0.85, yaw: Math.PI, arms: true }
+  const mine = pure.createPosedSkeleton(skeleton)
+  const inArms = (pose: Float64Array): number => {
+    pure.poseSkeleton(skeleton, pose, mine, true)
+    return Math.max(...['wristL', 'indexMCPL', 'middleMCPL', 'littleMCPL', 'indexDIPL', 'middleDIPL'].map((id) => {
+      const j = skeleton.index.get(id)! * 3
+      return pure.interaction.depthIn(pure.interaction.bodyShellOf(skeleton), crossed, them.x - mine.position[j]!, mine.position[j + 1]!, them.z - mine.position[j + 2]!, { arms: true }, 0)
+    }))
+  }
+
+  it.each([30, 60, 120])('presses on them no deeper than the arm gives, and is taken out little by little once the shove is over (%i fps)', (fps) => {
+    const clearance = pure.createArmClearance(skeleton)
+    const pose = ahead.slice()
+    const at = { x: 0, z: 0, yaw: 0 }
+    const go = (both: boolean, contactIn?: number): Float64Array => {
+      pose.set(ahead)
+      clearance.clear(pose, true, at, [them], 1, 'R', 1 / fps, contactIn, both)
+      return clearance.knuckleOf('L').slice()
+    }
+    expect(inArms(ahead)).toBeGreaterThan(0)
+    let last = go(true, 0.3)
+    for (let frame = 1; frame <= 0.3 * fps; frame++) last = go(true, 0.3 - frame / fps)
+    expect(inArms(pose)).toBeGreaterThan(0)
+    expect(inArms(pose)).toBeLessThanOrEqual(0.035)
+    const pressed = last
+    let fastest = 0
+    for (let frame = 0; frame < fps; frame++) {
+      const now = go(false)
+      fastest = Math.max(fastest, Math.hypot(...[0, 1, 2].map((c) => now[c]! - last[c]!)) * fps)
+      last = now
+    }
+    // out of them in the end, and never at the ceiling of the hand's speed
+    expect(inArms(pose)).toBe(0)
+    expect(Math.hypot(...[0, 1, 2].map((c) => last[c]! - pressed[c]!))).toBeGreaterThan(0.05)
+    expect(fastest).toBeLessThan(pure.CLOSE_STRIKE_DEFAULTS.handSpeed / 2)
+  })
+})
+
 describe('two blows in a row with the same hand', () => {
   it('the fist goes from the place of the first to the place of the second, it is not there at once', () => {
     const posed = pure.createPosedSkeleton(skeleton)

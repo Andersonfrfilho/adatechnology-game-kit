@@ -1695,8 +1695,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     // (nor once up again: the pelvis is still low as the gait asked for is `idle`)
     if (choice.id.startsWith('crouch') || playing.id.startsWith('crouch')) lowFor = fight.started
     if (ownFist && fight.mask[0]! < 1 && lowFor !== fight.started) onLegsFor = fight.started
-    // walking round who it strikes, the player leaves them on the side the arm crosses its own chest to, where it ends short: the body turns to them
-    if (ownFist && !ownFist.other && onLegsFor === fight.started && aimLocal[0]! * (aim.hand === 'R' ? 1 : -1) > 0) stoop?.follow(mannequin.root.rotation.y + Math.atan2(aimLocal[0]!, aimLocal[2]!))
+    // walking round who it strikes, the player leaves them to a side, where the arm ends short: the body turns to them until the blow lands
+    if (ownFist && !ownFist.other && onLegsFor === fight.started && contactInOf(timeline) > 0) stoop?.follow(mannequin.root.rotation.y + Math.atan2(aimLocal[0]!, aimLocal[2]!), aim.hand)
     const thrownFist = ownFist && onLegsFor === fight.started ? struckFist.onLegs(ownFist, pose, fight.pose, fight.weight, stand) : stoopedFist
     aimState.shortBy = aim.kick ? kickLegOf(aim.hand, aim.kick).aim(pose, aimLocal, weight, aim.knuckle) : arms.aim(pose, stand, aimLocal, weight, fight.weight, dt, thrownFist, aim.point.beside ? besideOnSkin : null)
     if ((legsMoved || aim.point.least) && stoopedFist && aimState.shortBy > 0 && aimState.shortBy < Infinity && contactInOf(timeline) > 0 && contactInOf(timeline) < GIVES_IN) {
