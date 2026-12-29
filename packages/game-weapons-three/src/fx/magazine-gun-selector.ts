@@ -8,8 +8,8 @@ import type { LongGunPose } from './long-gun-stance'
 import type { OnSidearmSound } from './sidearm-sound'
 
 /**
- * The selector of a gun fed by magazines, worked by the hand on the grip: it goes a little round the grip until the digit on the lever's side is on it, the thumb across the back of the gun or, on the hand's own side, the index,
- * carries it to where the rule says and comes back. The lever stands where the mode and the safety are whenever nobody works it (`selectorAngle`). The times are CHOSEN.
+ * The selector of a gun fed by magazines, worked by the hand on the grip: it goes a little round the grip until its thumb is on it, across the back of the gun or straight up the hand's own side,
+ * carries it to where the rule says and comes back, the three fingers closed round the grip all along. The lever stands where the mode and the safety are whenever nobody works it (`selectorAngle`). The times are CHOSEN.
  */
 type Three = typeof THREE_NS
 type Point = readonly [number, number, number]
@@ -18,13 +18,19 @@ export type SelectorAction = 'safety_on' | 'safety_off' | 'burst' | 'single_shot
 type SelectorState = { readonly safe: boolean; readonly burst: boolean }
 
 export const SELECTOR_TIMES = { on: 0.24, from: 0.28, to: 0.44, let: 0.48, seconds: 0.74 } as const
-/** The gun off its aim meanwhile, about the hand on the grip (`LongGunPose`): found by search with the places the hand goes to (`long-gun-regrips.json`), held square the wrist is 35 degrees short of them and the elbow goes over the shoulder. */
-export const SELECTOR_LEAN: LongGunPose = { across: 0, up: 0, ahead: 0.02, yaw: 0.306, pitch: 0.217, roll: 0.071 }
+/** The gun off its aim meanwhile, about the hand on the grip (`LongGunPose`): found by search with the places the hand goes to (`long-gun-regrips.json`), the muzzle goes to the support side, and the wrist has the turn that brings the thumb over the back of the grip. */
+export const SELECTOR_LEAN: Readonly<Record<'under' | 'post', LongGunPose>> = {
+  under: { across: 0, up: 0, ahead: 0, yaw: 0.707, pitch: 0.016, roll: 0.285 },
+  post: { across: 0, up: 0, ahead: 0, yaw: 0.182, pitch: 0.076, roll: 0.098 },
+}
 /** The lever's way from safe to automatic is cut in this many, each a regrip of its own (`HandDigit.regrips`): its end goes round an arc no single bend of the digit follows (15 mm off it with two). */
 const CUTS = 4
-/** From the middle of the end of a digit to the face of what it is on, and how far in from the lever's end it lies, metres. */
+/** From the middle of the end of a digit to the face of what it is on, metres, and how far along the lever from its pivot it lies: in from the end of a short one, and no farther than this on a long one. */
 const PAD = 0.0085
 const IN = 0.004
+const ALONG = 0.021
+/** The end of a lever, for the way it points, metres. */
+const END = 0.008
 /** A lever drawn on both sides reaches this much of its length on each, at the least. */
 const BOTH = 0.6
 /** The thumb of a hand with nothing to do on it: on the frame under the lever's pivot, metres. */
@@ -51,7 +57,7 @@ export interface MagazineSelector {
   readonly active: SelectorAction | null
   readonly safe: boolean
   readonly burst: boolean
-  /** The thumb goes across the back of the gun for it, and the gun leans to let it (`SELECTOR_LEAN`); the index is on the lever's side already. */
+  /** The thumb goes across the back of the gun for it, and the gun leans to let it (`SELECTOR_LEAN`); on the lever's side already it needs none. */
   readonly crosses: boolean
   readonly regrip: { readonly name: string; readonly share: number; readonly along: number } | null
   can(action: string): action is SelectorAction
@@ -82,13 +88,13 @@ export const createMagazineSelector = ({ THREE, model, side, inHand, flankAt, so
   // the thumb comes over the back of the gun to the side away from its hand
   const thumbs: 1 | -1 = side === 'R' ? -1 : 1, others: 1 | -1 = side === 'R' ? 1 : -1
   const out = longOn(thumbs) > BOTH * longOn(others) ? thumbs : others
-  const digit = out === thumbs ? 'thumb' as const : 'index' as const
+  const digit = 'thumb' as const
   const own = corners.filter(({ z }) => (z + pivot.z) * out > 0), long = longOn(out)
-  const end = own.filter(({ x, y }) => Math.hypot(x, y) > long - 2 * IN).reduce((sum, corner) => sum.add(corner), new THREE.Vector3())
-  const length = long - IN, way = Math.atan2(end.y, end.x), face = Math.max(...own.map(({ z }) => (z + pivot.z) * out))
+  const end = own.filter(({ x, y }) => Math.hypot(x, y) > long - END).reduce((sum, corner) => sum.add(corner), new THREE.Vector3())
+  const length = Math.min(long - IN, ALONG), way = Math.atan2(end.y, end.x), face = Math.max(...own.map(({ z }) => (z + pivot.z) * out))
   const padAt = (angle: number): Point => inHand(pivot.x + length * Math.cos(way + angle), pivot.y + length * Math.sin(way + angle), out * (face + PAD))
   const place = (regripPlaces as unknown as Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, Place>>>> | undefined>>)[model.id]?.[side]?.selector
-  const known = place ? { place } : {}
+  const known = { firm: true, ...(place ? { place } : {}) }
   const cutAt = (cut: number): number => safeAt + ((autoAt - safeAt) * cut) / CUTS
   const nameOf = (cut: number): string => `selector_${cut}`
   const regrips = Object.fromEntries(Array.from({ length: CUTS }, (_, cut) => [nameOf(cut), { from: padAt(cutAt(cut)), to: padAt(cutAt(cut + 1)), ...known }]))
@@ -113,7 +119,7 @@ export const createMagazineSelector = ({ THREE, model, side, inHand, flankAt, so
     get burst() {
       return state.burst
     },
-    crosses: digit === 'thumb',
+    crosses: out === thumbs,
     get regrip() {
       return regrip
     },

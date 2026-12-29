@@ -55,7 +55,7 @@ describe('the selector of a gun fed by magazines', () => {
     const support = side === 'R' ? 'L' : 'R'
     step(30)
     const tool = gunner.gun!.tool as unknown as Levers, { parts } = gunner.gun!.tool as unknown as { parts: Parameters<typeof selectorAngle>[0] }
-    const body = gunner.avatar.root, digit = side === 'R' ? 'thumb' : 'index', lever = part('safety'), drawn = lever.rotation.z
+    const body = gunner.avatar.root, digit = 'thumb' as const, lever = part('safety'), drawn = lever.rotation.z
     const gun = (): ReturnType<typeof handOnGun> => handOnGun(body, side, model(), part('trigger'))
     const wrong: string[] = [], T = SELECTOR_TIMES
     const wristAt = (): THREE.Vector3 => model().worldToLocal(joint(`wrist${side}`))
