@@ -1,9 +1,11 @@
+import { BLOOD } from '@adatechnology/game-contracts'
+
 import { ite, gt, lt, and, mul, sin, sub, vnorm, TIME } from '../dsl'
 import { after, burst, debris, emit, when } from '../steps'
 import type { EffectDef } from '../types'
 
 const SHOULDER: readonly [number, number, number] = [0.36, 1.46, 0.05]
-const FRESH_BLOOD = 0x8a0a0a
+const FRESH_BLOOD = BLOOD.fresh.thin
 
 /** W487-500: the arm leaves as a loose piece and the shoulder spurts in pulses for half a second. */
 export const DISMEMBER: EffectDef = {

@@ -1,15 +1,52 @@
+import { skeleton } from '@adatechnology/game-characters'
+
 import crowdData from './data/crowd.json'
 
 /**
  * The 13 undead types as a crowd pack for `@adatechnology/game-crowd` (`createCrowd({ pack })`): the team game's numbers (`jogo.js` CATS, IDADES,
  * ROUPAS, SEG, CIVIL_COR) and each special move as a trait. The shape is `game-crowd`'s `CrowdPack`; this package does not import it.
  */
-export type UndeadCrowdPack = Omit<typeof crowdData, 'sources'>
+type WithCombat<T extends { traits?: unknown }> = T extends unknown ? Omit<T, 'traits'> & { traits?: NonNullable<T['traits']> | { limbCombat: boolean; turnRate?: number; approach?: typeof APPROACH; lunge?: typeof LUNGE }; hitReaction?: { flinch?: number; numb?: boolean; shock?: number; push?: number }; balance?: { rise?: typeof skeleton.UNDEAD_RISES; rolls?: { from: number; hurled: number; landing: number; shot: { from: number; hurled: number } } } } : never
+export type UndeadCrowdPack = Omit<typeof crowdData, 'sources' | 'types'> & {
+  types: WithCombat<typeof crowdData.types[number]>[]
+}
 
 export const UNDEAD_CROWD_SOURCES: Readonly<Record<string, string>> = crowdData.sources
 
+/** Design value, no source: a slack body with no muscle bracing it is thrown this many times farther by a hit than a living one. */
+const UNDEAD_JERK = 1.8
+/** Design values: a dead body is easily unbalanced (a full 00 buck load fells it, a 9 mm only stops its blow) and each 9 mm sets it back by about 10 cm. */
+const UNDEAD_SHOCK = 3
+const UNDEAD_PUSH = 0.6
+/** Design values (s): alone it is heard every few seconds; ten of them never leave it quiet. */
+const MOANS = [5, 11] as const
+/** Design values: from the knee up to just over the hips of a grown body. */
+const FOLDS_OVER = { minHeight: 0.45, maxHeight: 1.15 }
+/** Design values (m/s): it never runs, and past this its short uneven stride would hurry like a wound-up toy or slide. */
+const UNDEAD_SPEED = { wander: 0.42, chase: 0.66 }
+/**
+ * Design values: a blow this many times the one that fells it rolls it on (a shove from 3.25 m/s; not a two-handed one), and from the front takes it off its feet (5.5 m/s); a landing from this speed
+ * (m/s) rolls it too. A round that fells it at all (a whole load of 00 buck in the chest at once, a .50 BMG) is that hard already.
+ */
+const ROLLS = { from: 1.3, hurled: 2.2, landing: 2.5, shot: { from: 1, hurled: 1 } }
+/** Design value (rad/s): it shuffles round in under a second, without a living body's quick pivot. */
+const UNDEAD_TURN = 3.5
+
+/**
+ * Design values: of ten, four reel, three or four come round by a flank and the others come straight. The pace never goes far over its speed (`UNDEAD_SPEED`): what is uneven in it is slower, or a stop.
+ */
+const APPROACH = { reels: 0.4, rounds: 0.35, reelsBy: 0.7, roundsBy: 0.95, swaysBy: 0.16, closes: [5, 2], pace: [0.62, 1.12], stands: { chance: 0.2, share: 0.3 }, stretch: 3.4 } as const
+
+/** Design values: from a stride and an arm off, about one in three of those who get there throws itself at them, and not again for a while; of a horde one at a time. */
+const LUNGE = { from: 1.15, to: 1.95, chance: 0.3, every: [6, 11], apart: 2.5 } as const
+
 /** A fresh copy of the pack, so a game can change a type's numbers or drop a type without touching the next call. */
-export const undeadCrowdPack = (): UndeadCrowdPack => {
+export const undeadCrowdPack = (options: { readonly limbCombat?: boolean } = {}): UndeadCrowdPack => {
   const { sources: _sources, ...pack } = structuredClone(crowdData)
+  // The original team preset keeps its exact event stream. The mannequin battle opts into limb-aware attacks.
+  if (options.limbCombat) {
+    const walker = pack.types.find((type) => type.id === 'walker')
+    if (walker) Object.assign(walker, { speed: UNDEAD_SPEED, traits: { ...walker.traits, limbCombat: true, foldsOver: FOLDS_OVER, moans: MOANS, approach: APPROACH, lunge: LUNGE, turnRate: UNDEAD_TURN }, hitReaction: { flinch: UNDEAD_JERK, numb: true, shock: UNDEAD_SHOCK, push: UNDEAD_PUSH }, balance: { ...walker.balance, rise: skeleton.UNDEAD_RISES, drops: true, rolls: ROLLS } })
+  }
   return pack
 }

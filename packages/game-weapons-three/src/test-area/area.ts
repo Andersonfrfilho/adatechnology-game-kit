@@ -500,7 +500,8 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         ...(options.bodyGuns
           ? {
               bodyGun: (weapon: string) => {
-                const gun = options.bodyGuns!.shown
+                const { shown: gun, wielded } = options.bodyGuns!
+                if (wielded?.id === weapon) return { model: wielded.model, works: false }
                 return gun?.tool.id === weapon ? { model: gun.tool.model, works: gun.works, fits: gun.kit !== null && !gun.tool.alone } : null
               },
               offBodyGun: (weapon: string) => {

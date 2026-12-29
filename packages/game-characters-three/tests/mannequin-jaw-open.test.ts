@@ -12,7 +12,7 @@ import { MANNEQUIN_ROW } from './helpers/mannequin-row'
  * its cut edges showed it hollow and the skin under the chin stayed with the neck. Now one skin carries the head and parts only at the lips. In every frame of the opening:
  * (1) no triangle of the skin that follows the jaw (head, neck, the trunk's top, lips) stretches more than `STRETCH` times an edge's rest length, and none turns over;
  * (2) the lips never cross and part by at least 2 cm; (3) the lower lip stays on the chin's skin, as far from the lower lip's edge of the skin as at rest (1 mm);
- * (4) at the full opening, a look into the mouth across the lips' gap, straight in and from aside, above and below, meets the cavity first, never the light skin of
+ * (4) at the full opening, a look into the mouth across the lips' gap, straight in and from aside, above and below, meets the cavity or the teeth and tongue in it first, never the light skin of
  * another piece nor the room through the head; from above the upper lip may stand before the gap (its tips lie in front of the skin on the approved faces; owner, 2026-12-25), with the
  * cavity right behind it (the skin is drawn from outside only; the cavity shares the joints' dark material, drawn from both sides, so the mouth adds no material). `JAW_OPEN_TABLE=1` prints the measures.
  */
@@ -20,8 +20,10 @@ const { bodyMeasuresOf, buildSkeleton, createPose, createPosedSkeleton, poseSkel
 const RATE = 24
 const STRETCH = 3
 const ATTACHED = 0.001
-const FOLLOWERS = ['cranium', 'skin:neck', 'skin:thoracic', 'lip-upper', 'lip-lower', 'mouth']
+const FOLLOWERS = ['cranium', 'skin:neck', 'skin:thoracic', 'lip-upper', 'lip-lower', 'mouth', 'teeth', 'tongue']
 const blinkJaw = DEMO_SEQUENCES.find((sequence) => sequence.id === 'blink_jaw')!
+/** What a look between the parted lips may meet: the dark cavity and what stands in it (the owner asked for the teeth and the tongue, 2026-12-26). */
+const INSIDE = new Set(['mouth', 'teeth', 'tongue'])
 const TABLE = process.env.JAW_OPEN_TABLE === '1'
 const skeletonOf = (body: (typeof MANNEQUIN_ROW)[number]) => buildSkeleton(bodyMeasuresOf({ stature: body.stature, sex: body.sex, age: body.age, build: body.build, muscularity: body.muscularity }))
 const meshNamed = (mannequin: Mannequin, name: string): THREE.Mesh => {
@@ -68,8 +70,9 @@ describe('the jaw opens as a jaw', () => {
     const lowerLip = pieces.find((piece) => piece.name === 'lip-lower')!
     // the lower lip's top in the middle at rest (in the head's frame), followed vertex by vertex
     lowerLip.mesh.updateMatrix()
-    let top = 0
-    for (let v = 0; v < lowerLip.rest.length / 3; v++) if (Math.abs(lowerLip.rest[v * 3]!) < 1e-6 && lowerLip.rest[v * 3 + 1]! > lowerLip.rest[top * 3 + 1]!) top = v
+    let top = -1
+    for (let v = 0; v < lowerLip.rest.length / 3; v++) if (Math.abs(lowerLip.rest[v * 3]!) < 1e-6 && (top < 0 || lowerLip.rest[v * 3 + 1]! > lowerLip.rest[top * 3 + 1]!)) top = v
+    expect(top, 'the lower lip has a middle').toBeGreaterThanOrEqual(0)
     const lipTop = (positions: ArrayLike<number>): THREE.Vector3 => new THREE.Vector3().fromArray(positions, top * 3).applyMatrix4(lowerLip.mesh.matrix)
     const restGap = lipTop(lowerLip.rest).distanceTo(new THREE.Vector3().fromArray(cranium.rest, middle.lower * 3))
     const failures: string[] = []
@@ -161,7 +164,7 @@ describe('the jaw opens as a jaw', () => {
         const hits = ray.intersectObject(mannequin.root, true).filter((h) => (h.object as THREE.Mesh).isMesh && h.object.visible)
         const hit = pitch > 0 ? hits.find((h) => h.object.name !== 'lip-upper') : hits[0]
         if (yaw === 0 && pitch === 0) looks.push(`${(s.x * 1000).toFixed(0)}:${hit ? `${hit.object.name}@${((hit.distance - 0.5) * 1000).toFixed(1)}` : 'nothing'}`)
-        if (hit?.object.name !== 'mouth') failures.push(`looking into the mouth at x ${(s.x * 1000).toFixed(0)} mm (${yaw}, ${pitch}): ${hit ? `${hit.object.name}` : 'through the head'}`)
+        if (!hit || !INSIDE.has(hit.object.name)) failures.push(`looking into the mouth at x ${(s.x * 1000).toFixed(0)} mm (${yaw}, ${pitch}): ${hit ? `${hit.object.name}` : 'through the head'}`)
       }
     }
     if (TABLE) console.log(`${body.id}: stretch ${stretch.toFixed(2)} (${worst}), gap ${(gap * 1000).toFixed(0)} mm, lip off ${(attached * 1000).toFixed(2)} mm, looks ${looks.join(' ')}`)

@@ -6,6 +6,11 @@ export type MannequinColors = {
   readonly body: number
   readonly joint: number
   readonly lid: number
+  /** The lips. Default the eyelids' tone. */
+  readonly lip?: number
+  readonly tooth: number
+  /** The gums and the tongue. */
+  readonly gum: number
   readonly hair: number
   readonly dark: number
   readonly eye: number
@@ -24,7 +29,7 @@ export type MannequinColors = {
   readonly organ: number
 }
 /** One skin colour (`body`) for every piece of skin; the joints in a contrasting tone; `lid` is the slightly darker feature tone of the eyelids and lips, not a skin piece. */
-export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xd2c4a4, cartilage: 0xc4d3d8, muscle: 0x9c4a3c, organ: 0xffffff }
+export const MANNEQUIN_COLORS: MannequinColors = { body: 0xb8afa2, joint: 0x2d6e8e, lid: 0xa59c8f, tooth: 0xcfc6ae, gum: 0x8c4a48, hair: 0x5b4632, dark: 0x1c1c1c, eye: 0xf2f2f2, pupil: 0x101010, bone: 0xd2c4a4, cartilage: 0xc4d3d8, muscle: 0x9c4a3c, organ: 0xffffff }
 
 export type ColorKey = keyof MannequinColors
 
@@ -60,7 +65,7 @@ export const createKit = (THREE: Three, colors: MannequinColors) => {
       found =
         key === 'organ'
           ? new THREE.MeshPhysicalMaterial({ color: colors[key], vertexColors: true, roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.5, sheenRoughness: 0.6, sheenColor: 0xffa898 })
-          : new THREE.MeshStandardMaterial({ color: colors[key], roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide, ...SURFACE[key] })
+          : new THREE.MeshStandardMaterial({ color: colors[key] ?? colors.lid, roughness: 0.7, metalness: 0, side: key === 'dark' ? THREE.DoubleSide : THREE.FrontSide, ...SURFACE[key] })
       materials.set(key, found)
     }
     return found

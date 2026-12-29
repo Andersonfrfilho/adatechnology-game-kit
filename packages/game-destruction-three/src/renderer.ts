@@ -1,3 +1,4 @@
+import { BLOOD } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import type { AssemblyFlex, Crack, DamageType, DebrisKind, DestructionEvent, Fragment, MaterialDef, ObjectState, PartSettlement, PartSpec, PartSurfaceHit, PartSurfaceQuery, RayHitInto, Vec3 } from '@adatechnology/game-destruction'
 import { breakSoundKeys, impactSoundKeys, ricochetSoundKeys } from './audio/impact-keys'
@@ -483,7 +484,7 @@ const FLUID_COLORS: Record<string, number> = {
   gas: 0xf2f2f2,
   sap: 0xb89b3a,
   acid: 0x9bd23c,
-  blood: 0x8a0a0a,
+  blood: BLOOD.fresh.thin,
   soda: 0x3a1e12,
   coffee: 0x3b2414,
   beer: 0xd9953c,

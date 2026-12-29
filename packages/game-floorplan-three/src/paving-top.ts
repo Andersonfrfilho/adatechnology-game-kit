@@ -22,3 +22,23 @@ export function pavingTopOf(spec: DestructibleSpec): PavingTop | null {
   const y = Math.max(...slabs.map((part) => part.position[1] + (part.shape.kind === 'box' ? part.shape.size[1] / 2 : 0)))
   return { part: first.id, y, parts: slabs.map((part) => part.id) }
 }
+
+/**
+ * The height of a spec's paving over the ground at (x, z), for an object laid at `position` and turned `rotationY` about Y: the upper face of the slab there that
+ * still `stands`, or 0. What a host hands to its ground marks (`ModuleHost.addPaving`), so a scorch lies on the sidewalk instead of under it.
+ */
+export function pavingHeightOf(spec: DestructibleSpec, position: readonly [number, number, number], rotationY: number, stands: (partId: string) => boolean): (x: number, z: number) => number {
+  const top = pavingTopOf(spec)
+  const [cos, sin] = [Math.cos(rotationY), Math.sin(rotationY)]
+  const slabs = spec.parts.flatMap((part) => (top?.parts.includes(part.id) === true && part.shape.kind === 'box' ? [{ id: part.id, at: part.position, size: part.shape.size }] : []))
+  return (x, z) => {
+    const [dx, dz] = [x - position[0], z - position[2]]
+    const [localX, localZ] = [dx * cos - dz * sin, dx * sin + dz * cos]
+    let height = 0
+    for (const { id, at, size } of slabs) {
+      if (Math.abs(localX - at[0]) > size[0] / 2 || Math.abs(localZ - at[2]) > size[2] / 2 || !stands(id)) continue
+      height = Math.max(height, position[1] + at[1] + size[1] / 2)
+    }
+    return height
+  }
+}

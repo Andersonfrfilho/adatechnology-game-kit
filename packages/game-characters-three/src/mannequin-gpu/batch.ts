@@ -1,9 +1,17 @@
 import { skinning } from '@adatechnology/game-characters'
+import { MISSING } from '@adatechnology/game-crowd'
 import { discardObject3D, markShared } from '@adatechnology/game-shapes-three'
 
 import type { SoftTissueMotion } from '../mannequin/soft-tissue'
 import type { THREE_NS, Three } from '../three'
+import { HELMET_OFF, DECAY_COLOR, DECAY_FRAGMENT_DECLARATIONS, DECAY_NORMAL, DECAY_VERTEX, DECAY_VERTEX_DECLARATIONS, decayUniformsOf } from './decay'
+import type { Decay, DecayUniforms } from './decay'
+import { LOWER_TEARS } from './bake'
+import { chestFleshGeometry } from './chest-flesh'
+import { HELD_SIDE, chestRimOf } from './chest-tear'
 import type { BakedMannequin } from './bake'
+import { restHitOf } from './rest-hit'
+import type { MarkRay, RestHit } from './rest-hit'
 
 const { BONE_FLOATS, BONE_TEXELS } = skinning
 
@@ -55,11 +63,17 @@ export type SkinnedBatch = {
   readonly uploadedBytes: number
   readonly uploadedTotal: number
   /** Writes body `slot`'s bones: its skeleton posed and its place. */
-  set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace, motion?: SoftTissueMotion): void
+  set(slot: number, posed: skinning.BonePose, place: skinning.BodyPlace, motion?: SoftTissueMotion, missing?: number): void
   /** Moves body `slot` to a new place without a new pose: only its root (place and turn, a texel) is written, its bones (in its own frame) stay. A far body skips its pose, never its place. */
   move(slot: number, place: skinning.BodyPlace): void
   /** Copies body `from`'s bones into `to` (a body removed: the last one takes its row). */
   copy(from: number, to: number): void
+  /** The marks on body `slot`'s skin, all of them (`MARKS_PER_BODY` at most, the last ones). */
+  setMarks(slot: number, marks: readonly SkinMark[]): void
+  /** How much of the kind's `decay` shows on all of the batch, 0 (as in life) to 1: a body seen to turn. */
+  setDecayShare(share: number): void
+  /** Where a line meets body `slot` as it was last posed: the point on its skin in the world and in its rest pose, or null when it passes by. */
+  restHitOf(slot: number, ray: MarkRay): RestHit | null
   /** A body that does not move (a corpse held on the floor): one level less than its distance says. */
   setStill(slot: number, still: boolean): void
   /** Draws the first `count` bodies with the bones written since the last commit, each at the level of its distance to `view` (none: the full mesh), at most `fullBudget` at the full one. */
@@ -83,6 +97,10 @@ export type SkinnedBatchOptions = {
   readonly fullBudget?: number
   /** Who frees the batch's geometry: the crowd counts the batches of a kind and frees them when the last one leaves (`crowd.ts`). */
   readonly releaseGeometry?: (geometry: THREE_NS.BufferGeometry) => void
+  /** Draws the kind as a dead body (`decay.ts`). */
+  readonly decay?: Decay
+  /** The bodies cast shadows, each at its level of detail (default false: the shadow map draws every body once more). */
+  readonly castShadow?: boolean
 }
 
 /**
@@ -90,13 +108,30 @@ export type SkinnedBatchOptions = {
  * the body's root (`gRoots`, one texel a row: its place and its turn about y) taking it from the body's own frame to the world. The bones are in the body's frame, so a body that only moves
  * sends its root (16 bytes), never its bones.
  */
-export const SKIN_DECLARATIONS = `
+/** A hole or a cut on the skin of a body: where in its rest pose, and the radius of what it soaks, metres. */
+export type SkinMark = { readonly x: number; readonly y: number; readonly z: number; readonly radius: number }
+/** The marks a body keeps (the oldest goes first); a shotgun's pellets fit. */
+export const MARKS_PER_BODY = 16
+/** Radius (m) from which a mark is torn flesh and not a hole, and at which it is all of it. Design values. */
+export const TORN_MARK = { from: 0.056, whole: 0.07 } as const
+
+/** The parts that tear off along a limb. */
+const LIMB_PARTS = MISSING.SKULL | MISSING.ARM_L | MISSING.ARM_R | MISSING.LEG_L | MISSING.LEG_R
+/** The bits of each limb, from the whole of it down, and where its lower tears are along it. */
+const LIMBS_HELD = [
+  { whole: MISSING.ARM_L, mid: MISSING.FOREARM_L, end: MISSING.HAND_L, lines: LOWER_TEARS.arm },
+  { whole: MISSING.ARM_R, mid: MISSING.FOREARM_R, end: MISSING.HAND_R, lines: LOWER_TEARS.arm },
+  { whole: MISSING.LEG_L, mid: MISSING.SHIN_L, end: MISSING.FOOT_L, lines: LOWER_TEARS.leg },
+  { whole: MISSING.LEG_R, mid: MISSING.SHIN_R, end: MISSING.FOOT_R, lines: LOWER_TEARS.leg },
+] as const
+/** In a body's missing bits: draw only those parts (a severed limb on its own), not the body without them. */
+export const SHOW_ONLY_PARTS = 2048
+
+/** What moves a vertex with the bones of the body its instance draws. */
+const BONE_DECLARATIONS = `
 attribute vec4 gSkinIndex;
 attribute vec4 gSkinWeight;
 attribute float gRow;
-attribute vec3 gBounceDelta;
-attribute vec3 gSwayDelta;
-uniform highp sampler2D gTissue;
 uniform highp sampler2D gBones;
 uniform highp sampler2D gRoots;
 mat4 gBone(float bone) {
@@ -111,28 +146,162 @@ vec3 gPlace(vec3 v, float w) {
   return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z) + w * r.xyz;
 }
 `
+export const SKIN_DECLARATIONS = `${BONE_DECLARATIONS}
+attribute float gPart;
+attribute vec4 gStump;
+attribute vec3 gCut;
+varying vec4 gTear; varying vec3 gOpening;
+varying vec3 gRest; varying float gMarkRow;
+attribute vec3 gBounceDelta;
+attribute vec3 gSwayDelta;
+uniform highp sampler2D gTissue;
+`
 export const SKIN_BASE = 'mat4 gSkin = gSkinWeight.x * gBone(gSkinIndex.x) + gSkinWeight.y * gBone(gSkinIndex.y) + gSkinWeight.z * gBone(gSkinIndex.z) + gSkinWeight.w * gBone(gSkinIndex.w);'
 // the rows are the matrix's columns here: v * M is (dot(v, row 0), dot(v, row 1), dot(v, row 2), 1)
 export const SKIN_NORMAL = 'objectNormal = gPlace((vec4(objectNormal, 0.0) * gSkin).xyz, 0.0);'
 export const SKIN_POSITION = `
-vec2 gMotion = texelFetch(gTissue, ivec2(0, int(gRow)), 0).xy;
+gRest = transformed;
+gMarkRow = gRow;
+vec3 gMotion = texelFetch(gTissue, ivec2(0, int(gRow)), 0).xyz;
+int gMissing = int(gMotion.z);
+int gHeld = int(gPart);
+// past the tear of a limb, past the jaw's, and whether only the lost part is drawn
+gTear = vec4((gMissing & gHeld & ${LIMB_PARTS}) != 0 ? gCut.x : -0.2, (gMissing & gHeld & ${MISSING.JAW}) != 0 ? gCut.y : -0.2, (gMissing & ${SHOW_ONLY_PARTS}) != 0 ? 1.0 : 0.0, -0.2);
+// the highest tear of the limb says where the body ends; on what came off, the next one down is where the piece that had gone before it was
+int gSide = (gHeld & ${MISSING.ARM_L}) != 0 ? 0 : (gHeld & ${MISSING.ARM_R}) != 0 ? 1 : (gHeld & ${MISSING.LEG_L}) != 0 ? 2 : (gHeld & ${MISSING.LEG_R}) != 0 ? 3 : -1;
+if (gSide >= 0) {
+  bool gWhole = (gMissing & gHeld & ${LIMB_PARTS}) != 0;
+  bool gMid = (gMissing & (gSide == 0 ? ${MISSING.FOREARM_L} : gSide == 1 ? ${MISSING.FOREARM_R} : gSide == 2 ? ${MISSING.SHIN_L} : ${MISSING.SHIN_R})) != 0;
+  bool gEnd = (gMissing & (gSide == 0 ? ${MISSING.HAND_L} : gSide == 1 ? ${MISSING.HAND_R} : gSide == 2 ? ${MISSING.FOOT_L} : ${MISSING.FOOT_R})) != 0;
+  float gMidAt = gCut.x - (gSide < 2 ? ${LOWER_TEARS.arm[0]} : ${LOWER_TEARS.leg[0]});
+  float gEndAt = gCut.x - (gSide < 2 ? ${LOWER_TEARS.arm[1]} : ${LOWER_TEARS.leg[1]});
+  if (!gWhole && gMid) gTear.x = gMidAt;
+  else if (!gWhole && gEnd) gTear.x = gEndAt;
+  if (gTear.z > 0.5 && gWhole && gMid) gTear.w = gMidAt;
+  else if (gTear.z > 0.5 && (gWhole || gMid) && gEnd) gTear.w = gEndAt;
+}
+// a side of the chest: the skin of the trunk past its tear, and all of the arm down to where that had gone before
+int gFlank = gSide == 0 || (gHeld & ${HELD_SIDE.L}) != 0 ? ${MISSING.SIDE_L} : gSide == 1 || (gHeld & ${HELD_SIDE.R}) != 0 ? ${MISSING.SIDE_R} : 0;
+if ((gMissing & gFlank) != 0) {
+  gTear.x = gSide < 0 ? gCut.x : 0.2;
+  if (gTear.z > 0.5 && gSide >= 0) {
+    if ((gMissing & gHeld & ${LIMB_PARTS}) != 0) gTear.w = gCut.x;
+    else if ((gMissing & (gSide == 0 ? ${MISSING.FOREARM_L} : ${MISSING.FOREARM_R})) != 0) gTear.w = gCut.x - ${LOWER_TEARS.arm[0]};
+    else if ((gMissing & (gSide == 0 ? ${MISSING.HAND_L} : ${MISSING.HAND_R})) != 0) gTear.w = gCut.x - ${LOWER_TEARS.arm[1]};
+  }
+}
+if ((gMissing & gHeld & ${HELMET_OFF}) != 0) gTear.x = 0.2;
+gOpening = vec3(5.0, 5.0, -1.0);
+if (gStump.w == 2.0) {
+  if ((gMissing & ${MISSING.OPEN_CHEST | MISSING.SIDE_L}) == ${MISSING.OPEN_CHEST}) gOpening = gStump.xyz;
+}
 transformed += gBounceDelta * gMotion.x + gSwayDelta * gMotion.y;
 transformed = gPlace((vec4(transformed, 1.0) * gSkin).xyz, 1.0);
 `
 
+const MARK_DECLARATIONS = `varying vec4 gTear; varying vec3 gOpening;
+varying vec3 gRest; varying float gMarkRow;
+uniform highp sampler2D gMarks;
+`
+/** The tear: ragged across the skin at rest, the same on the body and on what came off it, so the two edges match. */
+const TEAR = `
+vec3 gAcross = gRest;
+float gRag = 0.011 * sin(gAcross.x * 71.0 + gAcross.z * 43.0) + 0.009 * sin(gAcross.z * 118.0 - gAcross.x * 67.0 + 1.3) + 0.006 * sin(gAcross.x * 233.0 + gAcross.z * 191.0 + gAcross.y * 90.0) + 0.003 * sin(gAcross.z * 520.0 - gAcross.x * 410.0);
+float gPast = max(gTear.x + gRag, gTear.y + 0.35 * gRag);
+float gBeyond = gTear.w + gRag;
+if ((gPast > 0.0) != (gTear.z > 0.5) || gBeyond > 0.0) discard;
+`
+/** Soaked in blood towards the tear. */
+const TEAR_COLOR = `
+{
+  float near = 1.0 - smoothstep(0.002, 0.03 + 1.6 * abs(gRag), min(abs(gPast), abs(gBeyond)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.006, 0.005), 0.9 * near);
+  gWet = max(gWet, 0.8 * near);
+}`
+/** The holes of a body: a dark core, the blood soaked around it and a run of it down the skin, in the body's rest pose, so they move with the skin. */
+const MARK_COLOR = `
+float gWet = 0.0;
+for (int n = 0; n < ${MARKS_PER_BODY}; n++) {
+  vec4 mark = texelFetch(gMarks, ivec2(n, int(gMarkRow + 0.5)), 0);
+  if (mark.w <= 0.0) break;
+  vec3 off = (gRest - mark.xyz) / mark.w;
+  if (abs(off.x) > 2.0 || abs(off.z) > 2.0 || off.y > 2.0 || off.y < -8.0) continue;
+  float grain = 0.13 * sin(off.x * 3.1 + off.y * 2.3 + mark.x * 90.0) + 0.1 * sin(off.y * 5.3 - off.z * 4.1 + mark.y * 70.0) + 0.05 * sin(off.x * 11.0 - off.y * 7.0 + off.z * 9.0);
+  float reach = length(off) + grain;
+  float run = 3.5 + 3.0 * fract(mark.x * 57.0 + mark.y * 91.0);
+  float drip = off.y < 0.0 ? (1.0 - smoothstep(0.22, 0.42, length(off.xz) + 0.4 * grain)) * (1.0 - smoothstep(run - 1.0, run, -off.y)) : 0.0;
+  float wet = max(1.0 - smoothstep(0.8, 1.3, reach), drip);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.007, 0.006), 0.92 * wet);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.002, 0.002), 1.0 - smoothstep(0.2, 0.36, reach));
+  // a wound this wide is no hole: the flesh is torn open to the bone, in strands
+  float torn = smoothstep(${TORN_MARK.from.toFixed(3)}, ${TORN_MARK.whole.toFixed(3)}, mark.w) * (1.0 - smoothstep(0.62, 0.8, reach + 0.6 * grain));
+  if (torn > 0.0) {
+    float strand = 0.5 + 0.5 * sin(off.x * 13.0 + off.z * 11.0 + 2.5 * sin(off.y * 3.0 + mark.x * 40.0));
+    vec3 meat = mix(vec3(0.075, 0.004, 0.004), vec3(0.16, 0.014, 0.011), strand);
+    float bone = (1.0 - smoothstep(0.16, 0.27, reach + 0.5 * grain)) * (0.55 + 0.45 * strand);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(meat, vec3(0.40, 0.31, 0.21), bone), torn);
+  }
+  gWet = max(gWet, wet);
+}`
+
 /** Puts the skinning into one of three's materials (its vertex shader's skinning steps replaced: the material itself has no `skinning`). */
-export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { value: THREE_NS.Texture }, roots: { value: THREE_NS.Texture }, tissue: { value: THREE_NS.Texture }): M => {
+export const skinMaterial = <M extends THREE_NS.Material>(material: M, bones: { value: THREE_NS.Texture }, roots: { value: THREE_NS.Texture }, tissue: { value: THREE_NS.Texture }, marks: { value: THREE_NS.Texture }, decay?: DecayUniforms): M => {
   material.onBeforeCompile = (shader) => {
+    if (decay) Object.assign(shader.uniforms, decay)
     shader.uniforms.gBones = bones
     shader.uniforms.gRoots = roots
     shader.uniforms.gTissue = tissue
+    shader.uniforms.gMarks = marks
+    shader.fragmentShader = MARK_DECLARATIONS + (decay ? DECAY_FRAGMENT_DECLARATIONS : '') + shader.fragmentShader.replace('void main() {', `void main() {\n${TEAR}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (gOpening.z > 0.015) {
+  vec2 p = gOpening.xy;
+  float radius = length(p) + 0.09*sin(9.0*p.x+4.0*p.y) + 0.065*cos(12.0*p.y-3.0*p.x) + 0.035*sin(27.0*p.x+15.0*p.y);
+  if (radius < 1.0) discard;
+  diffuseColor.rgb = mix(vec3(0.065,0.009,0.008),diffuseColor.rgb,smoothstep(1.0,1.19,radius));
+}
+${decay ? DECAY_COLOR : ''}
+${MARK_COLOR}
+${TEAR_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, ${decay ? 'max(gWet, dWet)' : 'gWet'});`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${decay ? DECAY_NORMAL : ''}`)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${SKIN_DECLARATIONS}`)
+      .replace('#include <common>', `#include <common>\n${SKIN_DECLARATIONS}${decay ? DECAY_VERTEX_DECLARATIONS : ''}`)
       .replace('#include <skinbase_vertex>', SKIN_BASE)
       .replace('#include <skinnormal_vertex>', SKIN_NORMAL)
-      .replace('#include <skinning_vertex>', SKIN_POSITION)
+      .replace('#include <skinning_vertex>', decay ? SKIN_POSITION.replace('gMarkRow = gRow;', `gMarkRow = gRow;\n${DECAY_VERTEX}`) : SKIN_POSITION)
   }
-  material.customProgramCacheKey = () => 'mannequin-gpu-skin'
+  material.customProgramCacheKey = () => (decay ? 'mannequin-gpu-skin-decay' : 'mannequin-gpu-skin')
+  return material
+}
+
+/** The flesh under the skin of a body: moved by the same bones, with nothing of its own lost or marked. */
+const fleshMaterialOf = (THREE: Three, bones: { value: THREE_NS.Texture }, roots: { value: THREE_NS.Texture }): THREE_NS.Material => {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.78 })
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.gBones = bones
+    shader.uniforms.gRoots = roots
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${BONE_DECLARATIONS}`)
+      .replace('#include <skinbase_vertex>', SKIN_BASE)
+      .replace('#include <skinnormal_vertex>', SKIN_NORMAL)
+      .replace('#include <skinning_vertex>', 'transformed = gPlace((vec4(transformed, 1.0) * gSkin).xyz, 1.0);')
+  }
+  material.customProgramCacheKey = () => 'mannequin-gpu-flesh'
+  return material
+}
+
+/** What the shadow map draws of the bodies: the same skinning, parts lost and holes as the picture, in three's depth material (which has no colour of its own: the shader text writes one). */
+const shadowMaterialOf = (THREE: Three, bones: { value: THREE_NS.Texture }, roots: { value: THREE_NS.Texture }, tissue: { value: THREE_NS.Texture }, marks: { value: THREE_NS.Texture }): THREE_NS.Material => {
+  const material = skinMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), bones, roots, tissue, marks)
+  const patch = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    patch.call(material, shader, renderer)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvec3 vColor;').replace('#include <skinning_vertex>', SKIN_POSITION)
+    // the skin's steps come first here: the depth shader has them only for a displaced surface
+    if (!shader.vertexShader.includes('mat4 gSkin =')) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${SKIN_BASE}`)
+  }
+  material.customProgramCacheKey = () => 'mannequin-gpu-skin-shadow'
   return material
 }
 
@@ -223,7 +392,17 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
   tissueTexture.generateMipmaps = false
   tissueTexture.needsUpdate = true
   const tissue: { value: THREE_NS.Texture } = { value: tissueTexture }
-  const materials = baked.signatures.map((signature) => skinMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: signature.roughness, metalness: signature.metalness, side: signature.side }), bones, roots, tissue))
+  // the marks on each body's skin, a texel each (its rest place and radius); written by a hit, never by the frame
+  const markData = new Float32Array(rows * MARKS_PER_BODY * 4)
+  const markTexture = new THREE.DataTexture(markData, MARKS_PER_BODY, rows, THREE.RGBAFormat, THREE.FloatType)
+  markTexture.minFilter = THREE.NearestFilter
+  markTexture.magFilter = THREE.NearestFilter
+  markTexture.generateMipmaps = false
+  markTexture.needsUpdate = true
+  const marks: { value: THREE_NS.Texture } = { value: markTexture }
+  const decay = options.decay ? decayUniformsOf(THREE, baked, options.decay) : undefined
+  const materials = baked.signatures.map((signature) => skinMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: signature.roughness, metalness: signature.metalness, side: signature.side }), bones, roots, tissue, marks, decay))
+  const shadowMaterial = options.castShadow ? shadowMaterialOf(THREE, bones, roots, tissue, marks) : undefined
   const levelCount = Math.max(1, baked.levels.length)
   const rowLists: Float32Array[] = []
   const rowAttributes: THREE_NS.InstancedBufferAttribute[] = []
@@ -316,9 +495,14 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     markShared(geometry)
     const mesh = new THREE.Mesh(geometry, materials)
     mesh.frustumCulled = true
+    if (shadowMaterial) {
+      mesh.castShadow = true
+      mesh.customDepthMaterial = shadowMaterial
+    }
     mesh.name = n === 0 ? 'mannequin-gpu-batch' : `mannequin-gpu-batch:level-${n}`
     mesh.raycast = () => undefined
     mesh.onBeforeRender = (renderer) => upload(renderer)
+    if (shadowMaterial) mesh.onBeforeShadow = (renderer) => upload(renderer)
     if (n > 0) {
       mesh.visible = false
       levels[0]!.add(mesh)
@@ -329,6 +513,47 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     levelTriangles.push(level ? level.triangles : baked.triangles)
   }
   const mesh = levels[0]!
+  /** The open chests of the bodies a side of it came off, and of those sides: a mesh a side and a face, made the first time one is torn. */
+  const chests: { mesh: THREE_NS.Mesh<THREE_NS.InstancedBufferGeometry>; rows: THREE_NS.InstancedBufferAttribute; drawn: number }[] = []
+  let fleshMaterial: THREE_NS.Material | undefined
+  const chestAt = (key: number): (typeof chests)[number] => {
+    const made = chests[key]
+    if (made) return made
+    const side = key < 2 ? 'L' : 'R'
+    const rim = chestRimOf(baked.chest, side, baked.geometry, (baked.levels[0]?.index ?? baked.geometry.index!).array)
+    const geometry = rim ? chestFleshGeometry(THREE, baked.chest, rim, baked.geometry, side, key % 2 === 1) : new THREE.InstancedBufferGeometry()
+    const rowsOf = new THREE.InstancedBufferAttribute(new Float32Array(rows), 1)
+    rowsOf.setUsage(THREE.DynamicDrawUsage)
+    geometry.setAttribute('gRow', rowsOf)
+    geometry.instanceCount = 0
+    const flesh = new THREE.Mesh(geometry, (fleshMaterial ??= fleshMaterialOf(THREE, bones, roots)))
+    flesh.name = `mannequin-gpu-chest:${side}${key % 2 === 1 ? ':part' : ''}`
+    flesh.frustumCulled = false
+    flesh.raycast = () => undefined
+    flesh.onBeforeRender = (renderer) => upload(renderer)
+    mesh.add(flesh)
+    return (chests[key] = { mesh: flesh, rows: rowsOf, drawn: 0 })
+  }
+  const buildChests = (): void => {
+    for (const chest of chests) if (chest) chest.drawn = 0
+    for (let i = 0; i < count; i++) {
+      const missing = tissueData[i * 4 + 2]!
+      // the two sides are the highest bits there are
+      if (missing < MISSING.SIDE_L) continue
+      const face = missing & SHOW_ONLY_PARTS ? 1 : 0
+      for (let side = 0; side < 2; side++) {
+        if (!(missing & (side ? MISSING.SIDE_R : MISSING.SIDE_L))) continue
+        const chest = chestAt(side * 2 + face)
+        chest.rows.array[chest.drawn++] = i
+      }
+    }
+    for (const chest of chests) {
+      if (!chest) continue
+      chest.mesh.geometry.instanceCount = chest.drawn
+      chest.mesh.visible = chest.drawn > 0
+      chest.rows.needsUpdate = chest.drawn > 0
+    }
+  }
   const extended = { position: new Float64Array(baked.bones * 3), orientation: new Float64Array(baked.bones * 4) }
   const joints = baked.bones - baked.helpers.length
   const rowFloats = baked.bones * BONE_FLOATS
@@ -357,12 +582,36 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     if (slot > dirty.tissueLast) dirty.tissueLast = slot
   }
   /** Writes body `slot`'s secondary motion; a still body keeps it at zero and sends nothing. */
-  const writeTissue = (slot: number, bounce: number, sway: number): void => {
+  const writeTissue = (slot: number, bounce: number, sway: number, missing: number): void => {
     const o = slot * 4
-    if (tissueData[o] === Math.fround(bounce) && tissueData[o + 1] === Math.fround(sway)) return
+    if (tissueData[o] === Math.fround(bounce) && tissueData[o + 1] === Math.fround(sway) && tissueData[o + 2] === missing) return
     tissueData[o] = bounce
     tissueData[o + 1] = sway
+    tissueData[o + 2] = missing
     markTissue(slot)
+  }
+  const partOf = baked.geometry.getAttribute('gPart').array
+  const cutOf = baked.geometry.getAttribute('gCut').array
+  /** The shader's `gTear`, for a ray. */
+  const isPartOff = (slot: number, vertex: number): boolean => {
+    const missing = tissueData[slot * 4 + 2]!
+    const held = partOf[vertex]!
+    const lost = missing & held
+    const isPiece = (missing & SHOW_ONLY_PARTS) !== 0
+    const along = cutOf[vertex * 3]!
+    let isPast = (lost & HELMET_OFF) !== 0 || ((lost & LIMB_PARTS) !== 0 && along > 0) || ((lost & MISSING.JAW) !== 0 && cutOf[vertex * 3 + 1]! > 0)
+    const limb = LIMBS_HELD.find(({ whole }) => (held & whole) !== 0)
+    const flank = held & (MISSING.ARM_L | HELD_SIDE.L) ? MISSING.SIDE_L : held & (MISSING.ARM_R | HELD_SIDE.R) ? MISSING.SIDE_R : 0
+    if (missing & flank) {
+      if (!limb) return along > 0 !== isPiece
+      return !isPiece || along > ((missing & limb.whole) !== 0 ? 0 : (missing & limb.mid) !== 0 ? limb.lines[0] : (missing & limb.end) !== 0 ? limb.lines[1] : Infinity)
+    }
+    if (limb) {
+      const isWhole = (missing & limb.whole) !== 0, isMid = (missing & limb.mid) !== 0, isEnd = (missing & limb.end) !== 0
+      if (!isWhole && (isMid || isEnd)) isPast ||= along > (isMid ? limb.lines[0] : limb.lines[1])
+      if (isPiece && ((isWhole && isMid && along > limb.lines[0]) || ((isWhole || isMid) && isEnd && along > limb.lines[1]))) return true
+    }
+    return isPast !== isPiece
   }
   /** Writes body `slot`'s root (its place and turn) and keeps its place for the levels' culling. */
   const writeRoot = (slot: number, place: skinning.BodyPlace): void => {
@@ -416,14 +665,14 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     get supported() {
       return supported
     },
-    set(slot, posed, place, motion) {
+    set(slot, posed, place, motion, missing = 0) {
       if (slot < 0 || slot >= rows) return
       skinning.extendPose(posed, joints, baked.helpers, extended)
       // a row is `width` texels of 4 numbers: exactly the 12 numbers of each bone in order, in the body's own frame (its root takes it to its place)
       skinning.packBones(baked.bind, extended, skinning.ORIGIN, data, slot * rowFloats)
       markDirty(slot)
       writeRoot(slot, place)
-      writeTissue(slot, motion?.bounce ?? 0, motion?.sway ?? 0)
+      writeTissue(slot, motion?.bounce ?? 0, motion?.sway ?? 0, missing)
     },
     move(slot, place) {
       if (slot < 0 || slot >= rows) return
@@ -437,6 +686,10 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       markRoot(to)
       tissueData.copyWithin(to * 4, from * 4, from * 4 + 4)
       markTissue(to)
+      const markFloats = MARKS_PER_BODY * 4
+      const hasMarks = markData[from * markFloats + 3]! > 0 || markData[to * markFloats + 3]! > 0
+      markData.copyWithin(to * markFloats, from * markFloats, (from + 1) * markFloats)
+      if (hasMarks) markTexture.needsUpdate = true
       levelOf[to] = levelOf[from]!
       fresh[to] = fresh[from]!
       still[to] = still[from]!
@@ -444,6 +697,30 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
       fresh[from] = 1
       still[from] = 0
       markDirty(to)
+    },
+    setDecayShare(share) {
+      if (!decay || !options.decay) return
+      const { amount, filth = 1, gaunt = 0, tone } = options.decay
+      const [state, rot, skin] = [decay.gState.value as THREE_NS.Vector3, decay.gDecay.value as THREE_NS.Vector2, decay.gTone.value as THREE_NS.Vector4]
+      state.x = filth * share
+      state.y = gaunt * share
+      rot.x = amount * share
+      skin.w = (tone?.share ?? 0) * share
+    },
+    setMarks(slot, list) {
+      if (slot < 0 || slot >= rows) return
+      const first = slot * MARKS_PER_BODY * 4
+      if (list.length === 0 && markData[first + 3] === 0) return
+      markData.fill(0, first, first + MARKS_PER_BODY * 4)
+      list.slice(-MARKS_PER_BODY).forEach((mark, n) => markData.set([mark.x, mark.y, mark.z, mark.radius], first + n * 4))
+      markTexture.needsUpdate = true
+    },
+    restHitOf(slot, ray) {
+      if (slot < 0 || slot >= rows) return null
+      const hit = restHitOf({ geometry: baked.geometry, index: baked.levels[Math.min(1, baked.levels.length - 1)]?.index ?? baked.geometry.index!, bones: data, boneOffset: slot * rowFloats, root: rootData, rootOffset: slot * 4, ray, isOff: (vertex) => isPartOff(slot, vertex) })
+      const joints = baked.bones - baked.helpers.length
+      // a helper bone moves with the joint it follows
+      return hit && hit.bone >= joints ? { ...hit, bone: baked.helpers[hit.bone - joints]!.child } : hit
     },
     setStill(slot, is) {
       if (slot >= 0 && slot < rows) still[slot] = is ? 1 : 0
@@ -471,6 +748,7 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     },
     build() {
       perLevel.fill(0)
+      buildChests()
       for (let i = 0; i < count; i++) {
         const level = levelOf[i]!
         rowLists[level]![perLevel[level]!] = i
@@ -516,9 +794,11 @@ export const createSkinnedBatch = (THREE: Three, baked: BakedMannequin, max: num
     dispose() {
       // the materials go with the meshes (CLAUDE.md §8); the bone texture is a uniform, not a map the walk finds; the geometries are the kind's (see `releaseGeometry`)
       discardObject3D(mesh)
+      shadowMaterial?.dispose()
       texture.dispose()
       rootTexture.dispose()
       tissueTexture.dispose()
+      markTexture.dispose()
       for (const level of levels) {
         if (options.releaseGeometry) options.releaseGeometry(level.geometry)
         else level.geometry.dispose()
