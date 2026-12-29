@@ -4,25 +4,11 @@ import { sampleClip } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import data from '../data/hand-work.json'
 import { HAND_HOLD, handFrame } from './hand-hold'
-import type { HandAnchor } from './hand-hold'
+import type { HandAnchor, HandWork } from './hold-types'
+
+export type { HandWork } from './hold-types'
 
 type Three = typeof THREE_NS
-
-/** One thing a hand does to a part of a weapon while a clip of the weapon moves it (`data/hand-work.json`). */
-export interface HandWork {
-  hand: 'R' | 'L'
-  anchor: HandAnchor
-  /** The part whose motion in the clip is the work, or null for work that lasts the whole clip. */
-  part: string | null
-  clips: readonly string[]
-  /** Pauses between two moves of the part shorter than this fraction of the clip do not let go. */
-  merge: number
-  /** The anchor follows the part it names. */
-  id: string
-  /** Fractions of the clip the hand takes to arrive and to leave, when this work asks for other than the data's `timing`. */
-  lead?: number
-  tail?: number
-}
 
 const V = (THREE: Three, x: number, y: number, z: number): THREE_NS.Vector3 => new THREE.Vector3(x, y, z)
 
