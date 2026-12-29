@@ -270,11 +270,17 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const roundsOn = new WeakMap<NonNullable<HeldTool['supported']>, NonNullable<typeof ownRounds>>()
   const takeSupport = (next: NonNullable<HeldTool['supported']> | null): void => {
     if (!ownRounds || next === supported) return
+    if (!supported && hasHome) {
+      ownArm.angles.set(homeArm.angles)
+      ownArm.round = roundAt
+    }
+    isBack = next === null
     supported = next
     if (next && !roundsOn.has(next)) roundsOn.set(next, roundsOf(next.anchor, next.haft, closedOn(supportSide, next.anchor, next.haft, [], workingBones, next.solids), [], next.solids))
     rounds = next ? roundsOn.get(next)! : ownRounds
-    roundAt = roundOn = 0
-    hasHome = false
+    roundAt = roundOn = isBack ? ownArm.round : 0
+    if (isBack) homeArm.angles.set(ownArm.angles)
+    hasHome = isBack
   }
   /** Where between `ROUND_TURNS` the support hand is now, 0..last. */
   let roundAt = 0
@@ -283,6 +289,9 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   /** The support arm as it held the grip then, degrees, and how much of the way back to it is taken in this frame, 0..1: left to itself it comes back in the posture the last thing it did left it in. */
   const homeArm = { angles: new Float64Array(7), share: 0 }
   let hasHome = false
+  /** How the support arm held the tool's own grip when it left it for something else (`HeldTool.supported`): it comes back to that, not to the posture the other thing left it in. */
+  const ownArm = { angles: new Float64Array(7), round: 0 }
+  let isBack = false
   const socketsAt = Object.entries(tool.sockets ?? {}).map(([name, into]) => {
     const socket = worn?.sockets[name]
     const joint = socket?.parent ? skeleton.index.get(socket.parent.name) : undefined
@@ -692,7 +701,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         const { offGrip = 0 } = tool, isLeaving = offGrip > wasOff
         if (rounds) {
           const { fingers } = tool
-          homeArm.share = hasHome && offGrip < wasOff ? 1 - offGrip / wasOff : 0
+          homeArm.share = isBack ? 1 : hasHome && offGrip < wasOff ? 1 - offGrip / wasOff : 0
+          isBack = false
           if (offGrip < wasOff) roundAt = roundOn + ((roundAt - roundOn) * offGrip) / wasOff
           else if (offGrip === 0) roundOn = roundAt
           wasOff = offGrip
