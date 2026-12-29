@@ -69,6 +69,24 @@ export const LONG_GUN_KICK = { back: 0.015, rise: 0.17, give: 0.14, turn: 0.2, p
  * the chest is over the butt again), and is still, 0.17 s on, before the hand closes on the first shell at 0.21 s: moved under it, the hand missed the loop.
  */
 export const LONG_GUN_LOADING = { down: -0.02, ahead: 0.067, across: -0.069, yaw: -0.2, pitch: 0.2, tube: -0.3, stands: 0.5 } as const
+/**
+ * The same for a gun fed by magazines, whose hand goes to a magazine under the gun and not to a port: lower and farther out, off the shoulder. Found by search on the drawn body, right- and left-handed: with the pose of the pumps the
+ * elbow of that hand went 11 cm over its shoulder and the stock 5 cm into the chest.
+ */
+export const FED_GUN_LOADING = { down: 0.088, ahead: 0.133, across: -0.077, yaw: 0.132, pitch: 0.041, tube: -0.33 } as const
+/** The same while the chamber is looked into with the bolt held a little open: turned to have the port, on the right of the gun, under the eyes of either hand. Found by search on the drawn body of a man and of a woman: both hands on their places, the elbows under the shoulders, nothing of the gun in the body. */
+/** The share of the way at which it is out there, inverted, and the one from which it turns. */
+export const CHECK_CLEARS = 1.8, CHECK_TURNS = 0.3
+export const FED_GUN_CHECK = {
+  outside: {
+    R: { down: 0.104, ahead: 0.038, across: -0.047, yaw: 0.659, pitch: 0.084, tube: 1.037 },
+    L: { down: 0.12, ahead: 0.011, across: -0.201, yaw: 0.053, pitch: 0.049, tube: -0.537 },
+  },
+  view: {
+    R: { down: 0.067, ahead: -0.014, across: 0.009, yaw: 0.279, pitch: 0.118, tube: 1.538 },
+    L: { down: -0.014, ahead: 0.127, across: -0.262, yaw: 0.454, pitch: 0.052, tube: -0.272 },
+  },
+} as const
 
 /**
  * Where the gun goes off the shoulder for what is done with it, about the hand on the grip, from where it is shouldered: metres `across` toward the support side, `up` and `ahead`; radians the muzzle turned
@@ -119,4 +137,45 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
   low: { across: 0.011, up: 0.05, ahead: 0.13, yaw: 0.05, pitch: -0.45, roll: 0 },
   drawn: { across: -0.25, up: -0.26, ahead: 0.07, yaw: 0.77, pitch: 1.01, roll: 0.71 },
   struck: { across: 0.21, up: 0.02, ahead: -0.01, yaw: 2.42, pitch: 0.83, roll: 0.96 },
+}
+
+/**
+ * A gun held by a pistol grip as it is looked over, the side of the hand on the grip turned up to the eyes (`own`) and the other one (`far`); `roll` positive with that hand's own side up. The poses of `LONG_GUN_POSES` are of a hand
+ * that comes along the wrist of a stock: with them the wrist of one round a pistol grip is 25 degrees short of the turn, and the fingers stand open beside it. Found by search on the drawn body, men and women, over every gun the hands work: both wrists inside their ranges, that side turned to the eyes, the hands under the mouth, nothing in the trunk or the head.
+ */
+export const GRIP_LOOKS: Record<'under' | 'post' | 'fitted', Record<'outside' | 'view', Record<'own' | 'far', LongGunPose>>> = {
+  // the support hand under the handguard
+  under: {
+    outside: {
+      own: { across: -0.044, up: -0.041, ahead: -0.059, yaw: 0.866, pitch: 0.436, roll: 1.029 },
+      far: { across: -0.044, up: -0.204, ahead: 0.099, yaw: -0.123, pitch: 0.466, roll: -0.773 },
+    },
+    // before its own eyes, which stay on the way ahead: that side of the receiver in the view
+    view: {
+      own: { across: 0.105, up: -0.02, ahead: -0.01, yaw: 0.6, pitch: 0.56, roll: 1.05 },
+      far: { across: 0.096, up: -0.057, ahead: 0.114, yaw: 0.526, pitch: 0.286, roll: -0.253 },
+    },
+  },
+  // the support hand round a grip that hangs: its wrist turns with the gun
+  post: {
+    outside: {
+      own: { across: 0.104, up: 0.035, ahead: -0.083, yaw: 0.551, pitch: 0.629, roll: 1.13 },
+      far: { across: -0.02, up: -0.116, ahead: 0.187, yaw: -0.048, pitch: 0.521, roll: -0.695 },
+    },
+    view: {
+      own: { across: 0.057, up: -0.081, ahead: -0.079, yaw: 0.18, pitch: 0.756, roll: 0.894 },
+      far: { across: 0.007, up: -0.182, ahead: 0.061, yaw: 0.059, pitch: 0.649, roll: -0.432 },
+    },
+  },
+  // round one fitted under a handguard, farther ahead
+  fitted: {
+    outside: {
+      own: { across: 0.065, up: 0.031, ahead: -0.085, yaw: 1.129, pitch: 0.407, roll: 1.124 },
+      far: { across: -0.014, up: -0.158, ahead: 0.126, yaw: 0.078, pitch: 0.227, roll: -0.633 },
+    },
+    view: {
+      own: { across: 0.099, up: -0.022, ahead: -0.085, yaw: 0.907, pitch: 0.755, roll: 0.445 },
+      far: { across: 0.029, up: -0.216, ahead: -0.053, yaw: 0.262, pitch: 0.737, roll: -0.794 },
+    },
+  },
 }

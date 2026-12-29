@@ -108,7 +108,8 @@ const MEAN_UNITS = 5000
  * reload over its own number did more work: a regression CI catches without a clock. A change that does less lowers the number here; one that does more is a decision, not a fix.
  */
 const MEASURED: Readonly<Record<string, Readonly<Record<'first' | 'third', { readonly total: number; readonly max: number }>>>> = {
-  fn_m240b: { first: { total: 450592, max: 4158 }, third: { total: 521716, max: 5227 } },
+  // 2026-12-29: the gun drawn from its photo (the pierced shield over the barrel, the rails of the handguard) in place of the plain boxes, 0.2 ms a frame; within FRAME_UNITS and MEAN_UNITS
+  fn_m240b: { first: { total: 889210, max: 13015 }, third: { total: 963783, max: 6878 } },
   glock_17: { first: { total: 257502, max: 3353 }, third: { total: 283828, max: 3821 } }, // the still parts of a handgun are one mesh (`joinParts`, 102 draws to 40): a finger looks at all of it, where it looked at the part in its reach; the worst frame does less and the ms are the same (0.27)
   remington_870: { first: { total: 33975, max: 2769 }, third: { total: 236137, max: 3944 } }, // +42 (2026-12-10): the support hand slides along the pump (6a0699dad)
 }

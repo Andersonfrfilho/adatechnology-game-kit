@@ -1,3 +1,4 @@
+import { AUTOMATIC_GUNS } from './automatic-guns'
 import { genericWeapons } from './generics'
 import type { Arsenal, WeaponCategory, WeaponDef, WeaponId } from './types'
 
@@ -16,7 +17,7 @@ export interface WeaponMenuEntry {
   readonly maker?: string
   /** The tags of the weapon (`pdw`, `explosive`...), so a search by them finds it. */
   readonly tags?: readonly string[]
-  /** The section it is listed in (its category, or `flame` for a flamethrower filed as a launcher). */
+  /** The section it is listed in (its category, the class of an automatic rifle or machine gun, or `flame` for a flamethrower filed as a launcher). */
   readonly category: string
 }
 
@@ -51,7 +52,7 @@ export const WEAPON_MENU_GROUPS: readonly WeaponMenuGroupDef[] = [
   {
     id: 'firearms',
     name: { en: 'Firearms', 'pt-BR': 'Armas de fogo' },
-    categories: ['pistol', 'revolver', 'smg', 'pdw', 'carbine', 'rifle', 'dmr', 'hunting', 'sniper', 'shotgun', 'machine_gun', 'bow', 'crossbow'],
+    categories: ['pistol', 'revolver', 'smg', 'pdw', 'carbine', 'assault_rifle', 'battle_rifle', 'rifle', 'dmr', 'hunting', 'sniper', 'shotgun', 'light_machine_gun', 'general_machine_gun', 'heavy_machine_gun', 'machine_gun', 'bow', 'crossbow'],
   },
   { id: 'melee', name: { en: 'Melee weapons', 'pt-BR': 'Armas brancas' }, categories: ['melee_blade', 'melee_blunt', 'hand'] },
   { id: 'explosives', name: { en: 'Explosives', 'pt-BR': 'Explosivos' }, categories: ['throwable', 'launcher'] },
@@ -60,10 +61,12 @@ export const WEAPON_MENU_GROUPS: readonly WeaponMenuGroupDef[] = [
 
 const OTHER_GROUP: WeaponMenuGroupDef = { id: 'other', name: { en: 'Other', 'pt-BR': 'Outros' }, categories: [] }
 
-// a flamethrower is filed as a launcher (it is carried like one) but fires a flame: it is listed with the flames; a personal defence weapon (tag `pdw`: the P90, the MP7) has a section of its own
+// a flamethrower is filed as a launcher (it is carried like one) but fires a flame: it is listed with the flames; a personal defence weapon (tag `pdw`: the P90, the MP7) has a section of its own;
+// an automatic rifle or a machine gun is listed by the class its contract gives it, one without a contract by its category
 const sectionOf = (def: WeaponDef): string => {
   if (def.category === 'launcher' && def.action.kind === 'flame') return 'flame'
-  return def.tags?.includes('pdw') ? 'pdw' : def.category
+  if (def.tags?.includes('pdw')) return 'pdw'
+  return AUTOMATIC_GUNS[def.id]?.class ?? def.category
 }
 
 const nameIn = (def: WeaponMenuGroupDef, locale: string): string => def.name[locale] ?? def.name.en ?? def.id

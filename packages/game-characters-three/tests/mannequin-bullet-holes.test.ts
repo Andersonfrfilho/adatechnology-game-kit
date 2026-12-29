@@ -121,6 +121,24 @@ describe('mannequin bullet holes', () => {
     mannequin.dispose()
   })
 
+  it('draws round an entry only a narrow collar and hardly any smear', () => {
+    const mannequin = bodyOf()
+    mannequin.holes.addShot({ hit: fire(mannequin), calibre: CALIBRE })
+    const { fragmentShader } = compile(materialsOf(wounded(mannequin)[0]!)[0]!)
+    expect(fragmentShader).toContain('float reach = isEntry ? radius * 2.00 :')
+    expect(fragmentShader).toContain('edge * (isEntry ? 1.50 : 1.75)')
+    mannequin.dispose()
+  })
+
+  it('gives a hole depth: the normal bends into it, in the skin\'s own shader', () => {
+    const mannequin = bodyOf()
+    mannequin.holes.addShot({ hit: fire(mannequin), calibre: CALIBRE })
+    const { fragmentShader } = compile(materialsOf(wounded(mannequin)[0]!)[0]!)
+    expect(fragmentShader.indexOf('woundDent = min(')).toBeGreaterThan(0)
+    expect(fragmentShader.indexOf('normal = normalize(abs(area) * normal')).toBeGreaterThan(fragmentShader.indexOf('#include <normal_fragment_maps>'))
+    mannequin.dispose()
+  })
+
   it('keeps the cap, the oldest replaced, and clears', () => {
     const mannequin = bodyOf()
     const { anchor } = fire(mannequin)

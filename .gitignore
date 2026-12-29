@@ -25,6 +25,7 @@ examples/urban-test-area/shots/*.png
 examples/vegetation-test-area/shots/*.png
 examples/vehicles-test-area/shots/*.png
 examples/weapons-test-area/shots/*.png
+examples/weapons-test-area/shots/m4a1/
 examples/animals-test-area/shots/sanity.json
 examples/characters-test-area/shots/sanity.json
 examples/urban-test-area/shots/sanity.json

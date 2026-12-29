@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
+import { openMuzzle } from './pistol-barrel'
 import { HALF_WIDTH_92 as HALF, TRACE_92 as T, alongOf, heightOf, sizeOf } from './pistol-92-trace'
 import type { TracePoint } from './pistol-92-trace'
 import { alongBarrel, drawn, outlineSolid, sideOutline } from './pistol-outline'
@@ -100,16 +101,13 @@ export const buildSlide92 = (kit: ModelKit, slide: THREE_NS.Group, parts: ModelP
 
 /** What stays with the frame inside the slide: the barrel with its chamber, open at the muzzle, and the recoil spring's guide rod, bare under the barrel once the slide is back. */
 export const buildBarrel92 = (kit: ModelKit, group: THREE_NS.Object3D, parts: ModelParts, metal: Material): void => {
-  const { M, THREE, cylinderX } = kit
+  const { M, cylinderX } = kit
   const b = T.barrel
   const barrel = kit.pivot(group, 0, heightOf(b.axis), 0)
   parts.barrel = barrel
   const front = alongOf(b.front), rear = alongOf(b.chamberEnd) - 0.002
   const radius = sizeOf(b.radius), bore = sizeOf(b.bore)
-  const profile = [[radius, rear], [radius, front - 0.0008], [radius - 0.0008, front], [bore + 0.0006, front], [bore, front - 0.0008], [bore, front - 0.014]] as const
-  const tube = new THREE.LatheGeometry(profile.map(([across, along]) => new THREE.Vector2(across, along)), 28).rotateZ(-Math.PI / 2)
-  heatify(parts.glow, drawn(kit, barrel, tube, metal, [outlineSolid([rear, -radius], [front, radius], radius)]))
-  cylinderX(barrel, bore + 0.0002, 0.001, M.hole, front - 0.0135, 0, 0, 18)
+  heatify(parts.glow, openMuzzle(kit, barrel, { from: rear, front, y: 0, radius, bore, metal, segments: 28, solids: [outlineSolid([rear, -radius], [front, radius], radius)] }))
   const chamberFrom = alongOf(T.slide.breech) + 0.0003, chamberTo = alongOf(b.chamberEnd)
   const top = heightOf(b.chamberTop) - heightOf(b.axis), foot = heightOf(b.chamberFoot) - heightOf(b.axis)
   kit.roundness = 0.35

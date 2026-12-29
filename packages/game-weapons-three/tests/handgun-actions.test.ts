@@ -5,7 +5,8 @@ import { createArsenal } from '@adatechnology/game-weapons'
 import { buildToolClips } from '../src/animation/clip-set'
 import { PISTOL_RELOAD } from '../src/animation/reload-clips'
 import { lockedSlideOf, strokeOf } from '../src/animation/context'
-import { CYLINDER_RATE, cylinderAngleOf, drawRevolver, revolverView } from '../src/fx/revolver-cylinder'
+import { CYLINDER_RATE, drawRevolver, revolverView } from '../src/fx/revolver-cylinder'
+import { cylinderAngleOf } from '../src/models/cylinder-turn'
 import { feedSourceOf } from '../src/fx/reload-feed'
 import { placeInView } from '../src/fx/view-hold'
 import { MODEL_ENTRIES, buildWeaponModelById } from '../src/models'
@@ -151,17 +152,18 @@ describe('revolver cylinder and hammer', () => {
     for (const def of revolvers) {
       const { model } = clipsOf(def.id)
       const chambers = model.parts.chambers?.length ?? 0
+      const way = model.parts.cylinderWay!
       const turn = (2 * Math.PI) / chambers
       const angleAt = (ammo: number, cocked: boolean): number => {
         drawRevolver(model.parts, revolverView({ chambers, ammo, cocked }), null, 0)
         return model.parts.cylinder?.rotation.x ?? 0
       }
       for (let ammo = chambers; ammo > 0; ammo--) {
-        const step = angleAt(ammo, false) - angleAt(ammo - 1, false)
+        const step = way * (angleAt(ammo - 1, false) - angleAt(ammo, false))
         if (Math.abs(step - turn) > 1e-9) problems.push(`${def.id}: a shot turns ${step}, not ${turn}`)
       }
       if (Math.abs(angleAt(chambers, true) - angleAt(chambers - 1, false)) > 1e-9) problems.push(`${def.id}: a cocked hammer does not bring the next chamber`)
-      if (Math.abs(angleAt(chambers, false) - cylinderAngleOf(chambers, 0)) > 1e-9) problems.push(`${def.id}: the first chamber is not at the barrel at rest`)
+      if (Math.abs(angleAt(chambers, false) - cylinderAngleOf(chambers, 0, way)) > 1e-9) problems.push(`${def.id}: the first chamber is not at the barrel at rest`)
     }
     expect(problems).toEqual([])
   })
@@ -176,7 +178,7 @@ describe('revolver cylinder and hammer', () => {
     expect(eased).toBeLessThan(1)
     for (let frame = 0; frame < (CYLINDER_RATE / 2) * 10; frame++) eased = drawRevolver(model.parts, view, eased, 1 / 60)
     expect(eased).toBe(1)
-    expect(model.parts.cylinder?.rotation.x).toBeCloseTo(cylinderAngleOf(chambers, 1), 9)
+    expect(model.parts.cylinder?.rotation.x).toBeCloseTo(cylinderAngleOf(chambers, 1, model.parts.cylinderWay!), 9)
   })
 })
 

@@ -1,3 +1,4 @@
+import type { HostEvent } from '@adatechnology/game-contracts'
 import { SHIELDS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -161,5 +162,41 @@ describe('the panel of the pistols', () => {
     } finally {
       detach()
     }
+  })
+})
+
+describe('the reload a body plays is the one the rule plans', () => {
+  const seen = (root: THREE.Object3D): { rounds: number; loaders: number } => {
+    const found = { rounds: 0, loaders: 0 }
+    // only what is on the gun or in the hand with it: the spare loaders wait in the pouch all along
+    root.traverseVisible((gun) => {
+      if (gun.name !== 'firearm-in-hand:sw_686') return
+      gun.traverseVisible((object) => {
+        if (object.name === 'revolver-round') found.rounds++
+        if (object.userData['kitOrigin']?.id === 'speed_loader') found.loaders++
+      })
+    })
+    return found
+  }
+  it.each([
+    { kind: 'one_by_one', rounds: 3, expected: { rounds: true, loaders: false } },
+    { kind: 'tactical', rounds: undefined, expected: { rounds: false, loaders: true } },
+  ])('a $kind reload of a revolver', ({ kind, rounds, expected }) => {
+    const { run, rule, tell, wears, detach } = room()
+    tell({ type: 'tool', weapon: 'sw_686' } as HostEvent)
+    run(1)
+    // taken, it is in its holster: the key draws it
+    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyJ', bubbles: true, cancelable: true }))
+    run(3)
+    rule({ ammo: 4, capacity: 7, reloading: true }, { type: 'reload', weapon: 'sw_686', phase: 'start', kind, duration: rounds ? 5.06 : 3.4, ...(rounds ? { rounds } : {}) } as HostEvent)
+    const most = { rounds: false, loaders: false }
+    for (let i = 0; i < 40; i++) {
+      run(0.08)
+      const found = seen(wears()!.root)
+      most.rounds ||= found.rounds > 0
+      most.loaders ||= found.loaders > 0
+    }
+    expect(most).toEqual(expected)
+    detach()
   })
 })

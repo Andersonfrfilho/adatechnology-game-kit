@@ -1,5 +1,6 @@
 /**
- * The double-action revolvers of the catalogue as traced off side photographs of real ones (Wikimedia Commons), muzzle to +x. A `RevolverTrace` is in pixels of its picture; `traceFor`
+ * The double-action revolvers of the catalogue as traced off side photographs of real ones (Wikimedia Commons), muzzle to +x. The pictures of the 686 and the Python were not recorded when they
+ * were traced and were not found again (spec 032, T6.1); the Model 29's are named on its traces. The 82 is drawn off the 686's (T6.3, put off by the owner). A `RevolverTrace` is in pixels of its picture; `traceFor`
  * brings it to metres: x from the rear of the grip, y from the height of the bore. The frame is a C open to the front, where the crane that carries the cylinder closes it.
  */
 export type TracePoint = readonly [number, number]
@@ -48,7 +49,10 @@ export const SWING_OUT_FRAME: RevolverTrace = {
   barrel: { front: 866 },
 }
 
-/** The Colt of 1955 off a picture of its left side, turned over. */
+/**
+ * The Colt of 1955 off a picture of its left side, turned over. Origin not recorded: `Colt Python.JPG` of Wikimedia Commons (M62, CC BY-SA 3.0) matches the guard and the trigger but its top strap,
+ * window and grip foot are up to 40 px off this trace, so it is not taken as the source (spec 032, T6.1).
+ */
 export const PYTHON_FRAME: RevolverTrace = {
   pixel: 0.1626e-3,
   bore: 178,
@@ -69,6 +73,30 @@ export const PYTHON_FRAME: RevolverTrace = {
   barrel: { front: 900 },
 }
 
+/**
+ * The large frame, short lug (the Model 29): `File:Smith & Wesson Model 629-2.jpg` of Wikimedia Commons, by Hmaag, CC0 (1024x600; the stainless of the same frame), its left side turned over
+ * and enlarged twice. The barrel's radius, rib and lug (`revolver.ts`) come off the picture of the grip (`LARGE_GRIP`).
+ */
+export const LARGE_FRAME: RevolverTrace = {
+  pixel: 0.17e-3,
+  bore: 268,
+  frame: [
+    [641, 192], [1016, 192], [1016, 203], [1100, 203], [1100, 356], [987, 356], [987, 226], [710, 226], [710, 488], [1061, 488], [1064, 545], [991, 553], [966, 559], [941, 573], [921, 589], [902, 570], [860, 551], [793, 543], [738, 553], [693, 570],
+    [663, 592], [641, 604], [604, 598], [571, 587], [527, 564], [471, 509], [421, 464], [385, 420], [382, 398], [402, 391], [460, 380], [510, 359], [554, 334], [593, 295], [621, 253], [638, 217],
+  ],
+  crane: [[988, 357], [1100, 357], [1096, 423], [1082, 459], [1067, 476], [1061, 488], [988, 488]],
+  window: { rear: 710, top: 226, front: 987, foot: 488 },
+  cylinder: { rear: 713, front: 984, axis: 357, radius: 128 },
+  shield: { rear: 669, front: 711, radius: 100 },
+  guard: { line: [[907, 567], [916, 592], [921, 626], [913, 662], [893, 695], [857, 720], [804, 739], [749, 745], [707, 737], [674, 709], [657, 673], [652, 637], [653, 603], [663, 578]], band: 16 },
+  trigger: { line: [[761, 553], [768, 587], [761, 620], [764, 652], [778, 680], [802, 699], [832, 710]], band: 22 },
+  hammer: { axis: [585, 356], outline: [[446, 253], [466, 249], [496, 251], [527, 263], [546, 284], [567, 282], [581, 256], [598, 226], [631, 230], [632, 251], [619, 273], [604, 309], [613, 364], [593, 381], [560, 378], [552, 353], [560, 334], [537, 328], [543, 312], [537, 289], [521, 277], [493, 266], [452, 269]] },
+  latch: { at: [571, 413], long: 104, high: 66 },
+  rearSight: 641,
+  strap: 192,
+  barrel: { front: 1100 },
+}
+
 /** The grips: outlines in metres from the frame's tang (the corner over the web of the hand), y up. */
 export interface GripTrace { readonly outline: Points; readonly half: number; readonly round: number; readonly screw?: TracePoint; readonly medallion?: TracePoint; readonly panel?: Points }
 const gripOf = (pixel: number, tang: TracePoint, trace: { readonly outline: Points; readonly half: number; readonly round: number; readonly screw?: TracePoint; readonly medallion?: TracePoint; readonly panel?: Points }): GripTrace => {
@@ -76,12 +104,17 @@ const gripOf = (pixel: number, tang: TracePoint, trace: { readonly outline: Poin
   const { screw, medallion, panel } = trace
   return { ...trace, outline: trace.outline.map(at), ...(screw ? { screw: at(screw) } : {}), ...(medallion ? { medallion: at(medallion) } : {}), ...(panel ? { panel: panel.map(at) } : {}) }
 }
-export const TANG: Readonly<Record<'swing' | 'python', TracePoint>> = { swing: [280, 263], python: [316, 293] }
+export const TANG: Readonly<Record<'swing' | 'python' | 'large', TracePoint>> = { swing: [280, 263], python: [316, 293], large: [382, 398] }
 
 /** Rubber with the places of three fingers. */
 export const RUBBER_GRIP = gripOf(0.17135e-3, TANG.swing, {
   outline: [[292, 276], [345, 268], [398, 266], [388, 320], [393, 372], [420, 414], [460, 429], [505, 433], [522, 452], [530, 520], [538, 574], [510, 582], [470, 573], [430, 566], [397, 588], [384, 625], [389, 665], [406, 692], [372, 710], [359, 736], [372, 770], [394, 806], [354, 828], [345, 860], [320, 890], [250, 912], [180, 924], [100, 918], [50, 900], [34, 880], [60, 800], [95, 690], [112, 640], [150, 552], [200, 470], [254, 404], [284, 335]],
   half: 0.0165, round: 0.006,
+})
+/** The target stocks of walnut of the Model 29: `File:S&W Model 29-2.png` of Wikimedia Commons, by Mike Cumpston, public domain (620x350), its left side turned over and enlarged twice. */
+export const LARGE_GRIP = gripOf(0.297e-3, [188, 234], {
+  outline: [[189, 235], [215, 238], [239, 252], [266, 272], [291, 292], [311, 320], [321, 345], [326, 369], [322, 380], [300, 375], [279, 380], [264, 398], [252, 420], [248, 448], [245, 480], [244, 515], [246, 550], [252, 572], [252, 591], [200, 598], [125, 602], [48, 600], [50, 575], [65, 525], [80, 470], [96, 430], [115, 400], [135, 360], [155, 320], [170, 300], [178, 270], [181, 245]],
+  half: 0.0172, round: 0.0055, screw: [150, 445], panel: [[161, 350], [174, 351], [195, 368], [235, 382], [239, 402], [221, 445], [212, 510], [210, 555], [199, 561], [88, 564], [75, 555], [75, 541], [100, 465], [116, 425], [136, 389]],
 })
 /** The target stocks of walnut: a flared foot, chequered panels. */
 export const TARGET_GRIP = gripOf(0.19e-3, [262, 100], {
