@@ -15,7 +15,7 @@ const TOUCH = 0.0002
 /** Every place some accessory of the catalogue takes: a mount listed by hand left the stock swaps of the 870 unchecked. */
 const MOUNTS: readonly MountKind[] = [...new Set([...catalogue.values()].flatMap((def) => def.mounts))]
 /** How many accessory and mount pairs each gun takes: the pumps take the forend with a grip too, and the 870 its four stocks. */
-const TAKES: Readonly<Record<string, number>> = { remington_870: 18, mossberg_500: 14, mossberg_590: 14, cbc_pump_military_3_0: 13 }
+const TAKES: Readonly<Record<string, number>> = { remington_870: 20, mossberg_500: 16, mossberg_590: 16, cbc_pump_military_3_0: 15 }
 const fitsOf = (weapon: string) => [...catalogue.keys()].flatMap((id) => MOUNTS.filter((mount) => arsenal.canFit(weapon, id, { fitted: [], mount }).ok).map((mount) => [id, mount] as const))
 
 /** The solid meshes drawn under `from`: a laser's beam and dot are light, not parts. */

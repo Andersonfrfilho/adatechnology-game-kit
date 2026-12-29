@@ -4,6 +4,7 @@ import { buildBipodModel } from './bipod'
 import { buildForegrip } from './foregrip'
 import { buildForendGripShells } from './forend-grip-shells'
 import { buildHandgunDot, buildHandgunLaser, buildHandgunLight, buildHandgunSuppressor } from './handgun-parts'
+import { buildAimingLaser, buildAngledGrip, buildGripBipod, buildSwitchableScope } from './carbine-parts'
 import { buildLaser } from './laser'
 import { buildLight } from './light'
 import { buildDrumMagazine, buildDualCoupler, buildExtendedMagazine } from './magazine'
@@ -33,6 +34,10 @@ export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   oil_filter_suppressor: buildSuppressor,
   integral_suppressor: buildSuppressor,
   vertical_grip: buildForegrip,
+  angled_grip: buildAngledGrip,
+  grip_bipod: buildGripBipod,
+  switchable_scope_1_4x: buildSwitchableScope,
+  aiming_laser: buildAimingLaser,
   forend_grip_shells: buildForendGripShells,
   weapon_light: buildLight,
   laser_sight: buildLaser,

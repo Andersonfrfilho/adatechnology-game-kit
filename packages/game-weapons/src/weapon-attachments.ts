@@ -1,5 +1,5 @@
 import type { AttachmentDef, AttachmentId, FittedAttachment, MountKind, StockState, WeaponSnapshot } from './attachment-types'
-import { isSwitched, resolveLoadout } from './attachment-effects'
+import { isToggled, resolveLoadout } from './attachment-effects'
 import type { Loadout } from './attachment-effects'
 import { canFit, canInstallWith } from './attachments'
 import type { CanFit } from './attachments'
@@ -87,6 +87,8 @@ export abstract class WeaponAttachments extends WeaponCommands {
   protected applyLoad(): void {
     this.load = this.resolve()
     this.action = this.load.action
+    // counted one by one, it holds what the magazine in it holds
+    if (this.belt) return
     const capacity = this.action.kind === 'firearm' ? this.action.magazine : this._capacity
     if (capacity === this._capacity) return
     this._capacity = capacity
@@ -175,6 +177,8 @@ export abstract class WeaponAttachments extends WeaponCommands {
   }
 
   private applySnapshot(snapshot: WeaponSnapshot): void {
+    this.inGun = snapshot.magazine ?? null
+    if (this.inGun) this._capacity = this.inGun.capacity
     this._ammo = Math.min(snapshot.ammo, this.roomFor(snapshot.ammo))
     this.reserve = snapshot.reserve
     this.mode = snapshot.mode
@@ -247,8 +251,10 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const index = this.fitted.findIndex((part) => part.id === id)
     const def = this.catalogue.get(id)
     const part = this.fitted[index]
-    if (!part || !def || !isSwitched(def)) return null
+    if (!part || !def || !isToggled(def)) return null
     const on = part.on !== true
+    // legs come out only over something to stand on
+    if (on && def.legs && !this.supportedStance) return null
     this.fitted[index] = { ...part, on }
     this.emit({ type: 'toggle', id, on, at: this.clock })
     this.applyLoad()
@@ -286,7 +292,17 @@ export abstract class WeaponAttachments extends WeaponCommands {
     this.supportedStance = supported
     this.dualStance = dual
     this.loneStance = lone
+    if (!supported) this.foldLegs()
     this.applyLoad()
+  }
+
+  /** The legs go back in when what they stood on is gone. */
+  private foldLegs(): void {
+    this.fitted.forEach((part, index) => {
+      if (part.on !== true || !this.catalogue.get(part.id)?.legs) return
+      this.fitted[index] = { ...part, on: false }
+      this.emit({ type: 'toggle', id: part.id, on: false, at: this.clock })
+    })
   }
 
   snapshot(): WeaponSnapshot {
@@ -302,6 +318,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
       ammoQuality: this._ammoQuality.id,
       ...(this._ammoKind !== undefined ? { ammoKind: this._ammoKind } : {}),
       ...(this._unchambered ? { unchambered: true } : {}),
+      ...(this.magazine ? { magazine: this.magazine } : {}),
       ...(launcher ? { underbarrel: launcher } : {}),
     }
   }

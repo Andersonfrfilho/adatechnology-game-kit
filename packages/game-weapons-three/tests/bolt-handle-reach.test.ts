@@ -10,11 +10,10 @@ import { holdOfModel } from '../src/fx/hand-hold'
 
 const WITHIN = { ahead: { min: 0.02, max: 0.08 } } as const
 
-// Only a bolt action is worked by the shooting hand: the cocking handle of a self-loader (the AA-12's, on top, that stays still with the shot) has the same part name and is not one.
-const BOLT_ACTIONS: ReadonlySet<string> = new Set(['bolt', 'boltmag'])
+// a bolt action only: the charging handle of an automatic is worked by the other hand, wherever its gun has it
 const ids = Object.keys(MODEL_ENTRIES).filter((id) => {
   const parts = buildWeaponModelById(THREE, id)?.parts
-  return parts?.boltHandle !== undefined && BOLT_ACTIONS.has(parts.family)
+  return parts?.boltHandle !== undefined && (parts.family === 'bolt' || parts.family === 'boltmag')
 })
 
 describe('a bolt handle is where the shooting hand works it', () => {

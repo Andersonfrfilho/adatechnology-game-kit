@@ -1,7 +1,7 @@
 {
  "hk_mp5sd3": {
-  "hash": "bb04069b",
-  "objects": 60
+  "hash": "1e6c09f4",
+  "objects": 45
  },
  "fn_parafal": {
   "hash": "d1b78ab1",
@@ -20,8 +20,8 @@
   "objects": 38
  },
  "hk_mp5k": {
-  "hash": "7cc7101c",
-  "objects": 45
+  "hash": "ca72ee8",
+  "objects": 44
  },
  "hk_ump9": {
   "hash": "ba7febb4",
@@ -48,28 +48,28 @@
   "objects": 126
  },
  "fn_m249": {
-  "hash": "b1146be8",
-  "objects": 78
+  "hash": "7d4753fc",
+  "objects": 55
  },
  "fn_minimi_para": {
-  "hash": "81892f09",
-  "objects": 79
+  "hash": "c7fdcc21",
+  "objects": 89
  },
  "fn_mag": {
-  "hash": "84938593",
-  "objects": 82
+  "hash": "bbb64fe3",
+  "objects": 60
  },
  "rpk": {
-  "hash": "8c6fd117",
-  "objects": 70
+  "hash": "2a91620",
+  "objects": 59
  },
  "sig_mpx": {
   "hash": "4db55288",
   "objects": 128
  },
  "mg3": {
-  "hash": "f5297d56",
-  "objects": 78
+  "hash": "8343a3",
+  "objects": 96
  },
  "pp19_bizon": {
   "hash": "12cc12c4",

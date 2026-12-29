@@ -55,6 +55,9 @@ const OPEN_SIGHTS: ReadonlySet<string> = new Set(['rpg_7', 'at4'])
 const OPEN_BORES: ReadonlySet<string> = new Set(['boito_double_barrel', 'browning_m2', 'm2_flamethrower', 'improvised_flamethrower'])
 const Z_FIGHTING_CARTRIDGE_FIXES: ReadonlySet<string> = new Set(['22lr', '38spl', '357mag', '44mag', '12ga_00buck', '30_30', '7_62x54r'])
 
+// The MP5A3 is drawn by its own builder (`smg-mp5.ts`) at the length of its operator's manual (spec 033, facts with their sources), not the 700 mm of the team page.
+const REMEASURED: Readonly<Record<string, number>> = { hk_mp5a3: 660 }
+
 type Recorded = { type: string; data: { index: number; name: string; caliber?: string; length?: number; barrel?: number } }
 
 describe('Galeria 3D do Arsenal: weapon models', () => {
@@ -65,7 +68,7 @@ describe('Galeria 3D do Arsenal: weapon models', () => {
     const id = ids[data.index] as string
     if (OWNER_DEVIATIONS.has(id) || Z_FIGHTING_FIXES.has(id) || SIGHTS_SEATED.has(id) || OPEN_SIGHTS.has(id) || OPEN_BORES.has(id)) continue
     it(`${data.name} (${id}) is the same model node by node: shapes, colours, transforms`, () => {
-      expect(MODEL_ENTRIES[id]).toMatchObject({ caliber: data.caliber, length: data.length, barrel: data.barrel })
+      expect(MODEL_ENTRIES[id]).toMatchObject({ caliber: data.caliber, length: REMEASURED[id] ?? data.length, barrel: data.barrel })
       const label = `weapon_${String(data.index).padStart(2, '0')}`
       const sdk = createGoldenRecord({ name: golden.name, seed: golden.seed, events: golden.events, scenes: { [label]: sceneOf(id) }, hashOptions: { ignoreNames: true } })
       assertMatchesGolden({ ...golden, scenes: { [label]: golden.scenes[label] as GoldenRecord['scenes'][string] } }, sdk)
@@ -79,7 +82,7 @@ describe('Galeria 3D do Arsenal: weapon models', () => {
       .filter((event) => event.type === 'weapon')
       .forEach(({ data }) => {
         const id = ids[data.index] as string
-        expect(MODEL_ENTRIES[id]).toMatchObject({ caliber: data.caliber, length: data.length, barrel: data.barrel })
+        expect(MODEL_ENTRIES[id]).toMatchObject({ caliber: data.caliber, length: REMEASURED[id] ?? data.length, barrel: data.barrel })
         if (OWNER_DEVIATIONS.has(id) || Z_FIGHTING_FIXES.has(id) || SIGHTS_SEATED.has(id) || OPEN_SIGHTS.has(id) || OPEN_BORES.has(id)) return
         const snapshot = snapshotScene(sceneOf(id), { ignoreNames: true })
         const expected = recorded.scenes[`weapon_${String(data.index).padStart(2, '0')}`]

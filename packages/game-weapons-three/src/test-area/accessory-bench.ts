@@ -11,10 +11,11 @@ import type { AccessoryText } from './accessory-text'
 /** The places of a weapon the bench offers accessories for, in the order the panel lists them. */
 export const ACCESSORY_MOUNTS: readonly MountKind[] = ['muzzle', 'rail_top', 'rail_left', 'rail_right', 'rail_bottom', 'underbarrel', 'magazine', 'feed', 'sling', 'barrel', 'stock']
 /** Keys of the accessories. V (the stock) is the room's kick when the weapon has no stock that moves; the others are free in the room. */
-export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', dot: 'Period', stock: 'KeyV', underbarrel: 'KeyU', menu: 'KeyT' } as const
+export const ACCESSORY_KEYS = { light: 'KeyL', laser: 'KeyK', dot: 'Period', legs: 'Semicolon', stock: 'KeyV', underbarrel: 'KeyU', menu: 'KeyT' } as const
 const MENU_KEY = 'T'
 /** What the keys are called on the menu. */
-const SWITCH_KEYS = { light: 'L', laser: 'K', dot: '.' } as const
+const SWITCH_KEYS = { light: 'L', laser: 'K', dot: '.', legs: ';' } as const
+type SwitchKind = keyof typeof SWITCH_KEYS
 const FIT_PREFIX = 'fit_'
 const NONE = 'none'
 /** A line of the menu: a part on one of the mounts it goes on (a light on two rails is two lines). */
@@ -22,7 +23,7 @@ type ListedItem = AccessoryMenuItem & { readonly attachment: string; readonly mo
 /** The category of the menu by the kind of the part; any other kind is among the others. */
 const GROUP_OF: Readonly<Partial<Record<AttachmentKind, AccessoryGroup>>> = { optic: 'sights', barrel: 'barrel', stock: 'stock', suppressor: 'muzzle', muzzle_device: 'muzzle', light: 'beams', laser: 'beams' }
 export const SUPPORTED_CONTROL_ID = 'supported_stance'
-const ACTION_IDS = { light: 'toggle_light', laser: 'toggle_laser', dot: 'toggle_dot', stock: 'toggle_stock', underbarrel: 'switch_underbarrel' } as const
+const ACTION_IDS = { light: 'toggle_light', laser: 'toggle_laser', dot: 'toggle_dot', legs: 'toggle_legs', stock: 'toggle_stock', underbarrel: 'switch_underbarrel' } as const
 const SECONDARY_BUTTON = 2
 const TEXT_FIELDS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
 
@@ -165,7 +166,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
       const others = fittedOf(tool.attachments).filter((part) => part.mount !== mount)
       if (has && !isFixed) for (const { id } of arsenal.attachments.values()) if (id === here?.id || arsenal.canFit(tool.weapon, id, { fitted: others, mount }).ok) {
         const name = nameOf(id)
-        const turns = (['light', 'laser', 'dot'] as const).find((kind) => isKind(id, kind))
+        const turns = (Object.keys(SWITCH_KEYS) as SwitchKind[]).find((kind) => isKind(id, kind))
         found.push({ id: `${mount}/${id}`, attachment: id, name, place: text.mounts[mount] ?? mount, group: GROUP_OF[arsenal.attachments.get(id)!.kind] ?? 'other', on: here?.id === id, mount, ...(turns ? { key: SWITCH_KEYS[turns] } : {}) })
       }
       bench?.patch(`${FIT_PREFIX}${mount}`, { hidden: !has, disabled: isFixed, options: choices, ...(pending.has(mount) ? {} : { value: here?.id ?? NONE }) })
@@ -195,18 +196,20 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     }
   }
 
-  const isKind = (id: string, kind: 'light' | 'laser' | 'dot'): boolean => {
+  const isKind = (id: string, kind: SwitchKind): boolean => {
     const def = arsenal.attachments.get(id)
+    if (kind === 'legs') return def?.legs !== undefined
     return kind === 'dot' ? def?.optic?.switched === true : def?.kind === kind
   }
-  const hasKind = (kind: 'light' | 'laser' | 'dot'): boolean => (host.tool().attachments ?? []).some(({ id }) => isKind(id, kind))
+  const hasKind = (kind: SwitchKind): boolean => (host.tool().attachments ?? []).some(({ id }) => isKind(id, kind))
   const hasLauncher = (): boolean => (host.tool().attachments ?? []).some((part) => arsenal.attachments.get(part.id)?.launcher !== undefined)
 
-  const toggleKind = (kind: 'light' | 'laser' | 'dot'): void => {
+  const toggleKind = (kind: SwitchKind): void => {
     const part = (host.tool().attachments ?? []).find(({ id }) => isKind(id, kind))
-    if (!part) return tell(kind === 'light' ? text.noLight : kind === 'laser' ? text.noLaser : text.noDot)
+    if (!part) return tell({ light: text.noLight, laser: text.noLaser, dot: text.noDot, legs: text.noLegs }[kind])
     const result = host.command?.({ type: 'toggle', attachment: part.id })
     const now = (host.tool().attachments ?? []).find(({ id }) => id === part.id)
+    if (kind === 'legs' && part.on !== true && now?.on !== true) return tell(text.legsNeedRest, { attachment: part.id })
     if (result?.ok) tell(fillText(now?.on === false ? text.switchedOff : text.switchedOn, { attachment: nameOf(part.id) }), { attachment: part.id })
   }
 
@@ -230,6 +233,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     if (id === ACTION_IDS.light) toggleKind('light')
     else if (id === ACTION_IDS.laser) toggleKind('laser')
     else if (id === ACTION_IDS.dot) toggleKind('dot')
+    else if (id === ACTION_IDS.legs) toggleKind('legs')
     else if (id === ACTION_IDS.stock) {
       if (!toggleStock()) tell(text.noStock)
     } else if (id === ACTION_IDS.underbarrel) switchUnderbarrel()
@@ -283,6 +287,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
       : event.code === ACCESSORY_KEYS.light ? hasKind('light') && act(ACTION_IDS.light)
       : event.code === ACCESSORY_KEYS.laser ? hasKind('laser') && act(ACTION_IDS.laser)
       : event.code === ACCESSORY_KEYS.dot ? hasKind('dot') && act(ACTION_IDS.dot)
+      : event.code === ACCESSORY_KEYS.legs ? hasKind('legs') && act(ACTION_IDS.legs)
       : event.code === ACCESSORY_KEYS.underbarrel ? hasLauncher() && act(ACTION_IDS.underbarrel)
       : event.code === ACCESSORY_KEYS.stock && toggleStock()
     if (!handled) return
