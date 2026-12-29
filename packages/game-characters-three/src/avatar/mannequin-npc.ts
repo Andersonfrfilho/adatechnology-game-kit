@@ -400,7 +400,8 @@ export type HurtHand = {
   /**
    * Takes the arm of the side of `place` in `pose` (the body as it is drawn, `posed` its posed skeleton, filled here) to the place carried by its joint, eased in by `w`; `rest` is what the arm
    * is held near. Answers the distance of the hand from the place (metres). A solve that stops more than `SEED_ABOVE` short, from a hanging arm that cannot get round the trunk, is made again from `seed` (the
-   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays: the arm goes over to it in `SWITCH_SECONDS` of `dt`, not in a frame.
+   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays. With `dt`, the seconds of the frame, an arm that finds another way
+   * round goes over to it in `SWITCH_SECONDS`, not in the frame (the distance answered is of where it goes).
    */
   reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number, seed?: Float64Array | null, dt?: number): number
   /** Forgets the last solve (a new blow). */
@@ -442,6 +443,8 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
   let laid: Float64Array | null = null
   let off: Float64Array | null = null
   let switched = 0
+  /** The arm all of these are of. */
+  let side: 'L' | 'R' | null = null
   const ref = (id: string): [number, number, number] => {
     const j = skeleton.index.get(id)!
     return [skeleton.reference[j * 3]!, skeleton.reference[j * 3 + 1]!, skeleton.reference[j * 3 + 2]!]
@@ -504,7 +507,11 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
     reset: () => {
       solved = laid = off = null
     },
-    reach(pose, posed, rest, place, w, seed, dt = 1 / 60) {
+    reach(pose, posed, rest, place, w, seed, dt) {
+      if (place.side !== side) {
+        solved = laid = off = null
+        side = place.side
+      }
       let solver = solvers[place.side]
       if (!solver) {
         const side = place.side
@@ -570,18 +577,18 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
         if (again < miss) miss = again
         else slots.forEach((slot, i) => (pose[slot] = kept[i]!))
       }
-      if (solved && laid && slots.some((slot, i) => Math.abs(pose[slot]! - solved![i]!) > SWITCH_OVER * Math.max(1, dt * 60))) {
+      if (dt !== undefined && solved && laid && slots.some((slot, i) => Math.abs(pose[slot]! - solved![i]!) > SWITCH_OVER * Math.max(1, dt * 60))) {
         off = laid.map((angle, i) => angle - pose[slots[i]!]!)
         switched = 0
       }
       solved = Float64Array.from(slots.map((slot) => pose[slot]!))
-      switched += dt
+      switched += dt ?? 0
       if (off && switched < SWITCH_SECONDS) {
         const u = switched / SWITCH_SECONDS
         const left = 1 - u * u * (3 - 2 * u)
         slots.forEach((slot, i) => (pose[slot] = pose[slot]! + off![i]! * left))
       } else off = null
-      laid = Float64Array.from(slots.map((slot) => pose[slot]!))
+      if (dt !== undefined) laid = Float64Array.from(slots.map((slot) => pose[slot]!))
       return miss
     },
   }
