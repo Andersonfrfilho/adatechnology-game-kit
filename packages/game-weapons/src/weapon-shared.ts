@@ -48,7 +48,7 @@ export interface WeaponStateInit {
 /** Something that happens at a later time of the weapon clock. */
 export interface Scheduled {
   readonly at: number
-  readonly tag?: 'reload'
+  readonly tag?: 'reload' | 'pull'
   readonly event?: WeaponEvent
   readonly apply?: () => void
 }

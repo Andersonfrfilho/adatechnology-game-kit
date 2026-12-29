@@ -3,7 +3,7 @@ import type { PhysicsWorld } from '@adatechnology/game-physics'
 import { skeleton } from '@adatechnology/game-characters'
 import { describe, expect, it, vi } from 'vitest'
 
-import { BALANCE, CELL, FALL_SIDE, createAgentBodies, createCrowd, createNavGrid } from '../../src'
+import { BALANCE, BALANCE_DEFAULTS, CELL, FALL_SIDE, createAgentBodies, createCrowd, createNavGrid } from '../../src'
 import type { Crowd, NavGrid } from '../../src'
 import { STEP, packWithBalance, physicsOptions } from './scenes'
 
@@ -31,7 +31,7 @@ describe('an agent that has risen', () => {
       const i = rising(crowd, side, 3, -5, yaw)
       crowd.update(STEP, CONTEXT)
       const { store } = crowd
-      const exit = skeleton.KNOCKOUT_RISE_EXITS[side]
+      const exit = BALANCE_DEFAULTS.getUpExits[side]
       expect(store.balance[i]).toBe(BALANCE.STANDING)
       expect(store.x[i]).toBeCloseTo(3 + Math.cos(yaw) * exit.x + Math.sin(yaw) * exit.z, 5)
       expect(store.z[i]).toBeCloseTo(-5 - Math.sin(yaw) * exit.x + Math.cos(yaw) * exit.z, 5)

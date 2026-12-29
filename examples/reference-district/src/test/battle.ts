@@ -145,11 +145,12 @@ export function startBattle(district: District, plan: BattlePlan = BATTLE_PLAN, 
   const tracerFrom = new THREE.Vector3()
   /** Rounds the player fired since its gun was last drawn (the kick of its body). */
   let playerFired = 0
+  const bodyVolumes = (i: number) => horde.crowd.pack.types[horde.crowd.store.type[i]!]!.traits?.limbCombat ? horde.renderer.bodyVolumes(i) : undefined
   const shoot = (survivor: Survivor<Shot>, shot: Shot): void => {
     rounds++
     energyOf.set(survivor.id, shot.energy)
     if (survivor.id === PLAYER_ID) playerFired++
-    const hit = shootThrough(horde.crowd, world.destruction.world, shot, { groundAt, source: 'player' })
+    const hit = shootThrough(horde.crowd, world.destruction.world, shot, { groundAt, bodyVolumes, source: 'player' })
     if (hit) {
       hits++
       world.effects.play(bloodOf(hit, shot))

@@ -339,7 +339,7 @@ export type HostEvent =
   /** The trigger was pulled, the round was spent and nothing left the tool (a dud cartridge): no projectile, no recoil. */
   | { type: 'misfire'; weapon: string; hand?: ToolHand }
   /** `kind` is how the rule reloads (`tactical`, `empty`, `one_by_one`); `duration` the seconds of the whole reload, on `start`. */
-  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; hand?: ToolHand }
+  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number; hand?: ToolHand }
   | { type: 'empty'; weapon: string; hand?: ToolHand }
   | { type: 'mode'; weapon: string; mode: string; hand?: ToolHand }
   | { type: 'fault'; weapon: string; fault: string; hand?: ToolHand }
@@ -444,6 +444,8 @@ export interface HostTool {
   hands?: 1 | 2
   /** How far a throw is wound up or a bow drawn while its button is held, 0..1 (hold to charge): the body shows it. Absent when nothing is charging. */
   charge?: number
+  /** How far a double-action pull has gone, 0..1 at the shot (a revolver turns its cylinder and draws its hammer back by it); absent with none on its way. */
+  pulling?: number
   /**
    * The tool in the left hand when the player holds one in each (a pistol in each hand): its own rounds, reload and state. Absent with one tool, which is in the right hand. A tool
    * in each hand is held out, never brought to the eye: the second button pulls the left one's trigger instead.
@@ -467,6 +469,8 @@ export type ToolCommand =
   | { readonly type: 'underbarrel'; readonly on: boolean }
   /** The action was worked by hand: the round in the chamber left the tool. */
   | { readonly type: 'rack' }
+  /** The bolt was left behind by hand, in the notch of its handle (true), or let go home from there (false). */
+  | { readonly type: 'hold_open'; readonly on: boolean }
   | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean; /** How far off the aim an arm that shakes sends the rounds, degrees. */ readonly unsteadyDeg?: number; /** Whose tool; default the right hand's. */ readonly hand?: ToolHand }
   /** The hand lets go of its tool: a reload under way stops where it got to. */
   | { readonly type: 'let_go'; readonly hand?: ToolHand }
@@ -682,6 +686,8 @@ export interface ModuleHost {
    * ones taken later start that way. A host applies the ids it knows and ignores the rest. The test room knows `condition` (how worn the tools are) and `ammo_quality` (how good what they load is).
    */
   configureTool?(settings: Readonly<Record<string, string>>): void
+  /** A paving the module laid on the ground (a sidewalk's slabs): its height at (x, z), 0 where none stands. The scorch and dirt marks lie on it. Returns how to take it away. */
+  addPaving?(height: (x: number, z: number) => number): () => void
   /**
    * Adds a place the walking player cannot enter: `blocked(x, z, radius)` answers for a disc of the player's `radius` centred on the world point (x, z). A module with walls of its own (a house) uses it so the
    * player stops at them; the function is asked on every step, so it may follow a door that opens. Returns the function that takes it away. A host without a walking player leaves it out.

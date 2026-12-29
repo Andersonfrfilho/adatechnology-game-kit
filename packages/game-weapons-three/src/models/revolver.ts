@@ -8,7 +8,7 @@ import { buildBand } from './pistol-guard'
 import { alongBarrel, drawn, outlineSolid, sideOutline } from './pistol-outline'
 import type { OutlineSolid } from './pistol-outline'
 import { buildIronSights } from './pistol-sights'
-import { PYTHON_FRAME, PYTHON_GRIP, RUBBER_GRIP, SWING_OUT_FRAME, TANG, TARGET_GRIP, grown } from './revolver-trace'
+import { LARGE_FRAME, LARGE_GRIP, PYTHON_FRAME, PYTHON_GRIP, RUBBER_GRIP, SWING_OUT_FRAME, TANG, TARGET_GRIP, grown } from './revolver-trace'
 import type { GripTrace, RevolverTrace, TracePoint } from './revolver-trace'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -28,7 +28,7 @@ interface RevolverDesign { readonly trace: RevolverTrace; readonly tang: TracePo
 /** Cylinder diameters, from the makers' frames: 39.6 mm the 686's, 43.4 the Model 29's, 37.2 the 82's, 39.4 the Python's. */
 const DESIGNS: Readonly<Record<string, RevolverDesign>> = {
   '686': { trace: SWING_OUT_FRAME, tang: TANG.swing, grow: 1, grip: RUBBER_GRIP, chambers: 7, barrel: { radius: 0.0092, rib: 0.0127, lug: 'full', under: 0.0182 } },
-  '29': { trace: SWING_OUT_FRAME, tang: TANG.swing, grow: 1.09, grip: TARGET_GRIP, chambers: 6, barrel: { radius: 0.0098, rib: 0.0137, lug: 'short', under: 0.0196 } },
+  '29': { trace: LARGE_FRAME, tang: TANG.large, grow: 1, grip: LARGE_GRIP, chambers: 6, barrel: { radius: 0.0095, rib: 0.0125, lug: 'short', under: 0.022 } },
   '82': { trace: SWING_OUT_FRAME, tang: TANG.swing, grow: 0.94, grip: TARGET_GRIP, chambers: 6, barrel: { radius: 0.0094, rib: 0.0119, lug: 'none', under: 0 } },
   python: { trace: PYTHON_FRAME, tang: TANG.python, grow: 1, grip: PYTHON_GRIP, chambers: 6, barrel: { radius: 0.0096, rib: 0.0137, lug: 'full', under: 0.0194, vents: true } },
 }
@@ -106,7 +106,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const rodEnd = Math.min(axisX + radius + 0.052, front + barrel * 0.94)
   buildCylinder(kit, {
     key, crane, at: [0, CRANE.under, CRANE.left], radius, length: (trace.cylinder.front - trace.cylinder.rear) * trace.pixel * grow, chambers: options.chambers ?? design.chambers,
-    ring: BORE - axisY, caliber: options.cal, metal: bright, rod: rodEnd - axisX - 0.003,
+    ring: BORE - axisY, caliber: options.cal, metal: bright, rod: rodEnd - axisX - 0.003, contract: options.cylinder,
   }, parts)
 
   const muzzle = front + barrel
@@ -136,8 +136,7 @@ export function buildRevolver(kit: ModelKit, options: ModelOptions): BuiltModel 
   const [lx, ly] = place(trace.latch.at)
   const latch = kit.pivot(group, lx, ly, -HALF.frame)
   parts.latch = latch
-  // pushed ahead on a Smith & Wesson, drawn back on a Colt
-  parts.latchWay = name === 'python' ? -1 : 1
+  parts.latchWay = options.cylinder?.latch === 'pull' ? -1 : 1
   const long = trace.latch.long * trace.pixel, high = trace.latch.high * trace.pixel
   box(latch, long, high * 0.6, 0.0022, M.dark, 0, 0, -0.0009)
   cylinderZ(latch, high / 2, 0.0044, M.dark, -long / 2 + high / 2, 0, -0.0018, 20)

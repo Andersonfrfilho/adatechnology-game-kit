@@ -35,7 +35,8 @@ type Hold = {
 export const VIEW_HOLD: Readonly<Record<ViewHoldKind, Hold>> = {
   // the cheek on the comb: the eye 12 cm ahead of the butt plate (10 to 15 cm on a rifle or a shotgun shouldered), over a comb 2.5 cm under the sights at the least (a shotgun's
   // drop at the comb is about 3.8 cm); a gun with none, behind it as `sights` puts it
-  long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 }, eye: { cheek: 0.12, comb: 0.025 } },
+  // a gun with no stock, or too short behind its trigger for the shoulder (the MP5K, the pistol-grip 500), is held out as if it had one: an MP5A3's is 0.337 from the trigger
+  long: { grip: [0.2, -0.28, -0.38], sights: { distance: 0.34, fromRear: 0.3 }, eye: { cheek: 0.12, comb: 0.025, held: { reaches: 0.24, pull: 0.33, behind: 0.04 } } },
   handgun: { grip: [0.13, -0.15, -0.33], sights: { distance: 0.42, fromRear: 0.02 } },
   // the eye behind the sight at its eye relief, the tube on the shoulder beside the head
   launcher: { grip: [0.2, -0.14, -0.3], sights: { distance: 0.18, fromRear: 0.25 }, eye: { cheek: 0.07, relief: 0.06 } },

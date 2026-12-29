@@ -17,6 +17,7 @@ import type { BowDraw } from './bow-types'
 import type { ExplosiveBody } from './explosive-body'
 import type { ExplosiveDef, ExplosiveId } from './explosive-types'
 import type { WeaponsStrings } from './locale'
+import type { Magazine, MagazineBelt, OldMagazine } from './magazine-belt'
 import type { FaultId, WeaponEvent, WeaponRules } from './rule-types'
 
 // `Shot` and `Use` are contracts: they live in @adatechnology/game-contracts and are re-exported here so that no import breaks.
@@ -315,7 +316,7 @@ export interface TriggerResult {
   /** Uses this call (everything else). */
   uses: Use[]
   /** `ok`, or why nothing happened. */
-  status: 'ok' | 'empty' | 'reloading' | 'cooldown' | 'no_fuel' | 'safe' | 'drawing' | 'fault' | 'misfire' | 'clearing' | 'busy'
+  status: 'ok' | 'empty' | 'reloading' | 'cooldown' | 'no_fuel' | 'safe' | 'drawing' | 'fault' | 'misfire' | 'clearing' | 'busy' | 'pulling'
   /** Camera kick to apply, degrees [pitch, yaw]. */
   recoil: [number, number]
   /** Audible radius of what happened, metres (0 when nothing). */
@@ -352,7 +353,7 @@ export type FitResult = { readonly ok: true; readonly seconds: number } | { read
 /** How the weapon is held: it decides which conditional effects count. */
 export interface WeaponStance {
   readonly aiming?: boolean
-  /** Lying down, or on a bipod or tripod. */
+  /** Lying down, or with something under the weapon to rest it on (a wall, a table, the ground). */
   readonly supported?: boolean
   /** Held in one hand with another weapon in the other (`rules.dualWield`): the spread and the recoil are worse, and it does not aim. */
   readonly dualWield?: boolean
@@ -370,6 +371,12 @@ export interface WeaponState {
   readonly capacity: number
   /** Rounds in reserve (the host fills it from the inventory). */
   reserve: number
+  /** Where the magazine that comes out with rounds in it goes (with its magazines counted, `carry`). */
+  oldMagazine: OldMagazine
+  /** The magazine in it, by its number; null: they are not counted one by one. */
+  readonly magazine: Magazine | null
+  /** Counts its magazines one by one: reloads take them from this belt. False: this gun does not change magazines, or is being reloaded. */
+  carry(belt: MagazineBelt | null): boolean
   mode: FireMode
   readonly reloading: boolean
   /** True after a pistol fires its last round: the slide stays back until the magazine is changed. */
@@ -416,8 +423,22 @@ export interface WeaponState {
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */
   setHammer(cocked: boolean): boolean
+  /**
+   * How far a double-action pull has gone, 0 to 1 at the shot (`DOUBLE_ACTION_SECONDS`); null with none on its way. `trigger` answers `pulling` when it starts one; letting go of the
+   * trigger does not stop it.
+   */
+  readonly pulling: number | null
+  /**
+   * What the pull that ended did (the shots, or `empty` on a dry chamber), once; null otherwise. A host calls it every step, before and after `update`: the first call gives the aim
+   * the shot leaves along.
+   */
+  followPull(origin?: Vec3, direction?: Vec3): TriggerResult | null
+  /** Loses the pull on its way: the gun left the hand (put away, dropped, taken from it). */
+  dropPull(): void
   /** Works the action by hand: the round in the chamber is thrown out unfired (one round less). False with none, or while busy. */
   rackByHand(): boolean
+  /** Leaves the bolt behind in the notch of its handle (true: what was chambered is thrown out) or lets it go home on the next round (false). False where the gun has no notch, or while busy. */
+  holdOpen(on: boolean): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */
   clearFault(): boolean
   /** Wear of the weapon, by `rules.conditions` id; it sets how likely a round jams. */
@@ -459,7 +480,11 @@ export interface WeaponState {
   fit(id: AttachmentId, options?: FitOptions): FitResult
   /** Starts taking an accessory off; a factory part that is `integral` stays. Sobra de cartuchos de um carregador maior volta à reserva. */
   remove(id: AttachmentId, options?: FitOptions): FitResult
-  /** Turns a light or a laser on or off; returns the state it is in now, or null when the accessory is not a light or a laser on the weapon. */
+  /**
+   * Turns a light, a laser or an electronic sight on or off, or lets folding legs out and in; returns the state it is in now, or null when
+   * the accessory has nothing to switch, or when its legs have nothing to stand on (they come out only with `WeaponStance.supported`, and
+   * fold when it ends).
+   */
   toggle(id: AttachmentId): boolean | null
   /** Folds or slides the stock in or opens it (phase `stock`); false when the weapon has no such stock or it is already there. */
   setStock(state: StockState): boolean

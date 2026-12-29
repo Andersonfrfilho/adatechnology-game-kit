@@ -126,7 +126,7 @@ describe('mounts and fitted accessories of the firearms', () => {
 
   it('gives a weapon that holds a launcher mount only where the real mount exists (the GP-25 only on the AKs: the SKS and the RPK have none)', () => {
     const withLauncher = firearms.filter((firearm) => firearm.mounts?.some((mount) => mount.kind === 'underbarrel' && mount.interfaces.some((name) => ['m203', 'gp25', 'ag36'].includes(name))))
-    expect(withLauncher.map((firearm) => firearm.id).sort()).toEqual(['ak_12', 'ak_47', 'ak_74', 'akm', 'colt_m16a2', 'colt_m4a1', 'hk416'])
+    expect(withLauncher.map((firearm) => firearm.id).sort()).toEqual(['ak_12', 'ak_74', 'akm', 'colt_m16a2', 'colt_m4a1', 'hk416'])
   })
 })
 

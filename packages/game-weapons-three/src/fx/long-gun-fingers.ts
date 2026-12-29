@@ -8,7 +8,7 @@ import type { HandDigit } from './hand-digit'
 import { LONG_GUN_GRIP, thumbOnStock } from './long-gun-grip'
 
 /**
- * What the fingers of the hand on the grip do on a long gun: the index on the trigger and off it, the thumb along the wrist of the stock, and the finger the contract gives each button on it, where the
+ * What the fingers of the hand on the grip do on a long gun, fed by a tube or by magazines: the index on the trigger and off it, the thumb along the wrist of the stock, and the finger the contract gives each button on it, where the
  * model has that button (`ModelParts.safetyButton`, `actionRelease`). Points in the frame of that hand.
  */
 type Point = readonly [number, number, number]
@@ -34,7 +34,8 @@ export const CARRY_GRIP = 'carry'
 export interface LongGunFingersOptions {
   readonly THREE: typeof THREE_NS
   readonly model: WeaponModel
-  readonly def: LongGunDef
+  /** The gun's contract, for the digit its safety takes; null: a gun whose levers the hand works in another way (`magazine-gun-actions.ts`). */
+  readonly def: LongGunDef | null
   readonly side: ToolHand
   /** A point of the model in the frame of the hand on the grip. */
   readonly inHand: (x: number, y: number, z: number) => [number, number, number]
@@ -83,7 +84,7 @@ export const longGunFingers = ({ THREE, model, def, side, inHand, flankAt, pad }
 
   const safetyLever = safety(), lower = release()
   const buttonsOf = (digit: 'index' | 'thumb'): Pick<HandDigit, 'levers' | 'regrips'> => {
-    const own = { ...(safetyLever && def.safety.finger === digit ? { safety: safetyLever } : {}), ...(digit === 'index' ? { lower } : {}) }
+    const own = { ...(safetyLever && def?.safety.finger === digit ? { safety: safetyLever } : {}), ...(def && digit === 'index' ? { lower } : {}) }
     if (!goesRound) return { levers: own }
     return { regrips: Object.fromEntries(Object.entries(own).map(([name, lever]) => [name, { ...lever, ...(places[name] ? { place: places[name] } : {}) }])) }
   }

@@ -32,10 +32,18 @@ const caliberRefusal = (def: WeaponDef, attachment: AttachmentDef, caliber: Cali
 const candidatesOf = (def: WeaponDef, attachment: AttachmentDef, mount?: MountKind): MountDef[] =>
   (def.mounts ?? []).filter((place) => attachment.mounts.includes(place.kind) && (mount === undefined || place.kind === mount))
 
+/** A magazine nobody made for the weapon: its place lists the ones there are (`MountDef.capacities`), and this one, which changes what the weapon holds, is not among them. */
+const isUnmade = (place: MountDef, attachment: AttachmentDef): boolean =>
+  attachment.kind === 'magazine' && place.capacities !== undefined && !(attachment.id in place.capacities) && attachment.effects.some(({ stat }) => stat === 'capacity')
+
 const isBlocked = (place: MountKind, attachment: AttachmentDef, fitted: readonly FittedAttachment[], catalogue: ReadonlyMap<string, AttachmentDef>): boolean => {
   if (fitted.some((part) => catalogue.get(part.id)?.blocks?.includes(place))) return true
   return fitted.some((part) => attachment.blocks?.includes(part.mount))
 }
+
+/** What the place and the accessory have in common. A sight is over the bore: on the side of a gun it needs a mount made to bring it there (`ak_side`), a plain rail does not. */
+const joins = (place: MountDef, attachment: AttachmentDef): boolean =>
+  place.interfaces.some((name) => attachment.interfaces.includes(name) && !(attachment.optic && place.kind !== 'rail_top' && name === 'picatinny'))
 
 /**
  * Whether the accessory goes on the weapon, and where. Order of the checks: a place of its kind (`no_mount`), an interface the place takes
@@ -45,8 +53,9 @@ const isBlocked = (place: MountKind, attachment: AttachmentDef, fitted: readonly
 export const canFit = (def: WeaponDef, attachment: AttachmentDef, fitted: readonly FittedAttachment[], context: CanFitContext, mount?: MountKind): CanFit => {
   const places = candidatesOf(def, attachment, mount)
   if (places.length === 0) return { ok: false, reason: 'no_mount' }
-  const matching = places.filter((place) => place.interfaces.some((name) => attachment.interfaces.includes(name)))
+  const matching = places.filter((place) => joins(place, attachment))
   if (matching.length === 0) return { ok: false, reason: 'interface' }
+  if (matching.every((place) => isUnmade(place, attachment))) return { ok: false, reason: 'interface' }
   if (caliberRefusal(def, attachment, context.caliber)) return { ok: false, reason: 'caliber' }
   if (attachment.categories && !attachment.categories.includes(def.category)) return { ok: false, reason: 'category' }
   const free = matching.filter((place) => !fitted.some((part) => part.mount === place.kind))

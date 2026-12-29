@@ -1,8 +1,10 @@
+import { BLOOD } from '@adatechnology/game-contracts'
+
 import { add, and, DELTA, gt, lt, mod, mul, rnd, TIME } from '../dsl'
 import { after, burst, cue, lens, repeat, screen, when } from '../steps'
 import type { EffectDef, EffectStep } from '../types'
 
-const FRESH_BLOOD = 0x8a0a0a
+const FRESH_BLOOD = BLOOD.fresh.thin
 const BEAT_RATE = 1.9
 
 /** A blow from one side (`swing`, W1178): a red edge on that side, a shake and splashes on the lens, 0.18 s after the swing starts. */

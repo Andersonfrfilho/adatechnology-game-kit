@@ -1,5 +1,5 @@
 import { skeleton as pure, skinning } from '@adatechnology/game-characters'
-import { STREET_KINDS } from '@adatechnology/game-crowd'
+import { MISSING, STREET_KINDS } from '@adatechnology/game-crowd'
 import { KIT_WORLD, createPhysicsLoop } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
 import * as THREE from 'three'
@@ -328,6 +328,24 @@ describe('the crowd', () => {
     crowd.commit()
     expect(crowd.drawCalls).toBe(6)
     expect(crowd.kinds[0]).toMatchObject({ bodies: 10, batches: 3 })
+    crowd.dispose()
+  })
+
+  it('keeps a severed limb hidden through slot compaction and clears the mask for a fresh body', () => {
+    const scene = new THREE.Scene()
+    const crowd = createMannequinCrowd(THREE, () => scene)
+    const first = crowd.add(skeleton, {}, 2)!
+    const second = crowd.add(skeleton, {}, 2)!
+    const mesh = batchesIn(scene)[0]!
+    const parts = new Set(mesh.geometry.getAttribute('gPart').array)
+    for (const bit of [MISSING.SKULL, MISSING.ARM_L, MISSING.ARM_R, MISSING.LEG_L, MISSING.LEG_R]) expect(parts.has(bit)).toBe(true)
+    const tissue = tissueOf(mesh)
+    crowd.set(second, posed, ORIGIN, 0, MISSING.ARM_L)
+    crowd.remove(first)
+    expect(tissue[second.slot * 4 + 2]).toBe(MISSING.ARM_L)
+    const fresh = crowd.add(skeleton, {}, 2)!
+    crowd.set(fresh, posed, ORIGIN)
+    expect(tissue[fresh.slot * 4 + 2]).toBe(0)
     crowd.dispose()
   })
 

@@ -27,7 +27,7 @@ const EYEPIECE_FROM = 0.08
 const KICK_CLEAR = 0.025
 /** How far the line of the eye, where the reticle is drawn and the shot goes, passes from the middle of the optic's front glass, metres: the smallest glass is 12.5 mm in radius. */
 const GLASS_TOLERANCE = 0.006
-const OPTICS_ON_IT = ['red_dot', 'holographic_sight', 'acog_4x', 'scope_3_9x', 'scope_6_24x']
+const OPTICS_ON_IT = ['switchable_scope_1_4x', 'red_dot', 'holographic_sight', 'acog_4x', 'scope_3_9x', 'scope_6_24x']
 
 vi.setConfig({ testTimeout: 90_000 })
 

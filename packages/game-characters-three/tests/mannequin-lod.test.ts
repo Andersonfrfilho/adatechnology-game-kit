@@ -58,13 +58,18 @@ describe('the levels of detail of a baked mannequin', () => {
   const skeleton = skeletonOf('average_m')
   const { baked } = bakedMannequinOf(THREE, skeleton, {})
 
-  it('has the full mesh and three levels: about 5 thousand triangles with the fingers merged, about 1.5 thousand and about 500', () => {
+  it('has the full mesh and three levels: about 8 thousand triangles with the hands and the feet kept, about 1.5 thousand and about 500', () => {
     const triangles = baked.levels.map((level) => level.triangles)
     expect(triangles).toHaveLength(1 + MANNEQUIN_LEVELS.length)
     expect(triangles[0]).toBe(baked.triangles)
     expect(triangles[0]).toBeGreaterThan(50_000)
-    expect(triangles[1]).toBeLessThanOrEqual(6_000)
+    expect(triangles[1]).toBeLessThanOrEqual(9_000)
     expect(triangles[1]).toBeGreaterThan(3_000)
+    // the eyes are still there from 8 to 20 m (2026-12-28: the dead looked eyeless across the room)
+    const rest = baked.geometry.getAttribute('position')
+    const drawn = [...(baked.levels[1]!.index.array as Uint32Array)]
+    for (const [x, y, z] of baked.landmarks.eyes)
+      expect(drawn.filter((v) => Math.hypot(rest.getX(v) - x, rest.getY(v) - y, rest.getZ(v) - z) < 0.014).length).toBeGreaterThan(24)
     expect(triangles[2]).toBeLessThanOrEqual(2_000)
     expect(triangles[2]).toBeGreaterThan(1_000)
     expect(triangles[3]).toBeLessThanOrEqual(700)
@@ -85,6 +90,32 @@ describe('the levels of detail of a baked mannequin', () => {
         if (new THREE.Triangle(a, b, c).getArea() < 1e-8) flat++
       }
       expect(flat).toBe(0)
+    }
+  })
+
+  // 2026-12-28: past 8 m the hands were shards and the toes lay apart from the foot
+  it('keeps each hand and each foot in one piece at every level when the skin covers the fingers', () => {
+    const { baked: covered } = bakedMannequinOf(THREE, skeleton, { coverJoints: 'all' })
+    const rest = covered.geometry.getAttribute('position')
+    const [wrist] = covered.landmarks.wrists
+    const placeOf = (v: number): string => [rest.getX(v), rest.getY(v), rest.getZ(v)].map((value) => value.toFixed(4)).join()
+    const isHand = (v: number): boolean => rest.getX(v) >= wrist[0] * 0.8 && rest.getY(v) < wrist[1] && rest.getY(v) > wrist[1] - 0.24
+    const isFoot = (v: number): boolean => rest.getX(v) > 0 && rest.getY(v) < covered.landmarks.ankleHeight
+    for (const { index } of covered.levels.slice(1)) for (const isIn of [isHand, isFoot]) {
+      const joined = new Map<string, string>()
+      const rootOf = (place: string): string => {
+        let at = place
+        while (joined.get(at) !== at) at = joined.get(at)!
+        return at
+      }
+      for (let t = 0; t < index.count; t += 3) {
+        const corners = [0, 1, 2].map((k) => index.getX(t + k))
+        if (!corners.every(isIn)) continue
+        const places = corners.map(placeOf)
+        for (const place of places) if (!joined.has(place)) joined.set(place, place)
+        for (const place of places) joined.set(rootOf(place), rootOf(places[0]!))
+      }
+      expect(new Set([...joined.keys()].map(rootOf)).size).toBe(1)
     }
   })
 

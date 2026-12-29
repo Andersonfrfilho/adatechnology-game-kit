@@ -9,6 +9,13 @@ import type { Layer, SoundBank, SoundRecipe } from '@adatechnology/game-audio'
 
 /** The voice limiter group of the undead (`undead_voice`: five at once, one every 0.25 s, nearer than 40 m). */
 export const UNDEAD_VOICE_GROUP = 'undead_voice'
+/** What one of them calls out for a reason (it noticed someone, comes for them, has them): the newest first, so the groans of the others never keep it quiet. */
+export const UNDEAD_CALL_GROUP = 'undead_call'
+/** The breath of the nearest, which never stops: voices of its own, so it takes none from the groans. */
+export const UNDEAD_BREATH_GROUP = 'undead_breath'
+
+/** The pellets of one load that meet a body together sound once (`voice-groups.json`). */
+const ROUND_FLESH_GROUP = 'round_flesh'
 
 const voiced = { bus: 'voices', group: UNDEAD_VOICE_GROUP } as const
 
@@ -86,7 +93,11 @@ export const RUNNER_GROAN: SoundRecipe = {
 
 // ---- the art scene (cena L1345-L1356) ----------------------------------------------------------------------------------------------------------
 
-const scene = (id: string, layers: readonly Layer[], line: string, options: Parameters<typeof sceneRecipe>[3] = {}): SoundRecipe => sceneRecipe(id, layers, line, options)
+const scene = (id: string, layers: readonly Layer[], line: string, options: Parameters<typeof sceneRecipe>[3] = {}): SoundRecipe => {
+  const recipe = sceneRecipe(id, layers, line, options)
+  // a sound of the kit's own did not come from the scene's page
+  return line.startsWith('sdk:') ? { ...recipe, sources: [line] } : recipe
+}
 
 // `groan(z)` (L1345): `brute` is the Brutamonte, `run` is a chase speed above 3.4; the arguments are drawn in this order (pitch, length, formants) before `voice` draws its vibrato and breath start
 const groan = (id: string, vars: NonNullable<SoundRecipe['vars']>, voice: Parameters<typeof sceneVoice>[0], line: string): SoundRecipe =>
@@ -130,9 +141,66 @@ export const BITE = scene(
 /** The player is hurt (L1352, at the listener). */
 export const HURT = scene('hurt', [sceneTone({ wave: 'sawtooth', f: 150, f2: 95, d: 0.22, vol: 0.3 }), sceneNoise({ f: 600, d: 0.1, vol: 0.4 })], 'L1352 hurt', { bus: 'voices' })
 
+/** The dead at close quarters: it notices someone, growls on its way to them, goes for them, breathes on them, bites and chews. These stand in until recordings of the same ids are there. */
+export const UNDEAD_NOTICE: SoundRecipe = { ...GROAN_RUNNER, id: 'undead_notice', group: UNDEAD_CALL_GROUP }
+export const UNDEAD_CHASE: SoundRecipe = { ...GROAN_WALKER, id: 'undead_chase', group: UNDEAD_CALL_GROUP }
+/** Something went into it: a short grunt, forced out by the blow. */
+export const UNDEAD_HURT: SoundRecipe = { ...groan('undead_hurt', { f0: [95, 150], d: [0.22, 0.4], fA: [520, 720], fB: [1100, 1500] }, { f0: p('f0'), f1: 60, d: p('d'), fA: p('fA'), fB: p('fB'), noise: 0.7, vol: 0.7 }, 'sdk: the grunt of a body hit'), group: UNDEAD_CALL_GROUP }
+export const UNDEAD_ATTACK: SoundRecipe = { ...GROAN_RUNNER, id: 'undead_attack', group: UNDEAD_CALL_GROUP }
+export const UNDEAD_BREATH: SoundRecipe = { ...INHALE, id: 'undead_breath', group: UNDEAD_BREATH_GROUP }
+export const UNDEAD_BITE: SoundRecipe = { ...BITE, id: 'undead_bite' }
+export const UNDEAD_FEED: SoundRecipe = { ...BITE, id: 'undead_feed' }
+
 /** A bullet or a blow in flesh (L1353): a low thud, brighter and louder when it hits the head. */
 export const FLESH = scene('flesh', [sceneNoise({ f: 650, d: 0.08, vol: 0.6 }), sceneTone({ f: 90, f2: 45, d: 0.07, vol: 0.5 })], 'L1353 flesh')
 export const FLESH_HEAD = scene('flesh_head', [sceneNoise({ f: 1100, d: 0.12, vol: 0.9 }), sceneTone({ f: 130, f2: 45, d: 0.07, vol: 0.5 })], 'L1353 flesh (head)')
+/** A round going into a body: the slap of the skin, the punch of it going through and the wet behind it. */
+export const ROUND_IN = scene(
+  'round_in',
+  [
+    sceneNoise({ type: 'highpass', f: 3200, d: 0.012, vol: 0.9 }),
+    sceneNoise({ type: 'bandpass', f: 1500, f2: 520, q: 1.1, d: 0.07, vol: 1.1 }),
+    sceneTone({ f: 170, f2: 55, d: 0.09, vol: 0.8 }),
+    sceneNoise({ type: 'bandpass', f: [650, 950], f2: 260, q: 2.2, d: 0.14, vol: 0.5, delay: 0.025 }),
+  ],
+  'sdk: a round in flesh, heard near',
+  { group: ROUND_FLESH_GROUP },
+)
+/** And coming out on the other side: torn flesh and drops, lower and longer than the way in. */
+export const ROUND_OUT = scene(
+  'round_out',
+  [
+    sceneNoise({ type: 'bandpass', f: 900, f2: 240, q: 0.9, d: 0.2, vol: 0.9 }),
+    ...[0, 1, 2, 3].map((k) => sceneNoise({ type: 'bandpass', f: [700, 1500], q: 3, d: 0.035, vol: 0.4, delay: 0.06 + k * 0.045 })),
+    sceneTone({ f: 105, f2: 42, d: 0.12, vol: 0.5 }),
+  ],
+  'sdk: a round out of flesh',
+  { group: 'round_exit' },
+)
+/** A skull it goes through: the crack of the bone over the wet. */
+export const ROUND_BONE = scene(
+  'round_bone',
+  [
+    sceneNoise({ type: 'highpass', f: 2600, d: 0.014, vol: 1.1 }),
+    sceneNoise({ type: 'bandpass', f: 1900, q: 4, d: 0.04, vol: 1, delay: 0.004 }),
+    sceneNoise({ type: 'bandpass', f: 1150, q: 5, d: 0.05, vol: 0.7, delay: 0.022 }),
+    sceneTone({ f: 240, f2: 60, d: 0.08, vol: 0.7 }),
+    sceneNoise({ f: 800, f2: 220, d: 0.22, vol: 0.6, delay: 0.03 }),
+  ],
+  'sdk: a round through a skull',
+  { group: ROUND_FLESH_GROUP },
+)
+/** A skull that gives under a heel: a dull load, the plates breaking one after another, then the wet of what they held. */
+export const HEAD_CRUSH = scene(
+  'head_crush',
+  [
+    sceneTone({ f: 130, f2: 38, d: 0.2, vol: 1 }),
+    ...[0, 1, 2, 3].map((k) => sceneNoise({ type: 'bandpass', f: [900, 2100], q: 5, d: 0.04, vol: 0.9 - k * 0.12, delay: 0.012 + k * 0.026 })),
+    sceneNoise({ f: 1100, f2: 180, d: 0.42, vol: 1.1, delay: 0.045, wet: 0.2 }),
+    ...[0, 1, 2].map((k) => sceneNoise({ type: 'bandpass', f: [380, 820], q: 2.5, d: 0.07, vol: 0.5, delay: 0.16 + k * 0.075 })),
+  ],
+  'sdk: a skull under a heel',
+)
 /** A limb cut off (L1355). */
 export const SEVER = scene(
   'sever',
@@ -162,9 +230,20 @@ export const CHARACTER_SOUNDS: readonly SoundRecipe[] = [
   LEAP,
   GRAB,
   BITE,
+  UNDEAD_NOTICE,
+  UNDEAD_CHASE,
+  UNDEAD_HURT,
+  UNDEAD_ATTACK,
+  UNDEAD_BREATH,
+  UNDEAD_BITE,
+  UNDEAD_FEED,
   HURT,
   FLESH,
   FLESH_HEAD,
+  ROUND_IN,
+  ROUND_OUT,
+  ROUND_BONE,
+  HEAD_CRUSH,
   SEVER,
   GORE,
 ]
