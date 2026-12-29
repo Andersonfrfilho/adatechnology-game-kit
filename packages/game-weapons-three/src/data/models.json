@@ -1375,20 +1375,11 @@
     "variantOf": "fn_minimi"
   },
   "fn_mag": {
-    "builder": "rifle",
+    "builder": "mag",
     "caliber": "7,62×51",
     "length": 1263,
     "barrel": 630,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
-      "bipod": 1,
-      "carry": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
       "rpm": 750
     }
   },
@@ -1601,22 +1592,12 @@
     "variantOf": "mossberg_500"
   },
   "fn_m240b": {
-    "builder": "rifle",
+    "builder": "mag",
     "caliber": "7,62×51",
     "length": 1245,
     "barrel": 630,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
-      "bipod": 1,
-      "carry": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
-      "rail": 1,
-      "heat": 1,
+      "look": "m240b",
       "rpm": 750
     }
   },

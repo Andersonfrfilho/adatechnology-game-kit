@@ -6,6 +6,7 @@ import { sharedGeometry } from './geometry-cache'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
+import { buildLooseBelt } from './loose-belt'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buildCurvedTrigger } from './pistol-guard'
 import { sharp } from './shotgun-parts'
@@ -55,7 +56,7 @@ interface Build {
 }
 
 /** A pressed section drawn along the gun from `from` to `to`: `section` is seen from behind, z to the right and y up, metres. */
-const pressed = ({ kit, group }: Build, section: Outline, from: number, to: number, material: THREE_NS.Material): void => {
+export const pressed = ({ kit, group }: Pick<Build, 'kit' | 'group'>, section: Outline, from: number, to: number, material: THREE_NS.Material): void => {
   const { THREE } = kit
   const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(-z, y))), { depth: to - from, bevelEnabled: false })
   geometry.rotateY(PI / 2)
@@ -214,23 +215,6 @@ function buildDrum({ kit, group, parts }: Build): void {
     cylinderX(belt, 0.0042, 0.006, M.brass, 0.0205, y, z, 12)
     cylinderX(belt, 0.0041, 0.019, M.copper, 0.033, y, z, 10, 0.0008)
     for (const x of [-0.022, -0.004]) cylinderX(belt, 0.0067, 0.006, M.dark, x, y, z, 12)
-  }
-}
-
-/** The belt with no box to it: in at the tray, over its lip and hanging down the left, nose to the muzzle. */
-function buildLooseBelt({ kit, group, parts }: Build): void {
-  const { M, cylinderX } = kit
-  const belt = kit.pivot(group, X(FEED), Y(303), -RECEIVER)
-  parts.belt = belt
-  for (let i = 0; i < 14; i++) {
-    // the first ones flat in the tray, then round the lip, then straight down with a little sway
-    const flat = Math.min(i, 2), down = Math.max(0, i - 3)
-    const z = 0.016 - flat * 0.0136 - (i > 2 ? 0.0112 : 0) - Math.sin(down * 0.42) * 0.004 - (i > 3 ? 0.004 : 0), y = 0.0015 - (i > 2 ? 0.0078 : 0) - down * 0.0134, x = down * -0.0011
-    cylinderX(belt, 0.0059, 0.0385, M.brass, x - 0.013, y, z, 12)
-    cylinderX(belt, 0.0059, 0.006, M.brass, x + 0.0092, y, z, 12, 0.0043)
-    cylinderX(belt, 0.0041, 0.007, M.brass, x + 0.0157, y, z, 12)
-    cylinderX(belt, 0.0039, 0.0195, M.copper, x + 0.0289, y, z, 10, 0.0008)
-    for (const at of [-0.0225, -0.0045]) cylinderX(belt, 0.007, 0.0075, M.dark, x + at, y, z, 12)
   }
 }
 
@@ -419,7 +403,7 @@ export function buildMg42(kit: ModelKit, options: ModelOptions): BuiltModel {
   buildStock(build)
   buildReceiver(build)
   buildCover(build)
-  if (late) buildLooseBelt(build)
+  if (late) buildLooseBelt(build, X(FEED), Y(303), -RECEIVER)
   else buildDrum(build)
   buildCharging(build)
   buildGrip(build)

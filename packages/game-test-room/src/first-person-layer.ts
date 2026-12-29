@@ -12,9 +12,14 @@ export type FirstPersonLayerParams = {
   readonly scene: THREE_NS.Scene
 }
 
+/** From where the layer is drawn, metres from the eye. */
+const LAYER_NEAR = 0.01
+/** The world's own near plane is centimetres away: an eye that draws from farther than this one is looking through something that stands in the place of what is in the hands (a telescopic sight). */
+const PAST_THE_HANDS = 0.3
+
 /** Draws the layer through the eye `camera` with the lens `fov` (degrees). */
 export const createFirstPersonLayer = ({ THREE, gl, scene }: FirstPersonLayerParams): ((camera: THREE_NS.PerspectiveCamera, fov: number) => void) => {
-  const lens = new THREE.PerspectiveCamera(72, 1, 0.01, 30)
+  const lens = new THREE.PerspectiveCamera(72, 1, LAYER_NEAR, 30)
   // the layer is drawn without the world's fog through the neutral fog, not `null`: no fog is a program of its own for every lit material, linked for the gun and the arms alone
   const noFog = new THREE.Fog(0, NEUTRAL_FOG_NEAR, NEUTRAL_FOG_FAR)
   lens.layers.set(FIRST_PERSON_LAYER)
@@ -29,8 +34,10 @@ export const createFirstPersonLayer = ({ THREE, gl, scene }: FirstPersonLayerPar
     }
     lens.position.copy(camera.position)
     lens.quaternion.copy(camera.quaternion)
-    if (lens.fov !== fov || lens.aspect !== camera.aspect) {
+    const near = camera.near > PAST_THE_HANDS ? camera.near : LAYER_NEAR
+    if (lens.fov !== fov || lens.aspect !== camera.aspect || lens.near !== near) {
       lens.fov = fov
+      lens.near = near
       lens.aspect = camera.aspect
       lens.updateProjectionMatrix()
     }

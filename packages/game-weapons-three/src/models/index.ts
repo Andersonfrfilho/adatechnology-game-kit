@@ -20,6 +20,7 @@ import { buildMgl } from './launcher-mgl'
 import { buildM134 } from './m134'
 import { buildM2 } from './m2'
 import { buildM249 } from './mg-m249'
+import { buildMag } from './mg-mag'
 import { buildMg42 } from './mg-mg42'
 import { buildP90 } from './p90'
 import { buildPs90 } from './ps90'
@@ -49,7 +50,7 @@ export type { ModelFamily, ModelOptions, ModelParts, WeaponModel } from './types
 
 /** One weapon of the gallery as `data/models.json` keeps it: the builder, the measures in mm and the builder's options. */
 export interface ModelEntry {
-  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp5' | 'm4a1' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'm24' | 'mg42' | 'm249' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
+  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp5' | 'm4a1' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'm24' | 'mg42' | 'mag' | 'm249' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
   readonly caliber: string
   readonly length: number
   readonly barrel: number
@@ -104,13 +105,14 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
   kar98: buildKar98,
   m24: buildM24,
   mg42: buildMg42,
+  mag: buildMag,
   m249: buildM249,
   vss: buildVss,
   mgl: buildMgl,
 }
 
 /** Builders of long guns whose still pieces are joined by material, as a handgun's are: they draw many small ones. */
-const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas', 'mp5', 'm4a1', 'm249', 'mg42', 'm24'])
+const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas', 'mp5', 'm4a1', 'm249', 'mg42', 'mag', 'm24'])
 
 /** Builders whose model is drawn at its real size: it is only moved so that its rear is at the origin, not stretched to a length along x. */
 const UNSTRETCHED: ReadonlySet<ModelEntry['builder']> = new Set(['launcher', 'standaloneLauncher', 'bow', 'slingshot'])

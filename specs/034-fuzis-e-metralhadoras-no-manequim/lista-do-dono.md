@@ -88,5 +88,6 @@ A tabela P (P1 a P22) de `specs/033-submetralhadora-no-manequim/lista-do-dono.md
 - [x] MG42 (`prints/mg42-desenho.png`, `src/models/mg-mg42.ts`) e M24 (`prints/m24-desenho.png`, `src/models/rifle-m24.ts`), as outras duas do print. As larguras e o tambor da MG42 são estimados: nenhuma foto mostra a arma de cima.
 - [x] MG3 (`prints/mg3-desenho.png`): variante do desenho da MG42.
 - [x] Minimi (a mesma arma da foto da M249) e Minimi Para (`prints/minimi-para-desenho.png`): coronha de correr que entra na arma e cano curto.
-- [ ] As demais que ainda usam o desenho genérico: PKM, M60, MAG, M240B, RPK.
+- [x] MAG (`prints/mag-desenho.png`) e M240B (`prints/m240b-desenho.png`): a mesma arma, a M240B com guarda-mão, escudo do cano e trilhos.
+- [ ] As demais que ainda usam o desenho genérico: PKM, M60, RPK.
 - [ ] Mãos nas metralhadoras: em 1ª pessoa a mão esquerda não pega no guarda-mão da M249 nem na camisa da MG42.
