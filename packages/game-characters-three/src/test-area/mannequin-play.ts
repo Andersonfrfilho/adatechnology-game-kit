@@ -3236,8 +3236,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const isItsOwn = (me: MannequinAvatar): boolean =>
     !playerDown && !playerKnockedWay && !playerShoveFall && !playerStumble && !me.stumbling && !me.down && prone?.stance.active !== true && !running && !playerVitals.state.knockedOut
       && (options.host()?.seating?.current ?? null) === null && options.host()?.playerHeld?.() !== true
-  /** And standing on both feet, its hands free and whole: with a gun drawn or a hand gone it holds nobody. */
-  const canBeHeld = (me: MannequinAvatar): boolean => isItsOwn(me) && me.kneeling === null && !me.crouched && me.air === null && options.slot.view?.armed !== true && (!playerWounds || hasHands(playerWounds.capabilities))
+  /** And standing on both feet (in no kick), its hands free and whole: with a gun drawn or a hand gone it holds nobody. */
+  const canBeHeld = (me: MannequinAvatar): boolean => isItsOwn(me) && !(me.fight.state === 'strike' && pure.isKickClip(me.fight.strike ?? '')) && me.kneeling === null && !me.crouched && me.air === null && options.slot.view?.armed !== true && (!playerWounds || hasHands(playerWounds.capabilities))
   /** The two, when `other` may take the player in its arms where they are; or null. */
   const grabbedBy = (other: Other, npc: Npc): [ClinchBody, ClinchBody] | null => {
     const me = avatar
@@ -3301,6 +3301,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** A body in the fight with the player right against it hops back out to its range, or takes it in its arms (`closeActionOf`). */
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
     npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
+    // (standing by a player that does not fight is no pressing: counted from there, its first blow was answered three frames after it began)
+    if (avatar?.fight.state === 'off') npc.close = { ...npc.close, seconds: 0 }
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
     // (every frame they are against each other, busy or not: a posture not solved yet is no grab)
     solveGrab(other, npc)
