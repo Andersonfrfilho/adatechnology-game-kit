@@ -24,6 +24,8 @@ const WORK = [['safety_on', 'semi', true], ['safety_off', 'semi', false], ['burs
 /** From the skin of the digit to the lever it carries, and a hand off its place, metres. */
 const ON_LEVER = 0.012
 const OFF_MOST = 0.012
+/** How deep any of the hand may be in the gun on its way round the grip and back, metres: a frame or two as the thumb comes across behind it. */
+const ON_THE_WAY_MOST = 0.0075
 
 type Levers = { act(action: string): boolean; lay(state: { safe: boolean; burst: boolean }): void; readonly safe: boolean; readonly burst: boolean; readonly action: string | null }
 
@@ -31,7 +33,11 @@ describe('the selector of a gun fed by magazines', () => {
   it('has guns to look at, each with its positions in the order the lever has them and the place of the hand written down', () => {
     expect(GUNS.length).toBeGreaterThan(0)
     for (const id of GUNS) {
-      expect(magazineGunOf(id)!.selector!.positions, id).toEqual(['safe', 'semi', 'auto'])
+      const { positions } = magazineGunOf(id)!.selector!, { parts } = buildWeaponModelById(THREE, id)!
+      expect([...positions].sort(), id).toEqual(['auto', 'safe', 'semi'])
+      // as it turns it goes through them in the order the contract has them
+      const at = positions.map((position) => selectorAngle(parts, position === 'auto' ? 'auto' : 'semi', position === 'safe')! * Math.sign(parts.selectorStep!))
+      expect(at, id).toEqual([...at].sort((one, other) => one - other))
       for (const side of ['R', 'L'] as const) expect((places as unknown as Record<string, Record<string, Record<string, unknown>>>)[id]?.[side]?.selector, `${id} ${side}`).toBeDefined()
     }
   })
@@ -73,7 +79,13 @@ describe('the selector of a gun fed by magazines', () => {
           raised = Math.max(raised, joint(`elbow${hand}`).y - joint(`shoulder${hand}`).y)
         }
         if (holdsStill) expect(lever.rotation.z, 'the lever before the digit is on it').toBeCloseTo(before, 6)
-        if (time < T.on || time > T.let || i % 3) continue
+        // the whole way, not only the lever: the thumb comes from one side of the gun to the other
+        if (time < T.on || time > T.let) {
+          const { digits, palm } = gun()
+          for (const [name, { deep, piece }] of Object.entries({ ...digits, palm })) if (deep > ON_THE_WAY_MOST) wrong.push(`${action} ${time.toFixed(2)}s ${name} ${(deep * 1000).toFixed(0)} mm in the ${piece || 'gun'}`)
+          continue
+        }
+        if (i % 3) continue
         const met = gunInBody(body, model())
         if (met.depth > inBody) [inBody, where] = [met.depth, met.part]
         const on = handOnGun(body, side, lever).digits[digit], { digits, palm } = gun()

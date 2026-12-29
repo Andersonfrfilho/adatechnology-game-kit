@@ -23,7 +23,7 @@ export const SELECTOR_LEAN: Readonly<Record<'under' | 'post', LongGunPose>> = {
   under: { across: 0, up: 0, ahead: 0, yaw: 0.707, pitch: 0.016, roll: 0.285 },
   post: { across: 0, up: 0, ahead: 0, yaw: 0.182, pitch: 0.076, roll: 0.098 },
 }
-/** The lever's way from safe to automatic is cut in this many, each a regrip of its own (`HandDigit.regrips`): its end goes round an arc no single bend of the digit follows (15 mm off it with two). */
+/** The lever's way from safe to its last position is cut in this many, each a regrip of its own (`HandDigit.regrips`): its end goes round an arc no single bend of the digit follows (15 mm off it with two). */
 const CUTS = 4
 /** From the middle of the end of a digit to the face of what it is on, metres, and how far along the lever from its pivot it lies: in from the end of a short one, and no farther than this on a long one. */
 const PAD = 0.0085
@@ -73,8 +73,10 @@ export interface MagazineSelector {
 export const createMagazineSelector = ({ THREE, model, side, inHand, flankAt, sound }: MagazineSelectorOptions): MagazineSelector | null => {
   const lever = model.parts.safety
   const angleOf = ({ safe, burst }: SelectorState): number | null => selectorAngle(model.parts, burst ? 'auto' : 'semi', safe)
-  const safeAt = angleOf({ safe: true, burst: false }), autoAt = angleOf({ safe: false, burst: true })
-  if (!lever?.parent || safeAt === null || autoAt === null) return null
+  const safeAt = angleOf({ safe: true, burst: false }), semiAt = angleOf({ safe: false, burst: false }), autoAt = angleOf({ safe: false, burst: true })
+  if (!lever?.parent || safeAt === null || semiAt === null || autoAt === null) return null
+  // the last position of the lever is automatic on most, single shots on a Kalashnikov: its contract says the order
+  const lastAt = Math.abs(semiAt - safeAt) > Math.abs(autoAt - safeAt) ? semiAt : autoAt
   model.root.updateWorldMatrix(true, true)
   const drawn = lever.rotation.z
   const pivot = model.root.worldToLocal(lever.getWorldPosition(new THREE.Vector3()))
@@ -95,7 +97,7 @@ export const createMagazineSelector = ({ THREE, model, side, inHand, flankAt, so
   const padAt = (angle: number): Point => inHand(pivot.x + length * Math.cos(way + angle), pivot.y + length * Math.sin(way + angle), out * (face + PAD))
   const place = (regripPlaces as unknown as Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, Place>>>> | undefined>>)[model.id]?.[side]?.selector
   const known = { firm: true, ...(place ? { place } : {}) }
-  const cutAt = (cut: number): number => safeAt + ((autoAt - safeAt) * cut) / CUTS
+  const cutAt = (cut: number): number => safeAt + ((lastAt - safeAt) * cut) / CUTS
   const nameOf = (cut: number): string => `selector_${cut}`
   const regrips = Object.fromEntries(Array.from({ length: CUTS }, (_, cut) => [nameOf(cut), { from: padAt(cutAt(cut)), to: padAt(cutAt(cut + 1)), ...known }]))
 
@@ -142,7 +144,7 @@ export const createMagazineSelector = ({ THREE, model, side, inHand, flankAt, so
       time += dt
       turn(from + (angleOf(next)! - from) * eased(T.from, T.to, time))
       if (before < T.to && time >= T.to) sound?.('light_click', { lead: 0 })
-      const gone = Math.min(CUTS, Math.max(0, ((angle - safeAt) / (autoAt - safeAt)) * CUTS)), cut = Math.min(CUTS - 1, Math.floor(gone))
+      const gone = Math.min(CUTS, Math.max(0, ((angle - safeAt) / (lastAt - safeAt)) * CUTS)), cut = Math.min(CUTS - 1, Math.floor(gone))
       regrip = { name: nameOf(cut), share: eased(0, T.on, time) * (1 - eased(T.let, T.seconds, time)), along: gone - cut }
       if (time < T.seconds) return
       Object.assign(state, next)

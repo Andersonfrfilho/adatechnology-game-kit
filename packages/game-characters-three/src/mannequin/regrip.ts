@@ -26,6 +26,12 @@ const FARTHEST = 0.05, TURNED_MOST = 0.75
 /** The thumb lifted off the tool, on its way from one side of it to another (degrees), and how much the other fingers loosen while the hand goes round. */
 const LIFTED: Readonly<Record<string, number>> = { 'thumbCMC.flexion': 50, 'thumbCMC.abduction': 55 }
 const LOOSENED = 0.23
+/**
+ * The thumb of a hand that stays closed (`firm`) as it goes round: it straightens out beside the grip, opens away from it and, with the hand nearly there, comes across behind it at once. Each joint has its
+ * share of the way (from, to). Not before: with the hand less far round, the neck of the grip is between the thumb and the other side. Found by search, the drawn thumb against the drawn gun, a man's hand and a woman's.
+ */
+const COMES_ACROSS: Readonly<Record<string, readonly [from: number, to: number]>> = { 'thumbCMC.flexion': [0.833, 0.853], 'thumbCMC.abduction': [0.67, 0.915] }
+const STRAIGHTENS: readonly [from: number, to: number] = [0.487, 0.767]
 /** Where on its way a hand that stays closed (`firm`) is closed on the tool again: from one grip straight to the other its fingers would leave it. */
 const ON_THE_WAY = [0.2, 0.4, 0.6, 0.8] as const
 const ROUND_GRIP = /^(middle|ring|little)/
@@ -54,6 +60,9 @@ export const createRegrips = (options: {
   const { working } = tool
   const lifted = Float64Array.from(slots, () => NaN)
   for (const joint of ['thumbCMC', 'thumbMCP', 'thumbIP']) for (const { name } of skeleton.defs[skeleton.index.get(`${joint}${tool.side}`)!]!.axes) lifted[slots.indexOf(pure.poseSlot(skeleton, `${joint}${tool.side}`, name))] = LIFTED[`${joint}.${name}`] ?? 0
+  /** The share of the way each slot of the thumb goes in (`COMES_ACROSS`); null: not of the thumb. */
+  const across: (readonly [number, number] | null)[] = Array.from(slots, () => null)
+  for (const joint of ['thumbCMC', 'thumbMCP', 'thumbIP']) for (const { name } of skeleton.defs[skeleton.index.get(`${joint}${tool.side}`)!]!.axes) across[slots.indexOf(pure.poseSlot(skeleton, `${joint}${tool.side}`, name))] = COMES_ACROSS[`${joint}.${name}`] ?? STRAIGHTENS
   const roundGrip = Array.from(slots, () => false)
   skeleton.defs.forEach(({ id }, i) => {
     if (ROUND_GRIP.test(id) && id.endsWith(tool.side)) for (let k = 0; k < skeleton.slotCount[i]!; k++) roundGrip[slots.indexOf(skeleton.slot[i]! + k)] = true
@@ -172,6 +181,11 @@ export const createRegrips = (options: {
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i]!, there = grip.from[i]! + (grip.to[i]! - grip.from[i]!) * gone, up = lifted[i]!
         const now = pose[slot]! + (there - pose[slot]!) * share
+        const window = grip.way ? across[i] : null
+        if (window) {
+          pose[slot] = pose[slot]! + (there - pose[slot]!) * Math.min(1, Math.max(0, (share - window[0]) / (window[1] - window[0])))
+          continue
+        }
         pose[slot] = grip.way && roundGrip[i] ? goneBy(grip.way, i, pose[slot]!, there, share) : grip.slides ? now : Number.isNaN(up) ? now * (1 - LOOSENED * midway) : now + (up - now) * midway
       }
     },
