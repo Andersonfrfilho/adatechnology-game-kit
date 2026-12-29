@@ -10,8 +10,8 @@ import { strayParts } from './support/connected-parts'
 
 /** Automatic rifles and machine guns not yet redrawn with the moving pieces of their contracts (spec 034): the list only shrinks. */
 const NOT_REDRAWN: ReadonlySet<string> = new Set([
-  'colt_m16a2', 'hk416', 'taurus_t4', 'imbel_ia2', 'hk_g36', 'hk_g36k', 'hk_g36c', 'steyr_aug_a1', 'famas', 'iwi_tavor', 'l85a2', 'fn_scar_l', 'ak_47', 'akm', 'ak_74', 'aks_74u', 'ak_12', 'rpk',
-  'fn_fal', 'fn_parafal', 'hk_g3a3', 'fn_scar_h', 'fn_minimi', 'fn_m249', 'fn_minimi_para', 'pkm', 'm60', 'fn_mag', 'fn_m240b', 'mg3', 'mg42', 'browning_m2', 'm134',
+  'colt_m16a2', 'hk416', 'taurus_t4', 'imbel_ia2', 'hk_g36', 'hk_g36k', 'hk_g36c', 'steyr_aug_a1', 'famas', 'iwi_tavor', 'l85a2', 'fn_scar_l', 'ak_47', 'akm', 'ak_74', 'aks_74u', 'ak_12',
+  'fn_fal', 'fn_parafal', 'hk_g3a3', 'fn_scar_h', 'browning_m2', 'm134',
 ])
 const redrawn = Object.keys(AUTOMATIC_GUNS).filter((id) => !NOT_REDRAWN.has(id))
 const METRE = 0.001
@@ -63,10 +63,13 @@ describe.each(redrawn)('the shape of the %s', (id) => {
       const hit = ray.intersectObject(model.root, true).find(({ object }) => shown(object))
       if (hit) expect(mark.x - hit.point.x).toBeGreaterThan(0.022)
     }
-    expect(contract.ejects).toBe('right')
+    // a side no source was read for yet is the one the model draws
+    const ejects = contract.ejects ?? model.parts.ejectSide ?? 'right'
+    expect(['right', 'left', 'down']).toContain(ejects)
+    const out = ejects === 'down' ? new THREE.Vector3(0, -1, 0) : new THREE.Vector3(0, 0, ejects === 'left' ? -1 : 1)
     const { portCover, portCoverOpen } = model.parts
     const struck = (): boolean => {
-      ray.set(eject!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.3)), new THREE.Vector3(0, 0, -1))
+      ray.set(eject!.getWorldPosition(new THREE.Vector3()).addScaledVector(out, 0.3), out.clone().negate())
       let node: THREE.Object3D | null = ray.intersectObject(model.root, true).find(({ object }) => shown(object))!.object
       while (node && node !== model.parts.bolt) node = node.parent
       return node === model.parts.bolt
@@ -95,9 +98,10 @@ describe.each(redrawn)('the shape of the %s', (id) => {
     else if (side !== 'top') expect(Math.sign(z(parts.boltHandle!))).toBe(side === 'right' ? 1 : -1)
     if (contract.release!.place === 'left' || contract.release!.place === 'right') expect(Math.sign(z(button!))).toBe(contract.release!.place === 'right' ? 1 : -1)
     if (contract.selector!.place === 'left' || contract.selector!.place === 'right') expect(Math.sign(z(parts.selector!))).toBe(contract.selector!.place === 'right' ? 1 : -1)
-    // the lever goes round one way: from safe it passes by semi on its way to automatic
-    const tails = [-1, 0, 1].map((step) => {
-      parts.selector!.rotation.z = step * parts.selectorStep!
+    // the lever goes round one way: from the first position it passes by the second on its way to the last
+    const { positions } = contract.selector!
+    const tails = positions.map((_, at) => {
+      parts.selector!.rotation.z = (at - positions.indexOf('semi')) * parts.selectorStep!
       inner.updateMatrixWorld(true)
       return middleOf(parts.selector!)
     })

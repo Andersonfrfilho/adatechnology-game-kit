@@ -834,19 +834,11 @@
     }
   },
   "m24_sws": {
-    "builder": "rifle",
+    "builder": "m24",
     "caliber": "7,62×51",
     "length": 1092,
     "barrel": 610,
-    "options": {
-      "olive": 1,
-      "stock": "sporter",
-      "mag": "internal",
-      "scope": 3,
-      "bolt": 1,
-      "bipod": 1,
-      "round": 1
-    }
+    "options": {}
   },
   "mosin_nagant_91_30": {
     "builder": "rifle",
@@ -1012,53 +1004,30 @@
     }
   },
   "fn_minimi": {
-    "builder": "rifle",
+    "builder": "m249",
     "caliber": "5,56×45",
     "length": 1040,
     "barrel": 465,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
       "bipod": 1,
-      "hR": 0.08,
-      "carry": 1,
-      "charge": 1,
       "rpm": 850
     }
   },
   "pkm": {
-    "builder": "rifle",
+    "builder": "pkm",
     "caliber": "7,62×54R",
     "length": 1173,
     "barrel": 658,
     "options": {
-      "wood": 1,
-      "stock": "skeleton",
-      "mag": "belt",
-      "hg": "none",
-      "bipod": 1,
-      "hR": 0.08,
-      "br": 0.01,
-      "charge": 1,
       "rpm": 650
     }
   },
   "m60": {
-    "builder": "rifle",
+    "builder": "m60",
     "caliber": "7,62×51",
     "length": 1105,
     "barrel": 560,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.3,
-      "bipod": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
       "rpm": 550,
       "rel": 1.3
     }
@@ -1360,7 +1329,7 @@
     }
   },
   "fn_m249": {
-    "builder": "rifle",
+    "builder": "m249",
     "caliber": "5,56×45",
     "length": 1040,
     "barrel": 465,
@@ -1378,63 +1347,34 @@
     "variantOf": "fn_minimi"
   },
   "fn_minimi_para": {
-    "builder": "rifle",
+    "builder": "m249",
     "caliber": "5,56×45",
     "length": 893,
     "barrel": 349,
     "options": {
-      "stock": "retract",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
+      "look": "para",
       "bipod": 1,
-      "hR": 0.08,
-      "carry": 1,
-      "charge": 1,
-      "rpm": 850,
-      "stockLen": 0.22
+      "rpm": 850
     },
     "variantOf": "fn_minimi"
   },
   "fn_mag": {
-    "builder": "rifle",
+    "builder": "mag",
     "caliber": "7,62×51",
     "length": 1263,
     "barrel": 630,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
-      "bipod": 1,
-      "carry": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
       "rpm": 750
     }
   },
   "rpk": {
-    "builder": "rifle",
+    "builder": "rpk",
     "caliber": "7,62×39",
     "length": 1040,
     "barrel": 590,
     "options": {
-      "wood": 1,
-      "stock": "ak",
-      "mag": "curved",
-      "hg": "wood",
-      "hgFrac": 0.42,
-      "gas": 1,
-      "charge": 1,
-      "ak": 1,
-      "rod": 1,
-      "bayo": 0,
       "rpm": 600,
-      "rel": 0.4,
-      "bipod": 1,
-      "magLen": 1.4,
-      "kalashnikov": 1
+      "rel": 0.4
     }
   },
   "sig_mpx": {
@@ -1458,20 +1398,12 @@
     }
   },
   "mg3": {
-    "builder": "rifle",
+    "builder": "mg42",
     "caliber": "7,62×51",
     "length": 1225,
     "barrel": 565,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.3,
-      "bipod": 1,
-      "carry": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
+      "look": "mg3",
       "rpm": 1100
     }
   },
@@ -1631,22 +1563,12 @@
     "variantOf": "mossberg_500"
   },
   "fn_m240b": {
-    "builder": "rifle",
+    "builder": "mag",
     "caliber": "7,62×51",
     "length": 1245,
     "barrel": 630,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
-      "bipod": 1,
-      "carry": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
-      "rail": 1,
-      "heat": 1,
+      "look": "m240b",
       "rpm": 750
     }
   },

@@ -1,15 +1,20 @@
-import type { ModelParts } from '../models/types'
+import type { ModelParts, SelectorPosition } from '../models/types'
 
-/** The modes a lever of three positions stands at, in steps from semi (`ModelParts.selectorStep`): safe is the step before it. */
-const MODE_AT: Readonly<Record<string, number>> = { semi: 0, auto: 1, burst: 1 }
-const SAFE_AT = -1
+/** The usual order of a selector, for a model whose gun has no contract to say it. */
+const USUAL: readonly SelectorPosition[] = ['safe', 'semi', 'auto']
+/** The modes that fire more than one round stand for each other on a gun that has only one of them. */
+const SEVERAL: readonly SelectorPosition[] = ['auto', 'burst']
 
-/** The angle about z of the selector for a mode or for safe, radians from the lever as drawn; null when the model has no lever of three positions, or none for that mode. */
+/** The angle about z of the selector for a mode or for safe, radians from the lever as drawn (at semi), by the order its positions really have; null when the model has no such lever, or no position for that mode. */
 export const selectorAngle = (parts: ModelParts, mode: string | undefined, safe = false): number | null => {
   if (parts.selectorStep === undefined || !parts.safety) return null
-  const at = safe ? SAFE_AT : MODE_AT[mode ?? '']
-  return at === undefined ? null : at * parts.selectorStep
+  const positions = parts.selectorPositions ?? USUAL
+  const wanted = safe ? 'safe' : mode
+  const exact = positions.findIndex((position) => position === wanted)
+  const at = exact < 0 && SEVERAL.some((several) => several === wanted) ? positions.findIndex((position) => SEVERAL.includes(position)) : exact
+  const drawn = positions.indexOf('semi')
+  return at < 0 || drawn < 0 ? null : (at - drawn) * parts.selectorStep
 }
 
-/** The modes with a position on the lever. */
-export const SELECTOR_MODES: readonly string[] = Object.keys(MODE_AT)
+/** The modes a lever may have a position for. */
+export const SELECTOR_MODES: readonly string[] = ['semi', 'auto', 'burst']

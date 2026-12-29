@@ -181,6 +181,8 @@ export interface ForendGrip {
 export type ModelFamily = 'pistol' | 'revolver' | 'rifle' | 'semiint' | 'semi12' | 'p90' | 'belt' | 'pump' | 'lever' | 'bolt' | 'boltmag' | 'break' | 'rocket' | 'flame' | 'cylinder' | 'bow'
 
 /** The named parts a model exposes to the animation: pivots and marks inside the model, never copies. */
+export type SelectorPosition = 'safe' | 'semi' | 'burst' | 'auto'
+
 export interface ModelParts {
   family: ModelFamily
   /** Where the right hand takes a gun that names it (a rotary gun's rear spade grip, a horizontal handle along z): the top of the handle. */
@@ -264,8 +266,10 @@ export interface ModelParts {
   /** The lever or button that lowers the hammer (or the striker) without a shot, and the one that chooses single shots or bursts. */
   decocker?: THREE_NS.Object3D
   selector?: THREE_NS.Object3D
-  /** A three position selector: radians about +z per position from semi (as drawn); safe is -step (tail up), automatic +step (tail down). */
+  /** A selector that stops at each of its positions: radians about +z from one to the next in the order of `selectorPositions`; it is drawn at semi. */
   selectorStep?: number
+  /** The positions of that selector in their real order, from the contract of the gun (`selector.positions`); without them safe, semi, automatic. */
+  selectorPositions?: readonly SelectorPosition[]
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */

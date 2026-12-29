@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 import { HAND_PALM } from '@adatechnology/game-contracts'
 
 import type { ForendGrip } from '../models/types'
-import type { Hold } from './hand-hold'
+import type { Hold } from './hold-types'
 
 type Three = typeof THREE_NS
 type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }

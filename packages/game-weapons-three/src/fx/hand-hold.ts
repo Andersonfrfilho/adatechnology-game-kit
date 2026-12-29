@@ -3,8 +3,10 @@ import { HAND_FIST, HAND_HOOK, HAND_PALM } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
-import type { FeedSource } from './feed-source'
 import { handleHold } from './forend-handle'
+import type { HandAnchor, Hold, MirrorPlane } from './hold-types'
+
+export type { HandAnchor, Hold, MirrorPlane } from './hold-types'
 
 /**
  * How the hands take a tool, in metres of the model. Constants of the grip (the thickness of a palm against the thing it holds), not of any weapon: the models say where their grip is.
@@ -48,46 +50,6 @@ export const HAND_HOLD = {
   /** How fast the supporting hand goes to the magazine and back, per second. */
   magRate: 7,
 } as const
-
-/** A point a hand holds: `offset` in the local space of `part` and the hand's orientation in the model root's space. */
-export interface HandAnchor {
-  part: THREE_NS.Object3D
-  offset: THREE_NS.Vector3
-  quaternion: THREE_NS.Quaternion
-  /** The turn of `part` against the model root when the anchor was made: a hand on a part that turns (a bolt handle) turns with it. */
-  restTurn?: THREE_NS.Quaternion
-}
-
-/** Where the hands take a model. `leftMagazine` is where the supporting hand goes while the magazine is changed. */
-export interface Hold {
-  right: HandAnchor | null
-  /** Where the hand on `right` closes while the tool is carried at rest, when that is farther up the haft (`WeaponGrips.rest`): the carry blends the hand there (`restedHold`). */
-  rightRest?: HandAnchor | null
-  left: HandAnchor | null
-  /** What the hand on `left` closes on, where the model says it (a handle under a forend): how far along the fingers and out of the palm its axis is, and half its thickness, metres. */
-  leftHaft?: { readonly along: number; readonly depth: number; readonly half: number }
-  leftMagazine: HandAnchor | null
-  scale: number
-  grip: number
-  gripLeft: number
-  /** The hand that supports and changes the magazine (`leftMagazine` is where it goes): the left one for a right-handed player, the right one for a left-handed one (`handedHold`). Default 'L'. */
-  supportHand?: 'R' | 'L'
-  /**
-   * The plane the tool is its own mirror image across, where the other hand's hold is mirrored (`mirrorAnchor`): a gun's middle plane (z = 0, the default), a tool laid flat its flat
-   * middle (`holdOfProp`). Mirrored across z, a blade's edge (+z) went to its back: a left-handed body carried and swung it edge to the rear.
-   */
-  mirrorPlane?: MirrorPlane
-  /** Where that plane is along its axis, in the space of the anchors' part (0 when absent): a tool laid flat rests on its side (y from 0 up), its middle half its thickness up. */
-  mirrorAt?: number
-  /** The shaft of a two-handed tool the support hand (`supportHand`) may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
-  slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean; readonly heldUp?: boolean } | null
-  /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
-  place?: HandAnchor | null
-  /** What the hands do to the parts the clips move (`handWorkOf`); empty until the viewmodel adds it. */
-  works?: readonly HandWork[]
-  /** Where a reload takes what it loads from, and the place on the gun the hand brings it to (`reload-feed.ts`); absent until the viewmodel adds it. */
-  feed?: { readonly source: FeedSource; readonly receiver: HandAnchor | null } | null
-}
 
 /** The hand that is on its way to the body for the next magazine or round, and where it is now (world space). */
 export interface FeedHand {
@@ -530,9 +492,6 @@ export const restedHold = (hold: Hold, share: number, out: RestedHold): Hold => 
   if (!out.hold || out.hold.right !== out.right || out.hold.left !== hold.left) out.hold = { ...hold, right: out.right }
   return out.hold
 }
-
-/** The middle plane of a tool its other hand's hold is mirrored across (`Hold.mirrorPlane`). */
-export type MirrorPlane = 'y' | 'z'
 
 /**
  * The same point of the tool for the other hand: across the tool's middle plane (`plane` = `at`; z = 0, a gun's, unless said), the hand mirrored with it (a left hand is the mirror image of a

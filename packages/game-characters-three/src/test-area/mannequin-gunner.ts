@@ -797,6 +797,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         } else shieldArm.lay(pose, posed)
         grasp?.apply(pose, posed, motion, share)
       },
+      get steadyView() { return holding.some(({ gun }) => gun!.tool.action === 'whip') || shield?.made.tool.action === 'bash' },
       settled: () => {
         settleShield()
         for (const hand of holding) hand.gun?.tool.settled?.()

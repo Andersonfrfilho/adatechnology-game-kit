@@ -1,4 +1,4 @@
-import { handgunOf } from '@adatechnology/game-weapons'
+import { handgunOf, magazineGunOf } from '@adatechnology/game-weapons'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import { WEAPONS } from '@adatechnology/game-weapons'
@@ -19,7 +19,11 @@ import { buildStandaloneLauncher } from './launcher-standalone'
 import { buildMgl } from './launcher-mgl'
 import { buildM134 } from './m134'
 import { buildM2 } from './m2'
+import { buildM249 } from './mg-m249'
+import { buildM60 } from './mg-m60'
+import { buildMag } from './mg-mag'
 import { buildMg42 } from './mg-mg42'
+import { buildPkm } from './mg-pkm'
 import { buildP90 } from './p90'
 import { buildPs90 } from './ps90'
 import { joinParts } from './join-parts'
@@ -33,10 +37,12 @@ import { buildKsg } from './shotgun-ksg'
 import { buildM4 } from './shotgun-m4'
 import { buildSpas } from './shotgun-spas'
 import { buildKar98 } from './rifle-kar98'
+import { buildM24 } from './rifle-m24'
 import { buildVss } from './rifle-vss'
 import { addHandgunLevers } from './handgun-levers'
 import { buildSlingshot } from './slingshot'
 import { buildM4a1 } from './rifle-m4a1'
+import { buildRpk } from './rifle-rpk'
 import { buildMp5 } from './smg-mp5'
 import { buildMp40 } from './smg-mp40'
 import { buildMp9 } from './smg-mp9'
@@ -47,7 +53,7 @@ export type { ModelFamily, ModelOptions, ModelParts, WeaponModel } from './types
 
 /** One weapon of the gallery as `data/models.json` keeps it: the builder, the measures in mm and the builder's options. */
 export interface ModelEntry {
-  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp5' | 'm4a1' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'mg42' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
+  readonly builder: 'pistol' | 'revolver' | 'rifle' | 'bullpup' | 'p90' | 'break' | 'breakLauncher' | 'm2' | 'm134' | 'launcher' | 'standaloneLauncher' | 'bow' | 'slingshot' | 'mp5' | 'm4a1' | 'mp40' | 'mp9' | 'ps90' | 'ppsh' | 'kar98' | 'm24' | 'mg42' | 'mag' | 'pkm' | 'm60' | 'rpk' | 'm249' | 'vss' | 'mgl' | 'saiga' | 'aa12' | 'ksg' | 'm4' | 'spas'
   readonly caliber: string
   readonly length: number
   readonly barrel: number
@@ -100,13 +106,19 @@ const BUILDERS: Record<ModelEntry['builder'], (kit: ModelKit, options: ModelOpti
   ps90: buildPs90,
   ppsh: buildPpsh,
   kar98: buildKar98,
+  m24: buildM24,
   mg42: buildMg42,
+  mag: buildMag,
+  pkm: buildPkm,
+  m60: buildM60,
+  rpk: buildRpk,
+  m249: buildM249,
   vss: buildVss,
   mgl: buildMgl,
 }
 
 /** Builders of long guns whose still pieces are joined by material, as a handgun's are: they draw many small ones. */
-const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas', 'mp5', 'm4a1'])
+const JOINED: ReadonlySet<ModelEntry['builder']> = new Set(['ksg', 'm4', 'spas', 'mp5', 'm4a1', 'm249', 'mg42', 'mag', 'pkm', 'm60', 'rpk', 'm24'])
 
 /** Builders whose model is drawn at its real size: it is only moved so that its rear is at the origin, not stretched to a length along x. */
 const UNSTRETCHED: ReadonlySet<ModelEntry['builder']> = new Set(['launcher', 'standaloneLauncher', 'bow', 'slingshot'])
@@ -176,6 +188,8 @@ const buildEntry = (kit: ModelKit, id: string, entry: ModelEntry, options: Build
   } else root = fitLength(kit, built.group, entry.length / 1000)
   if ((contract || JOINED.has(entry.builder)) && !options.apart) joinParts(kit, built.group, built.parts, JSON.stringify([ARCHETYPE_MODELS[id] ?? id, modelOptions, options.finish, options.sights]))
   root.name = id
+  const positions = built.parts.selectorStep === undefined ? undefined : magazineGunOf(ARCHETYPE_MODELS[id] ?? id)?.selector?.positions
+  if (positions) built.parts.selectorPositions = positions
   markKitOrigin(root, { owner: 'game-weapons-three', kind: 'weapon', id })
   const model: WeaponModel = { id, root, inner: built.group, parts: built.parts }
   if (!built.parts.frames) built.parts.frames = deriveFrames(THREE, model)

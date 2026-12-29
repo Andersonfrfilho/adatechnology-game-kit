@@ -26,7 +26,7 @@ Marcar [x] só com medida **e** print olhado (nas ações), ou com teste que per
     - [ ] O mesmo na arma que o manequim segura (`firearm-in-hand.ts`, da sessão da spec 033).
     - [x] Pernas do punho: fechadas por padrão, abrem por botão e só com `supported` (deitado ou algo para apoiar); fecham sozinhas quando o apoio acaba.
     - [ ] O jogo descobrir sozinho o apoio (muro, mesa, chão) e a posição deitada; hoje quem usa o SDK informa `supported`, e na bancada é um controle.
-    - [ ] A mesma regra no acessório `bipod` comum, que é desenhado sempre aberto.
+    - [x] A mesma regra no `bipod` comum e nas armas que saem de fábrica com ele (`prints/bipe-fechado-e-aberto.png`, `tests/bipod-legs.test.ts` no catálogo inteiro). As pernas abertas se cruzavam em X; corrigido. A MG42 ganhou o bipé que faltava nos dados.
     - [ ] **Defeito visto no print** (`prints/m4a1-mao-ignora-punho.png`): com punho montado, a mão de apoio continua no guarda-mão. Vale para os três punhos, o vertical antigo também. A pose da mão de apoio é da sessão da spec 033.
 - [ ] `launcher-shot-wall` (sala): 4 tiros de calibre 12 no mesmo ponto abrem a parede e a granada passa. Vem do cone do chumbo com fonte (3° para 0,8°) da branch da calibre 12, não da M4A1. Decidir: o rombo é real e o teste muda, ou a parede aguenta mais.
 - [ ] Ferrolho preso atrás assim que a munição acaba (hoje só aparece durante a troca). - [ ] Mira traseira levanta sem o ACOG. - [ ] Indicador do canhoto no retém.
@@ -81,3 +81,16 @@ A tabela P (P1 a P22) de `specs/033-submetralhadora-no-manequim/lista-do-dono.md
 
 - 2026-12-28: regravar golden por mudança com fonte não precisa de pergunta.
 - 2026-12-28: acessório que a arma real não aceita sai (trilho lateral da AK-47 e da AKM).
+
+## Desenho das metralhadoras (o dono, vendo o print do bipé: "estão horríveis")
+
+- [x] M249 refeita sobre foto real (`prints/m249-desenho.png`, `src/models/mg-m249.ts`): coronha, tampa com trilho, miras, alça, fita, caixa, porta com o ferrolho, bipé próprio.
+- [x] MG42 (`prints/mg42-desenho.png`, `src/models/mg-mg42.ts`) e M24 (`prints/m24-desenho.png`, `src/models/rifle-m24.ts`), as outras duas do print. As larguras e o tambor da MG42 são estimados: nenhuma foto mostra a arma de cima.
+- [x] MG3 (`prints/mg3-desenho.png`): variante do desenho da MG42.
+- [x] Minimi (a mesma arma da foto da M249) e Minimi Para (`prints/minimi-para-desenho.png`): coronha de correr que entra na arma e cano curto.
+- [x] MAG (`prints/mag-desenho.png`) e M240B (`prints/m240b-desenho.png`): a mesma arma, a M240B com guarda-mão, escudo do cano e trilhos.
+- [x] PKM (`prints/pkm-desenho.png`): fita pela direita, estojo pela esquerda, caixa de 100, coronha vazada de madeira.
+- [x] M60 (`prints/m60-desenho.png`): guarda-mão com capa fendida, placa da bandoleira, alça de mira erguida.
+- [x] RPK (`prints/rpk-desenho.png`): coronha de pé de porco, carregador de 40, janela com o ferrolho, seletor comprido na direita. Nenhuma metralhadora leve usa mais o desenho genérico.
+- [ ] Browning M2 e M134 continuam no desenho antigo, próprio delas.
+- [ ] Mãos nas metralhadoras: em 1ª pessoa a mão esquerda não pega no guarda-mão da M249 nem na camisa da MG42.
