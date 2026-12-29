@@ -304,7 +304,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   // ---- the heavy solves off the frame (CLAUDE.md §14): a ground clip's keys and an interaction's staging take 0.05 to 27 s a body ----------------------------------------
   const offFrame = createOffFrame(() => host?.workers, 'mannequin area')
-  /** The clips asked ahead of need have a count of their own too: neither `ready()` nor `play.ready()` waits for them. */
+  /** The fall clips of the bodies about, asked as they come in, have a count of their own too: neither `ready()` nor `play.ready()` waits for them. */
   const aheadFrame = createOffFrame(() => host?.workers, 'mannequin area')
   /** The fallback here solves on the area's own skeletons, reusing the postures a body already solved. */
   const solveOff = offFrame.solve
