@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { wallPiece } from '../src'
 import { fakeDocument } from './helpers/fake-document'
 import { THREE } from './helpers/houses'
+import { SOFT_BRICK } from './helpers/soft-brick'
 
 // A followed wall (a free-standing wall of a test room) paints its damage once per flush, not once per `chip` event: the repaint of a wall is the costly part of an explosion.
 
@@ -18,7 +19,7 @@ afterEach(() => {
 
 function setup() {
   const piece = wallPiece(THREE, { w: 10, h: 3, house: { document: fakeDocument } })
-  const world = createDestruction({ seed: 1 })
+  const world = createDestruction({ seed: 1, materials: SOFT_BRICK })
   const id = world.add(piece.spec, { id: 'target' })
   const root = piece.build(THREE)
   const follower = piece.follow(root, world, id)!

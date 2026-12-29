@@ -5,6 +5,8 @@ const DEFAULT_RANGE = 120
 const DEFAULT_COLOR = 0xff0000
 const BEAM_WIDTH = 0.0025
 const DOT_RADIUS = 0.012
+/** Far off the dot is never drawn narrower than this, radians of half angle as seen from the gun: a real one dazzles well past its size, a 12 mm one is under a pixel at 10 m. */
+const DOT_ANGLE = 0.003
 
 /**
  * The laser sight: a body with an emitter on its rail, a thin beam along the barrel and a dot where it lands. The host measures how far the beam goes (`raycast`, in metres);
@@ -38,6 +40,7 @@ export const mountLaser = ({ kit, attachment, raycast }: Pick<AttachmentBuildCon
   dot.visible = false
   group.add(beam, dot)
   const origin = new THREE.Vector3()
+  const rear = new THREE.Vector3()
   const direction = new THREE.Vector3()
   const scale = new THREE.Vector3()
   let isOn = false
@@ -51,15 +54,24 @@ export const mountLaser = ({ kit, attachment, raycast }: Pick<AttachmentBuildCon
     update() {
       if (!isOn) return
       group.updateWorldMatrix(true, false)
-      group.getWorldPosition(origin)
+      // from the emitter, along the beam it draws: the dot is put by the distance this measures
+      origin.set(front, y, z).applyMatrix4(group.matrixWorld)
       direction.set(1, 0, 0).transformDirection(group.matrixWorld)
       group.getWorldScale(scale)
-      const hit = raycast?.(origin, direction, range) ?? null
+      // a muzzle pushed into a wall has the lens past its face: from back at the gun's own origin the wall is met before the lens, and nothing shows beyond it
+      const back = Math.max(0, group.position.x + front) * scale.x
+      rear.copy(origin).addScaledVector(direction, -back)
+      const stopped = (raycast?.(rear, direction, back) ?? back) < back
+      const hit = stopped ? null : (raycast?.(origin, direction, range) ?? null)
+      beam.visible = !stopped
       const reach = (hit ?? range) / Math.max(scale.x, 1e-6)
       beam.scale.x = reach
       beam.position.x = front + reach / 2
       dot.visible = hit !== null
-      dot.position.x = front + reach
+      const size = Math.max(1, ((hit ?? 0) * DOT_ANGLE) / DOT_RADIUS)
+      dot.scale.setScalar(size)
+      // half of it stands out of what it lands on
+      dot.position.x = front + reach - (DOT_RADIUS * size) / 2
     },
     dispose() {
       beam.geometry.dispose()

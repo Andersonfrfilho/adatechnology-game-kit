@@ -19,3 +19,5 @@ export { GAME_DEPTH_PRECISION, coincidentBatchesOf, coincidentFacesOf, depthReso
 export type { CoincidentFaceHit, CoincidentFacesOfOptions, DepthPrecision, MeshBatches } from './coincident'
 export { standOutCoincident } from './stand-out'
 export type { StandOutOptions, StandOutReport } from './stand-out'
+export { followWith, holdReader, holdsOn } from './surface-hold'
+export type { HoldsOnOptions, SurfaceHold } from './surface-hold'

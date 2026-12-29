@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
@@ -46,11 +47,14 @@ function buildReceiver(kit: ModelKit, group: Parent, parts: ModelParts): void {
 function buildJacket(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
   const { M, box, cylinderX } = kit
   const jacketLength = JACKET_END - JACKET_START
-  heatify(parts.glow, cylinderX(group, 0.0098, length - JACKET_START, M.metal, (length + JACKET_START) / 2, 0, 0, 16))
+  const bore = boreIn('7.62×25', 0.0098)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0098, bore, length: length - JACKET_START, material: M.metal, x: (length + JACKET_START) / 2 }))
+  boreBottom(kit, group, { muzzle: length, bore })
   cylinderX(group, JACKET_RADIUS, jacketLength, M.metal, JACKET_START + jacketLength / 2, 0, 0, 20)
   for (const x of [0.575, 0.62, 0.665, 0.71]) for (const side of [-1, 1]) box(group, 0.03, 0.016, 0.004, M.hole, x, 0.002, side * JACKET_RADIUS)
-  cylinderX(group, 0.0215, 0.06, M.dark, (JACKET_END + length) / 2 - 0.004, 0, 0, 20)
-  box(group, 0.03, 0.02, 0.046, M.hole, length - 0.034, 0.004, 0, 0.5)
+  boredX(kit, group, { radius: 0.0215, bore: bore + BORE_CLEARANCE, length: 0.06, material: M.dark, x: (JACKET_END + length) / 2 - 0.004, segments: 20 })
+  // the port of the brake, over the way of the bullet
+  box(group, 0.03, 0.012, 0.046, M.hole, length - 0.034, 0.0165, 0, 0.5)
   box(group, 0.03, 0.01, 0.026, M.dark, 0.745, 0.026, 0)
   box(group, 0.004, 0.034, 0.012, M.steelL, 0.745, 0.04, 0, -0.2)
   box(group, 0.01, 0.014, 0.01, M.dark, length - 0.02, 0.028, 0)

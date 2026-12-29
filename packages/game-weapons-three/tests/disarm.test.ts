@@ -87,8 +87,10 @@ const scene = (weapon: string, side: Side = 'R', chance = 0, cameraMode: 'first'
   return { gunner, target, disarmer, heard, step, until, send, side, loose: () => loose }
 }
 
-describe('a pistol taken from the hands', () => {
-  it.each([['glock_17', 'R'], ['glock_19', 'L'], ['desert_eagle_mark_xix', 'R'], ['colt_python', 'R']] as const)('%s in the %s hand: seized by the barrel, pulled about, wrested and held by the one who took it', { timeout: 110000 }, (weapon, side) => {
+describe.each(['pistol', 'remington_870'] as const)('a gun taken from the hands: %s', (held) => {
+  const own = held === 'pistol' ? 'glock_17' : held
+  const taken: ReadonlyArray<readonly [string, Side]> = held === 'pistol' ? [['glock_17', 'R'], ['glock_19', 'L'], ['desert_eagle_mark_xix', 'R'], ['colt_python', 'R']] : [['remington_870', 'R'], ['remington_870', 'L']]
+  it.each(taken)('%s in the %s hand: seized by the barrel, pulled about, wrested and held by the one who took it', { timeout: 110000 }, (weapon, side) => {
     const { gunner, disarmer, heard, until, send, step } = scene(weapon, side)
     send('seize')
     until(() => heard.includes('seized'), 420)
@@ -129,7 +131,7 @@ describe('a pistol taken from the hands', () => {
     expect(heard).toEqual(['seized', 'taken'])
   })
   it('is kept by pulling it back, and he goes back to where he stood', { timeout: 60000 }, () => {
-    const { gunner, target, disarmer, heard, until, send } = scene('glock_17')
+    const { gunner, target, disarmer, heard, until, send } = scene(own)
     const stood = target.avatar.root.position.clone()
     send('seize')
     until(() => heard.includes('seized'), 420)
@@ -144,7 +146,7 @@ describe('a pistol taken from the hands', () => {
     expect(target.avatar.root.position.distanceTo(stood)).toBeLessThan(0.05)
   })
   it.each([[-0.12, 0.42], [0.5, 0.3], [0.1, 0.3]] as const)('knocked out of the hand it falls to the ground, and is picked up from there, %s to the left and %s ahead', { timeout: 60000 }, (x, z) => {
-    const { gunner, heard, until, send, loose, step } = scene('glock_17')
+    const { gunner, heard, until, send, loose, step } = scene(own)
     send('knock')
     until(() => heard.includes('dropped'), 420)
     until(() => loose()!.still, 240)
@@ -155,6 +157,8 @@ describe('a pistol taken from the hands', () => {
     const { x: offX, z: offZ } = root.children[0]!.getWorldPosition(new THREE.Vector3())
     root.position.set(x - offX, 0.018, z - offZ)
     for (let i = 0; i < 60; i++) step()
+    const { trunk, blade } = gunner.gun!.tool
+    expect([trunk?.lean ?? 0, blade ?? 0].map(Math.abs), 'it stands upright again with no gun to lean into').toEqual([0, 0])
     expect(gunner.pickUp(root.children[0]!)).toBe(true)
     until(() => gunner.gun!.tool.action === 'draw', 240)
     const at = new THREE.Vector3(), last = gunner.gun!.tool.model.getWorldPosition(new THREE.Vector3())
@@ -172,7 +176,7 @@ describe('a pistol taken from the hands', () => {
     expect(gunner.reach!.R.positionError).toBeLessThan(ON_GRIP)
   })
   it.each(['R', 'L'] as const)('in the first person he steps up to it, facing where he looks, side %s', { timeout: 60000 }, (side) => {
-    const { gunner, heard, until, send, loose, step } = scene('glock_17', side, 0, 'first')
+    const { gunner, heard, until, send, loose, step } = scene(own, side, 0, 'first')
     send('knock')
     until(() => heard.includes('dropped'), 420)
     until(() => loose()!.still, 240)
@@ -203,7 +207,7 @@ describe('a pistol taken from the hands', () => {
     expect(gunner.pickUp(root.children[0]!), 'too far for a step').toBe(false)
   })
   it.each([['R', -1], ['R', 1], ['L', -1], ['L', 1]] as const)('whichever way it fell the %s hand closes on it, side %s up', { timeout: 95000 }, (side, up) => {
-    const { gunner, step } = scene('glock_17', side)
+    const { gunner, step } = scene(own, side)
     const lies = new THREE.Object3D(), gun = new THREE.Object3D()
     lies.add(gun)
     for (let way = 0; way < 6; way++) {
@@ -232,7 +236,7 @@ describe('a pistol taken from the hands', () => {
     }
   })
   it('one out of reach stays where it lies', { timeout: 60000 }, () => {
-    const { gunner, heard, until, send, loose, step } = scene('glock_17')
+    const { gunner, heard, until, send, loose, step } = scene(own)
     send('knock')
     until(() => heard.includes('dropped'), 420)
     until(() => loose()!.still, 240)
@@ -241,7 +245,7 @@ describe('a pistol taken from the hands', () => {
     expect(gunner.pickUp(loose()!.root.children[0]!)).toBe(false)
   })
   it('hit on the hand he keeps it by', { timeout: 60000 }, () => {
-    const { gunner, disarmer, heard, until, send } = scene('glock_17', 'R', 0.99)
+    const { gunner, disarmer, heard, until, send } = scene(own, 'R', 0.99)
     send('knock')
     until(() => heard.includes('kept'), 420)
     until(() => disarmer.phase === null, 420)

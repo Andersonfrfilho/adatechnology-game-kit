@@ -7,7 +7,9 @@ export type MountKind = 'muzzle' | 'rail_top' | 'rail_bottom' | 'rail_left' | 'r
 
 /**
  * A place on a weapon an accessory can take. `interfaces` is what the place accepts: `picatinny`, `mlok`, `ak_side`, `dovetail`, `thread_1/2x28`, `thread_5/8x24`,
- * `thread_14x1lh`, `thread_24x1.5`, `hk_3lug`, `m203`, `gp25`, `ag36`, `mag_<family>` (`mag_flush`: a handgun nobody makes a longer magazine for), `pistol_rail`, `pistol_thread`, `pistol_optic` (a handgun's own sizes: a rifle's part does not go there), `buffer_tube`, `swivel`, `belt`, `tripod`.
+ * `thread_14x1lh`, `thread_24x1.5`, `hk_3lug`, `m203`, `gp25`, `ag36`, `mag_<family>` (`mag_flush`: a handgun nobody makes a longer magazine for), `pistol_rail`, `pistol_thread`, `pistol_optic` (a handgun's own sizes: a rifle's part does not go there), `buffer_tube`, `swivel`, `belt`, `tripod`,
+ * `forend_light` (the pump's forend made with a light in it: only a light takes its place, and it goes with the pump), `forend_870` and `forend_mossberg`
+ * (the place of the factory forend itself, for a forend that replaces it).
  */
 export interface MountDef {
   readonly kind: MountKind
@@ -87,6 +89,8 @@ export interface AttachmentDef {
   readonly mass: number
   /** Metres. */
   readonly dims?: { readonly length: number; readonly diameter?: number; readonly width?: number; readonly height?: number }
+  /** A part of the weapon this one takes the place of: a `forend` swap hides the factory one and moves the sling's front swivel and the tube clamp ahead of it. */
+  readonly replaces?: 'forend'
   /** Where it can be put on: in the field with the hands, with a tool, or only at a bench. */
   readonly install: AttachmentInstall
   readonly removable?: boolean
@@ -94,6 +98,12 @@ export interface AttachmentDef {
   readonly optic?: { readonly zoom: readonly [number, number]; readonly reticle: 'dot' | 'holo' | 'chevron' | 'duplex' | 'mildot'; readonly vision?: 'day' | 'night' | 'thermal'; readonly batteryHours?: number; /** Its dot is turned on and off (`toggle`), on as it is fitted; it helps the aim only while on. */ readonly switched?: boolean }
   readonly light?: { readonly coneDeg: number; readonly range: number; readonly visibleFrom: number; readonly batteryHours?: number }
   readonly laser?: { readonly color: number; readonly range: number; readonly visibleFrom: number }
+  /** The barrel a swap (kind `barrel`) puts on: its length, metres. The renderer draws it, cuts a tube under it that would stick out past it and moves the muzzle. */
+  readonly barrel?: { readonly length: number }
+  /** The stock a swap (kind `stock`) puts on: a pistol grip or one piece with its semi pistol grip (`sporter`), and the finish of stock and forend together. */
+  readonly stock?: { readonly grip: 'pistol' | 'sporter'; readonly finish: 'walnut' | 'hardwood' | 'synthetic' }
+  /** Where it was read that the maker sells it so. */
+  readonly source?: string
   /** The weapon a grenade launcher accessory is. */
   readonly launcher?: WeaponId
   /** Shots until it breaks, between the two numbers (a home-made suppressor). */
@@ -137,6 +147,8 @@ export interface WeaponSnapshot {
   readonly mode: FireMode
   readonly condition: string
   readonly ammoQuality: string
+  /** Rounds in an empty tube that was filled and left before the action was worked: the chamber is empty. */
+  readonly unchambered?: boolean
   readonly ammoKind?: string
   readonly underbarrel?: WeaponSnapshot
 }

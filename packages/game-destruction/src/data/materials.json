@@ -601,6 +601,12 @@
     "ricochetDeg": 10,
     "hitDebris": "chips",
     "breakDebris": "dust",
+    "hits": {
+      "ballistic": {
+        "unitJoules": 4000,
+        "source": "US Army FM 3-06.11 (2002), chapter 7, 5.56 mm at a wall: a 9 inch double brick wall takes 120 rounds for a loophole about 7 inches across. 4000 J/kg gives 124 rounds of 1763 J on a wall of two bricks and its plaster; the manual gives no figure for a single brick, a pistol or a shotgun"
+      }
+    },
     "visual": {
       "innerColor": 12085567,
       "unitColor": 11031866

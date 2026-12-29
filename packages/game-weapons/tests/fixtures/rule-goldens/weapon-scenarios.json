@@ -1589,11 +1589,11 @@
 {"id":"winchester_1887","steps":[
 {"step":"draw","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":15,"heat":0,"events":"draw:start@0 draw:end@0.35"},
 {"step":"safety","status":"safe","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":15,"heat":0,"events":"safety:on@1 safety:off@1"},
-{"step":"fire:lever","status":"ok","shots":9,"rounds":1,"uses":"","ammo":4,"reserve":15,"heat":2.1,"events":"shot:lever:9/1@1 cycle:start@1 cycle:end@1.55"},
-{"step":"empty","status":"empty","shots":36,"rounds":4,"uses":"","ammo":0,"reserve":15,"heat":10.7,"events":"shot:lever:9/1@4 cycle:start@4 cycle:end@4.55 shot:lever:9/1@4.7 cycle:start@4.7 cycle:end@5.25 shot:lever:9/1@5.4 cycle:start@5.4 cycle:end@5.95 shot:lever:9/1@6.1 cycle:start@6.1 cycle:end@6.65 empty@6.8"},
-{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":10,"heat":8.9,"events":"reload:start:empty@9.8 stage:round_in@9.8 feed×5@10.4-12.8 stage:lever_cycle@13.42 reload:end:empty@13.95"},
-{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":8,"heat":11,"events":"reload:start:tactical@71.2 stage:round_in@71.2 reload:end:tactical@71.8"},
-{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":6,"heat":12.8,"events":"reload:start:one_by_one@132.6 stage:round_in@132.6 feed×2@133.2-133.8 reload:end:one_by_one@133.8"},
+{"step":"fire:lever","status":"ok","shots":9,"rounds":1,"uses":"","ammo":4,"reserve":15,"heat":2,"events":"shot:lever:9/1@1 cycle:start@1 cycle:end@1.55"},
+{"step":"empty","status":"empty","shots":36,"rounds":4,"uses":"","ammo":0,"reserve":15,"heat":10,"events":"shot:lever:9/1@4 cycle:start@4 cycle:end@4.55 shot:lever:9/1@4.7 cycle:start@4.7 cycle:end@5.25 shot:lever:9/1@5.4 cycle:start@5.4 cycle:end@5.95 shot:lever:9/1@6.1 cycle:start@6.1 cycle:end@6.65 empty@6.8"},
+{"step":"reload:auto:started","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":10,"heat":8.3,"events":"reload:start:empty@9.8 stage:round_in@9.8 feed×5@10.4-12.8 stage:lever_cycle@13.42 reload:end:empty@13.95"},
+{"step":"reload:full:started","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":8,"heat":10.3,"events":"reload:start:tactical@71.2 stage:round_in@71.2 reload:end:tactical@71.8"},
+{"step":"reload:one_by_one:started","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":6,"heat":12,"events":"reload:start:one_by_one@132.6 stage:round_in@132.6 feed×2@133.2-133.8 reload:end:one_by_one@133.8"},
 {"step":"fault","status":"fault","shots":0,"rounds":0,"uses":"","ammo":5,"reserve":15,"heat":0,"events":"fault:misfire@1"},
 {"step":"clear:started","shots":0,"rounds":0,"uses":"","ammo":4,"reserve":15,"heat":0,"events":"clear:misfire:start@4 clear:misfire:end@5.2","status":"none"}
 ]},

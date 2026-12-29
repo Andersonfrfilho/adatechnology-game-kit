@@ -123,16 +123,47 @@ export const chestGearOf = (sockets: CarrySockets): readonly { readonly socket: 
   CARRY_SLOTS.filter((name) => PLACES[name].joint === 'thoracic').map((name) => ({ socket: sockets[name], lain: sockets[name].userData.lain as SocketSeat }))
 
 /** The block a piece of gear laid on a socket takes in the frame of the joint that carries it, for the arms to go round it (`createHeldRig`'s `worn.gear`). */
-export const gearBlock = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D, gear: THREE_NS.Object3D): { joint: string; center: [number, number, number]; half: [number, number, number] } => {
+export const gearBlock = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D, gear: THREE_NS.Object3D | readonly THREE_NS.Object3D[]): { joint: string; center: [number, number, number]; half: [number, number, number] } => {
   const joint = socket.parent!
   joint.updateWorldMatrix(true, true)
   const inverse = joint.matrixWorld.clone().invert()
   const box = new THREE.Box3(), part = new THREE.Box3()
-  gear.traverse((object) => {
+  for (const piece of 'traverse' in gear ? [gear] : gear) piece.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
     if (!mesh.isMesh) return
     mesh.geometry.computeBoundingBox()
     box.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld)))
   })
   return { joint: joint.name, center: box.getCenter(new THREE.Vector3()).toArray(), half: box.getSize(new THREE.Vector3()).multiplyScalar(0.5).toArray() }
+}
+
+/** How far a piece on the vest (none: the vest alone) stands off the chest, metres. */
+export const offChest = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D | null, gear: THREE_NS.Object3D | null): number => {
+  if (!socket || !gear) return OFF_SKIN.vest
+  socket.updateWorldMatrix(true, true)
+  const into = socket.matrixWorld.clone().invert(), box = new THREE.Box3(), part = new THREE.Box3()
+  gear.traverse((object) => {
+    const mesh = object as THREE_NS.Mesh
+    if (!mesh.isMesh) return
+    mesh.geometry.computeBoundingBox()
+    box.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(into.clone().multiply(mesh.matrixWorld)))
+  })
+  return OFF_SKIN.vest + Math.max(0, box.max.z)
+}
+
+/** How long a stretch of a piece worn round the trunk is boxed at a time, metres: over it the trunk hardly turns. */
+const STRETCH = 0.05
+
+/** The same for a piece that goes round the trunk with it (a row of shells on a vest), a block for each stretch: one box round all of it holds empty corners, and an arm is kept out of the air there. */
+export const gearStretches = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D, gear: THREE_NS.Object3D): ReturnType<typeof gearBlock>[] => {
+  socket.updateWorldMatrix(true, true)
+  const into = socket.matrixWorld.clone().invert(), box = new THREE.Box3(), middle = new THREE.Vector3()
+  const stretches = new Map<number, THREE_NS.Object3D[]>()
+  for (const part of gear.children) {
+    if (box.setFromObject(part).isEmpty()) continue
+    const at = Math.round(box.getCenter(middle).applyMatrix4(into).x / STRETCH), own = stretches.get(at)
+    if (own) own.push(part)
+    else stretches.set(at, [part])
+  }
+  return [...stretches.values()].map((parts) => gearBlock(THREE, socket, parts))
 }

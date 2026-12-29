@@ -1,3 +1,4 @@
+import { boreBottom, boreIn, boredX } from './muzzle-bore'
 import { captured } from './capture'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
@@ -26,10 +27,11 @@ const BUTT_HEIGHT = 0.12
 /** The short rifled barrel in its sleeve, the collar where it meets the frame, and the rounded muzzle. */
 function buildBarrel(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
   const { M, box, cylinderX } = kit
-  heatify(parts.glow, cylinderX(group, BARREL_RADIUS, length - 0.636, M.metal, (length + 0.636) / 2, 0, 0, 24))
+  const bore = boreIn('40×46', BARREL_RADIUS)
+  heatify(parts.glow, boredX(kit, group, { radius: BARREL_RADIUS, bore, length: length - 0.636, material: M.metal, x: (length + 0.636) / 2, segments: 24 }))
   cylinderX(group, 0.0245, 0.09, M.metal, 0.591, 0, 0, 24)
   cylinderX(group, 0.0275, 0.056, M.dark, 0.518, 0, 0, 24)
-  cylinderX(group, 0.0232, 0.004, M.hole, length - 0.0005, 0, 0, 24)
+  boreBottom(kit, group, { muzzle: length, bore })
   box(group, 0.012, 0.01, 0.012, M.dark, length - 0.03, 0.026, 0)
 }
 

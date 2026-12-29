@@ -46,6 +46,17 @@ for (const attachment of Object.keys(ATTACHMENT_MODELS)) {
     break
   }
 }
+for (const def of catalogue.values()) {
+  if (!def.stock) continue
+  cases.push([
+    `attachment/${def.id}@remington_870:stock`,
+    () => {
+      const model = buildWeaponModelById(THREE, 'remington_870')!
+      fitAttachmentModels(model, [{ id: def.id, mount: 'stock' }], kit, { catalogue })
+      return model.root
+    },
+  ])
+}
 for (const caliber of arsenal.calibers.values()) {
   if (!caliber.cartridge) continue
   cases.push([`cartridge/${caliber.id}`, () => buildCartridge(kit, caliber.cartridge!, cartridgeShape(caliber, caliber.cartridge!))])

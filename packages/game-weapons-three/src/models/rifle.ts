@@ -1,19 +1,24 @@
-import { heatify } from './kit'
 import type { ModelKit } from './kit'
-import { buildBrake } from './attachments/muzzle-brake'
-import { captured, recordFitting } from './capture'
+import { buildBarrel, swappableBarrel } from './rifle-barrel'
+import { captured } from './capture'
 import { rail } from './details'
-import { buildFittings } from './rifle-fittings'
-import { buildForend } from './rifle-forend'
+import { CLAMP_AHEAD, SLING_AHEAD, TUBE_DROP, TUBE_RADIUS, buildFittings, forendOf } from './rifle-fittings'
+import { buildForend, buildFrontSight, handguardLengthOf } from './rifle-forend'
 import { buildG36Lower, buildG36Receiver, buildG36Top, fillG36Magazine } from './rifle-g36'
 import { buildGrip, buildMagazine } from './rifle-controls'
+import { buildActionRelease, buildCrossSafety, buildTopSafety } from './pump-controls'
+import { buildPumpReceiver } from './pump-receiver'
+import { factoryStock, pumpStockOf } from './pump-stock'
 import { buildKalashnikovReceiver } from './rifle-kalashnikov'
 import { buildLeverShotgun } from './lever-shotgun'
-import { buildStock } from './rifle-stock'
+import { buildStock, rearSwivel } from './rifle-stock'
+import { buildReceiverTail } from './stock-870'
+import { swappableStock870 } from './stock-870-swap'
 import type { RifleContext } from './rifle-context'
 import type { BuiltModel, ModelFamily, ModelOptions, ModelParts } from './types'
 
-const PI = Math.PI
+/** How far over the receiver's top the screwed-on rail of a sight sits, metres. */
+const RAIL_PROUD = 0.003
 
 /** Receiver by kind (round, AR, plain), the AK and G3 extras, the ejection port, the bolt and its charging handle. */
 function buildReceiver(context: RifleContext): void {
@@ -34,7 +39,7 @@ function buildReceiver(context: RifleContext): void {
     box(group, 0.012, 0.01, 0.012, M.metal, x1 - 0.05, hR * 0.12, wR / 2 + 0.006)
     box(group, 0.03, 0.008, 0.012, M.dark, x0 + 0.02, hR / 2 + 0.004, 0)
     box(group, 0.012, 0.006, 0.004, M.dark, x0 + RL * 0.55, -hR * 0.15, -wR / 2 - 0.002)
-  } else box(group, RL, hR, wR, receiverMaterial, middle, 0, 0)
+  } else if (!o.pump || o.eject) box(group, RL, hR, wR, receiverMaterial, middle, 0, 0)
   if (o.ak && !o.kalashnikov) {
     box(group, RL * 0.86, hR * 0.28, wR * 0.95, M.metal, middle - 0.008, hR / 2 + 0.004, 0)
     for (let i = 0; i < 3; i++) box(group, 0.004, hR * 0.3, wR * 0.97, M.dark, x0 + RL * 0.25 + i * 0.02, hR / 2 + 0.004, 0)
@@ -48,11 +53,16 @@ function buildReceiver(context: RifleContext): void {
   }
   const ejectX = x1 - (o.ejectBack || 0.07)
   const ejectY = o.ar ? hR * 0.2 : by
-  box(group, 0.05, hR * 0.36, 0.004, M.hole, ejectX, ejectY, wR / 2 - 0.0004)
-  const bolt = kit.pivot(group)
-  parts.bolt = bolt
   parts.stroke = Math.min(0.1, RL * 0.32)
-  box(bolt, 0.044, hR * 0.26, 0.008, M.steelL, ejectX, ejectY, wR / 2 - 0.0004)
+  const open = o.pump && !o.eject && !o.ar && !o.ak && !o.round && !o.g36 && !o.kalashnikov
+  if (open) {
+    buildPumpReceiver(context, receiverMaterial, ejectX)
+    buildReceiverTail(context, receiverMaterial)
+  }
+  else box(group, 0.05, hR * 0.36, 0.004, M.hole, ejectX, ejectY, wR / 2 - 0.0004)
+  const bolt = parts.bolt ?? kit.pivot(group)
+  parts.bolt = bolt
+  if (!open) box(bolt, 0.044, hR * 0.26, 0.008, M.steelL, ejectX, ejectY, wR / 2 - 0.0004)
   if (o.charge) {
     box(bolt, 0.012, 0.01, 0.03, M.metal, ejectX + 0.04, ejectY + 0.004, wR / 2 + 0.012)
     sphere(bolt, 0.0065, M.metal, ejectX + 0.04, ejectY + 0.004, wR / 2 + 0.028, 1)
@@ -61,29 +71,25 @@ function buildReceiver(context: RifleContext): void {
   if (o.rail && !o.g36) rail(kit, group, x0 - 0.005, RL + (o.hg === 'rail' ? 0.005 : 0.07), hR / 2 + (o.ar ? 0 : 0.003), 0, wR * 0.68)
 }
 
-/** Barrel with its jacket, gas tube and muzzle device. */
-function buildBarrel(context: RifleContext): void {
-  const { kit, group, parts, options: o, length: L, barrelLength: Bl, receiverEnd: x1, barrelRadius: r, barrelY: by } = context
-  const { M, box, cylinderX } = kit
-  heatify(parts.glow, cylinderX(group, r, Bl, M.metal, L - Bl / 2, by, 0, 16))
-  if (o.jacket) {
-    cylinderX(group, r * 2, (L - x1) * 0.6, M.dark, x1 + (L - x1) * 0.3, by, 0, 16)
-    for (let i = 0; i < 6; i++) cylinderX(group, r * 2.15, 0.004, M.metal, x1 + (L - x1) * (0.05 + i * 0.09), by, 0, 16)
+/** A forend light: how far behind the front of the forend its middle is, and how far over the forend's underside its place is (its body hangs 4 mm under its place: sunk 2 mm in the ribs), metres. On a short forend it goes farther ahead, at least `ofRear` from the rear edge the hand holds by: its switch is at the thumb. */
+const FOREND_LIGHT = { back: 0.047, ofRear: 0.123, seat: 0.006 } as const
+
+/**
+ * A pump's forend light under the front of the forend, the clamp on the right of the tube just ahead of it, and, on a receiver with no rail of its own, the sight's rail screwed on top
+ * of it (a little proud: the optic draws the rail there).
+ */
+function tubePlaces(context: RifleContext): ModelParts['places'] {
+  const { options: o, length: L, receiverStart: x0, receiverEnd: x1, receiverHeight: hR, barrelY: by } = context
+  const forend = forendOf(o), front = x1 + forend.ahead + forend.length / 2
+  const tubeY = by - TUBE_DROP
+  // the sling's front swivel is under the tube: just ahead of a pump's forend, so that a shorter tube still has it, else by its cap
+  const slingX = o.pump ? front + SLING_AHEAD : x1 + (L - x1) * (o.tubeLen || 0.8) - SLING_AHEAD
+  return {
+    ...(o.stock === 'fixed' || o.stock === 'wood' || pumpStockOf(o) ? { sling: { position: [slingX, tubeY - TUBE_RADIUS - 0.006, 0] as [number, number, number], secondary: rearSwivel(context) } } : {}),
+    ...(o.rail ? {} : { rail_top: { position: [(x0 + x1) / 2 + 0.03, hR / 2 + RAIL_PROUD, 0] } }),
+    rail_right: { position: [o.pump ? front + CLAMP_AHEAD : front, tubeY, TUBE_RADIUS + 0.006], clamp: { radius: TUBE_RADIUS + 0.0018 } },
+    ...(o.pump ? { rail_bottom: { position: [front - Math.min(FOREND_LIGHT.back, forend.length - FOREND_LIGHT.ofRear), by - forend.ribsDrop + FOREND_LIGHT.seat, 0], on: 'pump' as const } } : {}),
   }
-  if (o.gas) cylinderX(group, r * 0.75, (L - x1) * 0.55, M.metal, x1 + (L - x1) * 0.3, by + r * 2.2, 0, 14)
-  if (o.brake) {
-    const kind = o.brake === 2 ? 2 : 1
-    recordFitting(parts, kind === 2 ? 'muzzle_brake_heavy' : 'muzzle_brake', group, () => buildBrake(kit, group, kind, L, by, r, (body) => void heatify(parts.glow, body)))
-  } else if (!o.noFH) {
-    recordFitting(parts, 'muzzle_default', group, () => {
-      heatify(parts.glow, cylinderX(group, r * 1.45, 0.042, M.dark, L - 0.021, by, 0, 16))
-      for (let i = 0; i < 4; i++) {
-        const angle = (i * PI) / 2 + PI / 4
-        box(group, 0.026, 0.0025, 0.004, M.hole, L - 0.02, by + Math.cos(angle) * r * 1.42, Math.sin(angle) * r * 1.42, 0, 0, angle)
-      }
-    })
-  }
-  cylinderX(group, r * 0.55, 0.004, M.hole, L + 0.0005, by, 0, 12)
 }
 
 const familyOf = (o: ModelOptions): ModelFamily => {
@@ -127,9 +133,13 @@ export function buildRifle(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverLength: receiverEnd - receiverStart,
   }
   buildReceiver(context)
-  buildBarrel(context)
+  const barrel = captured(group, () => buildBarrel(context))
   buildForend(context)
+  const frontSight = captured(group, () => buildFrontSight(context))
   const gripX = buildGrip(context)
+  if (options.crossSafety && parts.trigger) buildCrossSafety(context, parts.trigger.position.x)
+  if (options.topSafety) buildTopSafety(context)
+  if (options.release && parts.trigger) buildActionRelease(context, parts.trigger.position.x, options.release)
   const magazineX = buildMagazine(context, gripX)
   if (options.g36) {
     buildG36Lower(context, gripX, magazineX)
@@ -138,7 +148,11 @@ export function buildRifle(kit: ModelKit, options: ModelOptions): BuiltModel {
   }
   parts.stockMeshes = context.isTraditional ? [] : captured(group, () => buildStock(context, magazineX))
   if (context.isTraditional) buildStock(context, magazineX)
-  buildFittings(context, gripX)
+  const along = buildFittings(context, gripX)
+  if (options.stock === 'r870') parts.stockSwap = swappableStock870(context, factoryStock(options), parts.stockMeshes ?? [])
+  // barrel swaps are made for 12 gauges only (`attachments.json`)
+  if (options.cal === '12 ga') parts.barrelRun = swappableBarrel(context, { barrel, frontSight, along })
+  if (options.tube) parts.places = tubePlaces(context)
   const hasHandguard = !context.isTraditional && options.hg !== 'none'
   parts.frames = {
     length,
@@ -148,11 +162,13 @@ export function buildRifle(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverEnd,
     receiverHeight,
     receiverWidth: context.receiverWidth,
-    handguardEnd: receiverEnd + (length - receiverEnd) * (hasHandguard ? options.hgFrac || 0.5 : 0.4),
+    handguardEnd: receiverEnd + handguardLengthOf(receiverEnd, length, hasHandguard ? options.hgFrac || 0.5 : 0.4),
     magazineX,
     gripX,
     hasRail: Boolean(options.rail),
   }
+  const ownStock = pumpStockOf(options)
+  if (ownStock) parts.frames.stockHold = ownStock.hold(context)
   const { barrelY: by, receiverWidth: wR } = context
   const ejectX = receiverEnd - (options.ejectBack || 0.07)
   const ejectY = options.ar ? receiverHeight * 0.2 : by
