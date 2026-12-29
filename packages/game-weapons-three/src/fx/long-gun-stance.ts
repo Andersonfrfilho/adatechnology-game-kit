@@ -37,7 +37,7 @@ export const LONG_GUN_STANCE = {
 /** The same body with the gun off the shoulder (worked, loaded, in a guard, on its sling): more upright and more turned, the stance `LONG_GUN_POSES` were found in. */
 export const LONG_GUN_READY = { blade: 0.85, inward: 0.02, sweeps: 0, ahead: 0.055, boreAbove: 0.02, folds: 0, shrug: 0.5, lean: 0.2, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0.7, handOnForend: 0.025 } as const
 /** The same lying on the belly, up on the elbows: the trunk is the floor's, not the gun's. A centimetre farther in, the butt went 24 mm into the breast. */
-export const LONG_GUN_PRONE = { blade: 0.55, inward: 0.024, sweeps: 0, ahead: 0.06, boreAbove: 0.004, folds: 0, shrug: 0.2, lean: -0.15, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0, handOnForend: 0.08 } as const
+export const LONG_GUN_PRONE = { blade: 0.55, inward: 0.026, sweeps: 0, ahead: 0.06, boreAbove: 0.004, folds: 0, shrug: 0.2, lean: -0.15, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0, handOnForend: 0.08 } as const
 /** The same while the elbows carry the body along: off the comb, under and beside the head that swings with them, and turned to the support arm, whose shoulder goes from ahead to behind. */
 export const LONG_GUN_CRAWL = { ...LONG_GUN_PRONE, blade: 0.77, inward: -0.025, ahead: 0.025, boreAbove: -0.055 } as const
 const READY_KEYS = Object.keys(LONG_GUN_READY) as readonly (keyof typeof LONG_GUN_READY)[]
@@ -102,10 +102,11 @@ export const LONG_GUN_CLEARS = { check: 1, rack: 1, press: 1, inspect: null, whi
 export const LONG_GUN_SEATS_LATE = 0.6
 /**
  * How a gesture whose stroke brings the support arm back before the chest gives way to what is worn there, for each metre a plate carrier and what is on it stand off (`HoldFrame.bulk`; turns in radians a metre):
- * racking, the gun goes toward the working side, or a short arm ends before the fore-end does.
+ * racking, the gun goes toward the working side, or a short arm ends before the fore-end does; looking into the chamber, the gun goes ahead, clear of the shells.
  */
 export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly across: number; readonly ahead: number; readonly pitch: number; readonly roll: number } } = {
   rack: { across: -0.6, ahead: 0, pitch: 0, roll: 0 },
+  check: { across: 0, ahead: 0.4, pitch: 0, roll: 0 },
 }
 
 /** Found by search on the drawn body: both hands where the gun asks for them, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */

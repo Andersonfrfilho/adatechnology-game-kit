@@ -25,21 +25,21 @@ export interface LungeFootwork {
 /** The butt drawn back by the working hip with the muzzle over the other shoulder's line, and driven ahead with the muzzle back over that shoulder: at the height of the face, at the shoulder's own (a short arm that ends right for the one is folded into the stock in the other) and at that of the belly. */
 export type LungePoses = Record<'drawn' | 'high' | 'level' | 'low', LongGunPose>
 export const LUNGE_POSES: LungePoses = {
-  drawn: { across: 0.011, up: 0.272, ahead: -0.319, yaw: -1.099, pitch: 1.773, roll: -1.209 },
-  high: { across: -0.15, up: 0.08, ahead: -0.459, yaw: -0.164, pitch: 3.006, roll: 0.32 },
-  level: { across: 0.017, up: 0.292, ahead: -0.385, yaw: -0.689, pitch: 2.407, roll: -0.872 },
-  low: { across: -0.197, up: -0.055, ahead: -0.513, yaw: -0.349, pitch: 2.097, roll: -0.256 },
+  drawn: { across: -0.012, up: 0.242, ahead: -0.324, yaw: -1.111, pitch: 1.84, roll: -1.008 },
+  high: { across: -0.154, up: 0.069, ahead: -0.41, yaw: -0.189, pitch: 3.003, roll: 0.347 },
+  level: { across: 0.017, up: 0.298, ahead: -0.394, yaw: -0.795, pitch: 2.527, roll: -0.982 },
+  low: { across: -0.196, up: -0.051, ahead: -0.512, yaw: -0.352, pitch: 2.092, roll: -0.257 },
 }
 /** The butt's way off the shoulder before the gun turns, for this blow (`LONG_GUN_WHIP_CLEAR` is the other's). */
-export const LUNGE_CLEAR = { across: -0.119, up: 0.32, ahead: 0.495, yaw: -0.712, pitch: 1.014, roll: 0.275, straight: 0.95, hold: 0.182, early: 0.772 }
+export const LUNGE_CLEAR = { across: -0.073, up: 0.296, ahead: 0.484, yaw: -0.604, pitch: 1.344, roll: 0.348, straight: 0.95, hold: 0.159, early: 0.742 }
 /** The same from the knee, where the shoulders go less far round and ahead. */
 export const KNELT_POSES: LungePoses = {
-  drawn: { across: 0.011, up: 0.272, ahead: -0.319, yaw: -1.099, pitch: 1.773, roll: -1.209 },
-  high: { across: -0.15, up: 0.08, ahead: -0.459, yaw: -0.164, pitch: 3.006, roll: 0.32 },
-  level: { across: 0.017, up: 0.292, ahead: -0.385, yaw: -0.689, pitch: 2.407, roll: -0.872 },
-  low: { across: -0.197, up: -0.055, ahead: -0.513, yaw: -0.349, pitch: 2.097, roll: -0.256 },
+  drawn: { across: -0.173, up: 0.232, ahead: -0.124, yaw: -0.373, pitch: 1.644, roll: -0.062 },
+  high: { across: -0.267, up: -0.266, ahead: -0.218, yaw: 0.721, pitch: 1.41, roll: 0.811 },
+  level: { across: -0.116, up: 0.37, ahead: -0.292, yaw: -0.925, pitch: 2.475, roll: -0.686 },
+  low: { across: 0.137, up: 0.111, ahead: -0.226, yaw: -1.385, pitch: 0.865, roll: -0.74 },
 }
-export const KNELT_CLEAR = { ...LUNGE_CLEAR }
+export const KNELT_CLEAR = { across: 0.111, up: 0.152, ahead: 0.533, yaw: -0.202, pitch: -0.695, roll: -0.224, straight: 0.95, hold: 0.03, early: 1.889 }
 /** How high from the pocket the butt lands for each, metres. */
 export const LUNGE_HEIGHTS = { high: 0.32, level: 0.04, low: -0.31 }
 
@@ -87,7 +87,7 @@ export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], tim
  * On the knee no foot steps: the pelvis goes ahead and round over the knee by these shares of its standing way (`hips`), and the trunk takes the turn it cannot (`turns`), bows less than standing (`bows`,
  * radians a metre of that way) and is drawn farther back.
  */
-export const KNELT = { hips: { ahead: 0.25, turn: 0.17 }, turns: 0.84, bows: 0.1, back: 0.8 }
+export const KNELT = { hips: { ahead: 0.36, turn: 0.25 }, turns: 0.84, bows: 0.98, back: 0.8 }
 /** A blow struck from the knee: what the legs and the trunk do standing (`lungeAt`), made what they do there. */
 export const kneltLunge = (feet: LungeFootwork, trunk: { lean: number; turn: number }): void => {
   trunk.turn += Math.min(0, trunk.turn) * KNELT.back + feet.turn * KNELT.turns

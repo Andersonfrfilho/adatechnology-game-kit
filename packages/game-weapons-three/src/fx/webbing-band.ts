@@ -63,8 +63,14 @@ export const straighten = (corners: readonly THREE_NS.Vector3[], row: BandRow, s
     return line - own <= WEBBING.gives ? own : line - givesTo(line - own)
   }
   const low = lined(row.low, row.high), high = lined(row.high, row.low)
-  if (low !== row.low) near.copy(row.middle).addScaledVector(row.normal, low).addScaledVector(row.across, -reachOf(Math.min(WEBBING.tilt, Math.abs(low))))
-  if (high !== row.high) far.copy(row.middle).addScaledVector(row.normal, high).addScaledVector(row.across, reachOf(Math.min(WEBBING.tilt, Math.abs(high))))
+  // a corner taken back stays where the skin had it across the band, never farther from the middle than the webbing is wide
+  const taken = (corner: THREE_NS.Vector3, side: -1 | 1, height: number): void => {
+    const reach = reachOf(Math.min(WEBBING.tilt, Math.abs(height)))
+    const out = Math.min(reach, Math.max(-reach, spare.subVectors(corner, middle).dot(row.across) * side))
+    corner.copy(row.middle).addScaledVector(row.normal, height).addScaledVector(row.across, side * out)
+  }
+  if (low !== row.low) taken(near, -1, low)
+  if (high !== row.high) taken(far, 1, high)
   middle.addScaledVector(row.normal, row.raise)
   row.tilt = Math.min(WEBBING.tilt, Math.max(-WEBBING.tilt, (high - low) / 2))
 }

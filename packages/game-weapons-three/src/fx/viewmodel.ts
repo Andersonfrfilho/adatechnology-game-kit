@@ -51,6 +51,7 @@ import { feedSourceOf } from './reload-feed'
 import { BOW_LOWERED, lowerBow } from './bow-lowered'
 import { seatOnModel } from './hand-clearance'
 import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
+import { longGunGrip } from './long-gun-grip'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
 import { createWindUp } from './wind-up'
 
@@ -433,6 +434,9 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     void audio?.loadSamples()
     hand.updateMatrixWorld(true)
     hold = holdOfModel(THREE, model, 1)
+    // square to the slope of a one-piece stock's wrist, the fingers point at the ground: the hand comes round it from behind
+    const sporter = model.parts.frames?.stockHold?.grip === 'sporter' ? hold.right : null
+    if (sporter) hold = { ...hold, right: longGunGrip(THREE, sporter, 'sporter') }
     const source = feedSourceOf(model, weapon)
     const receiver = source && source.receiver.anchor !== 'base' ? anchorsOf(THREE, model, hold.right)(source.receiver.anchor, source.receiver.part) : null
     madeHold = { ...hold, works: handWorkOf(THREE, model, weapon, hold.right), feed: source ? { source, receiver } : null }

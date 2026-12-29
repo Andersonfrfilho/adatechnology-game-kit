@@ -124,3 +124,5 @@ O teste do dono passa a ser com as 12 armas. Cada uma precisa do que a 870 tem: 
 - [ ] CI `shapes-bench`: custo de desenho das peças novas
 - [ ] CI `game-characters-three 1/12`: ver o registro quando a rodada acabar
 - [x] Telha com cabo aprovada pelo dono na sala; cabo igual para os dois corpos
+
+- [ ] V7 Luneta com o manequim, primeira pessoa: o `near` da câmera ainda sobe para 1,14–1,8 m e some com parede ou zumbi colado. Esconder só a arma e o corpo no vidro (`optic-view.ts`), como já feito na camada de primeira pessoa.
