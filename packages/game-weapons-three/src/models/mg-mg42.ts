@@ -3,6 +3,7 @@ import type * as THREE_NS from 'three'
 import { bipodLeg } from './attachments/bipod'
 import { recordFitting } from './capture'
 import { sharedGeometry } from './geometry-cache'
+import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
@@ -431,5 +432,6 @@ export function buildMg42(kit: ModelKit, options: ModelOptions): BuiltModel {
     gripX: X(960),
     hasRail: false,
   }
+  rakeGrip({ THREE: kit.THREE, parts })
   return { group, parts }
 }

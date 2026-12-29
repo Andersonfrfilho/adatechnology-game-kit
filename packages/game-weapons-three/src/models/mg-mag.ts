@@ -1,5 +1,6 @@
 import { bipodLeg } from './attachments/bipod'
 import { recordFitting } from './capture'
+import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
@@ -345,5 +346,6 @@ export function buildMag(kit: ModelKit, options: ModelOptions): BuiltModel {
     gripX: X(1512),
     hasRail: m240,
   }
+  rakeGrip({ THREE: kit.THREE, parts })
   return { group, parts }
 }
