@@ -98,7 +98,7 @@ describe('a body struck as it gets up', () => {
       return degrees > most.degrees ? { degrees, name: JOINTS[i]!.name } : most
     }, { degrees: 0, name: '' })
 
-  it.each(['shove_get_up_back_tired_r', 'shove_get_up_back_tired_l', 'knockout_get_up_back', 'get_up'])('%s: swept off its feet again, no joint turns faster than in that fall taken standing', (id) => {
+  it.each(['shove_get_up_back_tired_r', 'shove_get_up_back_tired_l', 'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'get_up'])('%s: swept off its feet again, no joint turns faster than in that fall taken standing', (id) => {
     const rising = clipOf(id)
     const rise = pure.createRiseMotion(MAN, rising.compiled, rising.animation)
     const pose = pure.createPose(MAN)
@@ -112,7 +112,7 @@ describe('a body struck as it gets up', () => {
       pure.ground.placeGroundFrame(volume, rising.animation, t, posed)
       if (pure.hipsShareOf(MAN, posed) >= pure.FALL_AGAIN.stands) continue
       const height = posed.position[PELVIS + 1]!
-      for (const way of [WAYS.left, WAYS.right]) {
+      for (const way of [WAYS.left, WAYS.right, WAYS.back]) {
         const plan = pure.fallOf(MAN, { ...pure.fallAgainBy(MAN, posed, 'sweep', way), energy: 1 }, 0.5, 'complete')!
         const down = clipOf(plan.down)
         const standing = pure.fallMotionOf(MAN, plan, down.compiled, true, 0.5)
@@ -130,7 +130,8 @@ describe('a body struck as it gets up', () => {
           again.motion.sample(s, shown)
           const now = turnsOf(shown)
           const most = fastest(before, now)
-          if (most.degrees > own) wrong.push(`${id} at ${share.toFixed(2)}, ${plan.down}: ${most.name} ${most.degrees.toFixed(1)} deg a frame ${(s - again.at).toFixed(2)} s in, ${own.toFixed(1)} in the fall`)
+          // (backwards the fall itself turns no joint by 10 degrees, and the pelvis comes from farther)
+          if (most.degrees > own + (way === WAYS.back ? 2 : 0)) wrong.push(`${id} at ${share.toFixed(2)}, ${plan.down}: ${most.name} ${most.degrees.toFixed(1)} deg a frame ${(s - again.at).toFixed(2)} s in, ${own.toFixed(1)} in the fall`)
           before = now
         }
         looked++
@@ -213,8 +214,8 @@ describe('a body struck as it gets up', () => {
             looked++
             climbs += climb
             crossed += cross
-            if (climb > (cause === 'shove' ? 0.15 : 0.155) || step > 0.07 * (60 / fps) || again.left > 0.165 || cross > 0.105 || hand > 0.03) {
-              wrong.push(`${id} at ${share.toFixed(2)}, ${cause} ${name}: ${plan.down}, up ${cm(climb)} cm, ${cm(step)} in a frame, a leg ${cm(again.left)} short, legs ${cm(cross)} and a hand ${cm(hand)} in`)
+            if (climb > 0.15 || step > 0.07 * (60 / fps) || again.left > 0.15 || cross > 0.105 || hand > 0.03) {
+              wrong.push(`${id} at ${share.toFixed(2)}, ${cause} ${name}: ${plan.down}, up ${cm(climb)} cm, ${cm(step)} in a frame, ${cm(again.left)} foreseen, legs ${cm(cross)} and a hand ${cm(hand)} in`)
             }
           }
         }

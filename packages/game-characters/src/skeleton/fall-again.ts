@@ -95,9 +95,9 @@ const LEGS = (['L', 'R'] as const).map((side) => ({ ball: `hip${side}`, hinge: `
 const ABDUCTION = 1
 /**
  * CHOSEN: how the legs are folded. The steps of the blend it is worked out at, how many times over (evened, it lets the limbs into the floor again), the share kept from a step to the next, over how many steps to each
- * side it is evened, and over how many it comes in and goes; the goes at a step, the most an angle moves in one (degrees), what the slope is damped by (metres a degree), how deep is left, and how deep it may be before it is worked out from the other end too (metres).
+ * side it is evened, over how many it comes in and goes, and the most it changes in one (degrees: more, and the hip turned faster than in any fall); the goes at a step, the most an angle moves in one (degrees), what the slope is damped by (metres a degree), how deep is left, and how deep it may be before it is worked out from the other end too (metres).
  */
-const FOLD = { steps: 18, passes: 6, keep: 0.8, even: 3, ends: 3, goes: 12, most: 8, damp: 0.0008, left: 0.003, stuck: 0.04 } as const
+const FOLD = { steps: 18, passes: 6, keep: 0.8, even: 3, ends: 3, fast: 13, goes: 12, most: 8, damp: 0.0008, left: 0.003, stuck: 0.04 } as const
 const BUTTOCKS = [partIndex('buttockL'), partIndex('buttockR')]
 const DEGREE = Math.PI / 180
 const LOWEST = new Float64Array(3)
@@ -126,7 +126,7 @@ const legsOf = (skeleton: Skeleton, volume: GroundVolume): readonly Leg[] => {
 
 /**
  * What the legs are folded by along the blend of a fall joined on its way, for its hips to be as low as they may (`most`, at each step's pose of `plain`). Blended by its angles, a leg going from under the
- * body to along the floor unfolds while it still points down, and stood the hips up on it by 20 to 45 cm: a body falling folds instead. `lay` adds it to a pose; `left` is how deep a leg still goes, metres.
+ * body to along the floor unfolds while it still points down, and stood the hips up on it by 20 to 45 cm: a body falling folds instead. `lay` adds it to a pose; `left` is how far a leg still lifts the hips from the lowest they have been, metres.
  */
 const foldsOf = (skeleton: Skeleton, volume: GroundVolume, plain: readonly Float64Array[], most: ArrayLike<number>): { readonly left: number; lay(seconds: number, pose: Float64Array): void } => {
   const { parent, index, axis, slot, slotCount } = skeleton
@@ -202,8 +202,8 @@ const foldsOf = (skeleton: Skeleton, volume: GroundVolume, plain: readonly Float
   const { steps } = FOLD
   const pose = createPose(skeleton)
   const by = new Float64Array(4 * (steps + 1))
-  /** The folding of a limb worked out from one end of the blend to the other, and evened; how deep the limb still goes in all, and at the most. */
-  const folded = (limb: Leg, way: 1 | -1): { readonly even: Float64Array; readonly sum: number; readonly most: number } => {
+  /** The folding of a limb worked out from one end of the blend to the other, and evened; how deep the limb still goes at each step, in all, and at the most. */
+  const folded = (limb: Leg, way: 1 | -1): { readonly even: Float64Array; readonly deep: Float64Array; readonly sum: number; readonly most: number } => {
     const { moves } = limb
     const even = new Float64Array(by.length)
     by.fill(0)
@@ -223,19 +223,28 @@ const foldsOf = (skeleton: Skeleton, volume: GroundVolume, plain: readonly Float
           even[i * 4 + n] = (sum / (wide + 1) ** 2) * Math.min(1, i / FOLD.ends, (steps - i) / FOLD.ends)
         }
       }
+      for (const go of [1, -1]) {
+        for (let i = go > 0 ? 1 : steps - 1; i > 0 && i < steps; i += go) {
+          for (let n = 0; n < moves.length; n++) {
+            const last = even[(i - go) * 4 + n]!
+            even[i * 4 + n] = Math.max(last - FOLD.fast, Math.min(last + FOLD.fast, even[i * 4 + n]!))
+          }
+        }
+      }
     }
+    const deep = new Float64Array(steps)
     let sum = 0
     let deepest = 0
     for (let i = 1; i < steps; i++) {
       pose.set(plain[i]!)
       moves.forEach(({ slot: at }, n) => (pose[at] = pose[at]! + even[i * 4 + n]!))
-      const deep = Math.max(0, deepOf(limb, pose, i))
-      sum += deep
-      deepest = Math.max(deepest, deep)
+      deep[i] = Math.max(0, deepOf(limb, pose, i))
+      sum += deep[i]!
+      deepest = Math.max(deepest, deep[i]!)
     }
-    return { even, sum, most: deepest }
+    return { even, deep, sum, most: deepest }
   }
-  let left = 0
+  const lifts = new Float64Array(steps)
   const kept = limbs.flatMap((limb) => {
     if (!floors.some((floor, i) => i > 0 && floor - lows[lowestIn(bodies[i]!, limb.elements)]! > FOLD.left)) return []
     let best = folded(limb, 1)
@@ -244,10 +253,18 @@ const foldsOf = (skeleton: Skeleton, volume: GroundVolume, plain: readonly Float
       const back = folded(limb, -1)
       if (back.sum < best.sum) best = back
     }
-    left = Math.max(left, best.most)
+    for (let i = 1; i < steps; i++) lifts[i] = Math.max(lifts[i]!, best.deep[i]!)
     return [{ even: best.even, slots: limb.moves.map(({ slot: at }) => at) }]
   })
   if (kept.length === 0) return NO_FOLD
+  // hips that only go down slower than they may are not lifted
+  let left = 0
+  let lowest = most[0]!
+  for (let i = 1; i < steps; i++) {
+    const height = most[i]! + lifts[i]!
+    lowest = Math.min(lowest, height)
+    left = Math.max(left, height - lowest)
+  }
   return {
     left,
     lay(seconds, out) {
@@ -272,7 +289,7 @@ export const turnedInClipOf = (skeleton: Skeleton, pose: Float64Array, posed: Po
 }
 
 /** A fall joined on its way: its motion, when it is joined (seconds into it), where that frame has the pelvis on the floor (x, z of the body's frame), and `keep`, which holds a frame placed (`posed`) to the way the fall alone takes the pelvis over the floor (the hands and the feet a clip holds are elsewhere in the pose the body comes from), dropping no faster than it falls. */
-export type FallAgain = { readonly motion: FallMotion; readonly at: number; readonly hips: readonly [number, number]; /** How deep a limb would still go with the hips as low as they may be on the way, metres: about what they are lifted by. */ readonly left: number; keep(seconds: number, posed: PosedSkeleton): void; /** What `keep` will do to the frame placed `posed` at `seconds`, still to come: it goes on falling from the last one kept. Nothing is kept by it. Answers the height of the hips that would be kept. */ foresee(seconds: number, posed: PosedSkeleton): number }
+export type FallAgain = { readonly motion: FallMotion; readonly at: number; readonly hips: readonly [number, number]; /** How far a leg still lifts the hips on the way, from the lowest they have been, metres. */ readonly left: number; keep(seconds: number, posed: PosedSkeleton): void; /** What `keep` will do to the frame placed `posed` at `seconds`, still to come: it goes on falling from the last one kept. Nothing is kept by it. Answers the height of the hips that would be kept. */ foresee(seconds: number, posed: PosedSkeleton): number }
 
 /** The fall `plan` (its clip `animation`, compiled: `compiled`) of a body that is at `pose` with its hips at `height` metres: joined where the fall has them that low, no earlier than `least` seconds into it. */
 export const fallAgainOf = (
