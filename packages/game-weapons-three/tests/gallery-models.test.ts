@@ -51,6 +51,8 @@ const SIGHTS_SEATED: ReadonlySet<string> = new Set(['taurus_82', 'sw_model_29'])
 // RPG-7's PGO-7 as a solid box and eyecup) and a rear aperture has its hole (the AT4's pop-up rear sight, a solid block on the page). Only the sights changed; the weapon's other
 // parts, materials and size stay the page's.
 const OPEN_SIGHTS: ReadonlySet<string> = new Set(['rpg_7', 'at4'])
+// Owner decision (2026-12-28): every barrel is open at the muzzle, where the page drew a solid end; the triggers of the two flamethrowers also come out of their boxes instead of hanging under them.
+const OPEN_BORES: ReadonlySet<string> = new Set(['boito_double_barrel', 'browning_m2', 'm2_flamethrower', 'improvised_flamethrower'])
 const Z_FIGHTING_CARTRIDGE_FIXES: ReadonlySet<string> = new Set(['22lr', '38spl', '357mag', '44mag', '12ga_00buck', '30_30', '7_62x54r'])
 
 type Recorded = { type: string; data: { index: number; name: string; caliber?: string; length?: number; barrel?: number } }
@@ -61,7 +63,7 @@ describe('Galeria 3D do Arsenal: weapon models', () => {
 
   for (const { data } of representatives) {
     const id = ids[data.index] as string
-    if (OWNER_DEVIATIONS.has(id) || Z_FIGHTING_FIXES.has(id) || SIGHTS_SEATED.has(id) || OPEN_SIGHTS.has(id)) continue
+    if (OWNER_DEVIATIONS.has(id) || Z_FIGHTING_FIXES.has(id) || SIGHTS_SEATED.has(id) || OPEN_SIGHTS.has(id) || OPEN_BORES.has(id)) continue
     it(`${data.name} (${id}) is the same model node by node: shapes, colours, transforms`, () => {
       expect(MODEL_ENTRIES[id]).toMatchObject({ caliber: data.caliber, length: data.length, barrel: data.barrel })
       const label = `weapon_${String(data.index).padStart(2, '0')}`
@@ -78,7 +80,7 @@ describe('Galeria 3D do Arsenal: weapon models', () => {
       .forEach(({ data }) => {
         const id = ids[data.index] as string
         expect(MODEL_ENTRIES[id]).toMatchObject({ caliber: data.caliber, length: data.length, barrel: data.barrel })
-        if (OWNER_DEVIATIONS.has(id) || Z_FIGHTING_FIXES.has(id) || SIGHTS_SEATED.has(id) || OPEN_SIGHTS.has(id)) return
+        if (OWNER_DEVIATIONS.has(id) || Z_FIGHTING_FIXES.has(id) || SIGHTS_SEATED.has(id) || OPEN_SIGHTS.has(id) || OPEN_BORES.has(id)) return
         const snapshot = snapshotScene(sceneOf(id), { ignoreNames: true })
         const expected = recorded.scenes[`weapon_${String(data.index).padStart(2, '0')}`]
         if (snapshot.hash !== expected?.hash || snapshot.objects !== expected.objects) mismatches.push(`${id}: ${expected?.hash}/${expected?.objects} -> ${snapshot.hash}/${snapshot.objects}`)
