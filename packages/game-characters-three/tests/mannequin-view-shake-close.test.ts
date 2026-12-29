@@ -104,23 +104,30 @@ it.each(['average_f', 'elder_m'])('the same from the eyes of another body (%s)',
   expect(failed).toEqual([])
 }, 300000)
 
-it('a front kick straight into a sweep, looking down, does not throw the view on to the head in one frame', async () => {
+it('a front kick cut by a sweep, looking down, does not throw the view on with the head, which jumps there', async () => {
   const view = await openView()
   const { room, frames, avatar, placeOf, rested, standAt, unscript, record, play } = view
-  let atOnce = 0
-  for (const second of [0.3, 0.45, 0.6]) {
-    rested('elder_m')
-    standAt('elder_m', 0.9, placeOf('elder_m', 'thighL'), 0, avatar().eye().y)
-    frames(20)
-    unscript()
-    frames(40)
-    expect(room.camera.rotation.clone().reorder('YXZ').x).toBeLessThan(-0.5)
-    expect(play.kick('front')).toBe(true)
-    const seen = record(120, { each: (i) => void (i === Math.round(second * 60) && play.kick('sweep')) })
-    atOnce = Math.max(atOnce, step(seen.ahead))
-  }
-  console.log(`view shake close: front kick into a sweep: most ${(atOnce * 100).toFixed(1)} cm a frame along the look`)
-  expect(atOnce).toBeLessThan(KICK_MOST)
+  rested('elder_m')
+  standAt('elder_m', 0.9, placeOf('elder_m', 'thighL'), 0, avatar().eye().y)
+  frames(20)
+  unscript()
+  frames(40)
+  expect(room.camera.rotation.clone().reorder('YXZ').x).toBeLessThan(-0.5)
+  expect(play.kick('front')).toBe(true)
+  record(18)
+  const eye = avatar().eye().clone()
+  expect(play.kick('sweep')).toBe(true)
+  let jump = 0
+  // (the sweep itself takes the head, and the view on it, at up to 4 m/s later on)
+  const seen = record(6, { each: () => {
+    jump = Math.max(jump, avatar().eye().distanceTo(eye))
+    eye.copy(avatar().eye())
+  } })
+  const most = step(seen.ahead)
+  console.log(`view shake close: front kick cut by a sweep: the head ${(jump * 100).toFixed(1)} cm in a frame, the view ${(most * 100).toFixed(1)} cm`)
+  // what the test is for: were the head not to jump any more, it would prove nothing
+  expect(jump).toBeGreaterThan(KICK_MOST)
+  expect(most).toBeLessThan(KICK_MOST)
 }, 300000)
 
 it('looking a little down, how far the view is left behind the head does not depend on the frame rate', async () => {

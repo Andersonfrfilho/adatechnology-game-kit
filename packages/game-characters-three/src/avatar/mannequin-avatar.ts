@@ -742,6 +742,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let holdShare = 0
   /** What is left this frame of how far a view held is behind the head (`notBehind`): by the time gone, not by the frames. */
   let behindLeft = 1
+  /** The farthest the view goes on with the head this frame, metres: just after a change of blow, whose head can jump (9 cm in a frame of a front kick cut by a sweep). Past it the head is as fast as its blow is, and a view left behind it has the own chest under it. */
+  let goesMost = 0
   let drawMost = 0
   /** How fast the head drew it in the last frame, metres a second. */
   let drawn = 0
@@ -758,8 +760,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** 0 to 1: how much the view looks down, onto the own chest. */
   const looksDownNow = (): number => smoothstep(Math.min(1, Math.max(0, (-lookWay.y - VIEW_CHEST.from) / (VIEW_CHEST.to - VIEW_CHEST.from))))
   /** Looking down, a view left behind the head (`fromHead`, the body's frame) has the own chest under it, across the screen: it goes on with the head, and held it stays there as the head comes back. */
-  const notBehind = (fromHead: THREE_NS.Vector3): THREE_NS.Vector3 => {
-    if (!trails && fromHead.z < 0) fromHead.z *= behindLeft
+  const notBehind = (fromHead: THREE_NS.Vector3, gone: number): THREE_NS.Vector3 => {
+    if (!trails && fromHead.z < 0) fromHead.z = Math.min(fromHead.z * behindLeft, fromHead.z + Math.max(0, goesMost - gone))
     return fromHead
   }
   /**
@@ -767,13 +769,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
    * slower the nearer to it; it is then held there: a head that comes back a little does not move it.
    */
   const heldFrom = (eye: THREE_NS.Vector3, off: number, { free, most }: NonNullable<typeof hold>): THREE_NS.Vector3 => {
+    let gone = 0
     const away = eyeCorrection.copy(heldEye).add(sunkFrom(off)).applyAxisAngle(up, -off).sub(eye).length()
     if (holdShare > 0 && away > free) {
       const left = away - (away - free) * holdShare
       // (stopped from half way there on: any nearer, the limit too would draw it at every sway of the head)
       const knee = (free + most) / 2
       const to = left <= knee ? left : knee + (most - knee) * Math.tanh((left - knee) / (most - knee))
-      eyeCorrection.multiplyScalar(Math.max(to, away - drawMost) / away)
+      const kept = Math.max(to, away - drawMost)
+      eyeCorrection.multiplyScalar(kept / away)
+      gone = away - kept
     }
     const { clear } = VIEW_CHEST
     const looksDown = looksDownNow()
@@ -783,7 +788,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const lacks = Math.min(clear, neckToEye) - near
     if (lacks > 0 && near > 0) eyeCorrection.addScaledVector(aboveNeck, (looksDown * lacks) / near)
     // (after the room of the chest: a head behind its neck has that push going back)
-    return notBehind(eyeCorrection)
+    return notBehind(eyeCorrection, gone)
   }
   /** Moves `eye` (as `heldFrom`) to where the view has it this frame. */
   const toViewEye = (eye: THREE_NS.Vector3, off: number): THREE_NS.Vector3 => {
@@ -804,6 +809,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     // (a front kick straight into a sweep: the same hold, but no more left behind the head)
     const isSame = asked === hold && trailing === trails
     trails = trailing
+    goesMost = isSame && leftFor >= VIEW_EYE_CUT ? Infinity : VIEW_DRAWN * dt
     if (isSame && !(cut && leftSeconds > VIEW_EYE_CUT && leftFor < leftSeconds)) return
     hold = asked
     if (asked) heldEye.copy(shownEye).applyAxisAngle(up, shownOff).sub(sunkFrom(shownOff))
