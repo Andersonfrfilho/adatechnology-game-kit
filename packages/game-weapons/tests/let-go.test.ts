@@ -115,3 +115,23 @@ describe('a long gun let go of in the middle of its loading', () => {
     expect(got[0]! + got[1]!).toBe(had[0]! + had[1]!)
   })
 })
+
+// The stroke that chambers the first round of a tube, cut short: nothing goes in, and it is still owed.
+describe('a pump gun let go of while its action is worked', () => {
+  const working = (id: string) => {
+    const weapon = held(id, 30)
+    weapon.reload()
+    for (let i = 0; i < 400 && weapon.ammo === 0; i++) weapon.update(0.02)
+    expect(weapon.ammo).toBeGreaterThan(0)
+    expect(weapon.trigger([0, 0, 0], [0, 0, 1], 0.001).status).toBe('reloading')
+    return weapon
+  }
+  it.each(['remington_870', 'mossberg_500'])('%s keeps its rounds and still has none chambered', (id) => {
+    const weapon = working(id)
+    const { ammo, reserve } = weapon
+    expect(weapon.letGo()).toBe(true)
+    weapon.update(5)
+    expect([weapon.ammo, weapon.reserve]).toEqual([ammo, reserve])
+    expect(weapon.snapshot().unchambered).toBe(true)
+  })
+})

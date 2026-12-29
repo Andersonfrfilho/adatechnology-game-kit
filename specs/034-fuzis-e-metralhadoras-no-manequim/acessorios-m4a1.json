@@ -1,0 +1,1068 @@
+{
+ "accessories": [
+  {
+   "rank": 1,
+   "id": "underbarrel_launcher_m320",
+   "name": "M320 Grenade Launcher Module",
+   "mount": "underbarrel",
+   "mass_kg": 1.5,
+   "length_mm": 350,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "Single-shot 40x46 mm, side-opening breech, folding foregrip, side-mounted leaf sight 50-350 m; also stand-alone with stock. Variant of the existing m203.",
+   "excludes_or_requires": "Lower rail forward of magazine. Excludes m203, M26, grips and bipod on the same rail (design inference).",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 1.5,
+     "unit": "kg",
+     "source": "https://en.wikipedia.org/wiki/M320_Grenade_Launcher_Module",
+     "quote": "1.5&nbsp;kg (3.3 lb)"
+    },
+    {
+     "field": "mass_alternative_base_configuration",
+     "value": 1.62,
+     "unit": "kg",
+     "source": "https://en.wikipedia.org/wiki/M320_Grenade_Launcher_Module",
+     "quote": "It weighs 3.57 lb (1.62 kg) in its base configuration"
+    },
+    {
+     "field": "mass_with_stock",
+     "value": 2.2,
+     "unit": "kg",
+     "source": "https://en.wikipedia.org/wiki/M320_Grenade_Launcher_Module",
+     "quote": "4.8 lb (2.2 kg) with the stock attached"
+    },
+    {
+     "field": "length",
+     "value": 350,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/M320_Grenade_Launcher_Module",
+     "quote": "350 mm (13.7 in.)"
+    },
+    {
+     "field": "barrel_length",
+     "value": 280,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/M320_Grenade_Launcher_Module",
+     "quote": "280 mm (11 in.)"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:PEO_M320_on_M4_Carbine.jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "rank": 2,
+   "id": "underbarrel_shotgun",
+   "name": "M26 Modular Accessory Shotgun System (MASS)",
+   "mount": "underbarrel",
+   "mass_kg": 1.22,
+   "length_mm": 419,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "12 gauge, straight-pull bolt, 70 mm and 76 mm shells; door breaching.",
+   "excludes_or_requires": "Under handguard; excludes launchers and grips (design inference).",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 1.22,
+     "unit": "kg",
+     "source": "https://en.wikipedia.org/wiki/M26_Modular_Accessory_Shotgun_System",
+     "quote": "Weight: 2 lb 11 oz (1.22 kg)"
+    },
+    {
+     "field": "mass_alternative_infobox",
+     "value": 3,
+     "unit": "lb",
+     "source": "https://en.wikipedia.org/wiki/M26_Modular_Accessory_Shotgun_System",
+     "quote": "{{cvt|3|lb|kg|2}} underbarrel"
+    },
+    {
+     "field": "length",
+     "value": 419,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/M26_Modular_Accessory_Shotgun_System",
+     "quote": "Overall length: 16.5 in (419 mm)"
+    },
+    {
+     "field": "barrel_length",
+     "value": 197,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/M26_Modular_Accessory_Shotgun_System",
+     "quote": "Barrel length: 7.75 in (197 mm)"
+    },
+    {
+     "field": "capacity",
+     "value": [
+      3,
+      5
+     ],
+     "unit": "rounds",
+     "source": "https://en.wikipedia.org/wiki/M26_Modular_Accessory_Shotgun_System",
+     "quote": "Capacity: 3 or 5 round detachable box magazine."
+    },
+    {
+     "field": "gauge",
+     "value": 12,
+     "unit": "gauge",
+     "source": "https://en.wikipedia.org/wiki/M26_Modular_Accessory_Shotgun_System",
+     "quote": "[[Gauge (bore diameter)|12 gauge]]"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:PEO_M26_MASS_on_M4_Carbine.jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "rank": 3,
+   "id": "bayonet",
+   "name": "M9 multipurpose bayonet",
+   "mount": "bayonet_lug",
+   "mass_kg": null,
+   "length_mm": 305.0,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "Melee stab at rifle reach; detached it is a knife; with sheath cuts wire.",
+   "excludes_or_requires": "Needs bayonet lug free; blocked by launchers/long muzzle devices (inference, not sourced).",
+   "numbers": [
+    {
+     "field": "length",
+     "value": 12,
+     "unit": "in",
+     "source": "https://en.wikipedia.org/wiki/M9_bayonet",
+     "quote": "{{convert|12|in|cm|abbr=on}}"
+    },
+    {
+     "field": "blade_length",
+     "value": 7,
+     "unit": "in",
+     "source": "https://en.wikipedia.org/wiki/M9_bayonet",
+     "quote": "{{convert|7|in|cm|abbr=on}}"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:US-Military-M9-Bayonet.jpg",
+    "licence": "CC BY-SA 3.0",
+    "note": "shown fixed on an M4"
+   }
+  },
+  {
+   "rank": 4,
+   "id": "bayonet_m7",
+   "name": "M7 bayonet",
+   "mount": "bayonet_lug",
+   "mass_kg": 0.298,
+   "length_mm": 298.0,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "As M9 without saw/wire cutter. Listed in the M4/M4A1 TM equipment data.",
+   "excludes_or_requires": "Bayonet lug.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 10.5,
+     "unit": "oz",
+     "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+     "quote": "10.5 oz"
+    },
+    {
+     "field": "mass_alternative",
+     "value": 270,
+     "unit": "g",
+     "source": "https://en.wikipedia.org/wiki/M7_bayonet",
+     "quote": "weighs about 9.6 oz (270 g)"
+    },
+    {
+     "field": "length",
+     "value": 11.75,
+     "unit": "in",
+     "source": "https://en.wikipedia.org/wiki/M7_bayonet",
+     "quote": "overall length of 11.75 in (29.8 cm)"
+    },
+    {
+     "field": "blade_length",
+     "value": 6.75,
+     "unit": "in",
+     "source": "https://en.wikipedia.org/wiki/M7_bayonet",
+     "quote": "blade is 6.75 in (17.1 cm) long"
+    },
+    {
+     "field": "scabbard_m10_mass",
+     "value": 5,
+     "unit": "oz",
+     "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+     "quote": "Scabbard M10"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:M7_Bayonet_&_M8A1_Sheath_MOD.jpg",
+    "licence": "CC BY-SA 4.0"
+   }
+  },
+  {
+   "rank": 5,
+   "id": "carry_handle",
+   "name": "Detachable carrying handle with A2 rear sight (dimensions from Aero Precision clone)",
+   "mount": "rail_top",
+   "mass_kg": 0.258,
+   "length_mm": 176.0,
+   "width_mm": 43.0,
+   "height_mm": 41.0,
+   "use": "Carry handle and adjustable rear iron sight; the M4A1 as issued in the TM.",
+   "excludes_or_requires": "Occupies the top rail: excludes any optic there.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 9.1,
+     "unit": "oz",
+     "source": "https://www.wingtactical.com/accessories/optics-sights/sights/aero-precision-a2-detachable-carry-handle-with-rear-sight",
+     "quote": "9.1 oz."
+    },
+    {
+     "field": "length",
+     "value": 6.94,
+     "unit": "in",
+     "source": "https://www.wingtactical.com/accessories/optics-sights/sights/aero-precision-a2-detachable-carry-handle-with-rear-sight",
+     "quote": "6.94\""
+    },
+    {
+     "field": "width",
+     "value": 1.7,
+     "unit": "in",
+     "source": "https://www.wingtactical.com/accessories/optics-sights/sights/aero-precision-a2-detachable-carry-handle-with-rear-sight",
+     "quote": "1.7\""
+    },
+    {
+     "field": "height",
+     "value": 1.63,
+     "unit": "in",
+     "source": "https://www.wingtactical.com/accessories/optics-sights/sights/aero-precision-a2-detachable-carry-handle-with-rear-sight",
+     "quote": "1.63\""
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:M4_PEO_Soldier.jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "rank": 6,
+   "id": "folding_rear_sight",
+   "name": "KAC 300 m folding back-up iron sight (BUIS), SOPMOD",
+   "mount": "rail_top",
+   "mass_kg": 0.049,
+   "length_mm": 51.0,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "Flips up when optic fails or is removed.",
+   "excludes_or_requires": "Rear end of top rail; replaces carry_handle.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 1.73,
+     "unit": "oz",
+     "source": "https://www.wholesalehunter.com/Product/Details/11136233?fs=1",
+     "quote": "Rear sight weighs: 1.73 oz"
+    },
+    {
+     "field": "length",
+     "value": 2.0,
+     "unit": "in",
+     "source": "https://www.wholesalehunter.com/Product/Details/11136233?fs=1",
+     "quote": "Rear sight length: 2.00\" folded"
+    }
+   ],
+   "photo": null
+  },
+  {
+   "rank": 7,
+   "id": "sight_magnifier",
+   "name": "Aimpoint 3X-C magnifier",
+   "mount": "rail_top",
+   "mass_kg": 0.203,
+   "length_mm": 103,
+   "width_mm": 45,
+   "height_mm": 44,
+   "use": "3x behind a 1x sight; flips to the side.",
+   "excludes_or_requires": "Requires red_dot or holographic sight ahead.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 203,
+     "unit": "g",
+     "source": "https://www.aimpoint.com/products/3x-c-magnifier-without-ring/",
+     "quote": "203 g (7.2 oz) magnifier only"
+    },
+    {
+     "field": "length",
+     "value": 103,
+     "unit": "mm",
+     "source": "https://www.aimpoint.com/products/3x-c-magnifier-without-ring/",
+     "quote": "103 x 45 x 44 mm"
+    },
+    {
+     "field": "width",
+     "value": 45,
+     "unit": "mm",
+     "source": "https://www.aimpoint.com/products/3x-c-magnifier-without-ring/",
+     "quote": "103 x 45 x 44 mm"
+    },
+    {
+     "field": "height",
+     "value": 44,
+     "unit": "mm",
+     "source": "https://www.aimpoint.com/products/3x-c-magnifier-without-ring/",
+     "quote": "103 x 45 x 44 mm"
+    },
+    {
+     "field": "eye_relief",
+     "value": 56,
+     "unit": "mm",
+     "source": "https://www.aimpoint.com/products/3x-c-magnifier-without-ring/",
+     "quote": "56 mm / 2.2 in"
+    },
+    {
+     "field": "alt_eotech_g33_mass_with_mount",
+     "value": 300,
+     "unit": "g",
+     "source": "https://www.eotechinc.com/eotech-magnifier-g33",
+     "quote": "10.6 oz (300 g)"
+    },
+    {
+     "field": "alt_eotech_g33_mass_no_mount",
+     "value": 221.1,
+     "unit": "g",
+     "source": "https://www.eotechinc.com/eotech-magnifier-g33",
+     "quote": "7.8 oz (221.1 g)"
+    },
+    {
+     "field": "alt_eotech_g33_size_lwh",
+     "value": [
+      102,
+      55.9,
+      73.7
+     ],
+     "unit": "mm",
+     "source": "https://www.eotechinc.com/eotech-magnifier-g33",
+     "quote": "(102 x 55.9 x 73.7 mm)"
+    }
+   ],
+   "photo": null
+  },
+  {
+   "rank": 8,
+   "id": "grip_bipod",
+   "name": "Grip Pod System GPS-02",
+   "mount": "rail_bottom",
+   "mass_kg": 0.198,
+   "length_mm": 146.0,
+   "width_mm": 44.0,
+   "height_mm": null,
+   "use": "Vertical grip; button springs out two legs to 209.55 mm deployed height.",
+   "excludes_or_requires": "Excludes other lower-rail items (inference).",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 7,
+     "unit": "oz",
+     "source": "https://www.modarmory.com/?p=2699",
+     "quote": "Weight 7 oz. (appx.)"
+    },
+    {
+     "field": "length",
+     "value": 5.75,
+     "unit": "in",
+     "source": "https://www.modarmory.com/?p=2699",
+     "quote": "Closed Length: 5.75″"
+    },
+    {
+     "field": "width",
+     "value": 1.75,
+     "unit": "in",
+     "source": "https://www.modarmory.com/?p=2699",
+     "quote": "Diameter: 1.75″"
+    },
+    {
+     "field": "deployed_height",
+     "value": 8.25,
+     "unit": "in",
+     "source": "https://www.modarmory.com/?p=2699",
+     "quote": "Deployed Height: 8.25″"
+    },
+    {
+     "field": "deployed_width",
+     "value": 7.25,
+     "unit": "in",
+     "source": "https://www.modarmory.com/?p=2699",
+     "quote": "Deployed Width: 7.25″"
+    }
+   ],
+   "photo": null,
+   "note": "length is the closed (vertical) dimension, width the grip diameter"
+  },
+  {
+   "rank": 9,
+   "id": "switchable_scope",
+   "name": "Elcan SpecterDR 1x/4x (SU-230/PVS)",
+   "mount": "rail_top",
+   "mass_kg": 0.66,
+   "length_mm": 153,
+   "width_mm": 74,
+   "height_mm": 78,
+   "use": "Lever switches between 1x and 4x.",
+   "excludes_or_requires": "Replaces other optics and magnifier.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 660,
+     "unit": "g",
+     "source": "https://en.wikipedia.org/wiki/ELCAN_Specter",
+     "quote": "660 g"
+    },
+    {
+     "field": "length",
+     "value": 153,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/ELCAN_Specter",
+     "quote": "153 × 74 × 78"
+    },
+    {
+     "field": "width",
+     "value": 74,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/ELCAN_Specter",
+     "quote": "153 × 74 × 78"
+    },
+    {
+     "field": "height",
+     "value": 78,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/ELCAN_Specter",
+     "quote": "153 × 74 × 78"
+    },
+    {
+     "field": "designation",
+     "value": 1,
+     "unit": "",
+     "source": "https://en.wikipedia.org/wiki/SOPMOD",
+     "quote": "Elcan SpecterDR 1-4x Scope + Docter MRD (SU-230/PVS)"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:Elcan_SpecterDR_1-4x.jpg",
+    "licence": "CC BY-SA 4.0"
+   }
+  },
+  {
+   "rank": 10,
+   "id": "ir_aiming_laser",
+   "name": "AN/PEQ-15 ATPIAL",
+   "mount": "rail_top (also rail_left/right)",
+   "mass_kg": 0.213,
+   "length_mm": 117.0,
+   "width_mm": 71.0,
+   "height_mm": 41.0,
+   "use": "Visible and IR aiming lasers plus IR illuminator; IR only seen with night vision. Differs from generic laser_sight.",
+   "excludes_or_requires": "IR modes useful only with night vision.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 7.5,
+     "unit": "oz",
+     "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+     "quote": "7.5 oz. with battery"
+    },
+    {
+     "field": "length",
+     "value": 11.7,
+     "unit": "cm",
+     "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+     "quote": "11.7 L x 7.1 W x 4.1 H cm"
+    },
+    {
+     "field": "width",
+     "value": 7.1,
+     "unit": "cm",
+     "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+     "quote": "11.7 L x 7.1 W x 4.1 H cm"
+    },
+    {
+     "field": "height",
+     "value": 4.1,
+     "unit": "cm",
+     "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+     "quote": "11.7 L x 7.1 W x 4.1 H cm"
+    },
+    {
+     "field": "visible_wavelength",
+     "value": 635,
+     "unit": "nm",
+     "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+     "quote": "635 (± 15) nm"
+    },
+    {
+     "field": "ir_wavelength",
+     "value": 835,
+     "unit": "nm",
+     "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+     "quote": "835 (± 15) nm"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:2014_GAF_Peq15_(2).jpg",
+    "licence": "Public domain",
+    "note": "in use, not a clean side view; alternative Multifunction Aiming Light (MFAL).jpg (licence not checked)"
+   }
+  },
+  {
+   "rank": 11,
+   "id": "clip_on_night_vision",
+   "name": "AN/PVS-14 monocular behind a day sight",
+   "mount": "rail_top",
+   "mass_kg": 0.35,
+   "length_mm": 115.0,
+   "width_mm": 64.0,
+   "height_mm": 61.0,
+   "use": "1x image intensifier, one AA battery, behind M68 on a bracket.",
+   "excludes_or_requires": "Requires 1x sight ahead (inference); excludes magnifier.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 350,
+     "unit": "g",
+     "source": "https://cdn.shopify.com/s/files/1/1664/1057/files/l3harris_anpvs-14_12_20.pdf",
+     "quote": "350 g (0.77 lb.) with battery"
+    },
+    {
+     "field": "length",
+     "value": 11.5,
+     "unit": "cm",
+     "source": "https://cdn.shopify.com/s/files/1/1664/1057/files/l3harris_anpvs-14_12_20.pdf",
+     "quote": "11.5 cm L x 6.4 cm W x 6.1 cm H"
+    },
+    {
+     "field": "width",
+     "value": 6.4,
+     "unit": "cm",
+     "source": "https://cdn.shopify.com/s/files/1/1664/1057/files/l3harris_anpvs-14_12_20.pdf",
+     "quote": "11.5 cm L x 6.4 cm W x 6.1 cm H"
+    },
+    {
+     "field": "height",
+     "value": 6.1,
+     "unit": "cm",
+     "source": "https://cdn.shopify.com/s/files/1/1664/1057/files/l3harris_anpvs-14_12_20.pdf",
+     "quote": "11.5 cm L x 6.4 cm W x 6.1 cm H"
+    },
+    {
+     "field": "magnification",
+     "value": 1,
+     "unit": "x",
+     "source": "https://en.wikipedia.org/wiki/AN/PVS-14",
+     "quote": "Magnification: 1×"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:Land_Warrior_PVS-14_Night_Vision_Device.jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "rank": 12,
+   "id": "cheek_weld_stock",
+   "name": "LMT SOPMOD collapsible buttstock",
+   "mount": "stock",
+   "mass_kg": 0.353,
+   "length_mm": null,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "Sloped cheek weld, two watertight battery tubes.",
+   "excludes_or_requires": "Replaces standard M4 stock.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 0.778,
+     "unit": "lb",
+     "source": "https://lmtdefense.com/product/sopmod-buttstock-black",
+     "quote": "0.778 lbs"
+    }
+   ],
+   "photo": null
+  },
+  {
+   "rank": 13,
+   "id": "slim_collapsible_stock",
+   "name": "Magpul CTR (commercial, not issued)",
+   "mount": "stock",
+   "mass_kg": 0.255,
+   "length_mm": 175.0,
+   "width_mm": 43.0,
+   "height_mm": 134.0,
+   "use": "Collapsible stock with friction lock.",
+   "excludes_or_requires": "Replaces standard M4 stock.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 9.0,
+     "unit": "oz",
+     "source": "https://www.trex-arms.com/store/magpul-ctr-carbine-stock-mil-spec-865729",
+     "quote": "9.0 oz."
+    },
+    {
+     "field": "length",
+     "value": 6.9,
+     "unit": "in",
+     "source": "https://www.trex-arms.com/store/magpul-ctr-carbine-stock-mil-spec-865729",
+     "quote": "6.9 in."
+    },
+    {
+     "field": "width",
+     "value": 1.7,
+     "unit": "in",
+     "source": "https://www.trex-arms.com/store/magpul-ctr-carbine-stock-mil-spec-865729",
+     "quote": "1.7 in."
+    },
+    {
+     "field": "height",
+     "value": 5.26,
+     "unit": "in",
+     "source": "https://www.trex-arms.com/store/magpul-ctr-carbine-stock-mil-spec-865729",
+     "quote": "5.26 in."
+    },
+    {
+     "field": "lop_collapsed",
+     "value": 10.5,
+     "unit": "in",
+     "source": "https://www.trex-arms.com/store/magpul-ctr-carbine-stock-mil-spec-865729",
+     "quote": "~10.5 in."
+    },
+    {
+     "field": "lop_extended",
+     "value": 13.8,
+     "unit": "in",
+     "source": "https://www.trex-arms.com/store/magpul-ctr-carbine-stock-mil-spec-865729",
+     "quote": "~13.8 in."
+    }
+   ],
+   "photo": null
+  },
+  {
+   "rank": 14,
+   "id": "angled_grip",
+   "name": "Magpul AFG-2 (commercial, not issued)",
+   "mount": "rail_bottom",
+   "mass_kg": 0.072,
+   "length_mm": 119.0,
+   "width_mm": 35.0,
+   "height_mm": 49.0,
+   "use": "Angled hand rest, straighter wrist.",
+   "excludes_or_requires": "Excludes other grips (inference).",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 2.53,
+     "unit": "oz",
+     "source": "https://www.impactguns.com/AR-15-Parts/MagPul-Grip-AFG2-Angled-Fore-Grip-FDE-873750003436-MAG414-FDE",
+     "quote": "2.53 oz"
+    },
+    {
+     "field": "length",
+     "value": 4.7,
+     "unit": "in",
+     "source": "https://www.impactguns.com/AR-15-Parts/MagPul-Grip-AFG2-Angled-Fore-Grip-FDE-873750003436-MAG414-FDE",
+     "quote": "4.70\""
+    },
+    {
+     "field": "width",
+     "value": 1.37,
+     "unit": "in",
+     "source": "https://www.impactguns.com/AR-15-Parts/MagPul-Grip-AFG2-Angled-Fore-Grip-FDE-873750003436-MAG414-FDE",
+     "quote": "1.37\""
+    },
+    {
+     "field": "height",
+     "value": 1.94,
+     "unit": "in",
+     "source": "https://www.impactguns.com/AR-15-Parts/MagPul-Grip-AFG2-Angled-Fore-Grip-FDE-873750003436-MAG414-FDE",
+     "quote": "1.94\""
+    }
+   ],
+   "photo": null
+  },
+  {
+   "rank": 15,
+   "id": "blank_firing_adapter",
+   "name": "SureFire BSD 5.56 (M4) blank firing device; the Army BFA itself has no figures",
+   "mount": "muzzle",
+   "mass_kg": 0.482,
+   "length_mm": 157.0,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "Lets blanks cycle the action (training).",
+   "excludes_or_requires": "Needs a SureFire suppressor adapter; excludes suppressor.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 17,
+     "unit": "oz",
+     "source": "https://www.surefire.com/blank-safety-device",
+     "quote": "17 ounces (482 g)"
+    },
+    {
+     "field": "length",
+     "value": 6.2,
+     "unit": "in",
+     "source": "https://www.surefire.com/blank-safety-device",
+     "quote": "6.2 inches (15.7 cm)"
+    },
+    {
+     "field": "army_requirement",
+     "value": 1,
+     "unit": "",
+     "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+     "quote": "Only blank cartridge M200 is to be used"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:Bev_Sent_26-4-_8th_FW_kicks_off_with_GENARM_(9822096).jpg",
+    "licence": "Public domain",
+    "note": "shows the standard military BFA, not the SureFire one; in use"
+   }
+  },
+  {
+   "rank": 16,
+   "id": "quad_stack_magazine",
+   "name": "SureFire MAG5-60 (commercial, not issued)",
+   "mount": "magazine",
+   "mass_kg": 0.181,
+   "length_mm": 221.0,
+   "width_mm": 42.0,
+   "height_mm": null,
+   "use": "60 rounds 5.56 in a box magazine.",
+   "excludes_or_requires": "Excludes dual_coupler, drum_magazine.",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 6.4,
+     "unit": "oz",
+     "source": "https://loadoutroom.com/surefire-mag5-60-60-round-ar-magazine/",
+     "quote": "6.4 ounces"
+    },
+    {
+     "field": "length",
+     "value": 8.7,
+     "unit": "in",
+     "source": "https://loadoutroom.com/surefire-mag5-60-60-round-ar-magazine/",
+     "quote": "8.70 inches"
+    },
+    {
+     "field": "width",
+     "value": 1.66,
+     "unit": "in",
+     "source": "https://loadoutroom.com/surefire-mag5-60-60-round-ar-magazine/",
+     "quote": "1.66 inches"
+    },
+    {
+     "field": "mass_loaded",
+     "value": 2.02,
+     "unit": "lb",
+     "source": "https://loadoutroom.com/surefire-mag5-60-60-round-ar-magazine/",
+     "quote": "2.02 pounds"
+    }
+   ],
+   "photo": null
+  },
+  {
+   "rank": 17,
+   "id": "rail_cover",
+   "name": "KAC RIS/RAS rail covers (SOPMOD)",
+   "mount": "rail_left/rail_right/rail_bottom",
+   "mass_kg": null,
+   "length_mm": null,
+   "width_mm": null,
+   "height_mm": null,
+   "use": "Panels that protect hand from hot rail; cosmetic.",
+   "excludes_or_requires": "Removed where an accessory mounts.",
+   "numbers": [
+    {
+     "field": "presence",
+     "value": 1,
+     "unit": "",
+     "source": "https://en.wikipedia.org/wiki/SOPMOD",
+     "quote": "forearm with rail covers of various lengths"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:PEO_M4_Carbine_RAS.jpg",
+    "licence": "Public domain",
+    "note": "RAS with covers on a whole-rifle side view"
+   }
+  }
+ ],
+ "rejected": [
+  {
+   "candidate": "Aimpoint CompM4 / M68 CCO",
+   "reason": "covered by generic red_dot; data kept as variant",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 265,
+     "unit": "g",
+     "source": "https://en.wikipedia.org/wiki/Aimpoint_CompM4",
+     "quote": "Weight (sight only): 265 g (9.3 oz)"
+    },
+    {
+     "field": "mass_with_mount",
+     "value": 335,
+     "unit": "g",
+     "source": "https://en.wikipedia.org/wiki/Aimpoint_CompM4",
+     "quote": "Weight (including mount): 335 g (11.8 oz)"
+    },
+    {
+     "field": "length",
+     "value": 120,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/Aimpoint_CompM4",
+     "quote": "Length: 120 mm (4.7 in)"
+    },
+    {
+     "field": "width",
+     "value": 72,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/Aimpoint_CompM4",
+     "quote": "Width (including mount): 72 mm (2.8 in)"
+    },
+    {
+     "field": "height",
+     "value": 72,
+     "unit": "mm",
+     "source": "https://en.wikipedia.org/wiki/Aimpoint_CompM4",
+     "quote": "Height (including mount): 72 mm (2.8 in)"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:PEO_Aimpoint_CompM4.jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "candidate": "EOTech 553 SU-231/PEQ",
+   "reason": "covered by generic holographic_sight",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 12.3,
+     "unit": "oz",
+     "source": "https://www.manualsdir.com/manuals/402192/eotech-553.html?page=12",
+     "quote": "Weight: 12.3 oz"
+    },
+    {
+     "field": "size_lwh",
+     "value": [
+      4.9,
+      1.8,
+      2.8
+     ],
+     "unit": "in",
+     "source": "https://www.manualsdir.com/manuals/402192/eotech-553.html?page=12",
+     "quote": "4.9”x1.8”x2.8”"
+    }
+   ]
+  },
+  {
+   "candidate": "KAC QDSS NT4 suppressor",
+   "reason": "covered by generic suppressor; mass sources disagree",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 17.6,
+     "unit": "oz",
+     "source": "https://www.knightarmco.com/wp-content/uploads/2021/05/KAC-SRD-2013.pdf",
+     "quote": "17.6 oz"
+    },
+    {
+     "field": "mass_alternative",
+     "value": 22,
+     "unit": "oz",
+     "source": "https://www.silencershop.com/knight-s-armament-5-56-nt4-qdss.html",
+     "quote": "Weight: 22 oz"
+    },
+    {
+     "field": "length",
+     "value": 6.5,
+     "unit": "in",
+     "source": "https://www.silencershop.com/knight-s-armament-5-56-nt4-qdss.html",
+     "quote": "Length: 6.5″"
+    },
+    {
+     "field": "length_alternative",
+     "value": 6.4,
+     "unit": "in",
+     "source": "https://pewscience.com/sound-signature-reviews-free/sss-6-78-kac-qdss-nt4-mk18-556",
+     "quote": "6.4 inches in length"
+    },
+    {
+     "field": "diameter",
+     "value": 1.5,
+     "unit": "in",
+     "source": "https://pewscience.com/sound-signature-reviews-free/sss-6-78-kac-qdss-nt4-mk18-556",
+     "quote": "1.5-inch diameter"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:M27_RWK_SCO.jpg",
+    "licence": "Public domain",
+    "note": "kit layout including the NT4, not on an M4"
+   }
+  },
+  {
+   "candidate": "KAC vertical foregrip",
+   "reason": "covered by generic vertical_grip",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 2,
+     "unit": "oz",
+     "source": "https://www.rifleconfigurator.com/catalog/controls/kac-vertical-grip",
+     "quote": "Approximately 2 oz"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:SOPMOD_2-2005.jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "candidate": "AN/PEQ-2A",
+   "reason": "older version of ir_aiming_laser",
+   "numbers": [
+    {
+     "field": "mass_no_battery",
+     "value": 210,
+     "unit": "g",
+     "source": "https://en.wikipedia.org/wiki/AN/PEQ-2",
+     "quote": "(excluding batteries and mount)"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:AN-PEQ-2A-aiminglight.jpg",
+    "licence": "Public domain",
+    "note": "201x153 px only"
+   }
+  },
+  {
+   "candidate": "AN/PAS-13 LWTS",
+   "reason": "covered by generic thermal_scope; dimensions not found",
+   "numbers": [
+    {
+     "field": "mass",
+     "value": 0.82,
+     "unit": "kg",
+     "source": "https://en.wikipedia.org/wiki/AN/PAS-13",
+     "quote": "1.8 lb (0.82 kg)"
+    }
+   ],
+   "photo": {
+    "page": "https://commons.wikimedia.org/wiki/File:PAS-13(V)1_Light_Weapon_Thermal_Sight_(LWTS).jpg",
+    "licence": "Public domain"
+   }
+  },
+  {
+   "candidate": "Weapon lights (SU-233, M3X, M6X)",
+   "reason": "covered by generic weapon_light"
+  },
+  {
+   "candidate": "Pistol grips (e.g. MOE)",
+   "reason": "no M4A1 military documentation or figures read; grip is part of the base model"
+  },
+  {
+   "candidate": "Handguard variants (KAC RAS, RIS II)",
+   "reason": "part of the base weapon model, not an add-on accessory"
+  },
+  {
+   "candidate": "100-round 5.56 magazines",
+   "reason": "covered by drum_magazine; MAG5-100 empty mass not read"
+  },
+  {
+   "candidate": "Magpul D-60",
+   "reason": "covered by drum_magazine"
+  },
+  {
+   "candidate": "Brass catcher",
+   "reason": "no evidence read that it is issued or documented on the M4A1"
+  }
+ ],
+ "magazines": [
+  {
+   "id": "g36_beta_cmag_100",
+   "name": "Beta C-Mag 100-round 5.56",
+   "empty_mass_kg": 0.998,
+   "numbers": [
+    {
+     "field": "empty_mass",
+     "value": 2.2,
+     "unit": "lb",
+     "source": "https://smallarmsreview.com/the-beta-c-mag-exposed/",
+     "quote": "The unloaded magazine weight is 2.2 lbs."
+    },
+    {
+     "field": "loaded_mass_M193",
+     "value": 5,
+     "unit": "lb",
+     "source": "https://smallarmsreview.com/the-beta-c-mag-exposed/",
+     "quote": "is around 5 lbs"
+    },
+    {
+     "field": "loaded_mass_alternative",
+     "value": 4.6,
+     "unit": "lb",
+     "source": "https://smallarmsreview.com/the-beta-c-mag-exposed/",
+     "quote": "4.6 lbs. loaded"
+    },
+    {
+     "field": "loaded_mass_wikipedia",
+     "value": 2.1,
+     "unit": "kg",
+     "source": "https://en.wikipedia.org/wiki/Beta_C-Mag",
+     "quote": "2.1 kg"
+    }
+   ],
+   "note": "Figure is for the C-Mag generally (interchangeable feed clip); G36 feed clip not weighed separately."
+  },
+  {
+   "id": "vss_as_val_9x39_10",
+   "capacity": 10,
+   "empty_mass_kg": null,
+   "numbers": []
+  },
+  {
+   "id": "vss_as_val_9x39_20",
+   "capacity": 20,
+   "empty_mass_kg": null,
+   "numbers": []
+  },
+  {
+   "id": "vss_as_val_9x39_30",
+   "capacity": 30,
+   "empty_mass_kg": null,
+   "numbers": []
+  }
+ ],
+ "pending": [
+  "Empty mass of 9x39 VSS/AS Val magazines 10, 20, 30: not read on any page (a 183 g figure for the 20-round appeared only in a search summary; its shop page returned 404)",
+  "M9 bayonet mass; width/height of both bayonets",
+  "M320 width/height",
+  "M26 width/height",
+  "LMT SOPMOD stock dimensions",
+  "BUIS width/height",
+  "PEQ-2A dimensions",
+  "PAS-13 LWTS dimensions",
+  "Army M23/M200 BFA mass and dimensions",
+  "Rail cover mass and dimensions",
+  "EOTech 553 / NT4 etc. KAC manufacturer pages for BUIS mass (only a reseller figure)",
+  "Free side photo: none found for grip_bipod, angled_grip, sight_magnifier, folding_rear_sight, LMT stock, CTR stock, quad_stack_magazine"
+ ]
+}

@@ -439,7 +439,7 @@ export type MannequinAvatar = {
   /** Shares of the healthy speeds with its wounds as they show now, for whoever walks it. */
   readonly woundSpeed: { readonly walk: number; readonly run: number }
   /** A leg that hurts: from now on it walks sparing it (`pure.createLimpLayer`), slower, faster off that leg than off the other. Null: both carry it again. Eased in and out. */
-  setLimp(limp: pure.Limp | null): void
+  spareLeg(limp: pure.Limp | null): void
   /** How far the view may pitch with this body (`RoomAvatar.pitchRange`): its neck, head and eyes' range, so the first-person view never looks into the trunk. */
   pitchRange(): { readonly down: number; readonly up: number }
   /** The jump or the fall being played, or null: `flight` while the feet are off the floor, `land` for the landing after. */
@@ -882,7 +882,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
   const layLimp = pure.createLimpLayer(skeleton)
-  let limp: pure.Limp | null = null
+  let sparing: pure.Limp | null = null
   let limpWeight = 0
   let isLimping = false
   const eased: { side: 'L' | 'R'; share: number } = { side: 'L', share: 0 }
@@ -961,9 +961,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   /** The gaits its wounds leave, slower still while it spares a leg. */
   const gaitsNow = (): PlayerGaits => {
     const able = woundedNow()
-    if (!limp || limpWeight === 0) return able
-    eased.side = limp.side
-    eased.share = limp.share * limpWeight
+    if (!sparing || limpWeight === 0) return able
+    eased.side = sparing.side
+    eased.share = sparing.share * limpWeight
     const phase = isGait(playing.id) && playing.compiled ? playing.time / playing.compiled.sequence.duration : null
     limped.walk = able.walk * pure.limpSpeedOf(eased, 'walk', phase)
     limped.run = able.run * pure.limpSpeedOf(eased, 'run', phase)
@@ -1786,9 +1786,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     get woundSpeed() {
       return woundGait?.speed ?? HEALTHY_SPEED
     },
-    setLimp(next) {
+    spareLeg(next) {
       isLimping = next !== null
-      if (next) limp = next
+      if (next) sparing = next
     },
     prone: () => proneNow,
     vault: vaults,
@@ -1911,9 +1911,14 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         mannequin.apply(posed, inhaleAt(clock), 0, 0, dt)
         mannequin.setEyelids(0)
         paceViewEye(0, false)
-        settleViewEye()
+        readEye(eyeAt)
+        holdViewEye(dt, null, true, false)
+        settleViewEye(dt)
         bare.set(pose)
         feet = { x: mannequin.root.position.x, z: mannequin.root.position.z }
+        footing.drop()
+        kneePlace.reset()
+        stepLens(dt)
         return
       }
       if (isVaulting) {
@@ -2048,7 +2053,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       }
       limpWeight = Math.min(1, Math.max(0, limpWeight + ((isLimping ? dt : -dt) / LIMP_EASE)))
       // on its feet only: laid into the clip, so a change of clip fades from the limp it had to the one it has
-      if (limp && limpWeight > 0 && !air?.committed && !move && (isGait(playing.id) || playing.id === 'idle')) layLimp(target, limp, isGait(playing.id) && playing.compiled ? playing.time / playing.compiled.sequence.duration : null, smoothstep(limpWeight))
+      if (sparing && limpWeight > 0 && !air?.committed && !move && (isGait(playing.id) || playing.id === 'idle')) layLimp(target, sparing, isGait(playing.id) && playing.compiled ? playing.time / playing.compiled.sequence.duration : null, smoothstep(limpWeight))
       const w = smoothstep(fade)
       for (let k = 0; k < pose.length; k++) pose[k] = from[k]! + (target[k]! - from[k]!) * w
       if (settle) {

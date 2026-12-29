@@ -14,7 +14,7 @@ const TUBE_EDGE = 0.0003
 
 /** The glass of an optic (the kit's `lens` and the tinted ones of the night and thermal sights): what the eye looks through when a gun is aimed with one (`sightLineOf`). */
 export const LENS_MATERIALS = new WeakSet<Material>()
-/** The rings of rear apertures (peeps, `peep` of details): the eye looks through their hole, so they stand round the line of sight, not under it. */
+/** What the eye looks through the hole of: the rings of rear apertures (peeps, `peep` of details), a rear drum, the ring round a front post. They stand round the line of sight, not under it. */
 export const APERTURE_GEOMETRIES = new WeakSet<THREE_NS.BufferGeometry>()
 
 const createMaterials = (THREE: Three) => {

@@ -1128,10 +1128,10 @@
     },
     "mass": 2.9,
     "dimensions": {
-      "length": 0.7,
+      "length": 0.66,
       "barrel": 0.225,
-      "emptyMass": 2.54,
-      "lengthCollapsed": 0.55
+      "emptyMass": 2.88,
+      "lengthCollapsed": 0.49
     },
     "archetype": "smg_9mm",
     "sources": [
@@ -1382,6 +1382,9 @@
         "semi"
       ],
       "magazine": 32,
+      "magazineOptions": [
+        25
+      ],
       "reload": 2.4,
       "muzzleSpeed": 400,
       "spreadDeg": 1.5,
@@ -1512,7 +1515,10 @@
         "auto",
         "semi"
       ],
-      "magazine": 25,
+      "magazine": 30,
+      "magazineOptions": [
+        13
+      ],
       "reload": 2.5,
       "muzzleSpeed": 290,
       "spreadDeg": 1.5,
@@ -1625,6 +1631,9 @@
         "semi"
       ],
       "magazine": 30,
+      "magazineOptions": [
+        20
+      ],
       "reload": 2.9,
       "muzzleSpeed": 285,
       "spreadDeg": 1.5,
@@ -1688,8 +1697,10 @@
       "rpm": 1150,
       "modes": [
         "auto",
+        "burst",
         "semi"
       ],
+      "burst": 3,
       "magazine": 30,
       "reload": 2.4,
       "muzzleSpeed": 370,
@@ -1980,15 +1991,15 @@
       }
     ],
     "fitted": [
-        {
-          "id": "stock_870_sporter_walnut",
-          "mount": "stock"
-        },
-        {
-          "id": "sling",
-          "mount": "sling"
-        }
-      ]
+      {
+        "id": "stock_870_sporter_walnut",
+        "mount": "stock"
+      },
+      {
+        "id": "sling",
+        "mount": "sling"
+      }
+    ]
   },
   {
     "id": "mossberg_500",
@@ -2724,7 +2735,7 @@
     "dimensions": {
       "length": 0.88,
       "barrel": 0.415,
-      "emptyMass": 4.3
+      "emptyMass": 3.47
     },
     "archetype": "rifle_7_62x39",
     "sources": [
@@ -2743,31 +2754,19 @@
         ]
       },
       {
-        "kind": "rail_left",
-        "interfaces": [
-          "ak_side"
-        ],
-        "sources": [
-          "arsenal"
-        ]
-      },
-      {
-        "kind": "underbarrel",
-        "interfaces": [
-          "gp25"
-        ],
-        "sources": [
-          "gallery"
-        ]
-      },
-      {
         "kind": "magazine",
         "interfaces": [
           "mag_curved"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 40,
+          "drum_magazine": 75
+        },
+        "source": "https://en.wikipedia.org/wiki/AKM"
       },
       {
         "kind": "sling",
@@ -2837,15 +2836,6 @@
         ]
       },
       {
-        "kind": "rail_left",
-        "interfaces": [
-          "ak_side"
-        ],
-        "sources": [
-          "arsenal"
-        ]
-      },
-      {
         "kind": "underbarrel",
         "interfaces": [
           "gp25"
@@ -2860,8 +2850,14 @@
           "mag_curved"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 40,
+          "drum_magazine": 75
+        },
+        "source": "https://en.wikipedia.org/wiki/AKM"
       },
       {
         "kind": "sling",
@@ -2911,7 +2907,7 @@
     "dimensions": {
       "length": 0.943,
       "barrel": 0.415,
-      "emptyMass": 3.3
+      "emptyMass": 3.07
     },
     "archetype": "rifle_5_56",
     "sources": [
@@ -2944,8 +2940,13 @@
           "mag_curved"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 45
+        },
+        "source": "https://en.wikipedia.org/wiki/AK-74"
       },
       {
         "kind": "sling",
@@ -2974,8 +2975,10 @@
       "rpm": 700,
       "modes": [
         "auto",
+        "burst",
         "semi"
       ],
+      "burst": 2,
       "magazine": 30,
       "reload": 2.5,
       "muzzleSpeed": 880,
@@ -3074,8 +3077,14 @@
           "mag_curved"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 60,
+          "drum_magazine": 95
+        },
+        "source": "https://ru.wikipedia.org/wiki/%D0%90%D0%9A-12"
       },
       {
         "kind": "sling",
@@ -3116,13 +3125,13 @@
       ],
       "magazine": 30,
       "reload": 2.4,
-      "muzzleSpeed": 860,
+      "muzzleSpeed": 780,
       "spreadDeg": 0.6,
       "bloomDeg": 0.25,
       "recoveryDegPerS": 5,
       "recoil": [
-        0.85,
-        0.51
+        0.7,
+        0.42
       ],
       "range": 400,
       "family": "magazine",
@@ -3137,7 +3146,7 @@
     "mass": 3.4,
     "dimensions": {
       "length": 0.85,
-      "barrel": 0.33,
+      "barrel": 0.35,
       "emptyMass": 3.4,
       "lengthCollapsed": 0.6
     },
@@ -3328,13 +3337,13 @@
       ],
       "magazine": 30,
       "reload": 2.3,
-      "muzzleSpeed": 880,
+      "muzzleSpeed": 906,
       "spreadDeg": 0.6,
       "bloomDeg": 0.25,
       "recoveryDegPerS": 5,
       "recoil": [
-        1,
-        0.6
+        1.06,
+        0.64
       ],
       "range": 400,
       "family": "magazine",
@@ -3727,8 +3736,13 @@
           "mag_box"
         ],
         "sources": [
-          "derived"
-        ]
+          "derived",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 42
+        },
+        "source": "https://en.wikipedia.org/wiki/Steyr_AUG"
       },
       {
         "kind": "sling",
@@ -3809,8 +3823,14 @@
           "mag_box"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 30,
+          "drum_magazine": 50
+        },
+        "source": "https://en.wikipedia.org/wiki/FN_FAL"
       },
       {
         "kind": "sling",
@@ -3881,8 +3901,14 @@
           "mag_box"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 40,
+          "drum_magazine": 50
+        },
+        "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3"
       },
       {
         "kind": "sling",
@@ -4156,7 +4182,7 @@
     "id": "fn_scar_h",
     "name": "FN SCAR-H",
     "maker": "FN",
-    "category": "dmr",
+    "category": "rifle",
     "action": {
       "kind": "firearm",
       "caliber": "7_62x51",
@@ -4168,14 +4194,14 @@
       "magazine": 20,
       "reload": 2.6,
       "muzzleSpeed": 770,
-      "spreadDeg": 0.25,
-      "bloomDeg": 0.3,
-      "recoveryDegPerS": 3,
+      "spreadDeg": 0.8,
+      "bloomDeg": 0.35,
+      "recoveryDegPerS": 4.5,
       "recoil": [
-        2.48,
-        0.41
+        2.17,
+        1.15
       ],
-      "range": 800,
+      "range": 350,
       "family": "magazine",
       "timings": {
         "draw": 0.35,
@@ -4191,7 +4217,7 @@
       "emptyMass": 3.6,
       "lengthCollapsed": 0.71
     },
-    "archetype": "rifle_bolt_308",
+    "archetype": "rifle_7_62x39",
     "sources": [
       "gallery",
       "arsenal",
@@ -4249,8 +4275,13 @@
           "mag_box"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 30
+        },
+        "source": "https://en.wikipedia.org/wiki/FN_SCAR"
       },
       {
         "kind": "sling",
@@ -6134,10 +6165,10 @@
     },
     "mass": 3.4,
     "dimensions": {
-      "length": 0.805,
+      "length": 0.773,
       "barrel": 0.146,
       "emptyMass": 3.4,
-      "lengthCollapsed": 0.61
+      "lengthCollapsed": 0.609
     },
     "archetype": "smg_9mm",
     "variantOf": "hk_mp5a3",
@@ -6248,8 +6279,14 @@
           "mag_box"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 30,
+          "drum_magazine": 50
+        },
+        "source": "https://en.wikipedia.org/wiki/FN_FAL"
       },
       {
         "kind": "sling",
@@ -6735,13 +6772,13 @@
         32
       ],
       "reload": 2.4,
-      "muzzleSpeed": 400,
+      "muzzleSpeed": 375,
       "spreadDeg": 1.5,
       "bloomDeg": 0.35,
       "recoveryDegPerS": 6,
       "recoil": [
-        0.86,
-        0.48
+        0.76,
+        0.42
       ],
       "range": 80,
       "family": "magazine",
@@ -6962,6 +6999,16 @@
         ]
       },
       {
+        "kind": "underbarrel",
+        "interfaces": [
+          "ag36"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_box"
@@ -6989,7 +7036,7 @@
     ],
     "stock": {
       "kind": "fold",
-      "foldAxis": "left"
+      "foldAxis": "right"
     }
   },
   {
@@ -7050,6 +7097,16 @@
         ]
       },
       {
+        "kind": "underbarrel",
+        "interfaces": [
+          "ag36"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://old.weaponsystems.net/weaponsystem/AA04%20-%20G36.html"
+      },
+      {
         "kind": "magazine",
         "interfaces": [
           "mag_box"
@@ -7077,7 +7134,7 @@
     ],
     "stock": {
       "kind": "fold",
-      "foldAxis": "left"
+      "foldAxis": "right"
     }
   },
   {
@@ -7159,7 +7216,7 @@
     "fitted": [],
     "stock": {
       "kind": "fold",
-      "foldAxis": "left"
+      "foldAxis": "right"
     }
   },
   {
@@ -7481,8 +7538,13 @@
           "mag_curved"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "drum_magazine": 75
+        },
+        "source": "https://en.wikipedia.org/wiki/RPK"
       },
       {
         "kind": "sling",
@@ -7515,8 +7577,10 @@
       ],
       "magazine": 30,
       "magazineOptions": [
+        10,
         20,
-        35
+        35,
+        50
       ],
       "reload": 2.6,
       "spreadDeg": 1.5,
@@ -7969,8 +8033,13 @@
           "mag_curved"
         ],
         "sources": [
-          "gallery"
-        ]
+          "gallery",
+          "reference"
+        ],
+        "capacities": {
+          "extended_magazine": 45
+        },
+        "source": "https://en.wikipedia.org/wiki/AKS-74U"
       },
       {
         "kind": "sling",
@@ -7997,7 +8066,7 @@
     "id": "fn_scar_l",
     "name": "FN SCAR-L",
     "maker": "FN",
-    "category": "dmr",
+    "category": "rifle",
     "action": {
       "kind": "firearm",
       "caliber": "5_56x45",
@@ -8009,14 +8078,14 @@
       "magazine": 30,
       "reload": 2.6,
       "muzzleSpeed": 870,
-      "spreadDeg": 0.25,
-      "bloomDeg": 0.3,
-      "recoveryDegPerS": 3,
+      "spreadDeg": 0.6,
+      "bloomDeg": 0.25,
+      "recoveryDegPerS": 5,
       "recoil": [
-        1.43,
-        0.24
+        0.89,
+        0.53
       ],
-      "range": 800,
+      "range": 400,
       "family": "magazine",
       "timings": {
         "draw": 0.35,
@@ -8031,7 +8100,7 @@
       "emptyMass": 3.29,
       "lengthCollapsed": 0.635
     },
-    "archetype": "rifle_bolt_308",
+    "archetype": "rifle_5_56",
     "variantOf": "fn_scar_h",
     "sources": [
       "reference",
@@ -8814,14 +8883,19 @@
         "semi"
       ],
       "magazine": 30,
+      "magazineOptions": [
+        15,
+        20,
+        25
+      ],
       "reload": 2.4,
       "muzzleSpeed": 400,
       "spreadDeg": 1.5,
       "bloomDeg": 0.35,
       "recoveryDegPerS": 6,
       "recoil": [
-        1.66,
-        0.92
+        1.61,
+        0.9
       ],
       "range": 80,
       "family": "magazine",
@@ -8831,11 +8905,11 @@
         "clear": 1.2
       }
     },
-    "mass": 1.4,
+    "mass": 1.44,
     "dimensions": {
       "length": 0.523,
       "barrel": 0.13,
-      "emptyMass": 1.4,
+      "emptyMass": 1.44,
       "lengthCollapsed": 0.303
     },
     "archetype": "smg_9mm",
@@ -8889,8 +8963,7 @@
       "caliber": "9x19",
       "rpm": 550,
       "modes": [
-        "auto",
-        "semi"
+        "auto"
       ],
       "magazine": 32,
       "reload": 2.9,
@@ -9000,8 +9073,11 @@
           "mag_box"
         ],
         "sources": [
-          "derived"
-        ]
+          "derived",
+          "reference"
+        ],
+        "capacities": {},
+        "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf"
       },
       {
         "kind": "sling",
@@ -9144,6 +9220,16 @@
         "sources": [
           "gallery"
         ]
+      },
+      {
+        "kind": "underbarrel",
+        "interfaces": [
+          "ag36"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://en.wikipedia.org/wiki/SA80"
       },
       {
         "kind": "magazine",
@@ -9398,6 +9484,16 @@
     ],
     "mounts": [
       {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "bipod_stud"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html"
+      },
+      {
         "kind": "sling",
         "interfaces": [
           "swivel"
@@ -9405,9 +9501,24 @@
         "sources": [
           "derived"
         ]
+      },
+      {
+        "kind": "feed",
+        "interfaces": [
+          "belt"
+        ],
+        "sources": [
+          "reference"
+        ],
+        "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html"
       }
     ],
-    "fitted": []
+    "fitted": [
+      {
+        "id": "bipod",
+        "mount": "rail_bottom"
+      }
+    ]
   },
   {
     "id": "vss_vintorez",

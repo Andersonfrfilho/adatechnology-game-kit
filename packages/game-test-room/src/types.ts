@@ -666,7 +666,7 @@ export interface TestRoom {
   /** Point the camera (scripted demos and tests). */
   look(position: Vec3, target: Vec3): void
   /** Stand the player there looking at the target, seen from their own eyes: a game that starts or resumes. `look` keeps the camera at the point asked for, and hides a body whose eyes are elsewhere. */
-  standPlayer(position: Vec3, target: Vec3): void
+  placePlayer(position: Vec3, target: Vec3): void
   /** Object and part the camera looks at, with its state, for the inspector. */
   inspect(): { objectId: string; partId: string; itemId: string } | null
   /** Everything the inspector panel shows for the aimed part (state, joints and the tools that undo them), or null. */

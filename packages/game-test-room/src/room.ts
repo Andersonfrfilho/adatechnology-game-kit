@@ -5084,7 +5084,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     look(position, target) {
       lookAt(position, target)
     },
-    standPlayer(position, target) {
+    placePlayer(position, target) {
       standAt(position, target)
     },
     inspect() {

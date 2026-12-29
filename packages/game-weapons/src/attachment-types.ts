@@ -1,3 +1,4 @@
+import type { Magazine } from './magazine-belt'
 import type { CaliberId, DataSource, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
 export type AttachmentId = string
@@ -18,6 +19,11 @@ export interface MountDef {
   readonly length?: number
   /** Rounds the longest magazine made for this very weapon holds, taken with an accessory of kind `magazine` (absent: the accessory's own effect counts). */
   readonly rounds?: number
+  /**
+   * Rounds of each other magazine really made for the weapon, by the accessory's id: one that changes the capacity and is not here does not go in. Absent: any magazine of its interface does, with the
+   * accessory's own effect.
+   */
+  readonly capacities?: Readonly<Record<AttachmentId, number>>
   readonly sources: readonly DataSource[]
   /** Where it was read that the weapon takes it; absent: from memory, still to be checked against the maker's page. */
   readonly source?: string
@@ -98,6 +104,8 @@ export interface AttachmentDef {
   readonly optic?: { readonly zoom: readonly [number, number]; readonly reticle: 'dot' | 'holo' | 'chevron' | 'duplex' | 'mildot'; readonly vision?: 'day' | 'night' | 'thermal'; readonly batteryHours?: number; /** Its dot is turned on and off (`toggle`), on as it is fitted; it helps the aim only while on. */ readonly switched?: boolean }
   readonly light?: { readonly coneDeg: number; readonly range: number; readonly visibleFrom: number; readonly batteryHours?: number }
   readonly laser?: { readonly color: number; readonly range: number; readonly visibleFrom: number }
+  /** Legs folded inside it: turned on (`toggle`) they are out, this high and this wide, metres, and only then does it support the gun. */
+  readonly legs?: { readonly height?: number; readonly width?: number }
   /** The barrel a swap (kind `barrel`) puts on: its length, metres. The renderer draws it, cuts a tube under it that would stick out past it and moves the muzzle. */
   readonly barrel?: { readonly length: number }
   /** The stock a swap (kind `stock`) puts on: a pistol grip or one piece with its semi pistol grip (`sporter`), and the finish of stock and forend together. */
@@ -150,6 +158,8 @@ export interface WeaponSnapshot {
   /** Rounds in an empty tube that was filled and left before the action was worked: the chamber is empty. */
   readonly unchambered?: boolean
   readonly ammoKind?: string
+  /** The magazine in it when they are counted one by one; the belt is the game's to keep. */
+  readonly magazine?: Magazine
   readonly underbarrel?: WeaponSnapshot
 }
 

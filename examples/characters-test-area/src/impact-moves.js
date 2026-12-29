@@ -197,7 +197,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     if (row >= 0) store.hp[row] = store.headHp[row] = LASTING
     return row
   }
-  const park = () => room.standPlayer(...PARKED)
+  const park = () => room.placePlayer(...PARKED)
   const setWay = (next) => {
     way = next
     for (const [id] of WALKS) panel.mark(id, id === next)
@@ -336,7 +336,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     const [x, z] = besides(i, distance)
     const [dx, dz] = [store.x[i] - x, store.z[i] - z]
     const [s, c] = [Math.sin(turned), Math.cos(turned)]
-    room.standPlayer([x, 0, z], [x + dx * c - dz * s, 1.5, z + dz * c + dx * s])
+    room.placePlayer([x, 0, z], [x + dx * c - dz * s, 1.5, z + dz * c + dx * s])
   }
   const isUp = (i) => crowdOf().store.balance[i] === BALANCE.STANDING || crowdOf().store.balance[i] === BALANCE.STAGGERING
 
@@ -371,7 +371,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
       const { store } = crowdOf()
       const [fx, fz] = forwardOf(i)
       const [x, z] = besides(i, BUMP_FROM)
-      room.standPlayer([x + fz * BUMP_ASIDE, 0, z - fx * BUMP_ASIDE], [store.x[i] + fz * BUMP_ASIDE, 1.5, store.z[i] - fx * BUMP_ASIDE])
+      room.placePlayer([x + fz * BUMP_ASIDE, 0, z - fx * BUMP_ASIDE], [store.x[i] + fz * BUMP_ASIDE, 1.5, store.z[i] - fx * BUMP_ASIDE])
       setWay('still')
       bump = { kind: 'person', seconds: 0, ahead: [fx, fz] }
     },

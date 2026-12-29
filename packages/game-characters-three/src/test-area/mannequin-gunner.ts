@@ -46,7 +46,7 @@ const CROWDED = 0.85
 const UNCROWDED = 0.1, CROWDS_WITHIN = Math.PI / 3
 /** Who comes at it brings the gun up this long before, seconds: what the guard takes. */
 const CROWDED_IN = 0.4
-export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'inspect' | 'cock' | 'decock' | 'safety_on' | 'safety_off' | 'burst' | 'single_shots' | 'whip'
+export type GunnerAction = 'reload' | 'reload_empty' | 'holster' | 'draw' | 'rack' | 'clear' | 'check' | 'hold_open' | 'inspect' | 'cock' | 'decock' | 'safety_on' | 'safety_off' | 'burst' | 'single_shots' | 'whip'
 /** The support hand round the working one, or under the grip. */
 export type { HolsterChoice, PouchChoice } from './carry-plan'
 export type SupportGripChoice = 'wrap' | 'under'
@@ -86,6 +86,8 @@ export type GunnerGun = {
     readonly landed?: boolean
     /** The `update` a round was racked out by hand in. */
     readonly racked?: boolean
+    /** In that `update` the hands left its bolt behind in the notch of the handle (true) or let it go home from there (false); null: neither. */
+    readonly held?: boolean | null
     readonly trunk?: { readonly lean: number; readonly turn: number; /** Bent to the body's left, radians. */ readonly aside?: number }
     /** The legs' part in a blow of the whole body, null in any other; `footed`: they are free to step (told every frame). */
     readonly footwork?: pure.LungeShares | null
@@ -249,8 +251,8 @@ const KICK_LEFT = 0.004
 /** How far a hand has left the other's gun when it goes for its own, 0..1. */
 const LET_GO = 0.95
 /** What is cut off or slung across leaves the corners of its box empty: the box the upper arms go round is this share of its breadth and height, of a vest's plates and of a row of shells on a bandolier. */
-const CORNERS_CUT = { vest: 0.69, shells: 0.9 } as const
-const withoutCorners = ({ joint, center, half }: ReturnType<typeof gearBlock>, share: number): ReturnType<typeof gearBlock> & { readonly upperOnly: true } => ({ joint, center, half: [half[0] * share, half[1] * share, half[2]], upperOnly: true })
+export const CORNERS_CUT = { vest: 0.69, shells: 0.9 } as const
+export const withoutCorners = ({ joint, center, half }: ReturnType<typeof gearBlock>, share: number): ReturnType<typeof gearBlock> & { readonly upperOnly: true } => ({ joint, center, half: [half[0] * share, half[1] * share, half[2]], upperOnly: true })
 /** With both hands free of work for this long, the shield is taken up again, seconds. */
 const TAKES_UP_AFTER = 0.12
 
@@ -379,7 +381,7 @@ export type GunnerStep = { readonly away: readonly [number, number, number]; rea
 /** The player's body as a mannequin with a gun of the weapons package in its hands, the holster and the pouch on it, seen from its own eyes and from outside. */
 export type ShieldBlow = { /** The middle of the shield's front. */ readonly from: THREE_NS.Vector3; readonly direction: THREE_NS.Vector3; readonly energy: number; /** What it pushes with, newton-seconds: the shield's. */ readonly impulse?: number }
 
-export const createMannequinGunner = (options: { readonly THREE: Three; /** Solves the body's ground clips off the frame. */ readonly solve?: CrowdSolve; readonly shields?: GunnerShields; readonly onBlow?: (blow: ShieldBlow) => void; /** The shield was let go of and falls, or the hand has got to the one on the floor. */ readonly onShieldDropped?: (body: GunnerShield['body']) => void; readonly onShieldTaken?: () => void; /** The butt of a gun has landed: where, and the way it went. */ readonly onWhip?: (blow: ShieldBlow) => void; /** Where the nearest body standing about is, over the floor (written into `out`); false: there is none, or it is there for the gun. */ readonly nearest?: (out: THREE_NS.Vector3) => boolean; /** The action of the gun was worked by hand; answers whether it is empty now. */ readonly onRacked?: () => boolean; /** Whether that hand's gun has a round in its chamber, by the rule; undefined: it has no say. */ readonly chambered?: (off: boolean) => boolean | undefined; /** The colours of its skin and the clothes painted on it. Absent: the plain mannequin. */ readonly look?: PlayerLook; readonly guns: GunnerGuns; readonly player: ModuleHost['player']; /** A hand has its gun ready to fire, or has started to put it away (null). */ readonly onHand?: (off: boolean, weapon: string | null) => void; /** The camera of the view: off the body's eyes while a wall, or a view a script asked for, keeps it there. */ readonly camera: THREE_NS.Object3D; /** The point under the crosshair in the world (`ModuleHost.aimTarget`). Absent: the gun stays parallel to the view. */ readonly target?: () => readonly [number, number, number] | null; /** Carries the player over the floor (world), eased, for a step of the body's own. Absent: it takes up only what is already in reach. */ readonly step?: (step: GunnerStep) => void; /** Turns the view by this much, radians, on top of the hand's. Absent: the body does not turn about. */ readonly turnView?: (yaw: number) => void; readonly side: 'R' | 'L'; readonly settings: GunnerSettings }): MannequinGunner => {
+export const createMannequinGunner = (options: { readonly THREE: Three; /** Solves the body's ground clips off the frame. */ readonly solve?: CrowdSolve; readonly shields?: GunnerShields; readonly onBlow?: (blow: ShieldBlow) => void; /** The shield was let go of and falls, or the hand has got to the one on the floor. */ readonly onShieldDropped?: (body: GunnerShield['body']) => void; readonly onShieldTaken?: () => void; /** The butt of a gun has landed: where, and the way it went. */ readonly onWhip?: (blow: ShieldBlow) => void; /** Where the nearest body standing about is, over the floor (written into `out`); false: there is none, or it is there for the gun. */ readonly nearest?: (out: THREE_NS.Vector3) => boolean; /** The action of the gun was worked by hand; answers whether it is empty now. */ readonly onRacked?: () => boolean; /** The bolt of the gun was left behind in its notch by hand (true) or let go from it; answers whether the gun is empty now. */ readonly onHeld?: (on: boolean) => boolean; /** Whether that hand's gun has a round in its chamber, by the rule; undefined: it has no say. */ readonly chambered?: (off: boolean) => boolean | undefined; /** The colours of its skin and the clothes painted on it. Absent: the plain mannequin. */ readonly look?: PlayerLook; readonly guns: GunnerGuns; readonly player: ModuleHost['player']; /** A hand has its gun ready to fire, or has started to put it away (null). */ readonly onHand?: (off: boolean, weapon: string | null) => void; /** The camera of the view: off the body's eyes while a wall, or a view a script asked for, keeps it there. */ readonly camera: THREE_NS.Object3D; /** The point under the crosshair in the world (`ModuleHost.aimTarget`). Absent: the gun stays parallel to the view. */ readonly target?: () => readonly [number, number, number] | null; /** Carries the player over the floor (world), eased, for a step of the body's own. Absent: it takes up only what is already in reach. */ readonly step?: (step: GunnerStep) => void; /** Turns the view by this much, radians, on top of the hand's. Absent: the body does not turn about. */ readonly turnView?: (yaw: number) => void; readonly side: 'R' | 'L'; readonly settings: GunnerSettings }): MannequinGunner => {
   const { THREE, guns, settings, side, camera } = options
   const other = side === 'R' ? 'L' : 'R'
   const avatar = createPlayerMannequin({ THREE, body: { sex: settings.sex }, kneels: [side], ...options.look, ...(options.solve ? { solve: options.solve } : {}) })
@@ -1248,7 +1250,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (hand.gun && !shield && !settings.oneHanded && helps(hand) && action.startsWith('reload')) hand.gun.tool.alone = false
       comesBack(hand, action)
       // what is in the chamber is the rule's to say: the last shot seen says nothing after a reload
-      const thrown = (action === 'check' || action === 'rack') && !(options.chambered?.(off) ?? !hand.emptied) ? 'nothing' : undefined
+      const thrown = (action === 'check' || action === 'rack' || action === 'hold_open') && !(options.chambered?.(off) ?? !hand.emptied) ? 'nothing' : undefined
       if (hand.gun?.tool.act(action, thrown, seconds, rounds) || withFreeHand(hand, () => hand.gun!.tool.act(action, thrown, seconds, rounds))) return true
       // it takes the hand that holds the shield: once that is on its sling
       if (!hand.gun || !shield || shield.made.tool.hung || hand.gun.tool.action || hand.gun.tool.holstered) return false
@@ -1390,6 +1392,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
         gun.tool.update?.(dt, { fired: hand.shots, last: hand.emptied, reloading: reloading && !gun.works, guard: held, ...(hand.pulling === undefined ? {} : { pulling: hand.pulling }) })
         hand.shots = 0
         if (gun.tool.racked) hand.emptied = options.onRacked?.() ?? hand.emptied
+        if (typeof gun.tool.held === 'boolean') hand.emptied = options.onHeld?.(gun.tool.held) ?? hand.emptied
         if (whipping?.gun === gun) {
           if (gun.tool.landed) {
             gun.tool.model.getWorldPosition(whipFrom)

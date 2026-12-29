@@ -138,7 +138,7 @@ function apertureCentre(THREE: typeof THREE_NS, model: WeaponModel): THREE_NS.Ve
 }
 
 /** Every point where the visible meshes under `root` meet the plane z = `across` (the middle plane, or the plane of sights to one side), in the space `root` hangs in: the gun's outline seen from the side, along its sight line. */
-function eachOnPlane(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: number, visit: (point: THREE_NS.Vector3) => void): void {
+function eachOnPlane(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: number, visit: (point: THREE_NS.Vector3) => void, rings: readonly THREE_NS.Object3D[]): void {
   root.updateWorldMatrix(true, true)
   const matrix = new THREE.Matrix4()
   const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
@@ -153,7 +153,7 @@ function eachOnPlane(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: nu
   root.traverseVisible((node) => {
     const mesh = node as THREE_NS.Mesh
     const position = mesh.isMesh ? mesh.geometry.getAttribute('position') : undefined
-    if (!position) return
+    if (!position || rings.includes(node)) return
     frameMatrix(mesh, root, matrix)
     const index = mesh.geometry.getIndex()
     const count = index ? index.count : position.count
@@ -166,13 +166,13 @@ function eachOnPlane(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: nu
   })
 }
 
-/** The top of the gun's side outline on the plane z = `across`, in bins of `PROFILE_BIN` metres along x: [x, highest y] from the rear to the muzzle. */
-function topProfile(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: number): Array<readonly [number, number]> {
+/** The top of the gun's side outline on the plane z = `across`, in bins of `PROFILE_BIN` metres along x: [x, highest y] from the rear to the muzzle; without the `rings` the eye looks through. */
+function topProfile(THREE: typeof THREE_NS, root: THREE_NS.Object3D, across: number, rings: readonly THREE_NS.Object3D[] = []): Array<readonly [number, number]> {
   const tops = new Map<number, number>()
   eachOnPlane(THREE, root, across, (point) => {
     const bin = Math.round(point.x / PROFILE_BIN)
     tops.set(bin, Math.max(tops.get(bin) ?? -Infinity, point.y))
-  })
+  }, rings)
   return [...tops.entries()].sort((a, b) => a[0] - b[0]).map(([bin, y]) => [bin * PROFILE_BIN, y] as const)
 }
 
@@ -266,7 +266,7 @@ export function sightLineOf(THREE: typeof THREE_NS, model: WeaponModel, eye?: Ey
   const named = optic ? null : frontSightTop(THREE, model)
   const aperture = named && apertureCentre(THREE, model)
   // sights to one side of the bore (a launcher's, left of its tube) are looked along in their own plane
-  const profile = topProfile(THREE, model.root, optic?.front.z ?? named?.z ?? 0)
+  const profile = topProfile(THREE, model.root, optic?.front.z ?? named?.z ?? 0, model.parts.sightRings)
   const measured: Measured = { boxes, optic, named, aperture, profile, handgun: model.parts.family === 'pistol' }
   const behind = lineFor(THREE, measured, -Infinity)
   if (!eye) return behind

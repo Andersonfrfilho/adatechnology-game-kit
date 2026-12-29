@@ -296,7 +296,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
   }
 
   const stand = ([x, z], [lookX, lookZ]) => {
-    room.standPlayer([x, EYE, z], [lookX, EYE - 0.1, lookZ])
+    room.placePlayer([x, EYE, z], [lookX, EYE - 0.1, lookZ])
     onStand?.(x, z, lookX - x, lookZ - z)
   }
 

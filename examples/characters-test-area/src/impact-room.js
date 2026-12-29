@@ -391,8 +391,8 @@ function createBench(room, host, lent) {
     if (isThroat) gore.bleeds(() => headOf(identity), 'artery')
     avatar.mannequin.holes.clear()
     player.limp = null
-    if (moves.isOpen) room.standPlayer(...moves.PARKED)
-    else room.standPlayer(farthestOf(COMES_BACK_AT), [x, 1.2, z])
+    if (moves.isOpen) room.placePlayer(...moves.PARKED)
+    else room.placePlayer(farthestOf(COMES_BACK_AT), [x, 1.2, z])
   }
   /** The arm stays with the one that had it: what is left can still get up, a limb less and not weaker. */
   const pullOff = (row, { region, by }) => {
@@ -551,7 +551,7 @@ function createBench(room, host, lent) {
     clearDead()
     crowd.corpses.clear()
     stage.lay(SCENES[scene].layout)
-    if (STAND[scene]) room.standPlayer(...STAND[scene])
+    if (STAND[scene]) room.placePlayer(...STAND[scene])
     if (scene === 'moves') moves.open()
     else fill()
   }
@@ -636,7 +636,7 @@ function createBench(room, host, lent) {
     if (player.health <= 0 && (player.deadFor += delta) > SECONDS_DEAD) {
       player.health = PLAYER_HEALTH
       player.limp = null
-      room.standPlayer(...(STAND[bench.scene] ?? STAND.shooting))
+      room.placePlayer(...(STAND[bench.scene] ?? STAND.shooting))
       fill()
     }
     if (bench.toCome > 0 && (bench.comeIn -= delta) <= 0 && horde.kinds.every(({ ready }) => ready)) {
@@ -646,7 +646,7 @@ function createBench(room, host, lent) {
     }
     if (moves.isOpen) moves.update(delta, state)
     else if (bench.way === 'still') for (let i = 0; i < crowd.store.n; i++) if (crowd.store.balance[i] === BALANCE.STANDING) keepStill(crowd.store, i)
-    room.avatar?.setLimp?.(player.limp)
+    room.avatar?.spareLeg?.(player.limp)
     bite.update(delta)
     updateTurning(delta)
     people.update(delta)
@@ -680,7 +680,7 @@ function createBench(room, host, lent) {
 
   build(SCENES.gallery.layout)
   panel.mark('gallery')
-  room.standPlayer(...STAND.gallery)
+  room.placePlayer(...STAND.gallery)
   // the move over the low walls takes half a second to solve: with the page's loading, not at the first jump
   const ready = horde.warm().then(fill).then(() => { room.avatar?.vault?.(LOW_WALL) })
   globalThis.impactRoom = { room, get crowd() { return crowd }, get horde() { return horde }, get people() { return people }, bench, moves, panel, play, fill, setWay, blast, bite, stage, state, player, stomp, cover, host, quick, parry }
