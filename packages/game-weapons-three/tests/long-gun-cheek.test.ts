@@ -2,10 +2,13 @@ import { createMannequinGunner } from '@adatechnology/game-characters-three/test
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 import { gunInBody } from './support/gun-in-body'
+
+// A person drawn whole for some 860 frames a case: 24 to 35 s on the CI machine.
+vi.setConfig({ testTimeout: 90_000 })
 
 // Spec 032, D4: the cheek lies on the stock, it does not go into it; as the body goes down to its belly, crawls and gets up, the head comes off the comb and back.
 const FRAME = 1 / 60

@@ -317,7 +317,7 @@ export type FingerWrap = {
 }
 
 /** How much of the cost of a dear step of a search is still expected of each one after it. */
-const FADES = 0.8
+const FADES = 0.95
 
 export function createFingerWrap(THREE: Three): FingerWrap {
   const nearest = nearestOnSegment(THREE)

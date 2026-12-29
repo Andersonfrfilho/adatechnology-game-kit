@@ -87,7 +87,7 @@ const POINTS = 40
  * The loose strap by the handle of a forend: `clear` metres ahead of the forend's front end it is already below it, and goes on down `fall` per metre for `sinks` metres back from there; it swings aside from the front
  * swivel to be wholly so `full` metres ahead of the handle, stays until as far behind it, and is back under the gun `back` metres on.
  */
-const PAST_HANDLE = { clear: 0.004, fall: 0.45, sinks: 0.04, full: 0.02, back: 0.24 } as const
+const PAST_HANDLE = { clear: 0.004, fall: 0.45, sinks: 0.04, full: 0.02, back: 0.24, ease: 0.06 } as const
 /** How many times the breadth of each row of the strap is evened with its neighbours': the webbing twists little by little. */
 const TWIST_PASSES = 10
 /** The most the webbing twists from one row to the next, radians. */
@@ -381,7 +381,7 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
   const pastAt = new THREE.Vector3(), handleAt = new THREE.Vector3(), tipAt = new THREE.Vector3()
   /** The loose strap past a forend with a handle (`ForendGrip`), as far as it is loose (`share`): under the forend's front end, and by the handle on the side the support arm does not come from, outside the fingers that close round it. The gun's frame. */
   const passHandle = (grip: ForendGrip, share: number): void => {
-    const { clear, fall, sinks, full, back } = PAST_HANDLE
+    const { clear, fall, sinks, full, back, ease } = PAST_HANDLE
     model.root.worldToLocal(grip.pivot.getWorldPosition(handleAt))
     model.root.worldToLocal(grip.pivot.localToWorld(tipAt.set(grip.tip.ahead, grip.tip.up, 0)))
     let aside = 0
@@ -392,7 +392,9 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
       const p = pastAt.copy(points[i]!).sub(gun.position).applyQuaternion(inverse)
       const under = tipAt.x + clear - p.x
       // as far back as it hangs that low by itself: ended at the handle, it leapt up there
-      if (under > 0) p.y += (Math.min(p.y, tipAt.y - half - Math.min(under, sinks) * fall) - p.y) * share
+      // eased in from before the handle's end: taken down all at once there, it turned a corner
+      const near = Math.min(1, Math.max(0, 1 + under / ease))
+      if (near > 0) p.y += (Math.min(p.y, tipAt.y - half - Math.min(Math.max(0, under), sinks) * fall) - p.y) * share * near * near * (3 - 2 * near)
       // no corner where it leaves or comes back: it pivots on the swivel, and eases out and in
       const behind = Math.min(1, Math.max(0, (handleAt.x - full - p.x) / back))
       const out = p.x > handleAt.x ? Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, (front.x - p.x) / rise))) : (1 + Math.cos(Math.PI * behind)) / 2

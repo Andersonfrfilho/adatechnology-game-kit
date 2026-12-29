@@ -44,7 +44,7 @@ export const KNELT_CLEAR = { across: 0.111, up: 0.152, ahead: 0.533, yaw: -0.202
 export const LUNGE_HEIGHTS = { high: 0.32, level: 0.04, low: -0.31 }
 
 /** The turns, radians: back as the butt is drawn, and round with the blow; the pelvis and, on top of it, the chest. The pelvis goes ahead onto the leg that lands and down, metres. */
-export const LUNGE = { hips: { back: 0, round: 0.95, ahead: 0.42, drop: 0.04 }, chest: { back: 0.12, round: 0.459, lean: 0.372 }, stride: 0.5, slides: -0.025 }
+export const LUNGE = { hips: { back: 0, round: 0.95, ahead: 0.42, drop: 0.04 }, chest: { back: 0.12, round: 0.459, lean: 0.372 }, stride: 0.5, slides: -0.025, rolls: 1.4 }
 /**
  * How far ahead of where the body stood the butt lands with all of it, metres; somebody nearer is struck with less of the step and the hips, down to `least` of them, over `gives` metres.
  * `reach`: how far from the shoulder it gets, and `step` how much farther the body is taken for it; `room`: nearer than this from the shoulder to the middle of who is struck there is none for it, and the body gives ground.

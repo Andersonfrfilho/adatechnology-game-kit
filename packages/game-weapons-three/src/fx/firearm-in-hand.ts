@@ -40,7 +40,6 @@ import type { LooseWorld } from './falling'
 import { WHIP_AT_NOBODY, whipLanding } from './sidearm-whip'
 import { createLongGunActions } from './long-gun-actions'
 import { createLongGunPress } from './long-gun-press'
-import { createCheckView } from './long-gun-view'
 import { LUNGE, LUNGE_REACH, createPlateLead } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
 import { LONG_GUN_TIMES, createLongGunHandling } from './long-gun-handling'
@@ -212,8 +211,8 @@ export interface FirearmInHand {
   readonly lunges: { readonly reach: number; readonly step: number; readonly room: number } | null
   /** The trunk's part in it, radians: bent forward, turned with the working shoulder ahead, and bent to the body's left. */
   readonly trunk: { readonly lean: number; readonly turn: number; readonly aside?: number }
-  /** Where the working eye goes for the cheek to lie on the comb (the frames' space) and how far the head goes there, 0..1; null: the head is left. */
-  readonly cheek: { readonly point: readonly [number, number, number]; readonly way: readonly [number, number, number]; slides: number; share: number } | null
+  /** Where the working eye goes for the cheek to lie on the comb (the frames' space) and how far the head goes there, 0..1; `loose`: how far it is off the comb and only looks along `way`; null: the head is left. */
+  readonly cheek: { readonly point: readonly [number, number, number]; readonly way: readonly [number, number, number]; slides: number; share: number; readonly loose: number } | null
   /** The rule put a round in (`round`: the hands go for the next) or ended the reload (`done`). */
   loaded(step: 'round' | 'work' | 'done'): void
   /** It takes the other hand too: a gun held alone cannot be done it. */
@@ -707,7 +706,6 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
   const gestures = long ? createLongGunHandling(long, options.sound) : null
-  const checkView = createCheckView(THREE)
   const supportSide = side === 'L' ? 'R' : 'L'
   /**
    * The support hand out of its arm's reach (a forend ahead of a short arm): it slides back along the barrel toward the grip until the arm reaches it, no nearer the grip than
@@ -970,13 +968,13 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const cheekAt: [number, number, number] = [0, 0, 0]
   const cheekWay: [number, number, number] = [0, 0, 0]
   let cheek: FirearmInHand['cheek'] = null
-  const lineFrom = new THREE.Vector3(), lineWay = new THREE.Vector3(), eyeFrom = new THREE.Vector3(), lineAt = new THREE.Vector3()
+  const lineFrom = new THREE.Vector3(), lineWay = new THREE.Vector3(), aimWay = new THREE.Vector3(), eyeFrom = new THREE.Vector3(), lineAt = new THREE.Vector3()
   /** The line of the sights as the gun lies now (body space). */
   const readLine = (): void => {
     proxy.localToWorld(lineFrom.set(0, sightLine.front.y, 0))
     lineWay.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion))
   }
-  /** 0..1: the hands have the body to hold up (going down to the belly, getting up, crawling) and the head comes off the comb. */
+  /** 0..1: the hands have the body to hold up (going down to the belly, getting up, crawling): the head comes off the comb, and still looks where the gun points. */
   let propped = 0
   const layCheek = (body: HoldFrame): void => {
     cheek = null
@@ -988,9 +986,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     gazeAt.y += LONG_GUN_STANCE.eyeAbove * (1 - lying)
     gazeAt.addScaledVector(eyeFrom.crossVectors(yAxis, lineWay).normalize(), (side === 'L' ? -1 : 1) * LONG_GUN_STANCE.eyeAside * (1 - lying))
     gazeAt.toArray(cheekAt)
-    // the head comes up off the comb to see the hands at the port
-    lineWay.toArray(cheekWay)
-    cheek = { point: cheekAt, way: cheekWay, slides: 1, share: (view ? view.aim ?? 0 : 1) * (1 - 0.7 * longActions.loading) * (1 - propped) }
+    // loading, the head comes off the comb and goes on looking where the shot goes: the hand finds the port by itself, and the gun is turned aside under the look
+    const loads = eased(longActions.loading)
+    aimWay.set(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)).lerp(lineWay, 1 - loads).normalize().toArray(cheekWay)
+    cheek = { point: cheekAt, way: cheekWay, slides: 1, share: view ? (view.aim ?? 0) * (1 - 0.7 * loads) : 1, loose: 1 - (1 - propped) * (1 - loads) }
     lookAt(body, cheek)
   }
   const sightShift: [number, number, number] = [0, 0, 0]
@@ -1050,15 +1049,12 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, (pose.pitch * rise + (over?.pitch ?? 0) * bulk) * up))
     hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, roll * up))
     hand.updateMatrixWorld(true)
-    const checks = view && gestures.active === 'check'
-    if (checks) checkView.roll(hand, proxy, gestures.away)
-    hand.updateMatrixWorld(true)
     pivot.part.localToWorld(gripOff.copy(pivot.offset))
     const [x, y, z, w] = body.quaternion
     // seen from its own eyes the work is brought up into the view
     const seen = gestures.active === 'whip' ? VIEW_WHIP : VIEW_LIFT
     const share = view ? gestures.away : 0
-    hand.position.add(gripOn).sub(gripOff).add(toStruck.set(-mirror * (pose.across + (over?.across ?? 0) * bulk), pose.up + seen.up * share + (checks ? checkView.up(gestures.away) : 0), -pose.ahead - seen.ahead * share - (over?.ahead ?? 0) * bulk).multiplyScalar(up).applyQuaternion(turn.set(x, y, z, w)))
+    hand.position.add(gripOn).sub(gripOff).add(toStruck.set(-mirror * (pose.across + (over?.across ?? 0) * bulk), pose.up + seen.up * share, -pose.ahead - seen.ahead * share - (over?.ahead ?? 0) * bulk).multiplyScalar(up).applyQuaternion(turn.set(x, y, z, w)))
     hand.updateMatrixWorld(true)
     // with nobody there the whole body's own swing says where it goes; from the knee it has no step to swing with
     if (strike <= 0 || (footwork && !whipAt && !knelt)) return
@@ -1129,12 +1125,21 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     underFingers.to = isLeaving ? 'free' : UNDER_RECEIVER
     underFingers.share = isLeaving ? share * 2 : share * 2 - 1 - UNDER_OPENS * (share === 1 ? gestures?.strike ?? 0 : 0)
   }
+  const forendMiddle = long && built.parts.pump ? built.root.worldToLocal(new THREE.Box3().setFromObject(built.parts.pump).getCenter(new THREE.Vector3())) : null
+  /** The support hand rolled about the length of the forend, the fingers round it all the way: the muzzle that goes back over the shoulder turns it farther than the forearm does. */
+  const rollRound = (held: { position: number[]; quaternion: number[] }, middle: THREE_NS.Vector3, angle: number): void => {
+    proxy.localToWorld(underAt.copy(middle))
+    underTurn.setFromAxisAngle(strokeWay, angle)
+    gripOff.fromArray(held.position).sub(underAt).applyQuaternion(underTurn).add(underAt).toArray(held.position)
+    underTurn.multiply(handTurn.fromArray(held.quaternion)).toArray(held.quaternion)
+  }
   /** The support hand with the forend, or wherever the loading has it. */
   const workLong = (targets: HandTargets, other: HoldFrame | null): void => {
     const held = targets[supportSide]
     if (!longActions || !held) return
     strokeWay.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion))
     for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (handle ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend + (gestures?.footwork ? LUNGE.slides * gestures.away : 0)))
+    if (forendMiddle && !handle && gestures?.footwork) rollRound(held, forendMiddle, (side === 'L' ? -1 : 1) * LUNGE.rolls * gestures.away)
     // a forend past a shorter body's arm: the hand holds it nearer the receiver
     const struck = atReceiver && gestures?.active === 'whip' ? gestures.away : 0
     if (struck > 0) toReceiver(held, struck)

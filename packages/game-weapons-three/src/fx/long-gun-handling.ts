@@ -4,7 +4,7 @@ import { PUMP_CYCLE } from '../animation/cycle-clips'
 import type { OnSidearmSound } from './sidearm-sound'
 import { KNELT_CLEAR, KNELT_POSES, LUNGE_CLEAR, LUNGE_POSES, kneltLunge, lungeAt, lungeLanding, lungeRoom } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
-import { LONG_GUN_CLEAR, LONG_GUN_CLEARS, LONG_GUN_POSES, LONG_GUN_SEATS_LATE, LONG_GUN_WHIP_CLEAR } from './long-gun-stance'
+import { LONG_GUN_CLEAR, LONG_GUN_POSES, LONG_GUN_WHIP_CLEAR } from './long-gun-stance'
 import type { LongGunPose } from './long-gun-stance'
 
 /**
@@ -140,22 +140,18 @@ export const createLongGunHandling = (def: LongGunDef, sound?: OnSidearmSound): 
     const from = keys[next - 1], to = keys[next]
     if (!from || !to) return
     const span = to.at - from.at, leaving = from.pose === REST, seating = to.pose === REST
-    const share = active === 'safety_on' || active === 'safety_off' ? 0 : LONG_GUN_CLEARS[active]
     const way = active === 'whip' ? (lunging ? lungeClear() : LONG_GUN_WHIP_CLEAR) : LONG_GUN_CLEAR
     const { straight, hold } = way
-    const late = (share === null ? LONG_GUN_SEATS_LATE : hold) * span
-    // the move and the turn: one and the same where it goes by the way out of the pocket
+    const late = hold * span
     const strikes = active === 'whip' && lunging && next === 2
     const clock = strikes ? from.at + span * Math.max(0, (time - from.at) / span) ** lungeClear().early : time
-    const turned = eased(from.at + ((share === null ? seating : leaving) ? late : 0), to.at - ((share === null ? leaving : seating) ? late : 0), clock)
-    const moved = share === null ? eased(from.at + (leaving ? late : 0), to.at - (seating ? late : 0), time) : turned
+    const turned = eased(from.at + (leaving ? late : 0), to.at - (seating ? late : 0), clock)
     // at the shoulder's end of a leg the gun is off the pocket along a straight line: nothing turns while the butt is in it
-    const off = share === null ? 0 : share * (leaving ? eased(from.at, from.at + straight * span, time) : seating ? 1 - eased(to.at - straight * span, to.at, time) : 0)
+    const off = leaving ? eased(from.at, from.at + straight * span, time) : seating ? 1 - eased(to.at - straight * span, to.at, time) : 0
     there = (leaving ? turned : seating ? 1 - turned : 1) * weight
     for (const key of KEYS) {
-      const by = key === 'yaw' || key === 'pitch' || key === 'roll' ? turned : moved
       const clear = way[key] * off
-      pose[key] = ((leaving ? clear : from.pose[key]) * (1 - by) + (seating ? clear : to.pose[key]) * by) * weight
+      pose[key] = ((leaving ? clear : from.pose[key]) * (1 - turned) + (seating ? clear : to.pose[key]) * turned) * weight
     }
   }
   /** The forend's share of its stroke in a gesture that moves it. */
