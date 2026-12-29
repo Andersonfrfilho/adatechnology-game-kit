@@ -68,6 +68,11 @@ export const LONG_GUN_KICK = { back: 0.025, rise: 0.17, give: 0.14, turn: 0.2, p
  * butt stays by the pocket, which comes back 7 cm as the body stands up: up before the gun was off it, it carried the chest over the butt. So the body goes as the gun goes, and is up when the gun is there.
  */
 export const LONG_GUN_LOADING = { down: -0.02, ahead: 0.067, across: -0.069, yaw: -0.2, pitch: 0.2, tube: -0.3, stands: READY_BY } as const
+/**
+ * The same for a gun fed by magazines, whose hand goes to a magazine under the gun and not to a port: lower and farther out, off the shoulder. Found by search on the drawn body, right- and left-handed: with the pose of the pumps the
+ * elbow of that hand went 11 cm over its shoulder and the stock 5 cm into the chest.
+ */
+export const FED_GUN_LOADING = { down: 0.109, ahead: 0.139, across: -0.038, yaw: 0.047, pitch: 0.209, tube: -0.221 } as const
 
 /**
  * Where the gun goes off the shoulder for what is done with it, about the hand on the grip, from where it is shouldered: metres `across` toward the support side, `up` and `ahead`; radians the muzzle turned

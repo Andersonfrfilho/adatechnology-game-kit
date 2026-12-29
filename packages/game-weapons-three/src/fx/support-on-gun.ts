@@ -17,7 +17,7 @@ const EDGE = 0.002
  * The hands of each hold, CHOSEN and then measured on the drawn body (`hand-on-gun.ts`): `turn` the fingers toward the outer side about a grip that hangs, so that the palm comes from behind it, as the forearm does, and `cant` up across it: the forearm rises to the grip, and a fist square on it asks the wrist for more than it bends; `rise` the
  * fingers up the far side of a handguard and `slant` ahead along it, radians; `fitted` is the post of a piece put on under a handguard, farther ahead, and `ramp` the palm under one that lies along the gun, both found by search; `along`: how far along the fingers from the middle of the palm the middle of what is held lies, metres.
  */
-export const SUPPORT_HOLD = { post: { turn: 0.4, cant: 0.3, along: 0.026 }, under: { rise: 0.2, slant: 0.73, along: 0.03 }, fitted: { turn: 0.954, cant: 0.594, along: 0.016 }, ramp: { rise: -0.454, slant: 1.007, along: 0.04 } } as const
+export const SUPPORT_HOLD = { post: { turn: 0.4, cant: 0.3, along: 0.026 }, under: { rise: 0.2, slant: 0.78, along: 0.03 }, fitted: { turn: 0.954, cant: 0.594, along: 0.016 }, ramp: { rise: -0.454, slant: 1.007, along: 0.04 } } as const
 
 /** The corners of what is drawn of `object`, in the frame of `root`. */
 const cornersOf = (THREE: Three, root: THREE_NS.Object3D, object: THREE_NS.Object3D, left: ReadonlySet<THREE_NS.Object3D>): THREE_NS.Vector3[] => {

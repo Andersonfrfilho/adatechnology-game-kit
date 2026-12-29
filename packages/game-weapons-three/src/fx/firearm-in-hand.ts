@@ -49,7 +49,7 @@ import { LUNGE_POSES, LUNGE_REACH, createPlateLead, kneltPose, kneltTrunk } from
 import type { LungeFootwork } from './long-gun-lunge'
 import { LONG_GUN_TIMES, createLongGunHandling, fedHandled } from './long-gun-handling'
 import type { LongGunGesture } from './long-gun-handling'
-import { createLongGunStanding, LONG_GUN_KICK, LONG_GUN_LOADING, LONG_GUN_OVER_VEST, LONG_GUN_STANCE } from './long-gun-stance'
+import { createLongGunStanding, FED_GUN_LOADING, LONG_GUN_KICK, LONG_GUN_LOADING, LONG_GUN_OVER_VEST, LONG_GUN_STANCE } from './long-gun-stance'
 import type { ShellCarrier } from './shell-carrier'
 import { MAGAZINE_SWAPPED, ROUND_PLACES, createSidearmActions } from './sidearm-actions'
 import type { Thrown } from './sidearm-slide'
@@ -736,6 +736,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const laidDigits = digits ?? (longDigits && selector ? { ...longDigits, working: selector.digits(longDigits.working) } : longDigits)
   const goesRound = long !== null && goesRoundTo(built)
   const scratch = createTargetsScratch(THREE)
+  const loads = fed ? FED_GUN_LOADING : LONG_GUN_LOADING
   const looksOf = fed ? { post: fedHandled(side, 'post'), under: fedHandled(side, 'under'), fitted: fedHandled(side, 'fitted') } : null
   const gestures = long || looksOf ? createLongGunHandling(long ?? { ...looksOf!.under, get looks() {
     return looksOf![heldNow()].looks!
@@ -1041,15 +1042,15 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     if (kicked < 1e-4 && k < 1e-4) return
     proxy.localToWorld(buttBefore.set(rear, 0, 0))
     const way = side === 'L' ? -1 : 1
-    hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, way * k * LONG_GUN_LOADING.yaw))
-    hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, LONG_GUN_KICK.rise * kicked + LONG_GUN_LOADING.pitch * k))
-    hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, way * k * LONG_GUN_LOADING.tube))
+    hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, way * k * loads.yaw))
+    hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, LONG_GUN_KICK.rise * kicked + loads.pitch * k))
+    hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, way * k * loads.tube))
     hand.updateMatrixWorld(true)
     proxy.localToWorld(buttAfter.set(rear, 0, 0))
     hand.position.add(buttBefore).sub(buttAfter)
-    hand.translateZ(LONG_GUN_KICK.back * kicked - LONG_GUN_LOADING.ahead * k)
-    hand.translateY(-LONG_GUN_LOADING.down * k)
-    hand.translateX(-way * LONG_GUN_LOADING.across * k)
+    hand.translateZ(LONG_GUN_KICK.back * kicked - loads.ahead * k)
+    hand.translateY(-loads.down * k)
+    hand.translateX(-way * loads.across * k)
     hand.updateMatrixWorld(true)
     if (!other?.joint || other.reach === undefined) return
     // no farther than the arm that loads it goes: a shorter body, bent over in its walk, draws the port in to its hand
