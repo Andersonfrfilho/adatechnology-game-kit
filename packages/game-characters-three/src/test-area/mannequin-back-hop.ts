@@ -9,6 +9,7 @@ import type { FloorPlace } from '../avatar/mannequin-play-logic'
  *
  * A hop cut short by anything else (`drop`: a fall, a stumble, a bout, a staged action) does not put the body on the floor in one frame: it comes down from the height it was drawn at, by gravity,
  * it keeps a little of its way back over `DROP_SECONDS`, and its bent legs go to what the body does next no faster than the hop itself gets back up from its landing (`LEGS_SECONDS`).
+ * A hop that comes to its end hands its legs over the same way: it ends on the legs it began on (a step's, maybe), and the body may stand on others by then.
  */
 
 /** Two places this near are a body in the way (the play mode's own separation). */
@@ -144,7 +145,9 @@ export const createFighterHop = (skeleton: pure.Skeleton, legs: Uint8Array): Fig
       dropped = null
     },
     step(dt) {
+      const wasActive = active()
       t += dt
+      if (wasActive && !active()) dropped = { t: 0, height: 0, fall: 0, speed: 0 }
       const back = backAt(t)
       return { x: start.x - Math.sin(start.yaw) * back, z: start.z - Math.cos(start.yaw) * back, yaw: start.yaw }
     },
