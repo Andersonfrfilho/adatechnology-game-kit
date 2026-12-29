@@ -21,8 +21,10 @@ export type SightLine = {
  * metres behind the rear end of its sights (an optic's eyepiece, a rear aperture), `cheek` ahead of the rear end when it has none. What is behind the eye is out of the view.
  * `comb`: how far under the line of the sights the gun must be where the face lies (`CHEEK_LENGTH` either side of the eye) for it to be laid there; a gun higher there, or with a
  * magazine on top under the face, has no comb (a launcher made to hang under a rifle, a receiver as tall as the sights, the P90), and the eye stays behind the whole of it.
+ * `held`: a gun whose rear end is nearer its trigger than `reaches` metres does not get to the shoulder: it is held out as far as one with a stock `pull` metres long, never nearer the
+ * eye than `behind` metres from its rear end, and the eye is over the comb it does not have.
  */
-export type EyeRule = { readonly cheek: number; readonly relief?: number; readonly comb?: number }
+export type EyeRule = { readonly cheek: number; readonly relief?: number; readonly comb?: number; readonly held?: { readonly reaches: number; readonly pull: number; readonly behind: number } }
 
 /** How far either side of the eye (metres) the face lies on the comb: the cheekbone under the eye. */
 const CHEEK_LENGTH = 0.04
@@ -272,11 +274,21 @@ export function sightLineOf(THREE: typeof THREE_NS, model: WeaponModel, eye?: Ey
   if (!eye) return behind
   let rear = Infinity
   for (const box of boxes.values()) rear = Math.min(rear, box.min.x)
+  const heldAt = eye.held ? heldOutEye(THREE, model, rear, eye.cheek, eye.held) : null
+  if (heldAt !== null) return { ...lineFor(THREE, measured, heldAt), eye: heldAt }
   const sightsEnd = eye.relief === undefined ? null : sightsRear(THREE, model, boxes, optic)
   const eyeAt = sightsEnd !== null && eye.relief !== undefined ? sightsEnd - eye.relief : rear + eye.cheek
   const line = lineFor(THREE, measured, eyeAt)
   if (eye.comb !== undefined && (magazineUnderFace(THREE, model, eyeAt) || !hasComb(THREE, model.root, { line, eye: eyeAt, comb: eye.comb }))) return behind
   return { ...line, eye: eyeAt }
+}
+
+/** Where the eye is behind a gun too short behind its trigger for the shoulder (`EyeRule.held`), model x; null: it gets there, or it has no trigger drawn. */
+function heldOutEye(THREE: typeof THREE_NS, model: WeaponModel, rear: number, cheek: number, held: NonNullable<EyeRule['held']>): number | null {
+  if (!model.parts.trigger) return null
+  model.root.updateWorldMatrix(true, true)
+  const trigger = model.root.worldToLocal(model.parts.trigger.getWorldPosition(new THREE.Vector3())).x
+  return trigger - rear >= held.reaches ? null : Math.min(trigger - held.pull + cheek, rear - held.behind)
 }
 
 /** Whether a magazine fed from the top (all of it over the bore, as the P90's) lies where the face would: the cheek rests on a stock, never on a magazine that comes off. */
