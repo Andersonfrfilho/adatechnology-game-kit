@@ -1,8 +1,7 @@
 /**
  * What the eye sees through a fitted optic in first person, aimed: its reticle lit at the centre of the screen, which is where the shot goes (the shot leaves the camera along its look),
  * whatever the gun in the hands does. A dot or holographic sight is only the reticle; a telescopic one (by its reticle) is also its eyepiece: the view the camera zoomed, in a round window
- * with a dark surround, and the camera draws from past the muzzle on, so the gun and its front sight are not in the glass (no second render of the scene). A gun on the first-person layer
- * is drawn by a lens of its own, which the camera's near plane does not cut: the camera is left alone there, or it would only lose the wall and whoever is near.
+ * with a dark surround, and the camera draws from past the muzzle on, so the gun and its front sight are not in the glass (no second render of the scene).
  */
 import type * as THREE_NS from 'three'
 import type { Arsenal, AttachmentDef, WeaponId } from '@adatechnology/game-weapons'
@@ -46,8 +45,6 @@ export interface OpticViewState {
   readonly aim: number
   /** The eye is on the gun's sights: first person, the gun at the shoulder and nothing moving it off. */
   readonly sighting: boolean
-  /** The gun is drawn on the first-person layer, over the world, not by the world's camera. */
-  readonly onLayer?: boolean
 }
 
 export interface OpticView {
@@ -88,10 +85,10 @@ export const createOpticView = (arsenal: Arsenal, camera: THREE_NS.PerspectiveCa
   }
 
   return {
-    update({ weapon, parts, aim, sighting, onLayer }) {
+    update({ weapon, parts, aim, sighting }) {
       const reticle = sighting && aim >= ON_THE_GLASS ? reticleOf(arsenal, parts) : null
       draw(reticle)
-      setNear(reticle && !onLayer && RETICLES[reticle].telescopic ? (arsenal.weapons.get(weapon)?.dimensions?.length ?? 1) + PAST_MUZZLE : null)
+      setNear(reticle && RETICLES[reticle].telescopic ? (arsenal.weapons.get(weapon)?.dimensions?.length ?? 1) + PAST_MUZZLE : null)
     },
     dispose() {
       draw(null)

@@ -468,8 +468,6 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
         })
       }
       let simulatedMs = 0
-      // the lens of the first-person layer while the gun is on it (`viewmodelFov`)
-      let layerFov: number | null = null
       const offClock = lent.onFrame((dt) => (simulatedMs += dt * 1000))
       const created = createWeaponFx({
         ...(lent.dominantHand?.() === 'L' ? { leftHanded: true } : {}),
@@ -511,10 +509,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
             }
           : {}),
         // the lens of the gun in first person, how far it is brought to the eye (the right button) and how the body moves (the bob and the sway follow it)
-        ...(lent.setViewmodelFov ? { viewmodelFov: (degrees: number | null) => {
-          layerFov = degrees
-          lent.setViewmodelFov?.(degrees)
-        } } : {}),
+        ...(lent.setViewmodelFov ? { viewmodelFov: (degrees: number | null) => lent.setViewmodelFov?.(degrees) } : {}),
         aim: () => accessories.aimProgress,
         motion: () => ({ speed: lent.player().speed, running: lent.player().running }),
         ...(lent.effects ? { effects: lent.effects } : {}),
@@ -530,7 +525,7 @@ export function createWeaponsTestModule(options: WeaponsTestModuleOptions = {}):
       })
       fx = created
       const camera = lent.camera as THREE_NS.Camera
-      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff), onLayer: () => layerFov !== null, offSight: () => { const gun = options.bodyGuns?.shown?.tool; return Boolean(gun && (gun.holstered || gun.action !== null || (gun.guarded ?? 0) > 0.1)) } })
+      const accessories = createAccessoryBench({ arsenal, host: lent, text: accessoryText, unsighted: () => Boolean(options.bodyGuns?.shownOff), offSight: () => { const gun = options.bodyGuns?.shown?.tool; return Boolean(gun && (gun.holstered || gun.action !== null || (gun.guarded ?? 0) > 0.1)) } })
       const bodyRay = createLaserRaycast(lent.THREE as typeof THREE_NS, lent.scene as THREE_NS.Scene, lent.camera as THREE_NS.Camera)
       const { bodyGuns } = options
       if (bodyGuns) lent.setFullReload?.((weapon) => [bodyGuns.shown, bodyGuns.shownOff].some((gun) => gun?.tool.id === weapon && gun.tool.loadsWhole))

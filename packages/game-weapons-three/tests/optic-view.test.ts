@@ -40,16 +40,6 @@ describe('the eye on a fitted optic', () => {
     expect(camera.near).toBe(NEAR)
   })
 
-  // the gun on the first-person layer has a lens of its own: the camera's near plane would cut only the world (the wall and whoever is within the gun's length)
-  it.each(['remington_870', 'colt_m4a1'])('%s on the first-person layer: the telescopic sight leaves the near plane of the world', (weapon) => {
-    const camera = new THREE.PerspectiveCamera(72, 1.5, NEAR, 140)
-    const view = createOpticView(arsenal, camera)
-    view.update({ weapon, parts: [{ id: 'scope_3_9x' }], aim: 1, sighting: true, onLayer: true })
-    expect(onScreen()!.dataset['reticle']).toBe(arsenal.attachments.get('scope_3_9x')!.optic!.reticle)
-    expect(camera.near).toBe(NEAR)
-    view.dispose()
-  })
-
   it('shows nothing from outside the eye, nor a switched dot that is off', () => {
     const outside = aimed('remington_870', 'scope_3_9x', false)
     expect(onScreen()).toBeNull()
