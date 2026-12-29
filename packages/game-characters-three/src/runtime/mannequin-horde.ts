@@ -190,6 +190,11 @@ const RISE_CLIP = 6
 const THROWN_CLIP = 8
 const CLIP_NAMES = ['none', 'idle', 'walk', 'run', 'strike', 'fall', 'rise', 'dead', 'thrown'] as const
 const FADE_DONE = 1e9
+/**
+ * How the change into a knockout goes on (`1 - (1 - u)^LIMP_EASE`): most of it at once, as the tone goes, and less as the fall picks its speed up. Eased in as the other changes are, the legs of
+ * the run held the body upright 0.13 s after its death. Design value, no source: at 2 the feet jump in the first frame.
+ */
+const LIMP_EASE = 1.5
 type ClipCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 
 /** A clip sampled for one body: its posed skeletons from 0 to `duration` (a cycle: the last sample is the first's neighbour). */
@@ -718,7 +723,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
    */
   const fadeInto = (skeleton: pure.Skeleton, was: pure.MixablePose, sample: pure.MixablePose, seconds: number, limp: boolean, out: pure.MixablePose): void => {
     const u = Math.min(1, seconds / CROSS_FADE)
-    const eased = u * u * (3 - 2 * u)
+    const eased = limp ? 1 - (1 - u) ** LIMP_EASE : u * u * (3 - 2 * u)
     pure.mixPoses(skeleton, was, sample, eased, out, limp ? Math.min(1, (seconds / pure.LIMP_ARMS_DROP) ** 2) : eased)
   }
   /** Seconds a change of clip lasts: into a knockout, until the limp arms are down. */

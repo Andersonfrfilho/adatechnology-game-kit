@@ -419,14 +419,17 @@ export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLi
   const qx = from.orientation[0]!, qy = from.orientation[1]!, qz = from.orientation[2]!, qw = from.orientation[3]!
   let give = 1
   let miss = 0
-  const build = (share: number, headShare: number): number => {
+  const build = (share: number, headShare: number, leftShare: number = share, rightShare: number = share): number => {
     // to the left is a turn about the front axis from the vertical to +x
     const s = Math.sin((give * lean) / 2)
     const c = Math.cos((give * lean) / 2)
     for (let k = 0; k < pose.length; k++) pose[k] = from.angles[k]!
-    for (let k = 0; k < ANGLES.length; k++) pose[slot[k]!]! += (ANGLES[k]![0] <= FLINCH.HEAD_Z ? headShare : share) * value(ANGLES[k]![0]) * ANGLES[k]![3]
-    pose[elbowL]! += share * elbowRoom(from.angles[elbowL]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_L_X), value(FLINCH.ARM_L_Z)))
-    pose[elbowR]! += share * elbowRoom(from.angles[elbowR]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_R_X), value(FLINCH.ARM_R_Z)))
+    for (let k = 0; k < ANGLES.length; k++) {
+      const channel = ANGLES[k]![0]
+      pose[slot[k]!]! += (channel <= FLINCH.HEAD_Z ? headShare : channel < FLINCH.ARM_L_X ? share : channel < FLINCH.ARM_R_X ? leftShare : rightShare) * value(channel) * ANGLES[k]![3]
+    }
+    pose[elbowL]! += leftShare * elbowRoom(from.angles[elbowL]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_L_X), value(FLINCH.ARM_L_Z)))
+    pose[elbowR]! += rightShare * elbowRoom(from.angles[elbowR]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_R_X), value(FLINCH.ARM_R_Z)))
     position[0] = from.position[0]! + give * rules.sway * over
     position[1] = from.position[1]! - give * sink
     position[2] = from.position[2]! - give * rules.sitBack * sink
@@ -453,7 +456,7 @@ export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLi
     low = build(1, 1)
   }
   if (up < 1 && low < from.low - FLOOR_OK) {
-    // the most of it the floor lets: the pelvis coming down, then the trunk and the arms, then the head; none of it is the clip's own pose
+    // the most of it the floor lets: the pelvis coming down, then the head, the trunk and each arm on its own; none of it is the clip's own pose
     const least = from.low - FLOOR_OK
     if (build(0, 0) < least) {
       let open = 0
@@ -465,15 +468,23 @@ export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLi
       }
       give = open
     }
-    const isHeadFree = build(0, 1) >= least
-    let free = 0
-    let shut = 1
-    for (let step = 0; step < HALVINGS; step++) {
-      const share = (free + shut) / 2
-      if ((isHeadFree ? build(share, 1) : build(0, share)) >= least) free = share
-      else shut = share
+    /** The most of 0 to 1 the floor lets `at` have. */
+    const mostOf = (at: (share: number) => number): number => {
+      if (at(1) >= least) return 1
+      let free = 0
+      let shut = 1
+      for (let step = 0; step < HALVINGS; step++) {
+        const share = (free + shut) / 2
+        if (at(share) >= least) free = share
+        else shut = share
+      }
+      return free
     }
-    low = isHeadFree ? build(free, 1) : build(0, free)
+    // an arm in the air keeps its jerk when the other one lands: stopped with it, the hand jumped 25 cm in that frame
+    const head = mostOf((share) => build(0, share))
+    const trunk = mostOf((share) => build(share, head, 0, 0))
+    const left = mostOf((share) => build(trunk, head, share, 0))
+    low = build(trunk, head, left, mostOf((share) => build(trunk, head, left, share)))
   }
   out.position.set(position)
   out.orientation.set(orientation)
