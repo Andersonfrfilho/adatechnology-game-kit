@@ -1,0 +1,713 @@
+// The impact room (dist/sala-impacto.html): the kit's dead, one kind at a time, against rounds, blows, walls and blasts, with a panel to choose what comes in. The player is the shooting
+// room's. Open now: the slow one (`walker`); the other kinds come in as their bodies are done.
+import { askKickKeys, createCrushedHeads, createFleshMorsels, createMannequinHorde, createOffFrame, markBite } from '@adatechnology/game-characters-three'
+import { readRangeFalls, sharedSolve, createAvatarSickness } from '@adatechnology/game-characters-three/testing'
+import { UNDEAD_AGES, UNDEAD_INFECTION, drawUndeadLooks, drawUndeadOutfits, turnedLookOf, undeadCrowdPack } from '@adatechnology/game-characters-undead'
+import { BALANCE, BLINDED, CROWD_PHYSICS_DEFAULTS, FEAST_GONE, MISSING, STATE, createCrowd, createNavGrid } from '@adatechnology/game-crowd'
+import { PLAYER_DEFAULTS } from '@adatechnology/game-player'
+import { HANDGUNS, MELEE_FAMILIES, createArsenal } from '@adatechnology/game-weapons'
+
+import { horizonOf } from './horde-view.js'
+import { createRoomFeast } from './impact-feast.js'
+import { createMoves, keepStill } from './impact-moves.js'
+import { createPanel } from './impact-panel.js'
+import { createStage, loadStage } from './impact-stage.js'
+import { loadInto as loadRange } from './range.js'
+import { createLivingPeople, peopleLooks } from './living-people.js'
+import { createPlayerNoise } from './player-noise.js'
+import { createBite } from './zombie-bite.js'
+import { createBumps } from './zombie-bumps.js'
+import { BARE, createFight } from './zombie-fight.js'
+import { createGore } from './zombie-gore.js'
+import { COVER_KEY, createLowCover } from './low-cover.js'
+import { createActionButtons, pressKey } from './action-buttons.js'
+import { createScatter } from './zombie-scatter.js'
+import { PUSH_KICKS } from './push-off.js'
+import { createParry } from './zombie-parry.js'
+import { createQuickKey } from './quick-key.js'
+import { createStomp } from './zombie-stomp.js'
+
+// the build solves the falls of these (horde-falls.mjs)
+const LOOKS_SEED = 84
+const CAPACITY = 80
+const GRID_SIZE = 40
+const PLAYER_HEALTH = 100
+const PLAYER_BODY = 0.22
+/** Middle to middle (m): as near as a mannequin's hands have the other's shoulders; from farther it bit the air. */
+const BITE_REACH = 0.8
+/** Half of what a hunched body takes with its arms (m): with the crowd's 0.25 the ones that press round the player go into each other. */
+const BODY_RADIUS = 0.26
+const START = [0, 9]
+/** Where the player stands and what they look at: beside the row of the gallery, in the middle for the rest. */
+const STAND = { living: [[0, 0, 13], [0, 1.4, -4]], gallery: [[2.6, 0, 8.6], [-0.4, 1.2, 4]], shooting: [[START[0], 0, START[1]], [0, 1.4, 0]], horde: [[0, 0, 2], [0, 1.4, -8]], obstacles: [[0, 0, 5], [0, 1.4, -4]], crush: [[0, 0, 4.6], [0, 1, -1]], destruction: [[0, 0, 5], [0, 1.4, -4]] }
+/** `?descalco=1`: the player without boots, whose foot is an easier bite. The body is dressed as the page loads. */
+const BAREFOOT_PARAM = 'descalco'
+const IS_BAREFOOT = new URLSearchParams(globalThis.location?.search ?? '').get(BAREFOOT_PARAM) === '1'
+const PLAYER_LOOK = { colors: { body: 0xb48663, joint: 0x9c7050, lid: 0x9c7050, lip: 0xa06b57, hair: 0x20160f }, clothes: { upper: 0x3d4a3c, lower: 0x2c3038, ...(IS_BAREFOOT ? {} : { boots: 0x1a1613 }), sleeves: 'long' }, coverJoints: 'all', uniform: { cloth: 0x343f34, isBarefoot: IS_BAREFOOT } }
+/** Pieces that fly off a head under a heel, and how near a low wall is for the button that goes over it. */
+const CRUSH_PIECES = 7
+const GROUND_KICKS = ['kick_stomp_L', 'kick_stomp_R', 'kick_low_L', 'kick_low_R']
+const VAULTS_FROM = 1
+const LOW_WALL = { height: 0.95, depth: 0.2 }
+const SECONDS_BETWEEN_FLINCHES = 1.4
+const SHOTGUN = 'remington_870'
+const WALKER = 'walker'
+const MIXED = 'mixed'
+const CHARGE = 'm67'
+const ARRIVE_EVERY = 0.35
+const SECONDS_DEAD = 2.5
+const COMES_BACK_AT = [[0, 0, 14], [11, 0, 11], [-11, 0, 11], [13, 0, 0], [-13, 0, 0]]
+/** The look of the player as one of them (`HordeLook.cast`). */
+const TURNED = 'turned_player'
+/** The infection's own clock: one bitten in a limb sickens for `deathSeconds` and drops; a dead one lies `reanimateSeconds` and gets up. */
+const SICKENS = UNDEAD_INFECTION.accelerated
+/** Seconds of its fall, before it lies. */
+const FALLS_FOR = 1.6
+/** Times faster the sickness goes once it is put forward. */
+const HASTENED = 12
+/** Seconds after the bite before the sickness shows: the shove comes first. */
+const SHOWS_AFTER = 1.2
+/** Seconds the pack has the body for itself at most: it begins to turn as the last of them goes. */
+const FEASTS_FOR = 28
+const SITE_NAMES = { shoulder: 'no ombro', forearm: 'no braço', leg: 'na perna' }
+const STAYS_DOWN = 30
+const SEVER = 200
+/** The ground of the living people: this side of the screens the dead come from. */
+const LIVING_AREA = { minX: -14, minZ: -10, maxX: 14, maxZ: 12 }
+/** A pack: how much wider than one alone it tears, what each piece soaks more (m), and the share of the fall it is let go with, into their midst. */
+const PACK_TEARS = 1.8
+const PACK_SOAKS = 0.018
+const PACK_LETS_FALL = 0.6
+/** Metres a second it goes down backwards at, from the mouth that let it go. */
+const FALLS_BACK = 1.3
+/** Share of the radius of a blast within which it lames a leg, and how lame one is after a bite through the trouser, one that tore flesh off, and that blast (0 to 1). */
+const BLAST_LAMES_WITHIN = 0.5
+const LAMES = { bite: 0.4, torn: 0.8, blast: 0.55 }
+/** The radius of what a bite soaks (m). */
+const BITE_SOAKS = 0.05
+// Of ten that come in, how many of each age while they are mixed: the pack's own shares are nine fresh ones, and none of the others would be seen
+const MIXED_AGES = ['fresh', 'fresh', 'fresh', 'fresh', 'recent', 'recent', 'recent', 'old', 'old', 'decrepit']
+const MIXED_OUTFITS = ['civilian', 'civilian', 'civilian', 'civilian', 'civilian', 'civilian', 'police', 'civilian', 'military', 'firefighter']
+const OUTFIT_NAMES = [['civilian', 'Civil'], ['police', 'Policial (colete)'], ['military', 'Militar (colete e capacete)'], ['firefighter', 'Bombeiro']]
+const OTHERS = [['runner', 'Corredor'], ['crawler', 'Rastejante'], ['brute', 'Brutamonte'], ['bloater', 'Inchado']]
+const SCENES = {
+  moves: { name: 'Movimentos', layout: 'moves', way: 'still' },
+  gallery: { name: 'Vitrine', layout: 'open', way: 'still' },
+  shooting: { name: 'Tiro', layout: 'open', way: 'still' },
+  horde: { name: 'Horda', layout: 'horde', way: 'attack' },
+  obstacles: { name: 'Obstáculos', layout: 'obstacles', way: 'attack' },
+  crush: { name: 'Mureta cheia', layout: 'crush', way: 'attack' },
+  living: { name: 'Gente viva', layout: 'living', way: 'hunt' },
+  destruction: { name: 'Destruição', layout: 'destruction', way: 'attack' },
+}
+
+/** The range's own key for the blow with the butt. */
+const BUTT_KEY = 'KeyG'
+const released = new Set([...Object.keys(HANDGUNS), SHOTGUN, 'lighter', CHARGE, ...MELEE_FAMILIES.flatMap((family) => family.weapons), ...Object.keys(BARE), 'shove'])
+const page = /** @type {{ __areaReady?: Promise<unknown>; __hordeFalls?: string }} */ (/** @type {unknown} */ (globalThis))
+
+export function loadInto(room) {
+  const lent = { range: null, whip: null, buttTargets: null }
+  const report = loadRange(room, { targets: false, reserve: false, onRange: (range) => { lent.range = range }, strike: (blow) => lent.whip?.(blow) ?? false, inReach: () => lent.buttTargets?.() ?? [], look: PLAYER_LOOK, arsenal: createArsenal({ locale: 'pt-BR', include: (weapon) => released.has(weapon.id) }) })
+  const rangeReady = page.__areaReady
+  loadStage(room)
+  let ready = Promise.resolve()
+  room.loadModule({
+    id: 'impact_room',
+    name: 'Zumbis',
+    group: 'impact_room',
+    items: () => [],
+    attach(host) {
+      const bench = createBench(room, host, lent)
+      ready = bench.ready
+      return bench.dispose
+    },
+  })
+  page.__areaReady = Promise.all([rangeReady, ready])
+  return report
+}
+
+function createBench(room, host, lent) {
+  const THREE = host.THREE
+  const horizon = horizonOf(THREE)
+  const group = new THREE.Group()
+  room.scene.add(group)
+  const stage = createStage({ room, host })
+  const gore = createGore(room, host)
+  const feast = createRoomFeast({ THREE, scene: group, crowdOf: () => crowd, hordeOf: () => horde, gore, isBusy: (identity) => people?.isBusy(identity) ?? false, onLeft: (identity) => {
+    const row = rowOf(identity)
+    if (row >= 0 && !moves.isOpen && bench.way === 'attack') crowd.asPlayerCrowd().chase(row, 0)
+  } })
+  const solve = sharedSolve(createOffFrame(() => host.workers, 'impact horde').solve, page.__hordeFalls ? readRangeFalls(page.__hordeFalls) : undefined)
+  const player = { health: PLAYER_HEALTH, flinchIn: 0, deadFor: 0, limp: null }
+  const state = { x: START[0], z: START[1], y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
+  const bench = { scene: 'gallery', way: 'still', toCome: 0, comeIn: 0, born: 0, kills: 0, isImmortal: true, isEndless: false }
+  let crowd
+  let horde
+  let walls
+  let people
+
+  // before what holds the mouse in a bite: the camera of the moves goes on turning through it
+  const moves = createMoves({
+    THREE,
+    room,
+    host,
+    crowdOf: () => crowd,
+    hordeOf: () => horde,
+    fightOf: () => fight,
+    biteOf: () => bite,
+    bring: (x, z, yaw) => bring(x, z, ageOf(bench.born), outfitOf(bench.born), yaw) ?? -1,
+    grab: (i) => {
+      crowd.store.state[i] = STATE.GRAB
+      target.grab(i)
+    },
+    onBump: (point, speed) => host.bodySounds?.hit('shove', 'body', point, { energyJ: 12 * speed * speed }),
+    isTurning: () => turning !== null,
+    /** Whether the one bitten is still on its feet. */
+    isAlive: () => turning !== null && turning.falls !== null && !turning.isThroat,
+    turningText: () => turningText(),
+    hasten: () => { if (turning) turning.isHastened = true },
+    dropTurning: () => {
+      turning?.sickness?.end()
+      turning = null
+      feast.end()
+    },
+  })
+  const strike = (direction, strength) => room.strikePlayer({ direction, strength, place: 'chest' })
+  const awayFrom = (by) => {
+    const way = [state.x - crowd.store.x[by], 0, state.z - crowd.store.z[by]]
+    const length = Math.hypot(way[0], way[2]) || 1
+    return [way[0] / length, 0, way[2] / length]
+  }
+  /** A leg hurt by `share`: they spare it from now on, as much as all it took. Whoever comes back is whole. */
+  const lameLeg = (side, share) => {
+    const { limp } = player
+    // hurt in both they spare the worse one
+    if (!limp || limp.side === side || share > limp.share) player.limp = { side, share: Math.min(1, share + (limp?.side === side ? limp.share : 0)) }
+  }
+  const biteLeg = (by) => {
+    const away = awayFrom(by)
+    const at = [state.x - away[0] * 0.14, 0.24, state.z - away[2] * 0.14]
+    horde.feed(by)
+    gore.bitten(at, away)
+    lameLeg(player.leg === 'footL' ? 'R' : 'L', LAMES.bite)
+    room.avatar?.hitBy?.({ direction: away, strength: 1, place: player.leg = player.leg === 'footL' ? 'footR' : 'footL' })
+  }
+  const hurt = (amount, by) => {
+    if (player.health <= 0 || (by !== undefined && parry.refuses(by))) return
+    // one that crawls takes hold of the leg, and bites it if it is not shaken off
+    if (by !== undefined && crowd.store.crawl[by] && !bite.isHolding && !bumps.isSafe && !turning) {
+      bite.ask('leg', false)
+      return target.grab(by)
+    }
+    if (!bench.isImmortal) player.health = Math.max(0, player.health - amount)
+    if (player.health <= 0) {
+      player.deadFor = 0
+      bite.end()
+    }
+    // what the dead strike with is their mouth: whoever got there has hold of them, and the others come in by themselves
+    if (by !== undefined && !crowd.store.crawl[by] && !bite.isHolding && !bumps.isSafe && player.health > 0) {
+      crowd.store.state[by] = STATE.GRAB
+      return target.grab(by)
+    }
+    if (by === undefined || bite.isHolding || player.flinchIn > 0) return
+    player.flinchIn = SECONDS_BETWEEN_FLINCHES
+    gore.player('hurt')
+    // one on the floor has them by the leg: it gives under them
+    if (crowd.store.crawl[by]) return void biteLeg(by)
+    strike(awayFrom(by), 0.15)
+  }
+  const bumps = createBumps({ room, crowdOf: () => crowd, state, onBump: (point, speed) => host.bodySounds?.hit('shove', 'body', point, { energyJ: 12 * speed * speed }), onFall: () => bite.end() })
+  // before all that hears a key: while it asks for one, that key is its own
+  const quick = createQuickKey()
+  const isFree = () => !bite.isHolding && !bumps.isDown && player.health > 0
+  const crushed = createCrushedHeads(THREE, group)
+  const morsels = createFleshMorsels(THREE, group)
+  /** Pieces of flesh that a hit takes out of a body, on the way it goes. */
+  const tornOff = (point, direction, pieces) => {
+    for (let n = 0; n < pieces; n++) {
+      const [aside, on] = [(Math.random() - 0.5) * 1.6, 0.8 + Math.random() * 1.4]
+      morsels.tear({ at: () => point, holds: 0.01, size: 0.025 + Math.random() * 0.035, thrown: [direction[0] * on - direction[2] * aside, 0.6 + Math.random(), direction[2] * on + direction[0] * aside], floor: stage.groundAt(point[0], point[2]) })
+    }
+  }
+  // before the shove: they share the key, and a head under the foot comes first
+  const stomp = createStomp({
+    room,
+    host,
+    state,
+    crowdOf: () => crowd,
+    hordeOf: () => horde,
+    gore,
+    canStart: () => isFree() && !scatter.isPressed,
+    isShod: () => !IS_BAREFOOT,
+    onHead(row, head) {
+      const { store } = crowd
+      const [dx, dz] = [head[0] - store.x[row], head[2] - store.z[row]]
+      const floor = stage.groundAt(head[0], head[2])
+      gore.crushed([head[0], floor + 0.05, head[2]], fight.bloodOf(row))
+      crushed.crush({ x: head[0], z: head[2], yaw: Math.atan2(dx, dz), floor })
+      for (let n = 0; n < CRUSH_PIECES; n++) {
+        const turn = (n / CRUSH_PIECES) * Math.PI * 2 + Math.random()
+        const speed = 0.7 + Math.random() * 1.1
+        morsels.tear({ at: () => [head[0], floor + 0.06, head[2]], holds: 0.01, size: 0.03 + Math.random() * 0.03, thrown: [Math.cos(turn) * speed, 0.9 + Math.random() * 0.8, Math.sin(turn) * speed], floor })
+      }
+      store.missing[row] |= MISSING.SKULL
+      crowd.kill(row, true)
+    },
+    onCaught(row) {
+      // it has the foot from where it lies, and comes after them on its belly from then on
+      crowd.store.crawl[row] = 1
+      crowd.store.balance[row] = BALANCE.STANDING
+      crowd.store.state[row] = STATE.GRAB
+      bite.ask('leg', false)
+      target.grab(row)
+    },
+  })
+  // the kicks at what lies on the floor are solved for the body that throws them, which the page may dress again
+  let kicker = null
+  const learnKicks = () => {
+    const skeletonOf = room.avatar?.skeleton
+    if (!skeletonOf || skeletonOf === kicker) return
+    kicker = skeletonOf
+    for (const id of [...GROUND_KICKS, ...PUSH_KICKS]) askKickKeys(skeletonOf, id, solve)
+  }
+  const lowWallAhead = () => stage.isLowAhead(state.x, state.z, -Math.sin(room.viewControl.yaw), -Math.cos(room.viewControl.yaw), VAULTS_FROM)
+  const cover = createLowCover({
+    room,
+    canStart: () => isFree() && !room.avatar?.isVaulting,
+    groundAt: (x, z) => stage.groundAt(x, z),
+    // once behind it they may look anywhere: it is still the wall on that side
+    wallAhead: (reach, away) => stage.lowWallAhead(state.x, state.z, away ? -away[0] : -Math.sin(room.viewControl.yaw), away ? -away[1] : -Math.cos(room.viewControl.yaw), reach),
+  })
+  const canButt = () => isFree() && room.tool?.def.action?.kind === 'firearm' && fight.canButt
+  // nothing to fire and one of them at arm's length: the click is the blow
+  const onEmptyClick = (event) => {
+    if (event.button !== 0 || room.tool?.ammo > 0 || !canButt()) return
+    event.stopImmediatePropagation()
+    pressKey(BUTT_KEY)
+  }
+  window.addEventListener('mousedown', onEmptyClick, true)
+  const buttons = createActionButtons([
+    { id: 'stomp', label: 'Pisar na cabeça', code: 'KeyE', when: () => stomp.isReady },
+    { id: 'butt', label: 'Coronhada', code: BUTT_KEY, when: canButt },
+    { id: 'shove', label: 'Espalhar os zumbis', code: 'KeyE', when: () => scatter.isPressed },
+    { id: 'vault', label: 'Pular a mureta', code: 'Space', when: () => isFree() && !room.avatar?.isVaulting && lowWallAhead() },
+    { id: 'cover', label: () => (cover.isTaken ? 'Sair da mureta' : 'Esconder-se'), code: COVER_KEY, when: () => cover.isTaken || cover.isReady },
+  ])
+  const scatter = createScatter({ hasButton: true, room, crowdOf: () => crowd, state, canStart: () => !bite.isHolding && !bumps.isDown, onShove: () => gore.player('grab'), onHit: (point) => host.bodySounds?.hit('shove', 'body', point, { energyJ: 160 }) })
+  /** Which way one that was bitten and lives shoves it off. */
+  let torn = null
+  const bite = createBite({
+    quick,
+    isTaken: (identity) => people?.has(identity) ?? false,
+    room,
+    host,
+    crowdOf: () => crowd,
+    onShove: () => gore.player('grab'),
+    onLegBlow: (by, what) => fight.strikeHolder(by, { ...BARE.kick, sound: 'kick' }, what),
+    onFree: (hold) => scatter.push(hold.x, hold.z),
+    onEnd: () => {
+      state.grabbedBy = -1
+      if (torn) scatter.push(-torn[0], -torn[2])
+      torn = null
+    },
+    hordeOf: () => horde,
+    onBite: ({ by, away, at, out }) => {
+      horde.feed(by)
+      gore.bitten(at(), away)
+      gore.suffers(at(), false)
+      if (room.avatar?.mannequin) markBite(room.avatar.mannequin, at(), out)
+    },
+    onTorn: ({ by, away, at, out, site, side }) => {
+      if (room.avatar?.mannequin) markBite(room.avatar.mannequin, at(), out, true)
+      const isThroat = site === 'neck'
+      feast.showPiece(crowd.store.identity[by], isThroat)
+      // bitten again while it sickens, it is no better for it: the clock goes on
+      if (isThroat || !turning) {
+        turning?.sickness?.end()
+        turning = { away, isThroat, bite: { point: at(), out }, site, side, by: crowd.store.identity[by], since: 0, falls: isThroat ? 0 : SICKENS.deathSeconds, turns: FALLS_FOR + SICKENS.reanimateSeconds, isHastened: moves.isShowing, sickness: null }
+      }
+      gore.torn(at, away.map((value) => -value), site === 'neck')
+      gore.suffers(at(), true)
+      if (site === 'leg') lameLeg(side, LAMES.torn)
+      // the throat is the end of it, whoever it is: down where it stood
+      if (site === 'neck') return
+      strike(away, 0.6)
+      hurt(PLAYER_DEFAULTS.numbers.biteDamage)
+      torn = away
+    },
+    onPack: {
+      onVoice: (id, moment) => { const row = rowOf(id); if (row >= 0) gore.heard(moment, [crowd.store.x[row], 1.5, crowd.store.z[row]]) },
+      onBite: ({ id, at, out, away, isFirst }) => {
+        horde.feed(rowOf(id))
+        gore.bitten(at(), away)
+        if (isFirst && room.avatar?.mannequin) markBite(room.avatar.mannequin, at(), out)
+      },
+      onTorn: ({ id, at, out, away, size }) => {
+        if (room.avatar?.mannequin) markBite(room.avatar.mannequin, at(), out, true, size * PACK_TEARS)
+        feast.showPiece(id)
+        gore.torn(at, away.map((value) => -value), false)
+        gore.suffers(at(), true)
+      },
+      onDeath: ({ torn: pieces, first, bites, pulled }) => {
+        turning?.sickness?.end()
+        const facing = room.avatar.root.rotation.y
+        turning = { away: [-Math.sin(facing) * PACK_LETS_FALL, 0, -Math.cos(facing) * PACK_LETS_FALL], isThroat: true, bites, pieces: new Map(pieces), pulled, by: first, since: 0, falls: 0, turns: FALLS_FOR + SICKENS.reanimateSeconds, isHastened: moves.isShowing, sickness: null }
+        if (pulled) turning.pieces.set(pulled.region, FEAST_GONE)
+      },
+    },
+  })
+  const parry = createParry({ room, quick, crowdOf: () => crowd, hordeOf: () => horde, state, canStart: () => isFree() && !bumps.isSafe && !moves.isShowing, bite, onShove: () => gore.player('grab'), onHit: (point) => host.bodySounds?.hit('shove', 'body', point, { energyJ: 160 }) })
+  const rowOf = (identity) => crowd.store.identity.subarray(0, crowd.store.n).indexOf(identity)
+  /** One that was bitten falls dead and gets up as one of them: at once from the throat, from a limb once the sickness is through with it. From the fall on it is a body of the crowd, in the pose it was in. */
+  let turning = null
+  const headOf = (identity) => {
+    const row = rowOf(identity)
+    const head = row < 0 ? undefined : [...(horde.bodyVolumes(row) ?? [])].find(({ region }) => region === 0)
+    return head ? [...head.start] : null
+  }
+  /** Of these places, the one with the dead farthest from it: whoever comes back is not in their hands at once. */
+  const farthestOf = (places) => {
+    const { store } = crowd
+    const nearest = ([x, , z]) => Array.from({ length: store.n }, (_, i) => Math.hypot(store.x[i] - x, store.z[i] - z)).reduce((least, far) => Math.min(least, far), Infinity)
+    return places.reduce((best, place) => (nearest(place) > nearest(best) ? place : best))
+  }
+  const fallDead = ({ away, isThroat, sickness, by, pieces }) => {
+    sickness?.end()
+    const { avatar } = room
+    const { x, y, z } = avatar.root.position
+    const yaw = avatar.root.rotation.y
+    const i = crowd.spawn(x, z, crowd.typeIndex(WALKER), { age: 'fresh', outfit: 'civilian' })
+    if (i < 0) return
+    const { store } = crowd
+    const identity = store.identity[i]
+    store.yaw[i] = store.renderYaw[i] = yaw
+    const lies = FALLS_FOR + (feast.begin(identity, by, pieces) > 0 ? FEASTS_FOR : 0)
+    horde.arriveAs(identity, { cast: TURNED, posed: avatar.drawn, x, y, z, yaw, turnsIn: lies + SICKENS.reanimateSeconds })
+    const rises = store.reaction[i]
+    store.reaction[i] = STAYS_DOWN
+    crowd.knockDown(i, { x: away[0] * FALLS_BACK, z: away[2] * FALLS_BACK })
+    turning = { ...turning, identity, rises, turns: lies + SICKENS.reanimateSeconds, lain: 0 }
+    if (isThroat) gore.bleeds(() => headOf(identity), 'artery')
+    avatar.mannequin.holes.clear()
+    player.limp = null
+    if (moves.isOpen) room.standPlayer(...moves.PARKED)
+    else room.standPlayer(farthestOf(COMES_BACK_AT), [x, 1.2, z])
+  }
+  /** The arm stays with the one that had it: what is left can still get up, a limb less and not weaker. */
+  const pullOff = (row, { region, by }) => {
+    const { hp } = crowd.store
+    const had = hp[row]
+    crowd.damage(row, { region, amount: SEVER, distance: 1, cut: 1 })
+    if (crowd.store.identity[row] === turning.identity) hp[row] = had
+    feast.showPiece(by)
+  }
+  const updateTurning = (delta) => {
+    if (!turning) return
+    if (turning.falls !== null) {
+      const step = turning.isHastened ? delta * HASTENED : delta
+      turning.since += step
+      // one still being fed on has no time to fall ill
+      if (!turning.isThroat && !turning.sickness && !bite.isHolding && turning.since > SHOWS_AFTER && (!moves.isOpen || moves.isEscaping)) turning.sickness = createAvatarSickness(room.avatar, turning, SICKENS)
+      turning.sickness?.at(turning.since)
+      if ((turning.falls -= step) > 0) return
+      turning.falls = null
+      return fallDead(turning)
+    }
+    const row = rowOf(turning.identity)
+    if (row >= 0 && turning.bites) {
+      for (const { point, out, tears } of turning.bites) horde.wound(row, { origin: point.map((value, n) => value + out[n] * 0.3), direction: out.map((value) => -value), radius: BITE_SOAKS + PACK_SOAKS * tears })
+      turning.bites = null
+      if (turning.pulled) pullOff(row, turning.pulled)
+    }
+    if (row >= 0 && turning.bite) {
+      // drawn by now: the bite goes over to it, where it was
+      const { point, out } = turning.bite
+      horde.wound(row, { origin: point.map((value, n) => value + out[n] * 0.3), direction: out.map((value) => -value), radius: BITE_SOAKS })
+      turning.bite = null
+    }
+    turning.lain += delta
+    // the last of them gone, what is left of it turns
+    const early = turning.turns - SICKENS.reanimateSeconds
+    if (turning.lain > FALLS_FOR && early > 0 && !feast.isEaten) {
+      horde.hastenTurn(turning.identity, early)
+      turning.turns = SICKENS.reanimateSeconds
+    }
+    if ((turning.turns -= delta) > SICKENS.reanimateSeconds) return
+    // nothing left in its chest: it never gets up
+    const isHollow = feast.isHollow
+    if (isHollow && row >= 0) {
+      turning = null
+      return crowd.kill(row)
+    }
+    if (turning.turns > 0) return
+    feast.end()
+    if (row >= 0) crowd.store.reaction[row] = turning.rises
+    turning = null
+  }
+  /** What the one bitten is going through, for the page; null when nobody is. */
+  const turningText = () => {
+    if (!turning) return null
+    if (turning.falls === null && feast.isEaten && turning.lain > FALLS_FOR) return feast.isHollow ? 'Devorada: não sobra o que levantar' : 'Sendo devorada'
+    if (turning.falls === null) return turning.turns > SICKENS.reanimateSeconds ? 'Morreu da mordida' : `Morto no chão: vira zumbi em ${Math.ceil(Math.max(0, turning.turns))} s`
+    if (turning.isThroat) return 'Mordida mortal no pescoço'
+    if (moves.isOpen && !moves.isEscaping) return `Mordida ${SITE_NAMES[turning.site]}: ainda viva, ele volta a morder`
+    const phase = turning.since < SICKENS.feverSeconds ? 'febre começando' : turning.since < SICKENS.deliriumSeconds ? 'febre alta' : 'delírio'
+    return `Mordida ${SITE_NAMES[turning.site]}: ${phase}, morre em ${Math.ceil(turning.falls)} s`
+  }
+  const target = {
+    state,
+    grab(by) {
+      if (bumps.isSafe || parry.refuses(by)) return void crowd.asPlayerCrowd().chase(by, PLAYER_DEFAULTS.numbers.grabAttackCooldown)
+      state.grabbedBy = by
+      gore.player('grab')
+      // held again: the struggle takes the body over, and the sickness comes back after it
+      if (turning) {
+        turning.sickness?.end()
+        turning.sickness = null
+      }
+      gore.heard('attack', [crowd.store.x[by], 1.5, crowd.store.z[by]])
+      bite.begin(by)
+    },
+    hurt,
+    knock: () => void bumps.pressed(),
+    release: () => bite.end(),
+  }
+  const fight = createFight({ THREE, room, host, state, gore, crowdOf: () => crowd, hordeOf: () => horde, heldByLegOf: () => bite.byLeg, onHurt: (agent, what) => bite.loosen(crowd.store.identity[agent], what), onShred: tornOff, peopleOf: () => people })
+  lent.buttTargets = fight.buttTargets
+  // the butt of the gun, swung at nobody of the range: whoever has them by the leg takes it
+  lent.whip = ({ energy }) => {
+    if (bite.byLeg < 0) return false
+    fight.strikeHolder(bite.byLeg, { damage: 'blunt', energy, mass: 1, sound: 'blunt' }, 'whip')
+    return true
+  }
+
+  // ---- who comes in
+  const ageOf = (n) => (panel.values.age === MIXED ? MIXED_AGES[(n * 7) % MIXED_AGES.length] : panel.values.age)
+  const outfitOf = (n) => (panel.values.outfit === MIXED ? MIXED_OUTFITS[(n * 3) % MIXED_OUTFITS.length] : panel.values.outfit)
+  const bring = (x, z, age, outfit, yaw) => {
+    const agent = crowd.spawn(x, z, crowd.typeIndex(WALKER), { age, outfit })
+    if (agent < 0) return agent
+    bench.born++
+    crowd.store.yaw[agent] = crowd.store.renderYaw[agent] = yaw ?? Math.atan2(state.x - x, state.z - z)
+    if (bench.way === 'still') keepStill(crowd.store, agent)
+    else if (bench.way === 'attack') crowd.asPlayerCrowd().chase(agent, 0)
+    return agent
+  }
+  const clearDead = () => {
+    for (let i = crowd.store.n - 1; i >= 0; i--) crowd.remove(i)
+    bite.end()
+    people.clear()
+    turning?.sickness?.end()
+    turning = null
+    bumps.clear()
+    feast.clear()
+    gore.clear()
+    crushed.clear()
+    morsels.clear()
+    bench.toCome = 0
+  }
+  const PLACES = {
+    /** The four ages side by side, a row for each of the bodies asked. */
+    gallery(count) {
+      const ages = panel.values.age === MIXED ? UNDEAD_AGES.ages.map(({ id }) => id) : [panel.values.age]
+      const across = ages.length > 1 ? ages.length : 5
+      for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.3, 5 - Math.floor(n / across) * 1.8, ages[n % ages.length], outfitOf(Math.floor(n / ages.length) + (ages.length === 1 ? n : 0)), 0)
+    },
+    shooting(count) {
+      for (let n = 0; n < count; n++) bring(((n % 5) - 2) * 1.9 + (Math.floor(n / 5) % 2) * 0.9, 3 - (n % 3) * 1.1 - Math.floor(n / 5) * 3.6, ageOf(n), outfitOf(n))
+    },
+    // behind the screen at the far end, a few at a time
+    horde(count) { bench.toCome = count },
+    obstacles(count) { bench.toCome = count },
+    /** A row of them against the low wall and the others behind it, pushing. */
+    crush(count) {
+      const across = 7
+      for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.05 + ((n * 5) % 3 - 1) * 0.12, -1 - Math.floor(n / across) * 0.85 - ((n * 7) % 4) * 0.07, ageOf(n), outfitOf(n))
+    },
+    living(count) {
+      people.fill(Number(panel.values.people), stage.isFree)
+      bench.toCome = count
+    },
+    destruction(count) {
+      for (let n = 0; n < count; n++) bring(((n % 7) - 3) * 1.4, -6.3 - Math.floor(n / 7) * 1.2 - (n % 2) * 0.5, ageOf(n), outfitOf(n))
+    },
+  }
+  const comeIn = () => {
+    const x = (Math.random() - 0.5) * 17
+    bring(x, -16.2 - Math.random() * 1.4, ageOf(bench.born), outfitOf(bench.born))
+  }
+  const fill = () => {
+    clearDead()
+    if (bench.scene === 'moves') return moves.fresh()
+    PLACES[bench.scene](Number(panel.values.count))
+  }
+  const play = (scene) => {
+    moves.close()
+    bench.scene = scene
+    bench.kills = 0
+    bench.way = SCENES[scene].way
+    panel.mark(scene)
+    clearDead()
+    crowd.corpses.clear()
+    stage.lay(SCENES[scene].layout)
+    if (STAND[scene]) room.standPlayer(...STAND[scene])
+    if (scene === 'moves') moves.open()
+    else fill()
+  }
+  const blindAll = () => { for (let i = 0; i < crowd.store.n; i++) crowd.store.missing[i] |= BLINDED }
+  const blast = () => {
+    if (moves.isOpen) return moves.press('explode')
+    // in the middle of them, never on the player
+    const { store } = crowd
+    const alive = [...Array(store.n).keys()].filter((i) => Math.hypot(store.x[i] - state.x, store.z[i] - state.z) > 6)
+    const middle = alive.length > 0 ? [store.x, store.z].map((axis) => alive.reduce((sum, i) => sum + axis[i], 0) / alive.length) : [0, -5]
+    room.blastAt(CHARGE, [middle[0], 0.25, middle[1]])
+  }
+  const setWay = (way) => {
+    if (moves.isOpen) return moves.press({ still: 'still', walk: 'walk', attack: 'reach' }[way])
+    bench.way = way
+    for (let i = 0; i < crowd.store.n; i++) {
+      if (way === 'still') keepStill(crowd.store, i)
+      else if (way === 'walk' || way === 'hunt') crowd.store.state[i] = STATE.WANDER
+      else crowd.asPlayerCrowd().chase(i, 0)
+    }
+  }
+  const panel = createPanel({
+    scenes: Object.entries(SCENES).map(([id, { name }]) => [id, name]),
+    choices: {
+      type: { label: 'Tipo', value: WALKER, options: [[WALKER, 'Lento'], ...OTHERS.map(([id, name]) => [id, `${name} (a fazer)`, true])] },
+      age: { label: 'Fase', value: MIXED, options: [[MIXED, 'Misturadas'], ...UNDEAD_AGES.ages.map(({ id, name }) => [id, name['pt-BR']])] },
+      outfit: { label: 'Roupa', value: MIXED, options: [[MIXED, 'Misturadas'], ...OUTFIT_NAMES] },
+      count: { label: 'Quantos', value: 12, options: [1, 4, 8, 12, 20, 35, 60].map((n) => [n, String(n)]) },
+      people: { label: 'Pessoas (na cena Gente viva)', value: 4, options: [0, 2, 4, 6, 8].map((n) => [n, String(n)]) },
+      way: { label: 'O que fazem', value: '', options: [['', 'O da cena'], ['still', 'Parados'], ['walk', 'Andando à toa'], ['attack', 'Atacam']] },
+    },
+    toggles: { boots: { label: 'De botas', value: !IS_BAREFOOT }, slow: { label: 'Câmera lenta', value: false }, immortal: { label: 'Imortal', value: true }, endless: { label: 'Repor mortos', value: false } },
+    actions: [['refill', 'Trazer de novo'], ['clear', 'Limpar'], ['blast', 'Explodir'], ['attack', 'Mandar atacar'], ['blind', 'Cegar todos'], ['distract', 'Barulho onde olho']],
+    onScene: play,
+    onChoice: (id, value) => {
+      if (id === 'way') setWay(value || SCENES[bench.scene].way)
+      else fill()
+    },
+    onToggle: (id, isOn) => {
+      if (id === 'boots') {
+        const search = new URLSearchParams(globalThis.location.search)
+        if (isOn) search.delete(BAREFOOT_PARAM)
+        else search.set(BAREFOOT_PARAM, '1')
+        globalThis.location.search = search.toString()
+      }
+      if (id === 'slow') room.setSlowMotion(isOn)
+      if (id === 'immortal') bench.isImmortal = isOn
+      if (id === 'endless') bench.isEndless = isOn
+    },
+    onAction: (id) => ({ refill: fill, clear: clearDead, blast, attack: () => setWay('attack'), blind: blindAll, distract: noise.distract })[id](),
+  })
+
+  const looksOfPeople = peopleLooks(LOOKS_SEED)
+  const build = (layout) => {
+    stage.lay(layout)
+    const grid = createNavGrid({ size: GRID_SIZE })
+    crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }), seed: 9, capacity: CAPACITY, grid, target, numbers: { targetBody: PLAYER_BODY, attackRange: BITE_REACH }, physics: { ...CROWD_PHYSICS_DEFAULTS, contact: { ...CROWD_PHYSICS_DEFAULTS.contact, radius: BODY_RADIUS }, balance: { ...CROWD_PHYSICS_DEFAULTS.balance, shoveFlinch: 1 }, playerPressure: { enabled: true, crushDamagePerSecond: 0 }, worker: 'off' } })
+    walls = stage.bind(crowd)
+    crowd.on('effect', (event) => fight.effect(event))
+    crowd.on('kill', (event) => {
+      bench.kills++
+      fight.died(event)
+      if (bench.isEndless) bench.toCome++
+    })
+    const bodies = new THREE.Group()
+    group.add(bodies)
+    horde = createMannequinHorde({ THREE, scene: bodies, crowd, solve, onPart: (agent, torn) => fight.part(agent, torn), groundAt: stage.groundAt, walls: () => stage.boxes, lookByIdentity: true, onBodySound: (sound, position, force) => host.audio?.play({ sound: sound === 'crack' ? 'bone_crack' : 'body_fall', position, volume: 0.35 + 0.65 * force }), castShadow: true, looks: [...drawUndeadLooks(LOOKS_SEED), ...drawUndeadOutfits(LOOKS_SEED)].map((look) => ({ ...look, coverJoints: 'all' })).concat(turnedLookOf({ sex: 'male', colors: PLAYER_LOOK.colors, clothes: PLAYER_LOOK.clothes, wear: { uniform: PLAYER_LOOK.uniform }, coverJoints: 'all', cast: TURNED }), looksOfPeople.turned), civilians: () => people.people.list, civilianLooks: looksOfPeople.alive })
+    horde.root = bodies
+    people = createLivingPeople({ THREE, scene: group, host, crowd, hordeOf: () => horde, gore, area: LIVING_AREA, sickens: SICKENS, walker: WALKER, isTaken: (identity) => feast.has(identity) || bite.has(identity), onLeft: () => {} })
+  }
+  const noise = createPlayerNoise({ THREE, host, room, crowdOf: () => crowd, state })
+  const stopBlasts = host.on((event) => {
+    if (event.type !== 'explosion') return
+    if (player.health > 0 && Math.hypot(event.point[0] - state.x, event.point[2] - state.z) < event.radius * BLAST_LAMES_WITHIN) lameLeg(Math.random() < 0.5 ? 'L' : 'R', LAMES.blast)
+    crowd.blast({ point: event.point, energy: event.energy, radius: event.radius, ...(event.lethalRadius === undefined ? {} : { lethalRadius: event.lethalRadius }), reach: (point) => host.blastReach?.(event.point, point) ?? 1 })
+  })
+
+  const stopFrame = host.onFrame((delta) => {
+    const [x, , z] = room.playerPosition
+    Object.assign(state, { x, y: 0, z, floor: 0, alive: player.health > 0 && (bench.way === 'attack' || bench.way === 'hunt') })
+    player.flinchIn -= delta
+    if (player.health <= 0 && (player.deadFor += delta) > SECONDS_DEAD) {
+      player.health = PLAYER_HEALTH
+      player.limp = null
+      room.standPlayer(...(STAND[bench.scene] ?? STAND.shooting))
+      fill()
+    }
+    if (bench.toCome > 0 && (bench.comeIn -= delta) <= 0 && horde.kinds.every(({ ready }) => ready)) {
+      bench.comeIn = ARRIVE_EVERY
+      bench.toCome--
+      comeIn()
+    }
+    if (moves.isOpen) moves.update(delta, state)
+    else if (bench.way === 'still') for (let i = 0; i < crowd.store.n; i++) if (crowd.store.balance[i] === BALANCE.STANDING) keepStill(crowd.store, i)
+    room.avatar?.setLimp?.(player.limp)
+    bite.update(delta)
+    updateTurning(delta)
+    people.update(delta)
+    feast.update(delta, turning !== null && turning.lain > FALLS_FOR)
+    gore.update(delta)
+    gore.speak(delta, crowd.store, state, (identity) => feast.isEating(identity) || people.isEating(identity))
+    fight.update(delta)
+    stage.update(delta)
+    walls.sync()
+    crowd.update(delta)
+    bite.settle(delta)
+    people.settle(delta)
+    quick.update(delta)
+    if (!moves.isOpen) {
+      parry.update(delta)
+      bumps.update(delta)
+      scatter.update(delta)
+      stomp.update(delta)
+      crushed.update(delta)
+      morsels.update(delta)
+    }
+    learnKicks()
+    cover.update(delta)
+    state.crouch = room.viewControl.crouching || cover.isTaken
+    noise.update(delta)
+    buttons.update()
+    horde.update(delta, { ...horizon(moves.camera ?? room.camera), target: state })
+    crowd.updateCorpses(delta, () => true)
+    panel.say(player.health <= 0 ? 'Você morreu: a cena recomeça.' : `De pé: ${crowd.store.n}   Derrubados: ${bench.kills}${bench.isImmortal ? '' : `   Vida: ${Math.round(player.health)}`}${turning ? `   ${turningText()}` : ''}${bench.scene === 'living' ? `   ${people.text}` : ''}`)
+  })
+
+  build(SCENES.gallery.layout)
+  panel.mark('gallery')
+  room.standPlayer(...STAND.gallery)
+  // the move over the low walls takes half a second to solve: with the page's loading, not at the first jump
+  const ready = horde.warm().then(fill).then(() => { room.avatar?.vault?.(LOW_WALL) })
+  globalThis.impactRoom = { room, get crowd() { return crowd }, get horde() { return horde }, get people() { return people }, bench, moves, panel, play, fill, setWay, blast, bite, stage, state, player, stomp, cover, host, quick, parry }
+  return {
+    ready,
+    dispose() {
+      stopFrame()
+      moves.dispose()
+      stopBlasts()
+      noise.dispose()
+      fight.dispose()
+      stage.dispose()
+      walls?.dispose()
+      bite.dispose()
+      scatter.dispose()
+      stomp.dispose()
+      cover.dispose()
+      crushed.dispose()
+      morsels.dispose()
+      window.removeEventListener('mousedown', onEmptyClick, true)
+      buttons.dispose()
+      quick.dispose()
+      gore.dispose()
+      feast.dispose()
+      panel.dispose()
+      horde.dispose()
+      room.scene.remove(group)
+    },
+  }
+}

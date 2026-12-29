@@ -59,6 +59,15 @@ export interface RoomAvatarProne {
   readonly pitch?: { readonly down: number; readonly up: number }
 }
 
+/** A low wall a body may go over in one move: how high its top is over the feet and how thick it is, metres. */
+export type RoomVaultWall = { readonly height: number; readonly depth: number }
+/** How a body goes over it: how far ahead of the body's place the wall's face is at the start of the move (m), the seconds played from a body `ahead` metres from the face, and how far its place has gone at `time` (m). */
+export type RoomVault = {
+  readonly front: number
+  span(ahead: number): { readonly from: number; readonly to: number }
+  along(time: number): number
+}
+
 /** What the room tells the avatar every frame. */
 export interface RoomAvatarState {
   /** Ground speed of the player, m/s (from the movement of the feet, jumps ignored). */
@@ -91,6 +100,8 @@ export interface RoomAvatarState {
   seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
   /** On a ladder (`ladder-climbing`): rungs climbed so far, with the fraction of the next, and 0 to 1 of the whole climb. */
   climb?: { readonly stride: number; readonly progress: number } | null
+  /** Going over a low wall (`RoomAvatar.vault`): which wall, and the seconds into the body's move. */
+  vault?: { readonly wall: RoomVaultWall; readonly time: number } | null
   /** In the water: the strokes swum and how fast, 0 floating still to 1 at a crawl. */
   swim?: { readonly stroke: number; readonly moving: number } | null
   /** Using a fixture standing (a toilet peed in standing, a plunger worked): the pose, the seconds since it began and 0 to 1 of its length. */
@@ -218,6 +229,11 @@ export interface RoomAvatar {
    * nor toggles the crouch with the keys (the body's own keys do). Limitation: the player's capsule is the standing one (it collides as on its feet, and a lying head can go into a wall); a lying capsule is a task of its own.
    */
   prone?(): RoomAvatarProne | null
+  /**
+   * How this body goes over a low wall in one move, or null when it cannot (too high, too thick, too short an arm): the jump key in front of one then plays it (`RoomAvatarState.vault`). Left out, or null, the room
+   * climbs the wall as any edge.
+   */
+  vault?(wall: RoomVaultWall): RoomVault | null
   /** The elevation the body's head faces (radians from the level, positive up): a fall turns the first-person view there. Left out, a fall tips the view up or down by its way. */
   headElevation?(): number
   /**

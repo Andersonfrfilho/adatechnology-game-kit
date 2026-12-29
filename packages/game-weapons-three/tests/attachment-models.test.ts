@@ -130,9 +130,9 @@ describe('creations of the kit: their own golden', () => {
     ] as const) expect(hashes(weapon, part), part.id).toEqual(hashes(weapon, part))
   })
 
-  it('draws every accessory that has a model, and the ones without are the barrel swaps and the optics the weapon already draws', () => {
+  it('draws every accessory that has a model, and the ones without are the optics the weapon already draws', () => {
     const withoutModel = [...catalogue.values()].filter((def) => !(def.model in ATTACHMENT_MODELS) && !(def.id in ATTACHMENT_MODELS)).map((def) => def.id).sort()
-    expect(withoutModel).toEqual(['integral_optic_1_5x', 'integral_optic_3x', 'long_barrel', 'sawn_off_barrel'])
+    expect(withoutModel).toEqual(['integral_optic_1_5x', 'integral_optic_3x'])
   })
 })
 

@@ -317,6 +317,7 @@
   },
   "remington_870": {
     "builder": "rifle",
+    "stockDrop": 0.036,
     "caliber": "12 ga",
     "length": 990,
     "barrel": 470,

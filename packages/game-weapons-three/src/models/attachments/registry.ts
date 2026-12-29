@@ -1,4 +1,5 @@
 import { buildAmmoBackpack } from './ammo-backpack'
+import { buildBarrel } from './barrel'
 import { buildBipodModel } from './bipod'
 import { buildForegrip } from './foregrip'
 import { buildHandgunDot, buildHandgunLaser, buildHandgunLight, buildHandgunSuppressor } from './handgun-parts'
@@ -15,11 +16,13 @@ import { buildUnderbarrelLauncher } from './ugl'
 
 /**
  * The model of each accessory by `AttachmentDef.model`. The ports of the gallery (optics, bipod, brakes, drum, belt box, rail) draw what the page draws; the others are creations of the
- * kit. Accessories without a model (the barrel swaps, the integral optics the weapon already draws) are simply not drawn.
+ * kit. Accessories without a model (the integral optics the weapon already draws) are simply not drawn.
  */
 export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   ...Object.fromEntries(OPTIC_MODEL_IDS.map((id) => [id, buildOptic])),
   bipod: buildBipodModel,
+  sawn_off_barrel: buildBarrel,
+  long_barrel: buildBarrel,
   muzzle_brake: buildMuzzleBrake(1),
   muzzle_brake_heavy: buildMuzzleBrake(2),
   compensator: buildCompensator,

@@ -321,3 +321,17 @@ describe('the gallery particles with a physics world', () => {
     expect(object.position.y).toBeCloseTo(0.005, 3)
   })
 })
+
+describe('a case let go at the port, inside the body of the one who holds the gun (owner, 2026-12-26)', () => {
+  it('falls from where it was let go: a speck meets the fixed world and not the body', async () => {
+    const { world, loop } = await scene()
+    world.createBody({ shape: { kind: 'capsule', halfHeight: 0.6, radius: 0.35 }, motion: 'kinematic', position: [0, 0.95, 0], layer: 'character', user: -3 })
+    const body = spawnLoose(world, casingCollider(0.0101, 0.07), launch([0.15, 1.4, 0], [0, 0, 1]))
+    const object = new THREE.Object3D()
+    for (let i = 0; i < 0.1 * STEPS_PER_SECOND; i++) loop.step(H)
+    syncLoose(world, body, object)
+    expect(Math.abs(object.position.x - 0.15), `x ${object.position.x.toFixed(3)}`).toBeLessThan(0.01)
+    dropLoose(world, body)
+    world.dispose()
+  })
+})

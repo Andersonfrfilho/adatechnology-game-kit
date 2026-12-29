@@ -34,8 +34,14 @@ export abstract class WeaponFirearm extends WeaponAttachments {
 
   protected fireFirearm(a: FirearmAction, origin: Vec3, dir: Vec3, start: number, end: number, held: boolean, source?: string): TriggerResult {
     if (this._reloading) {
-      if (this.loadStep !== null && this._ammo > 0) this.stopReload(start) // a tube reload is interrupted by the trigger
-      else return result('reloading')
+      if (this.loadStep !== null && this._ammo > 0 && !this._unchambered) this.stopReload(start) // a tube reload is interrupted by the trigger
+      else {
+        if (this.loadStep !== null && this._ammo > 0) this.chamber(start)
+        return result('reloading')
+      }
+    } else if (this._unchambered && this._ammo > 0) {
+      this.chamber(start)
+      return result('reloading')
     }
     if (this.mode !== 'auto' && !this.oncePerPull(held)) return result('cooldown')
     if (this._ammo <= 0) {

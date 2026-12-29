@@ -1923,6 +1923,33 @@
     ],
     "mounts": [
       {
+        "kind": "rail_top",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "forend_light"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
         "kind": "barrel",
         "interfaces": [
           "barrel_swap"
@@ -1993,6 +2020,33 @@
     ],
     "mounts": [
       {
+        "kind": "rail_top",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "forend_light"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
         "kind": "barrel",
         "interfaces": [
           "barrel_swap"
@@ -2062,6 +2116,24 @@
       "sdk"
     ],
     "mounts": [
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "forend_light"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
       {
         "kind": "rail_top",
         "interfaces": [
@@ -2141,6 +2213,15 @@
       "sdk"
     ],
     "mounts": [
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
       {
         "kind": "rail_top",
         "interfaces": [
@@ -2230,6 +2311,33 @@
       "sdk"
     ],
     "mounts": [
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "forend_light"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
       {
         "kind": "barrel",
         "interfaces": [
@@ -6372,6 +6480,33 @@
     ],
     "mounts": [
       {
+        "kind": "rail_top",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "forend_light"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
         "kind": "barrel",
         "interfaces": [
           "barrel_swap"
@@ -8148,6 +8283,33 @@
       "sdk"
     ],
     "mounts": [
+      {
+        "kind": "rail_top",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_bottom",
+        "interfaces": [
+          "forend_light"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
+      {
+        "kind": "rail_right",
+        "interfaces": [
+          "picatinny"
+        ],
+        "sources": [
+          "derived"
+        ]
+      },
       {
         "kind": "barrel",
         "interfaces": [

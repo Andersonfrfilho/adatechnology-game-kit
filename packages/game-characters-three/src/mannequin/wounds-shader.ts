@@ -25,6 +25,8 @@ export type MannequinBulletHoles = {
   addShot(shot: { readonly hit: MannequinShotHit; readonly calibre: number; /** The radii of the two holes, metres (`bulletWoundOf`); `exit` null: the bullet stayed in the body. Left out, both from the calibre alone. */ readonly wound?: { readonly entry: number; readonly exit: number | null } }): void
   /** The marks of one blunt blow (`bluntWoundOf`) at an anchor of the skin: a bruise, red at once and purple in `BRUISES_IN` seconds, and the split over bone, which bleeds as a hole does. They share the places of the holes. */
   addBlow(blow: { readonly anchor: SkinAnchor; readonly wound: BluntWound }): void
+  /** Blood that soaks the cloth or wets the skin round a wound that goes on bleeding, out to `radius` metres in `SOAKS_IN` seconds. It shares the places of the holes. */
+  addSoak(soak: { readonly anchor: SkinAnchor; readonly radius: number }): void
   readonly count: number
   clear(): void
 }
@@ -44,7 +46,9 @@ const SPLIT_BLEEDS = 1.7
 /** Seconds a bruise takes from red to purple: hours in a body, CHOSEN short so it is seen. */
 const BRUISES_IN = 25
 /** `uWoundAxis.w`: what each wound is. */
-const KIND = { entry: 0, exit: 1, bruise: 2, split: 3 } as const
+const KIND = { entry: 0, exit: 1, bruise: 2, split: 3, soak: 4 } as const
+/** Seconds blood takes to soak out to its edge. Design value. */
+const SOAKS_IN = 5
 
 const VERTEX_DECLARATIONS = `
 attribute vec3 woundRest;
@@ -113,6 +117,7 @@ float woundWet = 0.0;
     float reach = min(radius * mix(4.2, 5.2, exitSide), 0.034 + radius * 1.3);
     if (isSplit) reach = radius * 1.35;
     if (isBruise) { reach = radius; run = 0.0; }
+    if (kind == 4.0) { reach = radius * run; run = 0.0; }
     // most of the skin is far from most holes: left here, before any other work
     float bound = max(reach * 1.6, run * 1.15 + reach);
     if (dot(d, d) > bound * bound) continue;
@@ -120,6 +125,15 @@ float woundWet = 0.0;
     float turned = dot(vWoundNormal, axis) / skin;
     if (turned < 0.05) continue;
     float out_ = dot(d, axis);
+    if (kind == 4.0) {
+      // on this part only, never on the one beside it; lower down it goes farther, and its edge follows the threads
+      if (reach <= 0.0 || abs(out_) > 0.07) continue;
+      vec3 k = vWoundRest * 61.0;
+      float uneven = 0.5 * sin(k.x + 1.7 * sin(k.y * 1.3)) + 0.3 * sin(k.y * 2.1 + k.z * 1.9) + 0.2 * sin(k.z * 4.3 - k.x * 3.7);
+      float at_ = length(d * vec3(1.0, d.y < 0.0 ? 0.75 : 1.15, 1.0)) / (reach * (0.86 + 0.24 * uneven));
+      stain = max(stain, (1.0 - smoothstep(0.72, 1.0, at_)) * smoothstep(0.05, 0.3, turned) * 0.93);
+      continue;
+    }
     float seed = fract(sin(dot(uWoundAt[i].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453) * 6.2831;
     // the blood that runs: down the body's rest frame (the limbs hang in it), a few threads of their own length, each ending in a drop
     if (d.y < 0.0 && abs(out_) < 0.05 && run > 0.0) {
@@ -267,7 +281,7 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
       const kind = uniforms.uWoundAxis.value[i]!.w, age = now - born[i]!
       const share = Math.min(1, Math.max(0, age / RUN.seconds))
       // of a bruise it is how far it has darkened
-      uniforms.uWoundRun.value[i] = kind === KIND.bruise ? Math.min(1, Math.max(0, age / BRUISES_IN)) : (kind === KIND.exit ? RUN.exit : RUN.entry) * bleeds[i]! * (1 - (1 - share) ** 3)
+      uniforms.uWoundRun.value[i] = kind === KIND.bruise ? Math.min(1, Math.max(0, age / BRUISES_IN)) : kind === KIND.soak ? 0.3 + 0.7 * Math.sqrt(Math.min(1, Math.max(0, age / SOAKS_IN))) : (kind === KIND.exit ? RUN.exit : RUN.entry) * bleeds[i]! * (1 - (1 - share) ** 3)
     }
     if (now > runningUntil) runningUntil = 0
   }
@@ -318,6 +332,7 @@ export const createBulletHoles = (THREE: Three, pieces: () => readonly RestPiece
       if (wound.bruise > 0) put(anchor, 'bruise', wound.bruise, 0, BRUISES_IN)
       if (wound.split !== null) put(anchor, 'split', wound.split, SPLIT_BLEEDS, RUN.seconds)
     },
+    addSoak: ({ anchor, radius }) => void put(anchor, 'soak', radius, 0, SOAKS_IN),
     // a body already shot draws its patched materials itself
     warmUpProbes: () => (ids ? null : probesOf(THREE, pieces())),
     addShot({ hit, calibre, wound }) {

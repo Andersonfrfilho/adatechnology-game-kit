@@ -25,6 +25,35 @@
       "jogo:L70472 the budget counts down by the frame time"
     ]
   },
+  "undead_call": {
+    "maxConcurrent": 2,
+    "cooldown": 0.35,
+    "maxDistance": 40,
+    "sources": [
+      "sdk: what one of the dead calls out for a reason (it noticed someone, comes for them, has them) is heard over the groans, two at a time: more of them is one noise and hides a gunshot"
+    ]
+  },
+  "undead_breath": {
+    "maxConcurrent": 2,
+    "maxDistance": 16,
+    "sources": [
+      "sdk: one of them breathes; the second voice is its next breath, or another's as the first goes out"
+    ]
+  },
+  "round_flesh": {
+    "maxConcurrent": 2,
+    "cooldown": 0.06,
+    "sources": [
+      "sdk: the pellets of one load meet a body together: it is one blow to the ear, not nine"
+    ]
+  },
+  "round_exit": {
+    "maxConcurrent": 2,
+    "cooldown": 0.06,
+    "sources": [
+      "sdk: as `round_flesh`, for the way out"
+    ]
+  },
   "fire_ignite": {
     "maxConcurrent": 2,
     "cooldown": 0.15,

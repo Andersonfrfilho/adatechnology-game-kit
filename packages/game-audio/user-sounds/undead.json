@@ -1,0 +1,398 @@
+{
+ "version": 1,
+ "author": "arquivos do dono",
+ "license": "sem licença conferida",
+ "note": "Só os nomes dos arquivos e os cortes (segundos). Os sons não entram no git nem no npm: node scripts/sfx-user.mjs --picks user-sounds/undead.json --from <pasta acima da dos arquivos>.",
+ "picks": [
+  {
+   "id": "groan_walker",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Gemido do zumbi lento",
+   "pack": "Desktop",
+   "files": [
+    "alice_soundz-zombie-sound-224167.mp3",
+    "dragon-studio-zombie-sound-357975.mp3"
+   ],
+   "cuts": {
+    "alice_soundz-zombie-sound-224167.mp3": [
+     [
+      2.33,
+      5.78
+     ],
+     [
+      6.56,
+      10.22
+     ],
+     [
+      14.27,
+      16.53
+     ],
+     [
+      19.86,
+      22.94
+     ],
+     [
+      61.15,
+      62.84
+     ]
+    ],
+    "dragon-studio-zombie-sound-357975.mp3": [
+     [
+      4.37,
+      7.05
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_notice",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Zumbi percebe alguém",
+   "pack": "Desktop",
+   "files": [
+    "alice_soundz-zombie-sound-224167.mp3"
+   ],
+   "cuts": {
+    "alice_soundz-zombie-sound-224167.mp3": [
+     [
+      11.1,
+      13.55
+     ],
+     [
+      25.39,
+      27.44
+     ],
+     [
+      49.95,
+      52.7
+     ],
+     [
+      55.78,
+      57.8
+     ],
+     [
+      58.7,
+      60.13
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_chase",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Zumbi rosna vindo",
+   "pack": "Desktop",
+   "files": [
+    "alice_soundz-zombie-sound-224167.mp3",
+    "vilches86-zombie-15965.mp3",
+    "freesound_community-growling-zombie-104988.mp3",
+    "dragon-studio-zombie-sound-357975.mp3"
+   ],
+   "cuts": {
+    "alice_soundz-zombie-sound-224167.mp3": [
+     [
+      0,
+      1.7
+     ]
+    ],
+    "vilches86-zombie-15965.mp3": [
+     [
+      0.4,
+      4.78
+     ]
+    ],
+    "freesound_community-growling-zombie-104988.mp3": [
+     [
+      0,
+      3.22
+     ]
+    ],
+    "dragon-studio-zombie-sound-357975.mp3": [
+     [
+      0,
+      1.15
+     ],
+     [
+      1.68,
+      2.7
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_hurt",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Zumbi leva tiro ou golpe",
+   "pack": "Desktop",
+   "files": [
+    "alice_soundz-zombie-sound-224167.mp3"
+   ],
+   "cuts": {
+    "alice_soundz-zombie-sound-224167.mp3": [
+     [
+      14.27,
+      15.0
+     ],
+     [
+      34.05,
+      34.75
+     ],
+     [
+      53.75,
+      54.3
+     ],
+     [
+      42.12,
+      42.91
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_attack",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Zumbi avança",
+   "pack": "Desktop",
+   "files": [
+    "alex_jauk-zombie-screaming-207590.mp3",
+    "alice_soundz-zombie-sound-224167.mp3",
+    "dragon-studio-zombie-scream-324752.mp3"
+   ],
+   "cuts": {
+    "alex_jauk-zombie-screaming-207590.mp3": [
+     [
+      0,
+      2.22
+     ]
+    ],
+    "alice_soundz-zombie-sound-224167.mp3": [
+     [
+      23.94,
+      24.51
+     ]
+    ],
+    "dragon-studio-zombie-scream-324752.mp3": [
+     [
+      0,
+      2.4
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_breath",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Zumbi respira",
+   "pack": "Desktop",
+   "files": [
+    "freesound_community-zombie-breathing-70682.mp3"
+   ],
+   "cuts": {
+    "freesound_community-zombie-breathing-70682.mp3": [
+     [
+      0,
+      4.2
+     ],
+     [
+      5,
+      9.2
+     ],
+     [
+      10,
+      14.2
+     ],
+     [
+      15,
+      19.2
+     ],
+     [
+      20,
+      24.2
+     ],
+     [
+      25,
+      29.2
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_bite",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Dentes na carne",
+   "pack": "Desktop",
+   "files": [
+    "freesound_community-zombie-bite-96528.mp3",
+    "freesound_community-cartoon-bite-39234.mp3"
+   ],
+   "cuts": {
+    "freesound_community-zombie-bite-96528.mp3": [
+     [
+      0,
+      0.5
+     ]
+    ],
+    "freesound_community-cartoon-bite-39234.mp3": [
+     [
+      0,
+      0.53
+     ],
+     [
+      1.57,
+      1.94
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "undead_feed",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Mastiga",
+   "pack": "Desktop",
+   "files": [
+    "freesound_community-zombie-bite-96528.mp3",
+    "freesound_community-cartoon-bite-39234.mp3"
+   ],
+   "cuts": {
+    "freesound_community-zombie-bite-96528.mp3": [
+     [
+      0,
+      0.5
+     ]
+    ],
+    "freesound_community-cartoon-bite-39234.mp3": [
+     [
+      0,
+      0.53
+     ],
+     [
+      1.57,
+      1.94
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "bite",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Mordida em quem joga",
+   "pack": "Desktop",
+   "files": [
+    "freesound_community-zombie-bite-96528.mp3",
+    "freesound_community-cartoon-bite-39234.mp3"
+   ],
+   "cuts": {
+    "freesound_community-zombie-bite-96528.mp3": [
+     [
+      0,
+      0.5
+     ]
+    ],
+    "freesound_community-cartoon-bite-39234.mp3": [
+     [
+      0,
+      0.53
+     ],
+     [
+      1.57,
+      1.94
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "groan_runner",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Corredor",
+   "pack": "Desktop",
+   "files": [
+    "alex_jauk-zombie-screaming-207590.mp3",
+    "dragon-studio-zombie-scream-324752.mp3"
+   ],
+   "cuts": {
+    "alex_jauk-zombie-screaming-207590.mp3": [
+     [
+      0,
+      2.22
+     ]
+    ],
+    "dragon-studio-zombie-scream-324752.mp3": [
+     [
+      2.4,
+      6.15
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "scream",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Grito",
+   "pack": "Desktop",
+   "files": [
+    "dragon-studio-female-zombie-screams-324744.mp3"
+   ],
+   "cuts": {
+    "dragon-studio-female-zombie-screams-324744.mp3": [
+     [
+      0,
+      6.1
+     ],
+     [
+      8.1,
+      13.6
+     ],
+     [
+      16.2,
+      21.3
+     ],
+     [
+      24.4,
+      29.6
+     ]
+    ]
+   },
+   "score": 10
+  },
+  {
+   "id": "casing_drop_concreto_shell",
+   "role": "primary",
+   "category": "armas",
+   "label": "Cartucho calibre 12 no chão",
+   "pack": "Desktop",
+   "files": [
+    "cartucho-de-calibre-12-caindo-no-chao.mp3"
+   ],
+   "cuts": {
+    "cartucho-de-calibre-12-caindo-no-chao.mp3": [
+     [
+      0.33,
+      1.36
+     ]
+    ]
+   },
+   "score": 10
+  }
+ ]
+}

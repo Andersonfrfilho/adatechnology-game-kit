@@ -123,12 +123,12 @@ export const chestGearOf = (sockets: CarrySockets): readonly { readonly socket: 
   CARRY_SLOTS.filter((name) => PLACES[name].joint === 'thoracic').map((name) => ({ socket: sockets[name], lain: sockets[name].userData.lain as SocketSeat }))
 
 /** The block a piece of gear laid on a socket takes in the frame of the joint that carries it, for the arms to go round it (`createHeldRig`'s `worn.gear`). */
-export const gearBlock = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D, gear: THREE_NS.Object3D): { joint: string; center: [number, number, number]; half: [number, number, number] } => {
+export const gearBlock = (THREE: typeof THREE_NS, socket: THREE_NS.Object3D, gear: THREE_NS.Object3D | readonly THREE_NS.Object3D[]): { joint: string; center: [number, number, number]; half: [number, number, number] } => {
   const joint = socket.parent!
   joint.updateWorldMatrix(true, true)
   const inverse = joint.matrixWorld.clone().invert()
   const box = new THREE.Box3(), part = new THREE.Box3()
-  gear.traverse((object) => {
+  for (const piece of 'traverse' in gear ? [gear] : gear) piece.traverse((object) => {
     const mesh = object as THREE_NS.Mesh
     if (!mesh.isMesh) return
     mesh.geometry.computeBoundingBox()

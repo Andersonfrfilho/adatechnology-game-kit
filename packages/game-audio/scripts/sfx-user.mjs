@@ -4,10 +4,12 @@
 // Converts the owner's own sounds (packs whose licence the kit cannot redistribute) into a local folder that never enters git or npm:
 //   - reads user-sounds/picks.json (sound id, role, pack, files in the pack);
 //   - finds each file under <from>/<pack>/ by the end of its path (default --from ~/sons-candidatos), so the pack may be nested differently;
+//   - takes only the pieces a pick names (`cuts`: file → [from, to] seconds), each a take of its own;
 //   - cuts the trailing silence (some packs pad every take to 8.5 s), then converts like sfx:convert (Ogg Vorbis, 48 kHz, mono, peak −1 dBFS,
 //     leading silence cut, loops untouched);
 //   - writes <out>/<categoria>/<id>_<nn>.ogg and <out>/manifest.json (default <repo>/.sfx-local/, ignored by git).
 // The test room build copies that folder next to the page as sfx-local/, where `loadUserSamples` fetches it. Without it nothing changes.
+import { LEVELLED, levelGainOf } from './sfx-level.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -20,7 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const packageDir = resolve(here, '..')
 const root = resolve(packageDir, '../..')
 
-/** @typedef {{ id: string, role: 'primary' | 'fallback', category: string, label: string, pack: string, files: string[], score: number, loop?: boolean, author?: string, license?: string }} Pick */
+/** @typedef {{ id: string, role: 'primary' | 'fallback', category: string, label: string, pack: string, files: string[], score: number, loop?: boolean, cuts?: Record<string, [from: number, to: number][]>, author?: string, license?: string }} Pick */
 /** @typedef {{ version: 1, author: string, license: string, picks: Pick[] }} Picks */
 
 /** @param {string} name */
@@ -69,6 +71,22 @@ const trimTail = (input, temp) => {
   return output
 }
 
+/** Seconds a cut in the middle of a sound takes to come in and to die away. */
+const FADE = { in: 0.02, out: 0.14 }
+/**
+ * A piece of the file, from one second to another (a wav in a temp folder): a long recording holds many takes.
+ * @param {string} input
+ * @param {[number, number]} span
+ * @param {string} temp
+ */
+const cutOf = (input, [start, end], temp) => {
+  const output = join(temp, `${Math.random().toString(36).slice(2)}.wav`)
+  const length = end - start
+  const fade = Math.min(FADE.out, length / 3)
+  execFileSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-ss', String(start), '-t', String(length), '-i', input, '-af', `afade=t=in:d=${FADE.in},afade=t=out:st=${(length - fade).toFixed(3)}:d=${fade.toFixed(3)}`, output])
+  return output
+}
+
 function main() {
   const from = resolve(arg('--from') ?? join(homedir(), 'sons-candidatos'))
   const out = resolve(arg('--out') ?? join(root, '.sfx-local'))
@@ -107,7 +125,8 @@ function main() {
         missing.push(`${pick.id}: ${pick.pack}/${wanted}`)
         return
       }
-      const input = join(dir, found)
+      const whole = join(dir, found)
+      for (const input of pick.cuts?.[wanted]?.map((span) => cutOf(whole, span, temp)) ?? [whole]) {
       const name = `${pick.id}${pick.loop && !/_loop$/.test(pick.id) ? '_loop' : ''}_${String(takes.length + 1).padStart(2, '0')}`
       const file = `${pick.category}/${name}.ogg`
       const facts = convert(pick.loop ? input : trimTail(input, temp), join(out, file))
@@ -117,10 +136,12 @@ function main() {
         channels: facts.channels,
         peak: facts.peak,
         seconds: facts.seconds,
+        ...(LEVELLED.has(pick.category) ? { gain: levelGainOf(join(out, file)) } : {}),
         source: `${pick.pack}/${found}`,
         author: pick.author ?? picks.author,
         license: pick.license ?? picks.license,
       })
+      }
     })
     if (takes.length > before && !soundsByKey.has(key)) {
       soundsByKey.set(key, sound)

@@ -63,7 +63,7 @@ export function deriveFrames(THREE: typeof THREE_NS, model: FramedModel): ModelF
   }
 }
 
-/** The frame of a mount of the model, or undefined for the mounts nothing is drawn on (`stock`, `barrel`). */
+/** The frame of a mount of the model, or undefined for the mounts nothing is drawn on (`stock`). A place the builder declared (`ModelParts.places`) is taken as it is. */
 export function mountFrame(model: FramedModel, mount: MountKind): MountFrame | undefined {
   const frames = model.parts.frames
   if (!frames) return undefined
@@ -73,7 +73,11 @@ export function mountFrame(model: FramedModel, mount: MountKind): MountFrame | u
   const railTopY = frames.receiverHeight / 2 + (frames.hasRail ? 0.006 : 0)
   const forendMiddle = (frames.receiverEnd + frames.handguardEnd) / 2
   const base = { mount, barrelRadius: frames.barrelRadius, receiverWidth: frames.receiverWidth, receiverHeight: frames.receiverHeight, hasRail: frames.hasRail }
+  const own = model.parts.places?.[mount]
+  if (own) return { ...base, position: toRoot(...own.position), side: own.position[2] === 0 ? 0 : own.position[2] > 0 ? 1 : -1 }
   switch (mount) {
+    case 'barrel':
+      return { ...base, position: toRoot(frames.length, frames.barrelY, 0), side: 0 }
     case 'muzzle':
       return { ...base, position: toRoot(frames.length, frames.barrelY, 0), side: 0 }
     case 'rail_top':

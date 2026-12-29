@@ -51,15 +51,21 @@ export const SEGMENT_OF_JOINT: Readonly<Record<string, SegmentId>> = (() => {
 /** Chosen: how far past a border the line goes before the region changes (metres at the body) and the body changes (degrees); the angle (degrees) and the distance (metres) that count as a tie of two bodies. */
 export const AIM_RULES = { regionHold: 0.025, bodyHold: 2, tieAngle: 1, tieDistance: 0.1 } as const
 
-export type AimBody = {
+/** The joints of a body as the aim reads them: a posed skeleton, or the pose a crowd draws a body with. */
+export type AimPose = { readonly position: PosedSkeleton['position']; readonly orientation: PosedSkeleton['orientation'] }
+
+/** A body the aim can pick (`AimBody` with whatever its pose has besides the joints left out). */
+export type DrawnAimBody = {
   readonly skeleton: Skeleton
   /** The body as it stands or lies, in `frame`. */
-  readonly posed: PosedSkeleton
+  readonly posed: AimPose
   /** What tells the body from the others from one frame to the next: `posed` when left out. Bodies that share a `posed` (a crowd drawn from a few poses) need one each. */
   readonly id?: string | number | object | undefined
   /** Where its own frame is in the world: the feet's place, turned `yaw` radians about +y (its front +z). */
   readonly frame: { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number }
 }
+
+export type AimBody = DrawnAimBody & { readonly posed: PosedSkeleton }
 
 export type AimLine = {
   /** Where the aim starts (the eye, or the camera in third person) and where it points (any length), world. */
@@ -77,7 +83,7 @@ export type AimLine = {
   readonly regions?: readonly AimRegion[] | undefined
 }
 
-export type AimedRegion<B extends AimBody = AimBody> = {
+export type AimedRegion<B extends DrawnAimBody = AimBody> = {
   body: B
   region: AimRegion
   segment: SegmentId
@@ -95,7 +101,7 @@ export type AimedRegion<B extends AimBody = AimBody> = {
   readonly normal: Float64Array
 }
 
-export type RegionAim<B extends AimBody = AimBody> = {
+export type RegionAim<B extends DrawnAimBody = AimBody> = {
   /** The region the line picks among `bodies`; null only with nobody in reach. The object returned is the same every call: read it before the next. */
   pick(bodies: readonly B[], line: AimLine): AimedRegion<B> | null
   /** Forgets the body and the region held. */
@@ -221,7 +227,7 @@ const buildSurfaces = (skeleton: Skeleton): Surfaces => {
 const surfacesOf = (skeleton: Skeleton): Surfaces => SURFACES.get(skeleton) ?? buildSurfaces(skeleton)
 
 /** Every ring and ellipsoid of the body where it is now, its own frame, into `POSED`. */
-const poseRows = (surfaces: Surfaces, posed: PosedSkeleton): void => {
+const poseRows = (surfaces: Surfaces, posed: AimPose): void => {
   const { rows, count } = surfaces
   const { position, orientation: q } = posed
   for (let i = 0; i < count; i++) {
@@ -600,8 +606,8 @@ const chooseRegion = (held: number): number => {
   return met >= 0 ? met : near
 }
 
-export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => {
-  let heldBody: AimBody['id'] | null = null
+export const createRegionAim = <B extends DrawnAimBody = AimBody>(): RegionAim<B> => {
+  let heldBody: DrawnAimBody['id'] | null = null
   let heldRegion = -1
   let looked = 0
   let best = createPick()
@@ -609,7 +615,7 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
   const kept = createPick()
   let out: AimedRegion<B> | null = null
 
-  const idOf = (body: AimBody): AimBody['id'] => body.id ?? body.posed
+  const idOf = (body: DrawnAimBody): DrawnAimBody['id'] => body.id ?? body.posed
 
   /** Whether the contact of `r` is where the blow goes: its reach and its opening. */
   const inReach = (r: number): boolean => {
@@ -621,7 +627,7 @@ export const createRegionAim = <B extends AimBody = AimBody>(): RegionAim<B> => 
   }
 
   /** Looks at body `i` along the line and writes what it picks of it into `pick`; `pick.region` is -1 when the body is out of reach. */
-  const look = (body: AimBody, i: number, line: AimLine, pick: Pick): void => {
+  const look = (body: DrawnAimBody, i: number, line: AimLine, pick: Pick): void => {
     pick.region = -1
     const { skeleton, posed, frame } = body
     const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw)

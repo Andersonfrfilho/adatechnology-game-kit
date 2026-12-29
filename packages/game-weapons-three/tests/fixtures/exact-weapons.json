@@ -198,6 +198,8 @@
 "attachment/pso_1@colt_m4a1:rail_top":{"hash":"6c540eb9","objects":179},
 "attachment/fixed_scope_10x@colt_m4a1:rail_top":{"hash":"750d36db","objects":187},
 "attachment/bipod@colt_m4a1:rail_bottom":{"hash":"8521a0a5","objects":180},
+"attachment/sawn_off_barrel@remington_870:barrel":{"hash":"f5910305","objects":49},
+"attachment/long_barrel@remington_870:barrel":{"hash":"84966668","objects":49},
 "attachment/muzzle_brake@colt_m4a1:muzzle":{"hash":"52375796","objects":177},
 "attachment/muzzle_brake_heavy@colt_m4a1:muzzle":{"hash":"dabc92c5","objects":177},
 "attachment/compensator@colt_m4a1:muzzle":{"hash":"cd5ddea8","objects":177},

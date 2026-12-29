@@ -2,7 +2,8 @@ import { ammoId } from './ammo'
 import { clearSeconds, drawSeconds } from './fire'
 import { handgunOf } from './handguns'
 import { canChangeMeleeHands } from './melee-grip'
-import { isReloadable, pacedReload, planReload, reloadStages } from './reload'
+import { ACTION_DELAY_SECONDS, ACTION_WORK_SECONDS, isReloadable, pacedReload, planChambering, planReload, reloadStages } from './reload'
+import { LOADS_THEN_WORKS, RELOAD_STAGES } from './reload-stages'
 import type { AmmoKind, FireMode, ReloadRequest } from './types'
 import { WeaponCore } from './weapon-core'
 import { EPS, findById } from './weapon-shared'
@@ -31,6 +32,21 @@ export abstract class WeaponCommands extends WeaponCore {
     this._hammerCocked = cocked
     this.emit({ type: 'hammer', cocked, at: this.clock })
     return cocked
+  }
+
+  /** The action worked by hand with a round in the chamber: it leaves the gun unfired and the next one feeds. False with nothing to throw, or while the weapon is busy. */
+  rackByHand(): boolean {
+    const a = this.action
+    if (a.kind !== 'firearm' || this._ammo <= 0 || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
+    // nothing chambered: the stroke puts a round there and throws none out
+    if (this._unchambered) {
+      this._unchambered = false
+      return false
+    }
+    this._ammo -= 1
+    this._hammerCocked = false
+    if (this._ammo === 0 && a.family === 'pistol') this._locked = true
+    return true
   }
 
   clearFault(): boolean {
@@ -93,7 +109,11 @@ export abstract class WeaponCommands extends WeaponCore {
     if (!isReloadable(a) || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
     // a round from the hand needs room for it, not a reserve
     if (held ? this._ammo >= this._capacity : (this._ammo >= this._capacity && !this._locked) || this.reserve <= 0) return false
-    const plan = pacedReload(planReload(a, this._ammo, this._capacity, this.reserve, request), this.beltPace)
+    const asked = planReload(a, this._ammo, this._capacity, this.reserve, request)
+    if (a.kind === 'firearm' && a.family && LOADS_THEN_WORKS.has(a.family) && this._ammo === 0 && asked.step !== null) this._unchambered = true
+    // topping up a tube that was left unchambered ends with the stroke too
+    const owed = this._unchambered && asked.step !== null && asked.tail === 0 ? ACTION_DELAY_SECONDS + ((a.kind === 'firearm' ? a.timings?.cycle : undefined) ?? ACTION_WORK_SECONDS) : 0
+    const plan = pacedReload(owed ? { ...asked, total: asked.total + owed, tail: owed } : asked, this.beltPace)
     this._reloading = true
     this._hammerCocked = false
     this.loadStep = plan.step
@@ -102,8 +122,33 @@ export abstract class WeaponCommands extends WeaponCore {
     this.reloadEnd = this.clock + plan.first
     this._phase = { id: 'reload', start: this.clock, end: this.clock + plan.total }
     this.emit({ type: 'reload', phase: 'start', kind: plan.kind, at: this.clock })
-    for (const { stage, at } of reloadStages(a, plan, this.clock)) this.schedule({ at, tag: 'reload', event: { type: 'reload_stage', stage, at } })
+    const stages = reloadStages(a, plan, this.clock)
+    const closing = owed && a.family ? RELOAD_STAGES[a.family].empty.find((entry) => entry.stage !== 'round_in') : undefined
+    if (closing) stages.push({ stage: closing.stage, at: this.clock + plan.total - plan.tail + ACTION_DELAY_SECONDS * this.beltPace })
+    for (const { stage, at } of stages) this.schedule({ at, tag: 'reload', event: { type: 'reload_stage', stage, at } })
     return true
+  }
+
+  /**
+   * The trigger on a tube with rounds in it and none chambered: the loading stops where it is and the action is worked first. A gun left like that and drawn again starts here as an empty reload,
+   * with no round fed.
+   */
+  protected chamber(at: number): void {
+    const a = this.action
+    if (a.kind !== 'firearm') return
+    const { seconds, closesAt, stage } = planChambering(a)
+    const wasLoading = this._reloading
+    this.scheduled = this.scheduled.filter((item) => item.tag !== 'reload')
+    this._reloading = true
+    this._hammerCocked = false
+    this.loadStep = null
+    this.reloadTail = 0
+    this._chambering = true
+    this.reloadKind = wasLoading ? this.reloadKind : 'empty'
+    this.reloadEnd = at + seconds * this.beltPace
+    this._phase = { id: 'reload', start: at, end: this.reloadEnd }
+    if (!wasLoading) this.emit({ type: 'reload', phase: 'start', kind: this.reloadKind, at })
+    if (stage) this.schedule({ at: at + closesAt * this.beltPace, tag: 'reload', event: { type: 'reload_stage', stage, at: at + closesAt * this.beltPace } })
   }
 
   cycleMode(): FireMode {
@@ -120,6 +165,8 @@ export abstract class WeaponCommands extends WeaponCore {
     this._ammo = this._capacity
     this.reserve = this.initialReserve
     this._reloading = false
+    this._unchambered = false
+    this._chambering = false
     this._locked = false
     this._fault = null
     this._clearing = false

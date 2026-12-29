@@ -184,3 +184,43 @@ describe('the engine with sample sounds', () => {
     expect(engine.planSample('nope')).toBeNull()
   })
 })
+
+describe('a sound over the others', () => {
+  const CRY: SampleSound = { id: 'test_cry', bus: 'voices', close: [{ url: 'cry.ogg' }], silentWhileLoading: true, sources: ['sdk: test'] }
+  const LOUD: SampleSound = { ...SHOT, id: 'test_loud', ducks: { buses: ['voices'], depth: 0.8, hold: 0.1, release: 0.3 } }
+
+  it('says nothing while the files load when its recipe is another sound', async () => {
+    const events: VoiceStartEvent[] = []
+    const { engine } = engineWithFiles(events)
+    engine.register({ id: 'cries', samples: [CRY], sounds: [{ ...GAME_SFX_BANK.sounds![0]!, id: 'test_cry' }] })
+    expect(engine.play('test_cry', { distance: 0 })).toBeNull()
+    expect(events).toHaveLength(0)
+    await engine.loadSamples(['test_cry'])
+    expect(engine.play('test_cry', { distance: 0 })?.kind).toBe('sample')
+  })
+
+  it('pulls the buses it names down and lets them come back, a far one hardly', async () => {
+    const { engine, recorder } = engineWithFiles([])
+    engine.register({ id: 'loud', samples: [CRY, LOUD] })
+    await engine.loadSamples()
+    engine.play('test_cry', { distance: 0 })
+    const targets: number[] = []
+    const context = recorder.context as unknown as { createGain(): GainNode }
+    const createGain = context.createGain.bind(context)
+    context.createGain = () => {
+      const node = createGain()
+      const set = node.gain.setTargetAtTime?.bind(node.gain)
+      node.gain.setTargetAtTime = (value, at, constant) => {
+        targets.push(value)
+        return set ? set(value, at, constant) : node.gain
+      }
+      node.gain.cancelScheduledValues = () => node.gain
+      return node
+    }
+    engine.play('test_loud', { distance: 0 })
+    expect(targets[0]).toBeCloseTo(0.2)
+    expect(targets[1]).toBe(1)
+    engine.play('test_loud', { distance: 100 })
+    expect(targets[2]).toBeGreaterThan(0.9)
+  })
+})

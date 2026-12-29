@@ -1,7 +1,8 @@
 import type * as THREE_NS from 'three'
 
-import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, muzzleEnergy } from '@adatechnology/game-weapons'
+import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, longGunOf, meleeFamilyOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { AttachmentDef } from '@adatechnology/game-weapons'
+import { buildShellCarrier } from './shell-carrier'
 import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 
@@ -13,9 +14,12 @@ import type { FitAttachmentOptions } from '../models/attachments/fit'
 import { buildAccessoryPouch, buildLoaderPouch, buildMagazinePouch, buildPistolHolster } from './carry-gear'
 import type { HolsterPlace } from './carry-gear'
 import { createWorldEffects } from '../world-effects'
-import { speedLoaderOf } from './sidearm-cylinder'
+import { cartridgeDrawnOf, speedLoaderOf } from './sidearm-cylinder'
 import { createFirearmInHand } from './firearm-in-hand'
 import type { FirearmInHand, SupportGrip } from './firearm-in-hand'
+import { createMeleeInHand } from './melee-in-hand'
+import type { MeleeInHand } from './melee-in-hand'
+import type { ItemModels } from '../item-models'
 
 type Side = 'R' | 'L'
 export type PouchPlace = 'waist' | 'front' | 'thigh' | 'chest' | 'side'
@@ -46,6 +50,8 @@ export interface BodyGun {
   readonly works: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
+  /** The bandoliers of shells on the chest of a long gun's bearer. */
+  readonly bandolier?: { readonly socket: string; readonly root: THREE_NS.Object3D }
   /** Where its light, its suppressor and the like are kept; null for a gun that takes none. */
   readonly kit: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   dispose(): void
@@ -58,6 +64,10 @@ export interface BodyGun {
 export interface BodyGuns {
   create(request: BodyGunRequest): BodyGun | null
   show(gun: BodyGun | null, /** The other hand's, one of a pair. */ off?: boolean): void
+  /** A hand weapon on the body (`createMeleeInHand`), the one the player shows until it is disposed; null: the id is none. */
+  wield(request: { readonly THREE: typeof THREE_NS; readonly weapon: string; readonly side: Side }): { readonly tool: MeleeInHand; dispose(): void } | null
+  /** The hand weapon the player's body shows now. */
+  readonly wielded: MeleeInHand | null
   readonly shown: BodyGun | null
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
@@ -84,7 +94,7 @@ const takenBy = (weapon: string): readonly AttachmentDef[] => {
   return def ? ATTACHMENTS.filter((part) => canFit(def, part, [], { caliber, catalogue: CATALOGUE }).ok) : []
 }
 
-export const createBodyGuns = (): BodyGuns => {
+export const createBodyGuns = ({ items }: { /** The item models that draw a hand weapon (`itemModels` of game-items-three). */ readonly items?: ItemModels } = {}): BodyGuns => {
   const caliberOf = (weapon: string) => {
     const def = WEAPONS.find(({ id }) => id === weapon)
     return def?.action.kind === 'firearm' ? CALIBERS.find(({ id }) => id === (def.action as { readonly caliber: string }).caliber) : undefined
@@ -93,6 +103,7 @@ export const createBodyGuns = (): BodyGuns => {
   let lent: Parameters<BodyGuns['lend']>[0] = null
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
+  let wielded: MeleeInHand | null = null
   return {
     create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
@@ -100,9 +111,12 @@ export const createBodyGuns = (): BodyGuns => {
       const { family, mag, slide } = model.parts
       const other: Side = side === 'R' ? 'L' : 'R'
       const loader = family === 'revolver' ? speedLoaderOf(THREE, model, weapon) : null
-      const works = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
-      const holster = works ? buildPistolHolster(THREE, weapon, side, place) : undefined
-      const pouch = loader ? buildLoaderPouch(THREE, loader) : works ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
+      const cartridge = cartridgeDrawnOf(weapon)
+      const carrier = longGunOf(weapon) && cartridge ? buildShellCarrier(THREE, cartridge, side) : undefined
+      const sidearm = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
+      const works = sidearm || carrier !== undefined
+      const holster = sidearm ? buildPistolHolster(THREE, weapon, side, place) : undefined
+      const pouch = loader ? buildLoaderPouch(THREE, loader) : sidearm ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
       const magazines = (pouch?.homes ?? []).map((home) => {
         const spare = (loader?.group ?? mag!).clone()
         spare.position.copy(home.position)
@@ -110,7 +124,7 @@ export const createBodyGuns = (): BodyGuns => {
         pouch!.root.add(spare)
         return spare
       })
-      const taken = works ? takenBy(weapon) : []
+      const taken = sidearm ? takenBy(weapon) : []
       const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
       const kitSocket = `kit${other}`
       // on the ankle it is on the inner side of the other leg: that one is ahead when the body kneels for it
@@ -128,11 +142,12 @@ export const createBodyGuns = (): BodyGuns => {
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
         loose: () => lent?.loose ?? null,
+        ...(carrier ? { carrier: { socket: pouchSocket, homes: carrier.homes, shells: carrier.shells, order: carrier.order, bandolier: carrier.bandolier.socket } } : {}),
         sound: (id, { lead, speed }) => {
           const audio = lent?.audio()
           const surface = lent?.surface()
           const landed = { ...(surface ? { surface } : {}), ...(speed === undefined ? {} : { speed }) }
-          if (id === 'casing_lands') audio?.casing({ caseType: 'pistol', ...landed })
+          if (id === 'casing_lands') audio?.casing({ caseType: caliberOf(weapon)?.caseType ?? 'pistol', ...landed })
           else if (id === 'magazine_lands') audio?.thud(landed)
           else audio?.cue(id, profile, lead)
         },
@@ -146,12 +161,14 @@ export const createBodyGuns = (): BodyGuns => {
         tool,
         works,
         holster: holster ? { socket: holsterSocket, root: holster.root } : null,
-        pouch: pouch ? { socket: pouchSocket, root: pouch.root } : null,
+        pouch: pouch ? { socket: pouchSocket, root: pouch.root } : carrier ? { socket: pouchSocket, root: carrier.root } : null,
         kit: kit ? { socket: kitSocket, root: kit.root } : null,
+        ...(carrier ? { bandolier: carrier.bandolier } : {}),
         dispose() {
           tool.dispose()
           holster?.dispose()
           pouch?.dispose()
+          carrier?.dispose()
           kit?.dispose()
         },
       }
@@ -167,6 +184,22 @@ export const createBodyGuns = (): BodyGuns => {
     show(gun, off = false) {
       if (off) shownOff = gun
       else shown = gun
+    },
+    wield({ THREE, weapon, side }) {
+      const def = WEAPONS.find(({ id }) => id === weapon)
+      if (def?.action.kind !== 'melee' || !meleeFamilyOf(weapon)) return null
+      const tool = createMeleeInHand({ THREE, def, side, hands: 1, ...(items ? { items } : {}) })
+      wielded = tool
+      return {
+        tool,
+        dispose() {
+          if (wielded === tool) wielded = null
+          tool.dispose()
+        },
+      }
+    },
+    get wielded() {
+      return wielded
     },
     get shownOff() {
       return shownOff

@@ -64,8 +64,17 @@ export interface HeldTool {
   readonly led?: { readonly angles: ArrayLike<number>; readonly share: number } | null
   /** The same as `led` for the support arm. */
   readonly ledSupport?: { readonly angles: ArrayLike<number>; readonly share: number } | null
+  /** A shouldered gun: where the working eye goes for the cheek to lie on its comb (the frames' space) and how far the neck takes it there, 0..1; read after `place`. */
+  readonly cheek?: { readonly point: readonly [number, number, number]; /** The way of the barrel (unit): where the face looks. */ readonly way: readonly [number, number, number]; readonly share: number } | null
+  /**
+   * Seen from the body's own eyes: once the head lies on the comb (`cheek`), the middle of the eyes having moved by `moved`, the tool goes the little that is left to put its sights on the line of the view.
+   * Answers how far it went (the frames' space), for the hands to go along; null when it stays.
+   */
+  sighted?(moved: readonly [number, number, number]): readonly [number, number, number] | null
   /** How far the working shoulder rises for the hand to reach the body's side, 0..1. */
   readonly shrug?: number
+  /** How far the shoulder of the support hand goes forward with its reach, 0..1 of the most. */
+  readonly reaching?: number
   readonly hafts: { readonly working: HeldHaft; readonly support: HeldHaft | null }
   /**
    * A tool placed on the body rather than hung on the hand (a gun at the aim, its stock in the shoulder): where the last `place` put the model, in the frames' space (the body's). The rig
@@ -85,6 +94,8 @@ export interface HeldTool {
   place(body: HoldFrame, other: HoldFrame | null, motion: object | null, share: number): HandTargets
   /** Where the working arm falls short of its grip the tool goes with the hand; else it stays where it was placed and the hand is off it (a stock at the shoulder). */
   readonly goesWithHand?: boolean
+  /** Put away in its holster or on its sling, out of the hands (a gun): a body that falls keeps it there (`HeldRig.slack`). */
+  readonly holstered?: boolean
   /**
    * After the arms are solved: what takes the support hand from where it was asked for to where its arm left it (the body's frame). What the tool keeps in that hand (a magazine on its
    * way) goes with it instead of floating where the hand should have been.

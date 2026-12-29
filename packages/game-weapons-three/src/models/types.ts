@@ -1,3 +1,4 @@
+import type { MountKind } from '@adatechnology/game-weapons'
 import type * as THREE_NS from 'three'
 import type { PortSide } from './eject-port'
 import type { Coat } from './finishes'
@@ -33,6 +34,8 @@ export interface ModelOptions {
   /** Rifle layout. */
   stock?: string
   stockLen?: number
+  /** How far the butt of a `wood` stock drops under the usual one, metres (the drop at the heel that puts the butt in the shoulder with the eye on the sights). */
+  stockDrop?: number
   hg?: string
   hgFrac?: number
   hR?: number
@@ -211,6 +214,10 @@ export interface ModelParts {
   roundRest?: number
   makeRound?: () => THREE_NS.Object3D
   gauge?: THREE_NS.Object3D
+  /** The barrel and what goes along it (the tube under it, the front sight, the heat shield), for a barrel swap to draw again at another length. */
+  barrelRun?: SwappableBarrel
+  /** Places of its own for some accessories, where the general frames are not the real place (a pump gun's forend light and its tube clamp). */
+  places?: Partial<Record<MountKind, ModelPlace>>
   /** Where the accessories go (see `ModelFrames`). */
   frames?: ModelFrames
   /** The meshes of the stock the builder drew, in the order it drew them: `rigStock` moves them into one pivot. */
@@ -269,4 +276,23 @@ export interface WeaponModel {
   readonly root: THREE_NS.Group
   readonly inner: THREE_NS.Group
   readonly parts: ModelParts
+}
+
+/** What a builder drew that depends on how long the barrel is. */
+export interface SwappableBarrel {
+  /** The barrel's length as built, in the units of `inner` (the data's metres). */
+  readonly length: number
+  /** The pieces a swap hides. */
+  readonly meshes: readonly THREE_NS.Object3D[]
+  /** The same pieces into `parent`, with a barrel `length` long and its muzzle open; answers the front sight blocks it drew (`ModelParts.sights`). */
+  draw(parent: THREE_NS.Group, length: number): readonly THREE_NS.Object3D[]
+}
+
+/** A place a builder declares for a mount, in the units of `inner`. */
+export interface ModelPlace {
+  readonly position: readonly [number, number, number]
+  /** It hangs from the pump and goes back and forth with it. */
+  readonly on?: 'pump'
+  /** A clamp round a tube of this radius, whose axis is at z = 0: `position` is then the rear end of the accessory, and a band is drawn round the tube. */
+  readonly clamp?: { readonly radius: number }
 }

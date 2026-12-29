@@ -25,11 +25,14 @@ export function buildStock(context: RifleContext, magazineX: number): void {
     swivel(kit, group, x1 + (L - x1) * 0.45, -hR / 2 - 0.03)
     if (o.bands) for (const fraction of [0.35, 0.75]) cylinderX(group, 0.024, 0.008, M.metal, x1 + (L - x1) * fraction * (o.fore || 0.62), -0.004, 0, 16)
   } else if (o.stock === 'fixed' || o.stock === 'wood') {
-    box(group, S, 0.05, 0.03, furn, S / 2, -0.008, 0, 0.05)
-    box(group, 0.03, 0.13, 0.036, furn, 0.022, -0.035, 0)
-    buttpad(kit, group, 0.004, -0.035, 0.13, 0.036)
-    if (o.stock === 'wood') box(group, S * 0.6, 0.03, 0.028, furn, S * 0.55, -0.045, 0, 0.2)
-    swivel(kit, group, 0.08, -0.09)
+    // a dropped butt: the comb slopes down from the receiver to it
+    const drop = o.stockDrop ?? 0
+    const slope = Math.atan2(drop, S)
+    box(group, Math.hypot(S, drop), 0.05, 0.03, furn, S / 2, -0.008 - drop / 2, 0, 0.05 + slope)
+    box(group, 0.03, 0.13, 0.036, furn, 0.022, -0.035 - drop, 0)
+    buttpad(kit, group, 0.004, -0.035 - drop, 0.13, 0.036)
+    if (o.stock === 'wood') box(group, S * 0.6, 0.03, 0.028, furn, S * 0.55, -0.045 - drop * 0.45, 0, 0.2 + slope)
+    swivel(kit, group, 0.08, -0.09 - drop)
   } else if (o.stock === 'skeleton') {
     box(group, S, 0.014, 0.026, furn, S / 2, 0.012, 0, 0.03)
     box(group, S, 0.014, 0.026, furn, S / 2, -0.05, 0, -0.08)

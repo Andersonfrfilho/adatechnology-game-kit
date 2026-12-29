@@ -1,5 +1,8 @@
 import { skeleton } from '@adatechnology/game-characters'
 
+/** The pieces of the four limbs. */
+export const TORN_SIZE = 14
+
 /**
  * The agents as a struct of arrays (G 66717 `Z`, ZMAX 6000): one typed array per field, the same types as the game so the floats round the same way.
  * The names are the game's in English; `armHp` and `legHp` hold two values per agent (left, right).
@@ -28,7 +31,9 @@ export const createStore = (capacity: number) => {
     headHp: f32(),
     armHp: new Float32Array(capacity * 2),
     legHp: new Float32Array(capacity * 2),
-    missing: new Uint16Array(capacity),
+    /** Flesh torn away from each piece of each limb and, last, from each side of the chest (`limb-damage.ts`, `TORN_SIZE` numbers per agent): the piece is off at its own limit. */
+    torn: new Float32Array(capacity * TORN_SIZE),
+    missing: new Uint32Array(capacity),
     helmet: u8(),
     state: u8(),
     stateTimer: f32(),
@@ -51,6 +56,15 @@ export const createStore = (capacity: number) => {
     abilityTimer: f32(),
     eaten: u8(),
     stuck: f32(),
+    /** Seconds it has been going over a low wall (0: it is not), the wall's height and its middle. */
+    over: f32(),
+    overHeight: f32(),
+    /** The way it goes over (`skeleton.OVER_WALL_WAYS`): 0 by itself, 1 pushed by the ones behind. */
+    overWay: u8(),
+    /** Seconds it has been throwing itself at its prey (`skeleton.UNDEAD_LUNGE`; 0: it is not). */
+    lunge: f32(),
+    overX: f32(),
+    overZ: f32(),
     stepCell: new Int32Array(capacity),
     burn: f32(),
     hunts: new Int8Array(capacity),
@@ -64,6 +78,10 @@ export const createStore = (capacity: number) => {
     lod: u8(),
     variant: u8(),
     attackPose: u8(),
+    /** The hand committed to a prepared reach (0 left, 1 right, 2 jaw only). */
+    strikeArm: u8(),
+    /** Hand holding the target (0 left, 1 right, 2 other move); 2 is the no-hand sentinel. */
+    grabArm: u8(),
     arms: f32(),
     stepDir: new Int32Array(capacity),
     // physics (CrowdOptions.physics): they exist with it off, so the store keeps its shape; the game replays never read them
@@ -82,8 +100,12 @@ export const createStore = (capacity: number) => {
     fallCause: u8(),
     /** The side it went down to (`FALL_SIDE`), chosen by its motion the moment it left its feet; kept until the next fall. */
     fallSide: u8(),
+    /** The way it gets up, or got up last: 0 the first of its kind's, n the n-th of `others` (`CrowdBalanceTraits.rise`). */
+    riseWay: u8(),
     /** 1 for a body on the ground that came down from a flight: it lay from the landing, it did not fall from its feet. */
     landed: u8(),
+    /** 1 while it rolls on from a hard fall (`CrowdBalanceTraits.rolls`), 2 while it is hurled onto its back: `balanceTimer` is then the second of that way (`rollOf`). */
+    rolling: u8(),
     identity: new Uint32Array(capacity),
     stability: f32(),
     tripFactor: f32(),
@@ -116,12 +138,12 @@ export const createStore = (capacity: number) => {
   }
 }
 export type CrowdStore = ReturnType<typeof createStore>
-type Arrays = Omit<CrowdStore, 'n' | 'capacity' | 'armHp' | 'legHp' | 'flinch'>
+type Arrays = Omit<CrowdStore, 'n' | 'capacity' | 'armHp' | 'legHp' | 'torn' | 'flinch'>
 /** The one-per-agent fields (G 66733 `FIELDS`): what a removal copies from the last agent. */
 export const AGENT_FIELDS = [
   'x', 'z', 'vx', 'vz', 'yaw', 'phase', 'type', 'age', 'outfit', 'height', 'build', 'chaseSpeed', 'wanderSpeed', 'hp', 'hpMax', 'headHp', 'missing', 'helmet', 'state', 'stateTimer', 'lost', 'attackTimer',
-  'band', 'next', 'wx', 'wz', 'crawl', 'limp', 'color', 'skin', 'alertIn', 'cooldown', 'y', 'floor', 'floorLocked', 'vy', 'abilityTimer', 'eaten', 'stuck', 'stepCell', 'burn', 'hunts', 'named', 'dvx', 'dvz',
-  'steering', 'renderYaw', 'renderSpeed', 'pause', 'lod', 'variant', 'attackPose', 'arms', 'stepDir',
-  'pushX', 'pushZ', 'mass', 'pressure', 'field', 'fieldPrev', 'aimX', 'aimZ', 'directShove', 'blastStep', 'balance', 'balanceTimer', 'fallCause', 'fallSide', 'landed', 'identity', 'stability', 'tripFactor', 'driveFactor', 'reaction',
+  'band', 'next', 'wx', 'wz', 'crawl', 'limp', 'color', 'skin', 'alertIn', 'cooldown', 'y', 'floor', 'floorLocked', 'vy', 'abilityTimer', 'eaten', 'stuck', 'over', 'overHeight', 'overWay', 'lunge', 'overX', 'overZ', 'stepCell', 'burn', 'hunts', 'named', 'dvx', 'dvz',
+  'steering', 'renderYaw', 'renderSpeed', 'pause', 'lod', 'variant', 'attackPose', 'strikeArm', 'grabArm', 'arms', 'stepDir',
+  'pushX', 'pushZ', 'mass', 'pressure', 'field', 'fieldPrev', 'aimX', 'aimZ', 'directShove', 'blastStep', 'balance', 'balanceTimer', 'fallCause', 'fallSide', 'riseWay', 'landed', 'rolling', 'identity', 'stability', 'tripFactor', 'driveFactor', 'reaction',
   'cadenceFactor', 'aggression', 'idle', 'gaitStyle', 'wounds', 'leanX', 'leanZ', 'shoveX', 'shoveZ', 'thrown', 'hitLeft', 'hitShock', 'hitX', 'hitZ', 'hitSide', 'prevX', 'prevZ', 'prevY',
 ] as const satisfies readonly (keyof Arrays)[]

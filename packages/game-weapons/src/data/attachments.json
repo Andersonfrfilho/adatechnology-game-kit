@@ -691,7 +691,8 @@
     ],
     "interfaces": [
       "picatinny",
-      "mlok"
+      "mlok",
+      "forend_light"
     ],
     "mass": 0.12,
     "install": "field",
@@ -872,6 +873,9 @@
     ],
     "mass": -0.4,
     "install": "bench",
+    "barrel": {
+      "length": 0.318
+    },
     "model": "sawn_off_barrel",
     "sources": [
       "arsenal",
@@ -907,6 +911,9 @@
     ],
     "mass": 0.4,
     "install": "bench",
+    "barrel": {
+      "length": 0.711
+    },
     "model": "long_barrel",
     "sources": [
       "arsenal",

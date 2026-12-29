@@ -4,7 +4,7 @@ import type { DestructibleImpl, EffectSink, Vec3 } from '@adatechnology/game-con
 import { createMannequinDestructible } from '../mannequin/destructible'
 import type { MannequinStruck } from '../mannequin/destructible'
 import { animationsFor, askGroundKeys, createPlayerMannequin, solveHere } from '../runtime/player-mannequin'
-import type { PlayerMannequinBody } from '../runtime/player-mannequin'
+import type { PlayerLook, PlayerMannequinBody } from '../runtime/player-mannequin'
 import type { CrowdSolve } from '../mannequin-gpu'
 import type { THREE_NS, Three } from '../three'
 import type { MannequinAvatar } from '../avatar/mannequin-avatar'
@@ -78,11 +78,17 @@ export type MannequinTarget = {
   readonly health: number
   /** The speed its feet are moved at, m/s: whoever moves its root says so before `update`. */
   pace: number
+  /** It runs instead of walking, at that speed. */
+  running: boolean
+  /** It goes, or stands, bent at the knees. */
+  crouch: boolean
   /** A push flat on its front (a shield), newton-seconds along `direction` (world): it catches itself in steps that way, more and longer for a harder one. */
   shoved(direction: Vec3, impulse: number): void
   /** Metres from `from` along `direction` (world, level) to the first of it within `half` to either side as it is drawn now; Infinity: none of it. */
   aheadOf(from: { readonly x: number; readonly z: number }, direction: { readonly x: number; readonly z: number }, half: number): number
   /** A blunt blow (the butt of a pistol) on a region of it (`pure.AIM_REGIONS`): it answers there, is hurt by where it lands, and goes down when it has had enough. `onFace`: a head hit from ahead. `at`: the point struck (world), which is marked: a bruise, and over the skull the skin split and bleeding. */
+  /** The body as it is drawn now, for a blow that goes to a region of it. */
+  aimBody(): pure.AimBody
   struck(blow: { readonly direction: Vec3; readonly energy: number; readonly region: pure.AimRegion; readonly onFace: boolean; readonly at?: Vec3 }): void
   /** Resolves once its organs are read and the falls it may need are made: a round before that does not fell it. */
   readonly ready: Promise<void>
@@ -98,6 +104,8 @@ export const createMannequinTarget = (options: {
   readonly id: string
   readonly name: string
   readonly body: PlayerMannequinBody
+  /** Its colours and clothes. Absent: the plain test body. */
+  readonly look?: PlayerLook
   readonly at: Vec3
   /** The way it faces (`rotation.y`; 0: +z). */
   readonly yaw?: number
@@ -113,7 +121,7 @@ export const createMannequinTarget = (options: {
 }): MannequinTarget => {
   const { THREE, effects, blood } = options
   const solve = options.solve ?? solveHere
-  const avatar = createPlayerMannequin({ THREE, body: options.body, solve })
+  const avatar = createPlayerMannequin({ THREE, body: options.body, ...options.look, solve })
   const { skeleton, mannequin } = avatar
   avatar.root.position.set(...options.at)
   avatar.root.rotation.y = options.yaw ?? 0
@@ -185,7 +193,7 @@ export const createMannequinTarget = (options: {
   let held = 0
   const pelvis = skeleton.index.get('pelvis')! * 3 + 1
   let health = 1
-  const walk = { ...STILL, speed: 0 }
+  const walk = { ...STILL, speed: 0, running: false, crouch: false, pitch: 0 }
   /** What the organs hit so far cost it each second. */
   let losing = 0
   /** The way of the round it is bleeding from: it falls along it. */
@@ -375,6 +383,18 @@ export const createMannequinTarget = (options: {
     set pace(speed) {
       walk.speed = speed
     },
+    get running() {
+      return walk.running
+    },
+    set running(on) {
+      walk.running = on
+    },
+    get crouch() {
+      return walk.crouch
+    },
+    set crouch(on) {
+      walk.crouch = on
+    },
     shoved(direction, impulse) {
       // on its way back already, it gives no more
       if (down || pushed) return
@@ -398,6 +418,10 @@ export const createMannequinTarget = (options: {
         if (Math.abs(dx * direction.z - dz * direction.x) < half) first = Math.min(first, dx * direction.x + dz * direction.z - ahead)
       }
       return first
+    },
+    aimBody() {
+      const { position, rotation } = avatar.root
+      return { skeleton: avatar.skeleton, posed: avatar.drawn, frame: { x: position.x, y: position.y, z: position.z, yaw: rotation.y } }
     },
     struck({ direction, energy, region, onFace, at }) {
       if (down) return

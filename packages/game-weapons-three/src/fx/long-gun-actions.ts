@@ -1,0 +1,411 @@
+import type * as THREE_NS from 'three'
+
+import { PUMP_CYCLE } from '../animation/cycle-clips'
+import { PUMP_TRAVEL } from '../animation/context'
+import type { WeaponModel } from '../models'
+import { buildRound } from '../models/cartridge'
+import type { CartridgeShape } from '../models/cartridge'
+import { modelKit } from '../models/kit'
+import { LONG_GUN_KICK } from './long-gun-stance'
+import type { ShellHome } from './shell-carrier'
+import type { LooseWorld } from './falling'
+import type { OnSidearmSound } from './sidearm-sound'
+import type { FlankRoute } from './sidearm-actions'
+import { createThrownRound } from './sidearm-slide'
+import type { CartridgeDims } from '@adatechnology/game-weapons'
+
+/**
+ * What the hands do with a pump gun fed by a tube: the forend racked after each shot (the bolt with it, the case out of the open port), the rounds put in one at a time from the belt,
+ * the forend worked once after the last round when the gun was run dry (nothing in the chamber; a loaded chamber is left alone). The rule keeps the time of it (`planReload`).
+ */
+type Three = typeof THREE_NS
+export type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+export type LongGunAction = 'reload' | 'reload_empty'
+
+/** The shell in the support hand, rounds drawn at their place in it (the shell's frame: x from the rim to the mouth, -y toward the palm's back). */
+const PALM_UNDER = 0.0278
+/** The fingers across the shell a little toward its mouth, radians: square to it, the wrist runs out of its turn under the port and the shell goes in askew. */
+const SHELL_SLANT = 0.5
+/** The rounds one at a time, as shares of the time of one: the hand down at the belt, the shell taken, at the port, pushed in. */
+const ROUND = { atBelt: 0.38, leaves: 0.5, atPort: 0.8 } as const
+/** How far before the port the shell comes to it, and how far out of the body the hand goes on its way from the belt. */
+const PUSH = 0.05
+const AROUND = 0.12
+/** Lying on the belly: the share of the way between the belt and the port the hand takes to join the arm's own way round the flank, and to leave it. */
+const FLANK_JOINS = 0.25
+/** Lying, the palm comes to a shell on the flank turned this far about it, radians: from outside and above, not from under the hip. */
+const FLANK_TURN = 2.8
+/** The same standing, radians: where the wrist gets nearest to it at every loop of the belt. */
+const BELT_TURN = 1.2
+/** Back from the port to the forend when the reload is over, seconds. */
+const BACK = 0.22
+
+const eased = (from: number, to: number, at: number): number => {
+  const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
+  return k * k * (3 - 2 * k)
+}
+
+export interface LongGunActions {
+  /** The hold of the support hand on a shell, in the shell's frame, and the shell as blocks: the fingers close over it. */
+  readonly holds: { readonly shell: { readonly anchor: { offset: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }; readonly solids: readonly { center: [number, number, number]; half: [number, number, number]; axes: [[number, number, number], [number, number, number], [number, number, number]] }[] } }
+  readonly fingers: { readonly from: string; readonly to: string; readonly share: number } | undefined
+  readonly active: LongGunAction | null
+  /** How far the forend is back now, metres. */
+  readonly travel: number
+  /** The kick now, 0..1, with its sign the way it goes. */
+  readonly kick: number
+  /** How far the gun is turned and lowered for the loading, 0..1. */
+  readonly loading: number
+  start(action: LongGunAction, rounds?: number): boolean
+  /** A round is in (the rule's `feed`): the next one starts. */
+  feed(): void
+  /** The tube of a gun run dry is loaded (the rule's `pump_cycle`): the hand goes back to the forend and chambers a round. */
+  work(): void
+  end(): void
+  fired(rounds: number): void
+  update(dt: number): void
+  /** The body has its last turn of the frame (a long gun stands bladed): what was let go into the world is laid in the gun's space now. */
+  settled(): void
+  /** The support hand's place for the frame (body space), or null while it is on the forend; `forend` where that is now. */
+  support(gun: Frame, sockets: Readonly<Record<string, Frame>>, forend: Frame, /** Lying on the belly: the way of that arm round the flank, 0 at the belt, 1 at the gun. */ route?: FlankRoute): Frame | null
+  /** How far the support arm is on that way, 0..1: what leads its elbow. */
+  readonly flank: number
+  /** Where the hand is with a shell at the port, for a gun that lies at `gun`. */
+  atPort(gun: Frame): THREE_NS.Vector3
+  /** How far down on the belly the body is, 0..1: what is on its chest is between it and the floor, and the shells come from the belt, slid round to the flank. */
+  lain: number
+  /** How many times slower than the gun's own a round goes in, as the body is now (the rule's own pace). */
+  pace: number
+  /** The arm did not bring the hand quite where it was asked: what is in it goes where the hand is. */
+  follow(left: Frame): void
+  /** The forend moved by hand on top of the rest, metres back; `seen`: a round shown in the chamber that far out of it. */
+  hand(back: number, seen: number): void
+  /** A whole round thrown out of the port (racked by hand). */
+  eject(): void
+  dispose(): void
+}
+
+export interface LongGunOptions {
+  readonly THREE: Three
+  readonly model: WeaponModel
+  /** The hand on the grip: the shells are in the other one. */
+  readonly side: 'R' | 'L'
+  readonly cartridge: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }
+  readonly carrier?: { readonly socket: string; readonly homes: readonly ShellHome[]; readonly shells: readonly THREE_NS.Object3D[]; readonly order: readonly number[] }
+  /** Seconds a round takes, from the weapon's timings. */
+  readonly perRound: number
+  readonly sound?: OnSidearmSound
+  readonly loose?: LooseWorld
+}
+
+export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, perRound, sound, loose }: LongGunOptions): LongGunActions => {
+  const { pump, bolt, loadPort } = model.parts
+  if (!pump) throw new Error('createLongGunActions: the model has no forend')
+  const pumpRest = pump.position.x, boltRest = bolt?.position.x ?? 0
+  const at = (mark: THREE_NS.Object3D | undefined): THREE_NS.Vector3 => (mark ? model.root.worldToLocal(mark.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3())
+  const portAt = at(loadPort)
+  const length = cartridge.dims.caseLength / 1000, radius = cartridge.dims.caseDiameter / 2000
+  const thrown = createThrownRound(THREE, model, cartridge, loose)
+  const held = buildRound(modelKit(THREE), cartridge.dims, cartridge.shape).group
+  held.visible = false
+  held.name = 'held-shell'
+  model.root.add(held)
+  /** The fingers point across the shell away from the hand's own side of the body. */
+  const way = side === 'L' ? -1 : 1
+  /** The palm under the middle of the shell, the fingers across it. */
+  const anchor = {
+    offset: new THREE.Vector3(length / 2, -PALM_UNDER, 0),
+    quaternion: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, way), new THREE.Vector3(0, -1, 0), new THREE.Vector3(way, 0, 0))).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), way * SHELL_SLANT)),
+  }
+  const holds = { shell: { anchor, solids: [{ center: [length / 2, 0, 0] as [number, number, number], half: [length / 2, radius, radius] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [[number, number, number], [number, number, number], [number, number, number]] }] } }
+
+  const frame = (): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion } => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
+  const target = frame(), onWay = frame(), rolled = new THREE.Quaternion(), shellAxis = new THREE.Vector3(1, 0, 0), shellAt = frame(), beltHand = frame(), portHand = frame(), from = frame(), actual = frame(), shellAsked = frame()
+  const inverse = new THREE.Quaternion(), v = new THREE.Vector3()
+  const compose = (a: Frame, local: Frame, into: Frame): Frame => {
+    into.position.copy(local.position).applyQuaternion(a.quaternion).add(a.position)
+    into.quaternion.multiplyQuaternions(a.quaternion, local.quaternion)
+    return into
+  }
+  const hand = { position: anchor.offset, quaternion: anchor.quaternion }
+  const between = (a: Frame, b: Frame, share: number, into: Frame): Frame => {
+    into.position.lerpVectors(a.position, b.position, share)
+    into.quaternion.slerpQuaternions(a.quaternion, b.quaternion, share)
+    return into
+  }
+
+  /** Where the gun was when the hands were last placed. */
+  const lastGun = frame()
+  let active: LongGunAction | null = null
+  let time = 0
+  /** The chamber is empty: the forend is still to be worked before this reload is over. */
+  let dry = false
+  /** The stroke going on chambers the first round: there is no case in the gun to throw. */
+  let chambering = false
+  let cycle = -1
+  let shot = -1
+  let back = -1
+  let travel = 0
+  let byHand = 0
+  let loading = 0
+  let share = 0
+  let index = 0
+  let lain = 0
+  let pace = 1
+  let flank = 0
+  let holding = false
+  /** The hand has not been anywhere yet in this round: it starts from where it is, `last` when it is not on the forend. */
+  let started = false
+  let isAway = false
+  const last = frame()
+  const played = new Set<string>()
+  const play = (id: 'pump_back' | 'pump_forward' | 'shell_insert', when: number, now: number, key: string): void => {
+    if (now < when || played.has(key)) return
+    played.add(key)
+    sound?.(id, { lead: 0 })
+  }
+  const forget = (prefix: string): void => {
+    for (const key of played) if (key.startsWith(prefix)) played.delete(key)
+  }
+  /** The shell of the next round: the first left where the hand gets to as the body lies. A carrier emptied is full again. */
+  const choose = (): void => {
+    const { order, homes, shells } = carrier!
+    // lying, the first loop of the belt is round behind the flank: the last the hand goes to
+    const [behind, ...belt] = order.filter((at) => homes[at]!.socket === undefined)
+    const within = lain > 0.5 ? [...belt, behind!] : order
+    const next = within.find((at) => shells[at]!.visible)
+    if (next === undefined) for (const at of within) shells[at]!.visible = true
+    index = next ?? within[0]!
+  }
+  const putBack = (): void => {
+    if (holding) carrier!.shells[index]!.visible = true
+    holding = false
+    held.visible = false
+  }
+  const takeHeld = (): void => {
+    if (holding) return
+    carrier!.shells[index]!.visible = false
+    holding = true
+  }
+
+  const leaveOff = (): void => {
+    if (!active) return
+    active = null
+    putBack()
+    back = 0
+    from.position.copy(last.position)
+    from.quaternion.copy(last.quaternion)
+  }
+  /** The stroke that chambers a round, once the hand is back on the forend. */
+  const chamber = (): void => {
+    if (!dry) return
+    dry = false
+    leaveOff()
+    chambering = true
+    cycle = -BACK
+    forget('cycle')
+  }
+
+  return {
+    holds,
+    get fingers() {
+      return share > 0 ? { from: 'grip', to: 'shell', share } : undefined
+    },
+    get active() {
+      return active
+    },
+    get travel() {
+      return travel + byHand
+    },
+    get kick() {
+      if (shot < 0) return 0
+      const k = shot / LONG_GUN_KICK.peak
+      return k * Math.exp(1 - k)
+    },
+    get loading() {
+      return loading
+    },
+    start(action) {
+      if (active || !carrier) return false
+      active = action
+      dry = action === 'reload_empty'
+      time = 0
+      isAway = back >= 0
+      back = -1
+      started = false
+      played.clear()
+      return true
+    },
+    feed() {
+      if (!active) return
+      // the round that was in the hand is in the gun
+      holding = false
+      held.visible = false
+      time = 0
+      isAway = true
+      started = false
+      forget('in')
+    },
+    work: chamber,
+    end() {
+      // cut short before the pump (the trigger, another gun): an empty chamber is still to be fed
+      if (dry) chamber()
+      else leaveOff()
+    },
+    hand(back, seen) {
+      byHand = back
+      pump.position.x = pumpRest - travel - byHand
+      if (bolt) bolt.position.x = boltRest - travel - byHand
+      thrown.seat(seen)
+    },
+    eject() {
+      thrown.leave('round', lastGun.position, lastGun.quaternion)
+    },
+    fired(rounds) {
+      if (rounds <= 0) return
+      shot = 0
+      cycle = 0
+      dry = false
+      chambering = false
+      forget('cycle')
+    },
+    update(dt) {
+      if (shot >= 0) shot = shot > 1 ? -1 : shot + dt
+      travel = 0
+      // negative: the hand is still on its way back to the forend
+      if (cycle > -1) {
+        const before = cycle
+        cycle += dt
+        const { back: goes, forward, stroke, eject: ejects, seconds } = PUMP_CYCLE
+        travel = -PUMP_TRAVEL * (eased(goes, goes + stroke, cycle) - eased(forward, forward + stroke, cycle))
+        play('pump_back', goes, cycle, 'cycle:back')
+        play('pump_forward', forward, cycle, 'cycle:forward')
+        if (!chambering && before < ejects && cycle >= ejects) thrown.leave('casing', lastGun.position, lastGun.quaternion)
+        if (cycle >= seconds) {
+          cycle = -1
+          chambering = false
+        }
+      }
+      if (active) {
+        time += dt
+        play('shell_insert', perRound * pace * ROUND.atPort, time, 'in')
+      } else if (back >= 0) {
+        back += dt
+        if (back >= BACK) back = -1
+      }
+      pump.position.x = pumpRest - travel - byHand
+      if (bolt) bolt.position.x = boltRest - travel - byHand
+      // toward the work: up quickly, back as the hand goes back
+      const wants = active ? 1 : 0
+      loading = Math.min(1, Math.max(0, loading + ((wants - loading > 0 ? 1 : -1) * dt) / 0.25))
+      const landing = thrown.update(dt)
+      if (landing > 0) sound?.('casing_lands', { lead: 0, speed: landing })
+    },
+    settled() {
+      inverse.copy(lastGun.quaternion).invert()
+      thrown.lay({ position: v.copy(lastGun.position).negate().applyQuaternion(inverse).clone(), quaternion: inverse })
+    },
+    support(gun, sockets, forend, route) {
+      lastGun.position.copy(gun.position)
+      lastGun.quaternion.copy(gun.quaternion)
+      inverse.copy(gun.quaternion).invert()
+      held.visible = false
+      share = flank = 0
+      if (!active) {
+        if (back < 0) return null
+        between(from, forend, eased(0, BACK, back), target)
+        share = 1 - eased(0, BACK, back)
+        last.position.copy(target.position)
+        last.quaternion.copy(target.quaternion)
+        return target
+      }
+      if (!started) {
+        started = true
+        choose()
+        from.position.copy(isAway ? last.position : forend.position)
+        from.quaternion.copy(isAway ? last.quaternion : forend.quaternion)
+      }
+      const home = carrier!.homes[index]!
+      const belt = sockets[home.socket ?? carrier!.socket]!
+      compose(belt, home, shellAt)
+      // a shell turned in its loop looks the same
+      if (home.socket === undefined) {
+        const turned = BELT_TURN + (FLANK_TURN - BELT_TURN) * lain
+        shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? turned - Math.PI : -turned))
+      }
+      compose(shellAt, hand, beltHand)
+      const inPort = (push: number): Frame => {
+        // the shell along the barrel, into the port under the receiver
+        shellAt.position.set(portAt.x - length / 2 - PUSH * (1 - push), portAt.y - radius - 0.004 + radius * 2 * eased(0.6, 1, push), portAt.z)
+        shellAt.quaternion.identity()
+        shellAt.position.applyQuaternion(gun.quaternion).add(gun.position)
+        shellAt.quaternion.premultiply(gun.quaternion)
+        return compose(shellAt, hand, portHand)
+      }
+      const seconds = perRound * pace
+      const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort
+      /** How far from the belt the hand is, 1 at the gun. */
+      let along = 0
+      if (time < leaves) {
+        // it leaves the loop once the fingers have closed on it, not as the hand arrives
+        if (time >= (atBelt + leaves) / 2) takeHeld()
+        between(from, beltHand, eased(0, atBelt, time), target)
+        share = eased(0, atBelt, time)
+        along = 1 - share
+      } else {
+        takeHeld()
+        const go = eased(leaves, arrives, time)
+        between(beltHand, inPort(eased(arrives, seconds, time)), go, target)
+        target.position.addScaledVector(v.set(0, 0, 1).applyQuaternion(belt.quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
+        share = 1
+        along = go
+      }
+      if (route && lain > 0) {
+        flank = lain * eased(0, FLANK_JOINS, along) * eased(0, FLANK_JOINS, 1 - along)
+        if (flank > 0) {
+          onWay.position.copy(target.position)
+          onWay.quaternion.copy(target.quaternion)
+          between(onWay, route(along), flank, target)
+        }
+      }
+      last.position.copy(target.position)
+      last.quaternion.copy(target.quaternion)
+      held.visible = holding
+      return target
+    },
+    get flank() {
+      return flank
+    },
+    get lain() {
+      return lain
+    },
+    set lain(on) {
+      lain = on
+    },
+    get pace() {
+      return pace
+    },
+    set pace(times) {
+      pace = times
+    },
+    atPort(gun) {
+      v.set(portAt.x - PUSH, portAt.y - radius - 0.004, portAt.z)
+      v.y += anchor.offset.y
+      return v.applyQuaternion(gun.quaternion).add(gun.position)
+    },
+    follow(left) {
+      if (!holding) return
+      // the shell goes where the hand got to: `left` carries what was asked of the hand to where its arm left it
+      shellAsked.quaternion.copy(target.quaternion).multiply(inverse.copy(anchor.quaternion).invert())
+      shellAsked.position.copy(target.position).sub(v.copy(anchor.offset).applyQuaternion(shellAsked.quaternion))
+      compose(left, shellAsked, actual)
+      inverse.copy(lastGun.quaternion).invert()
+      held.position.copy(actual.position).sub(lastGun.position).applyQuaternion(inverse)
+      held.quaternion.multiplyQuaternions(inverse, actual.quaternion)
+    },
+    dispose() {
+      thrown.dispose()
+      held.removeFromParent()
+    },
+  }
+}

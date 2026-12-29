@@ -39,6 +39,10 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Williams, R. *The Animator's Survival Kit*; Thomas, F.; Johnston, O. *The Illusion of Life*: peso, antecipação, arco e tempo do movimento.
 - Repositórios e dados: OpenSim (`github.com/opensim-org/opensim-core`, modelos musculoesqueléticos); CMU Graphics Lab Motion Capture Database
   (`mocap.cs.cmu.edu`, captura real para comparar trajetórias).
+- **Espingarda no ombro:** bochecha na crista da coronha com o olho na linha de mira, coronha no encaixe do ombro, cotovelo de apoio dobrado e
+  recolhido sob a arma, mão perto do meio da telha: NRA Family, "3 Shotgunning Tips for Beginners: Body Position"; Shooting Illustrated, "Shotgun
+  Shooting: Why Is the Cheekweld Important?" (2020); Ammunition To Go, "Correct Way to Shoulder a Shotgun". Nenhuma dá ângulo do cotovelo: os 35 graus
+  mínimos de `long-gun-hands.test.ts` são escolha do kit.
 
 ## Monstros, infectados, multidão e bichos (`revisor-monstros`)
 

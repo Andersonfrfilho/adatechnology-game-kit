@@ -1,0 +1,243 @@
+import type { LongGunDef } from '@adatechnology/game-weapons'
+
+import { PUMP_CYCLE } from '../animation/cycle-clips'
+import type { OnSidearmSound } from './sidearm-sound'
+import { LONG_GUN_CLEAR, LONG_GUN_CLEARS, LONG_GUN_POSES, LONG_GUN_SEATS_LATE, LONG_GUN_WHIP_CLEAR } from './long-gun-stance'
+import type { LongGunPose } from './long-gun-stance'
+
+/**
+ * What the hands do with a long gun besides firing and loading it: look it over, see whether it is loaded, work the forend by hand, set the safety and strike with the butt. All of it read from the
+ * gun's contract (`LongGunDef`). The gun leaves the shoulder by the pose (`LONG_GUN_POSES`), with both hands on it; this module keeps the time of each and says where everything is.
+ */
+export type LongGunGesture = 'inspect' | 'check' | 'rack' | 'safety_on' | 'safety_off' | 'whip'
+
+/** The buttons the trigger finger goes to, by the names a digit's levers have (`HandDigit.levers`): the safety, and the release of the action before the trigger guard (it springs back). */
+export type LongGunButton = 'safety' | 'lower'
+
+type Key = { readonly at: number; readonly pose: LongGunPose }
+
+const REST: LongGunPose = { across: 0, up: 0, ahead: 0, yaw: 0, pitch: 0, roll: 0 }
+const KEYS = ['across', 'up', 'ahead', 'yaw', 'pitch', 'roll'] as const
+
+/** The moments of each, seconds. `release`: the finger on the release; `back`/`open`/`shut`/`home`: the forend starting back, back, starting forward, home. */
+export const LONG_GUN_TIMES = {
+  inspect: { seconds: 3.6, first: 0.45, hold: 1.55, second: 2.1, leave: 3.05 },
+  check: { seconds: 2.7, there: 0.45, release: 0.55, back: 0.68, open: 0.98, shut: 1.85, home: 2.1, leave: 2.15 },
+  rack: { seconds: 1.25, there: 0.3, release: 0.3, back: 0.42, open: 0.42 + PUMP_CYCLE.stroke, shut: 0.66, home: 0.66 + PUMP_CYCLE.stroke, leave: 0.85 },
+  safety: { seconds: 0.8, on: 0.28, from: 0.32, to: 0.42, let: 0.5 },
+} as const
+
+/** How much of the gun's own stroke it takes to throw what was in the chamber. */
+const THROWS_AT = 0.85
+/** A gesture given up (the trigger, a reload) goes back to the shoulder in this long, seconds. */
+const GIVES_UP = 0.2
+/** How far through the way home a butt stroke is when it passes where it was drawn: the muzzle comes back the way it went, clear of the head. */
+const WHIP_BACK = 0.5
+/** The trunk in a butt stroke, radians: turned back as the butt is drawn, round and ahead with the blow. */
+const STRIKE_TRUNK = { lean: 0.22, back: 0.18, round: 0.34 } as const
+
+const eased = (from: number, to: number, at: number): number => {
+  const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
+  return k * k * (3 - 2 * k)
+}
+
+export interface LongGunHandling {
+  readonly active: LongGunGesture | null
+  readonly time: number
+  readonly safe: boolean
+  /** The gun's place off the shoulder, this frame. */
+  readonly pose: LongGunPose
+  /** How far it has left the shoulder, 0..1. */
+  readonly away: number
+  /** How far the forend is back by it, as a share of its stroke. */
+  readonly stroke: number
+  /** A round is shown in the chamber, this far out of it as a share of the stroke. */
+  readonly seen: number
+  /** How far the index is off the trigger, 0..1. */
+  readonly clear: number
+  readonly button: { readonly name: LongGunButton | null; readonly reach: number; readonly turned: number }
+  /** How far the blow is on its way to what it meets, 0..1: the butt goes to the point struck by this much. */
+  readonly strike: number
+  /** The `update` the butt landed in. */
+  readonly landed: boolean
+  readonly trunk: { readonly lean: number; readonly turn: number }
+  /** What the port throws this frame: a whole round racked out by hand, once. */
+  readonly throws: boolean
+  start(gesture: LongGunGesture, /** The chamber is empty. */ empty?: boolean): boolean
+  /** Given up: the gun goes back to the shoulder. */
+  stop(): void
+  lay(safe: boolean): void
+  update(dt: number): void
+}
+
+export const createLongGunHandling = (def: LongGunDef, sound?: OnSidearmSound): LongGunHandling => {
+  let active: LongGunGesture | null = null
+  let time = 0
+  let safe = false
+  let empty = false
+  let weight = 1
+  let givenUp = false
+  let landed = false
+  let throws = false
+  const pose = { ...REST }
+  const trunk = { lean: 0, turn: 0 }
+  const button = { name: null as LongGunButton | null, reach: 0, turned: 0 }
+
+  const keysOf = (gesture: LongGunGesture): readonly Key[] => {
+    const P = LONG_GUN_POSES
+    if (gesture === 'inspect') {
+      const T = LONG_GUN_TIMES.inspect
+      const [one, two] = def.inspect.sides
+      return [{ at: 0, pose: REST }, { at: T.first, pose: P[one!] }, { at: T.hold, pose: P[one!] }, { at: T.second, pose: P[two!] }, { at: T.leave, pose: P[two!] }, { at: T.seconds, pose: REST }]
+    }
+    if (gesture === 'check' || gesture === 'rack') {
+      const T = LONG_GUN_TIMES[gesture]
+      return [{ at: 0, pose: REST }, { at: T.there, pose: P[gesture] }, { at: T.leave, pose: P[gesture] }, { at: T.seconds, pose: REST }]
+    }
+    if (gesture === 'whip') {
+      const { raised, lands, off, seconds } = def.butt
+      return [{ at: 0, pose: REST }, { at: raised, pose: P.drawn }, { at: lands, pose: P.struck }, { at: off, pose: P.struck }, { at: off + (seconds - off) * WHIP_BACK, pose: P.drawn }, { at: seconds, pose: REST }]
+    }
+    return []
+  }
+  const endOf = (gesture: LongGunGesture): number => (gesture === 'whip' ? def.butt.seconds : gesture === 'safety_on' || gesture === 'safety_off' ? LONG_GUN_TIMES.safety.seconds : LONG_GUN_TIMES[gesture].seconds)
+  const place = (): void => {
+    for (const key of KEYS) pose[key] = 0
+    if (!active) return
+    const keys = keysOf(active)
+    let next = 1
+    while (next < keys.length - 1 && time > keys[next]!.at) next++
+    const from = keys[next - 1], to = keys[next]
+    if (!from || !to) return
+    const span = to.at - from.at, leaving = from.pose === REST, seating = to.pose === REST
+    const share = active === 'safety_on' || active === 'safety_off' ? 0 : LONG_GUN_CLEARS[active]
+    const { straight, hold } = LONG_GUN_CLEAR
+    const way = active === 'whip' ? LONG_GUN_WHIP_CLEAR : LONG_GUN_CLEAR
+    const late = (share === null ? LONG_GUN_SEATS_LATE : hold) * span
+    // the move and the turn: one and the same where it goes by the way out of the pocket
+    const turned = eased(from.at + ((share === null ? seating : leaving) ? late : 0), to.at - ((share === null ? leaving : seating) ? late : 0), time)
+    const moved = share === null ? eased(from.at + (leaving ? late : 0), to.at - (seating ? late : 0), time) : turned
+    // at the shoulder's end of a leg the gun is off the pocket along a straight line: nothing turns while the butt is in it
+    const off = share === null ? 0 : share * (leaving ? eased(from.at, from.at + straight * span, time) : seating ? 1 - eased(to.at - straight * span, to.at, time) : 0)
+    for (const key of KEYS) {
+      const by = key === 'yaw' || key === 'pitch' || key === 'roll' ? turned : moved
+      const clear = way[key] * off
+      pose[key] = ((leaving ? clear : from.pose[key]) * (1 - by) + (seating ? clear : to.pose[key]) * by) * weight
+    }
+  }
+  /** The forend's share of its stroke in a gesture that moves it. */
+  const strokeAt = (): number => {
+    if (active !== 'check' && active !== 'rack') return 0
+    const T = LONG_GUN_TIMES[active]
+    const far = active === 'check' ? def.check.open : 1
+    return far * (eased(T.back, T.open, time) - eased(T.shut, T.home, time)) * weight
+  }
+  const awayAt = (): number => {
+    if (!active || active === 'safety_on' || active === 'safety_off') return 0
+    const end = endOf(active)
+    return eased(0, 0.3, time) * (1 - eased(end - 0.3, end, time)) * weight
+  }
+  const cue = (at: number, before: number, id: Parameters<OnSidearmSound>[0]): void => {
+    if (before < at && time >= at) sound?.(id, { lead: 0 })
+  }
+
+  return {
+    pose,
+    trunk,
+    button,
+    get active() {
+      return active
+    },
+    get time() {
+      return time
+    },
+    get safe() {
+      return safe
+    },
+    get away() {
+      return awayAt()
+    },
+    get stroke() {
+      return strokeAt()
+    },
+    get seen() {
+      return active === 'check' && !empty ? strokeAt() : 0
+    },
+    get clear() {
+      if (!active || active === 'safety_on' || active === 'safety_off') return 0
+      const end = endOf(active)
+      return eased(0, 0.2, time) * (1 - eased(end - 0.2, end, time)) * weight
+    },
+    get strike() {
+      if (active !== 'whip') return 0
+      const { raised, lands, off, seconds } = def.butt
+      return Math.min(1, Math.max(0, (time - raised) / (lands - raised))) ** 2 * (1 - eased(off, seconds, time)) * weight
+    },
+    get landed() {
+      return landed
+    },
+    get throws() {
+      return throws
+    },
+    start(gesture, isEmpty = false) {
+      if (active) return false
+      if (gesture === 'safety_on' ? safe : gesture === 'safety_off' ? !safe : false) return false
+      active = gesture
+      time = 0
+      weight = 1
+      givenUp = false
+      empty = isEmpty
+      return true
+    },
+    stop() {
+      givenUp = active !== null
+    },
+    lay(next) {
+      safe = next
+    },
+    update(dt) {
+      landed = false
+      throws = false
+      trunk.lean = trunk.turn = 0
+      button.name = null
+      button.reach = button.turned = 0
+      if (!active) return
+      const before = time
+      time += dt
+      if (givenUp) weight = Math.max(0, weight - dt / GIVES_UP)
+      if (active === 'safety_on' || active === 'safety_off') {
+        const T = LONG_GUN_TIMES.safety
+        button.name = 'safety'
+        button.reach = eased(0, T.on, time) * (1 - eased(T.let, T.seconds, time))
+        const gone = eased(T.from, T.to, time)
+        button.turned = active === 'safety_on' ? gone : 1 - gone
+        if (time >= T.to) safe = active === 'safety_on'
+        cue(T.to, before, 'light_click')
+      }
+      if (active === 'check' || active === 'rack') {
+        const T = LONG_GUN_TIMES[active]
+        button.name = 'lower'
+        button.reach = eased(0.1, T.release, time) * (1 - eased(T.back + 0.1, T.back + 0.3, time))
+        button.turned = eased(T.release - 0.05, T.release + 0.05, time)
+        cue(T.back, before, 'pump_back')
+        cue(T.shut, before, 'pump_forward')
+        const at = T.back + (T.open - T.back) * THROWS_AT
+        throws = active === 'rack' && !empty && !givenUp && before < at && time >= at
+      }
+      if (active === 'whip') {
+        const { raised, lands, off, seconds } = def.butt
+        cue(raised, before, 'pistol_swing')
+        landed = !givenUp && before < lands && time >= lands
+        const goes = eased(raised * 0.8, lands + 0.08, time), home = 1 - eased(off + 0.05, seconds * 0.95, time)
+        trunk.lean = STRIKE_TRUNK.lean * goes * home * weight
+        trunk.turn = (-STRIKE_TRUNK.back * eased(0, raised, time) * (1 - goes) + STRIKE_TRUNK.round * goes) * home * weight
+      }
+      place()
+      if (time >= endOf(active) || weight === 0) {
+        active = null
+        time = 0
+        place()
+      }
+    },
+  }
+}

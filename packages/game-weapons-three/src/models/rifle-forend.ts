@@ -7,7 +7,7 @@ import { buildSvdHandguard } from './rifle-svd'
 
 const PI = Math.PI
 
-/** Handguard by kind and the front sight, which the page draws unless a long scope replaces it. */
+/** Handguard by kind. The front sight is `buildFrontSight`'s. */
 export function buildForend(context: RifleContext): void {
   const { kit, group, options: o, furniture: furn, length: L, receiverEnd: x1, receiverHeight: hR, receiverWidth: wR, barrelRadius: r, barrelY: by } = context
   const { M, box } = kit
@@ -46,7 +46,13 @@ export function buildForend(context: RifleContext): void {
       box(group, 0.012, 0.004, wR * 0.5, M.dark, x1 + 0.03, by + r * 2.5 + 0.019, 0)
     }
   }
-  if (hasLongScope) return
+}
+
+/** The front sight, which the page draws unless a long scope replaces it (the G36 and the SVD draw theirs with their handguard); (a barrel swap moves what it drew). */
+export function buildFrontSight(context: RifleContext): void {
+  const { kit, group, options: o, length: L, receiverHeight: hR, receiverWidth: wR, barrelY: by } = context
+  const { M, box } = kit
+  if (o.g36 || o.svd || (o.scope ?? 0) >= 3) return
   const sightX = L - (o.ak ? 0.06 : 0.08)
   if (o.ak) {
     box(group, 0.022, 0.022, wR * 0.6, M.metal, sightX, by + 0.008, 0)

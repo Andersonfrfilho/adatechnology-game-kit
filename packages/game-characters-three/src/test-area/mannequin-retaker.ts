@@ -3,7 +3,7 @@ import { createHeldRig } from '../mannequin/held-tool-rig'
 import type { HeldRig } from '../mannequin/held-tool-rig'
 import type { DisarmRules, DisarmWay, Disarmer } from './mannequin-disarmer'
 import type { GunnerStep, MannequinGunner } from './mannequin-gunner'
-import { createSeizeHold } from './seize-hold'
+import { createSeizeHold, seizedTo } from './seize-hold'
 import type { SeizeHold } from './seize-hold'
 import { ARM, ASIDE, FLIES, GRIPS, LEAVES, OPENS, PULL, REACHES, TAKES, WRESTS, createBringingIn, createStrain, eased } from './wrest'
 
@@ -122,7 +122,7 @@ export const createRetaker = (options: {
       return end()
     }
     model.updateWorldMatrix(true, false)
-    bringing.start(mannequin.root, model, hold!.tool.side, muzzle.x, skeleton.measures.stature)
+    bringing.start(mannequin.root, model, hold!.tool.side, seizedTo(muzzle.x), skeleton.measures.stature)
     disarmer.loses()
     if (!body.wrested(bringing.at, TAKES)) return end()
     options.onChange?.('retaken')
@@ -146,7 +146,7 @@ export const createRetaker = (options: {
       if (v.angleTo(front) > FACES) return 'far'
       // where the body has the gun before the hand that goes for it; its left is (front.z, -front.x)
       gun.model.updateWorldMatrix(true, false)
-      v.set(gun.muzzle.x, gun.muzzle.y, 0).applyMatrix4(gun.model.matrixWorld)
+      v.set(how === 'seize' ? seizedTo(gun.muzzle.x) : gun.muzzle.x, gun.muzzle.y, 0).applyMatrix4(gun.model.matrixWorld)
       const ahead = how === 'seize' ? ARM.seize - 0.05 : ARM.knock - 0.12, aside = how === 'seize' ? (gun.side === 'R' ? ASIDE : -ASIDE) : 0
       v.addScaledVector(front, -ahead)
       v.x -= front.z * aside

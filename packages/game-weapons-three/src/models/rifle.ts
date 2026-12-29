@@ -1,10 +1,9 @@
-import { heatify } from './kit'
 import type { ModelKit } from './kit'
-import { buildBrake } from './attachments/muzzle-brake'
-import { captured, recordFitting } from './capture'
+import { buildBarrel, swappableBarrel } from './rifle-barrel'
+import { captured } from './capture'
 import { rail } from './details'
-import { buildFittings } from './rifle-fittings'
-import { buildForend } from './rifle-forend'
+import { PUMP, TUBE_DROP, TUBE_RADIUS, buildFittings } from './rifle-fittings'
+import { buildForend, buildFrontSight } from './rifle-forend'
 import { buildG36Lower, buildG36Receiver, buildG36Top, fillG36Magazine } from './rifle-g36'
 import { buildGrip, buildMagazine } from './rifle-controls'
 import { buildKalashnikovReceiver } from './rifle-kalashnikov'
@@ -13,7 +12,8 @@ import { buildStock } from './rifle-stock'
 import type { RifleContext } from './rifle-context'
 import type { BuiltModel, ModelFamily, ModelOptions, ModelParts } from './types'
 
-const PI = Math.PI
+/** How far over the receiver's top the screwed-on rail of a sight sits, metres. */
+const RAIL_PROUD = 0.003
 
 /** Receiver by kind (round, AR, plain), the AK and G3 extras, the ejection port, the bolt and its charging handle. */
 function buildReceiver(context: RifleContext): void {
@@ -61,29 +61,21 @@ function buildReceiver(context: RifleContext): void {
   if (o.rail && !o.g36) rail(kit, group, x0 - 0.005, RL + (o.hg === 'rail' ? 0.005 : 0.07), hR / 2 + (o.ar ? 0 : 0.003), 0, wR * 0.68)
 }
 
-/** Barrel with its jacket, gas tube and muzzle device. */
-function buildBarrel(context: RifleContext): void {
-  const { kit, group, parts, options: o, length: L, barrelLength: Bl, receiverEnd: x1, barrelRadius: r, barrelY: by } = context
-  const { M, box, cylinderX } = kit
-  heatify(parts.glow, cylinderX(group, r, Bl, M.metal, L - Bl / 2, by, 0, 16))
-  if (o.jacket) {
-    cylinderX(group, r * 2, (L - x1) * 0.6, M.dark, x1 + (L - x1) * 0.3, by, 0, 16)
-    for (let i = 0; i < 6; i++) cylinderX(group, r * 2.15, 0.004, M.metal, x1 + (L - x1) * (0.05 + i * 0.09), by, 0, 16)
+/** A forend light: how far behind the front of the forend its middle is, and how far over the forend's underside its place is (its body hangs 4 mm under its place: sunk 2 mm in the ribs), metres. */
+const FOREND_LIGHT = { back: 0.047, seat: 0.006 } as const
+
+/**
+ * A pump's forend light under the front of the forend, the clamp on the right of the tube just ahead of it, and, on a receiver with no rail of its own, the sight's rail screwed on top
+ * of it (a little proud: the optic draws the rail there).
+ */
+function tubePlaces({ options: o, receiverStart: x0, receiverEnd: x1, receiverHeight: hR, barrelY: by }: RifleContext): ModelParts['places'] {
+  const front = x1 + PUMP.ahead + PUMP.length / 2
+  const tubeY = by - TUBE_DROP
+  return {
+    ...(o.rail ? {} : { rail_top: { position: [(x0 + x1) / 2 + 0.03, hR / 2 + RAIL_PROUD, 0] } }),
+    rail_right: { position: [o.pump ? front + 0.005 : front, tubeY, TUBE_RADIUS + 0.006], clamp: { radius: TUBE_RADIUS + 0.0018 } },
+    ...(o.pump ? { rail_bottom: { position: [front - FOREND_LIGHT.back, by - PUMP.ribsDrop + FOREND_LIGHT.seat, 0], on: 'pump' as const } } : {}),
   }
-  if (o.gas) cylinderX(group, r * 0.75, (L - x1) * 0.55, M.metal, x1 + (L - x1) * 0.3, by + r * 2.2, 0, 14)
-  if (o.brake) {
-    const kind = o.brake === 2 ? 2 : 1
-    recordFitting(parts, kind === 2 ? 'muzzle_brake_heavy' : 'muzzle_brake', group, () => buildBrake(kit, group, kind, L, by, r, (body) => void heatify(parts.glow, body)))
-  } else if (!o.noFH) {
-    recordFitting(parts, 'muzzle_default', group, () => {
-      heatify(parts.glow, cylinderX(group, r * 1.45, 0.042, M.dark, L - 0.021, by, 0, 16))
-      for (let i = 0; i < 4; i++) {
-        const angle = (i * PI) / 2 + PI / 4
-        box(group, 0.026, 0.0025, 0.004, M.hole, L - 0.02, by + Math.cos(angle) * r * 1.42, Math.sin(angle) * r * 1.42, 0, 0, angle)
-      }
-    })
-  }
-  cylinderX(group, r * 0.55, 0.004, M.hole, L + 0.0005, by, 0, 12)
 }
 
 const familyOf = (o: ModelOptions): ModelFamily => {
@@ -127,8 +119,9 @@ export function buildRifle(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverLength: receiverEnd - receiverStart,
   }
   buildReceiver(context)
-  buildBarrel(context)
+  const barrel = captured(group, () => buildBarrel(context))
   buildForend(context)
+  const frontSight = captured(group, () => buildFrontSight(context))
   const gripX = buildGrip(context)
   const magazineX = buildMagazine(context, gripX)
   if (options.g36) {
@@ -138,7 +131,10 @@ export function buildRifle(kit: ModelKit, options: ModelOptions): BuiltModel {
   }
   parts.stockMeshes = context.isTraditional ? [] : captured(group, () => buildStock(context, magazineX))
   if (context.isTraditional) buildStock(context, magazineX)
-  buildFittings(context, gripX)
+  const along = buildFittings(context, gripX)
+  // barrel swaps are made for 12 gauges only (`attachments.json`)
+  if (options.cal === '12 ga') parts.barrelRun = swappableBarrel(context, { barrel, frontSight, along })
+  if (options.tube) parts.places = tubePlaces(context)
   const hasHandguard = !context.isTraditional && options.hg !== 'none'
   parts.frames = {
     length,

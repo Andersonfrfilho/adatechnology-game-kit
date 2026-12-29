@@ -412,6 +412,8 @@ export interface WeaponState {
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */
   setHammer(cocked: boolean): boolean
+  /** Works the action by hand: the round in the chamber is thrown out unfired (one round less). False with none, or while busy. */
+  rackByHand(): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */
   clearFault(): boolean
   /** Wear of the weapon, by `rules.conditions` id; it sets how likely a round jams. */

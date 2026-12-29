@@ -19,6 +19,8 @@ export type EyePlacementOptions = {
 export type EyePlacement = {
   /** A view a script asks for (`room.look`): the camera stays there until the player moves or turns it. */
   lookAt(eye: Vec3, target: Vec3): void
+  /** Stands the player there, looking at the target, with the view left to the body's own eyes (a game that places its player). */
+  standAt(eye: Vec3, target: Vec3): void
   /**
    * Puts the camera at the body's eyes. After an update of the body (`settled`) a scripted view also moves the body behind it; a call from inside the player's
    * own move (its view applied) only places the camera, so the player is never moved in the middle of a move.
@@ -73,6 +75,10 @@ export const createEyePlacement = (options: EyePlacementOptions): EyePlacement =
       scriptedTurns = player.turns
       scriptedView.set(eye[0], eye[1], eye[2])
       stood = false
+    },
+    standAt(eye, target) {
+      player.look(eye, target)
+      scriptedAt = null
     },
     placeEye(settled = false) {
       const avatar = options.avatar()

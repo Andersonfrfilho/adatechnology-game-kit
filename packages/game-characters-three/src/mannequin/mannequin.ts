@@ -29,6 +29,10 @@ import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
 import { readTrunkProfile, trunkProfileOf } from './trunk-profile'
 import { createBlinker } from './blink'
+import { dressMannequin } from './clothes'
+import type { MannequinClothes } from './clothes'
+import { createJointSkins } from './joint-skin'
+import type { JointCover } from './joint-skin'
 import { createBodyShadow } from './body-shadow'
 import { createMannequinShot } from './shot-ray'
 import type { MannequinShot } from './shot-ray'
@@ -47,6 +51,10 @@ export type MannequinOptions = {
   readonly THREE: Three
   readonly colors?: Partial<MannequinColors>
   readonly hair?: HairStyle
+  /** Clothes painted on the skin (default none). */
+  readonly clothes?: MannequinClothes
+  /** Skin (or the cloth on it) over the joints instead of the balls and pins of the test body (joint-skin.ts). Default: the hardware in view. */
+  readonly coverJoints?: JointCover
   readonly chestProfile?: ChestProfile | 'auto'
   readonly chestSpacing?: number
   /** Lower curve of the lifted chest profile, from 0 to 3. Defaults to 1. */
@@ -773,7 +781,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const round = (d: number, scale: number): Ring => ({ y: -d, breadth: width * scale, depth: width * scale, cx: lean * d })
       // at a hinge the section stays inside the pin's length: as wide as the finger, its edge came out through the pin's flat ends
       const rings: Ring[] = [round(g, isBall ? 1 : 0.97), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
-      if (tip) rings.push(round(l, 0.55))
+      if (tip && options.coverJoints === 'all') rings.push(round(l - 0.17 * width, 0.75), round(l - 0.07 * width, 0.55), round(l - 0.015 * width, 0.3), round(l, 0.08))
+      else if (tip) rings.push(round(l, 0.55))
       kit.skin(node, rings, 'body', { name: `skin:${def.id}` })
       return
     }
@@ -1143,7 +1152,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         }
         // the palm ends at the surface of the finger-root ball, not before it: a finger bent at its root swings its first ring through the space in front of the ball
         const dEnd = l - 2 * gKnuckle
-        kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, h.breadth, h.thickness, palmCentre, 'hand')], 'body', { name: 'skin:palm' })
+        // with the joints covered the palm goes on, thinner, round the knuckles and between the fingers' roots
+        // and holds the four roots, the outer fingers' own breadth and all
+        const isCovered = options.coverJoints === 'all', spread = isCovered ? Math.max(h.breadth, Math.max(...knuckleZ) - Math.min(...knuckleZ) + finger * 1.08) : h.breadth
+        const webs = isCovered ? [palm(l - gKnuckle, spread, h.thickness * 0.94, palmCentre), palm(l, spread, h.thickness * 0.78, palmCentre), palm(l + gKnuckle * 0.8, spread * 0.97, h.thickness * 0.5, palmCentre), palm(l + gKnuckle * 1.2, spread * 0.93, h.thickness * 0.15, palmCentre)] : []
+        kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, spread, h.thickness, palmCentre, 'hand'), ...webs], 'body', { name: 'skin:palm' })
         break
       }
       case 'hip': {
@@ -1385,7 +1398,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const skinAtRest: { skin?: ReturnType<typeof restSkinOf> } = {}
   const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold, () => skinAtRest.skin)
   const pelvic = pelvicAnatomy(THREE, kit, at('pelvis'), m, lower!.rest)
-  let intimateParts = options.showIntimateParts ?? true
+  let intimateParts = options.showIntimateParts ?? options.clothes === undefined
   pelvic?.show(BODY_LEVELS[BODY_LEVELS.length - 1]!, intimateParts)
   const areolaMaterial = m.age >= 18 && thoracicSkin && S.chestFront.form !== 'flat'
     ? applyAreolaPigment(
@@ -1402,8 +1415,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     areolaMaterial.map = null
     areolaMaterial.bumpMap = null
   }
-  const skinMaterials = [kit.material('body'), kit.material('lid')]
+  const skinMaterials = [kit.material('body'), kit.material('lid'), kit.material('lip')]
   if (areolaMaterial) skinMaterials.push(areolaMaterial)
+  const jointSkins = options.coverJoints ? createJointSkins({ THREE, kit, nodes, cover: options.coverJoints }) : null
+  if (options.clothes) dressMannequin(THREE, { root, nodes }, options.clothes, [kit.material('body'), kit.material('joint'), ...(areolaMaterial ? [areolaMaterial] : [])])
   let level = 'skin'
   // made with the shot, below, while the body still stands at rest
   let fractures: MannequinFractures | null = null
@@ -2736,6 +2751,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         skinLower(lower, bounce, sway)
         shareSeamNormals()
       }
+      jointSkins?.follow()
       if (hairGravity) {
         // the pull of gravity in the head's frame: the world's down turned by the head's orientation (the middle row of its matrix), read without allocating: Math.hypot boxes its numbers
         headNode.updateWorldMatrix(true, false)

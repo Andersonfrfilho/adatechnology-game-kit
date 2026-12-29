@@ -51,7 +51,9 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
     const cos = Math.cos(yaw)
     for (let part = 0; part < CELLS_PER_BODY; part++) {
       const offset = (part - 1) * BODY_PART_SPACING
-      cells[part] = grid.cellOf(x + sin * offset, z + cos * offset)
+      const cell = grid.cellOf(x + sin * offset, z + cos * offset)
+      // lying across the grid two parts share a cell: the body is there once, or it would lie on itself
+      cells[part] = (part > 0 && cell === cells[0]) || (part > 1 && cell === cells[1]) ? -1 : cell
     }
   }
 
