@@ -58,6 +58,8 @@ export type FistStoop = {
   face(target: ArrayLike<number>, contactIn: number, yaw: number, near?: boolean): void
   /** The blow `face` turned for lands this many seconds later (its clip waits for the step): the body faces its target until then. */
   wait(seconds: number): void
+  /** The target of a blow `face` made no turn for stands at `bearing` from the body now (world, radians): past what the arm does by itself the body turns to it. */
+  follow(bearing: number): void
   /** The radians `face` would turn the body by to `target`. */
   turnTo(target: ArrayLike<number>): number
   /** The punch was cut short, or the next one stands: the body comes up from where it is. */
@@ -218,6 +220,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     wait(seconds) {
       if (turnBackIn > 0) turnBackIn += seconds
+    },
+    follow(bearing) {
+      if (ahead !== null) ahead = bearing
     },
     turnTo: (target) => faceOf(target, FACED_STANDING, 0),
     release,
