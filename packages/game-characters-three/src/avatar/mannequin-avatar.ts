@@ -1988,6 +1988,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (fight.weight > 0 && choice.id !== 'prone') {
         const weight = fight.weight
         for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (fight.pose[k]! - pose[k]!) * weight * fight.mask[k]!
+        const { timeline } = fight
+        if (timeline && fight.mask[0]! < 1 && !choice.id.startsWith('crouch') && !playing.id.startsWith('crouch')) struckFist.squareTrunk(pose, fight.pose, weight * aimWeightOf(timeline.time, timeline.times.contact - timeline.times.start, timeline.times.end - timeline.times.start))
       }
       // the guard held while the view looks down drops to the trunk (not while a strike plays: it is thrown from the guard and ends on it)
       guardLevel = pure.guardLevelOf(((state.pitch ?? 0) * 180) / Math.PI)

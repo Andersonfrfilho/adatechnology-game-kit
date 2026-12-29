@@ -62,6 +62,10 @@ export const strikeTrunkTurnOf = (aim: ArrayLike<number>, cone: number = STRIKE_
 
 /** How far ahead of the plane of the shoulders (metres) the wrist and the knuckles of a blow stay: a hand never crosses back behind the chest. The clips' own blows keep 0.18 m or more. */
 export const STRIKE_AHEAD = 0.1
+/** The solves of the shoulder blade's slide toward an aim past the arm: each closes most of what the last left. */
+const SLIDE_PASSES = 3
+/** Below this much nearer a radian of the slide (metres) it gains little on the aim (one to the arm's own side), and the blade is let slide less: it grows from nothing there too. */
+const SLIDE_DAMPING = 0.05
 /** Below this far out to the arm's side (metres) a turn of the trunk gains little on the fist, and it is let turn less. */
 const ROUND_DAMPING = 0.15
 
@@ -116,6 +120,12 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
   const shoulder = skeleton.index.get(`shoulder${side}`)! * 3
   const r = skeleton.reference
   const reach = 0.99 * Math.hypot(r[knuckle]! - r[shoulder]!, r[knuckle + 1]! - r[shoulder + 1]!, r[knuckle + 2]! - r[shoulder + 2]!)
+  const blade = skeleton.index.get(`clavicle${side}`)!
+  const bladeAxis = skeleton.defs[blade]!.axes.findIndex((a) => a.name === 'protraction')
+  const bladeSlot = skeleton.slot[blade]! + bladeAxis
+  const bladeMost = skeleton.max[blade * 3 + bladeAxis]!
+  /** Which way about the vertical the shoulder of this side goes round the blade's joint as it slides forward. */
+  const bladeWay = skeleton.axis[(blade * 3 + bladeAxis) * 3 + 1]!
   const wanted = new Float64Array(3)
   /** The pose of the pass that took the knuckles nearest (`nearest`). */
   const best = createPose(skeleton)
@@ -188,6 +198,37 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
     const lack = STRIKE_AHEAD - ((x - p[shoulder]!) * facing[0]! + (z - p[shoulder + 2]!) * facing[1]!)
     const beside = ((x - (p[shoulder]! + p[otherShoulder]!) / 2) * facing[1]! - (z - (p[shoulder + 2]! + p[otherShoulder + 2]!) / 2) * facing[0]!) * own
     return lack <= 0 || beside <= 0 ? 0 : ((lack * beside) / (beside * beside + ROUND_DAMPING * ROUND_DAMPING)) * RAD
+  }
+  /**
+   * The shoulder blade of `pose` slid forward for a `wanted` past the arm's reach, as far as it brings the shoulder within it (the rule of the arm chain, `ARM_REACH.protraction`: the blade slides before the
+   * elbow locks): without it the arm stopped straight, short of its aim, whenever the hips of the gait kept that shoulder back. Within reach it is left as the clip has it, so it grows from nothing. Answers whether it slid.
+   */
+  const slideBlade = (pose: Float64Array, stand: boolean | 'airborne', weight: number): boolean => {
+    const p = posed.position
+    const from = pose[bladeSlot]!
+    let slid = 0
+    // what the slide leaves of the way past the arm: all of it as the blow begins, nothing at its contact
+    let left = -1
+    for (let pass = 0; pass < SLIDE_PASSES; pass++) {
+      const x = wanted[0]! - p[shoulder]!, y = wanted[1]! - p[shoulder + 1]!, z = wanted[2]! - p[shoulder + 2]!
+      const out = Math.hypot(x, y, z)
+      // what a radian of the slide brings the shoulder nearer: the turn about the vertical through the blade's joint, along the line to the aim
+      const armX = p[shoulder]! - p[blade * 3]!, armZ = p[shoulder + 2]! - p[blade * 3 + 2]!
+      const gain = (bladeWay * (armZ * x - armX * z)) / out
+      if (gain <= 0 || from >= bladeMost) break
+      if (left < 0) {
+        // an aim the whole slide would not bring near stays out of reach: the arm points at it as the clip has the shoulder (none of it from twice what the slide gives)
+        const lack = Math.max(0, out - reach)
+        left = lack * (1 - weight * Math.min(1, Math.max(0, 2 - (lack * RAD) / (gain * (bladeMost - from)))))
+      }
+      const past = out - reach - left
+      if (past <= 0) break
+      slid = Math.min(bladeMost - from, slid + ((past * gain) / (gain * gain + SLIDE_DAMPING * SLIDE_DAMPING)) * RAD)
+      if (slid <= 0) break
+      pose[bladeSlot] = from + slid
+      poseSkeleton(skeleton, pose, posed, stand)
+    }
+    return pose[bladeSlot]! !== from
   }
   /** Where the wrist goes and how the hand is turned (`wristAt`, `wristTurn`, the solve's frame, `lift` below the posed one) for the knuckles to be at `wanted`, off the arm of `posed`; the place within the arm's reach goes to `asked`. */
   const askWrist = (lift: number): void => {
@@ -336,6 +377,8 @@ export const createStrikeArm = (skeleton: Skeleton, side: Side): StrikeArm => {
           askWrist(lift)
         }
       }
+      // (of a jab or a cross: a hook ends on a bent elbow, and the palms of a shove are held by their wrists, not by the arm's length)
+      if (straightBlow && !nearest && slideBlade(pose, stand, weight)) askWrist(lift)
       // the wrist's turn binds before its place (its ranges): where the hand then ends the knuckles miss by its turn's error, so the wrist is moved by the miss and solved again
       let bestMiss = Infinity
       for (let pass = 0; pass < AIM_PASSES; pass++) {
