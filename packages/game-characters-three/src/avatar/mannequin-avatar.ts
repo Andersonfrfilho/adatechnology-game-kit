@@ -65,9 +65,38 @@ export const CROUCH_MOVES = { down: 'stand_to_crouch', up: 'crouch_to_stand' } a
 export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'crouch_walk', 'crouch_run', CROUCH_MOVES.down, CROUCH_MOVES.up, 'jump', 'jump_forward', 'land', 'side_step', 'side_step_right', 'side_run', 'side_run_right']
 /** The sideways clips: the step-close walk and the gallop, travelling to the body's left or to its right (the right ones are the left ones mirrored, in the catalogue's data). */
 export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' }, run: { left: 'side_run', right: 'side_run_right' } } as const
-/** From this strength on a blow gets the whole reaction of the body; a lighter one its share of it. */
 /** The furthest the view of the body's own eyes is from the eyes of the head, metres. */
 const VIEW_EYE_OFF = 0.045
+/**
+ * How the view goes with the head in a blow of the player's own or a bump, metres and seconds: the head goes `free` from it without moving it at all; farther, it draws the view after it (`lag`), which
+ * gathers speed by `gathers` (m/s^2: started at once, it jolted with the step of a jab) and ends `most` away.
+ * `still`: the camera does not shake at a blow of the hands nor at a bump (the owner). `kick`: nor at a front kick or a sweep, but their head goes 35 cm and more, and the view goes after it at once
+ * (gathering speed like the others, it was left 30 cm behind). `after`: in a kick that swings the whole body about, or a blow crouched, the view goes with the head, only not in jolts: held
+ * back, the camera cut its own shoulders and trunk open (roundhouse) or had the guard in the middle of it (side kick). A body that goes down for its blow takes any of them down with it, the way it is planned to go (`sinks`);
+ * `low`: down over a body on the floor the head bows over its own hands, and farther from it than this the view had them cut by the lens.
+ */
+const VIEW_HOLD = {
+  still: { free: 0.06, most: 0.095, lag: 0.12, gathers: 12 },
+  kick: { free: 0.06, most: 0.1, lag: 0.08, gathers: 180 },
+  low: { free: 0.02, most: 0.04, lag: 0.08, gathers: 180 },
+  after: { free: 0, most: 0.025, lag: 0.02, gathers: 180 },
+} as const
+/**
+ * The room a view held leaves the own chest, looking down on it (whole from the second of these slopes on, the sine of the look): no nearer to the base of the neck than the eyes of the head are, or than `clear`
+ * metres. A head that goes ahead takes the chest under a view left behind it, 4.5 cm from the lens in a front kick at the chest from 0.6 m (the near plane is at 5).
+ */
+const VIEW_CHEST = { clear: 0.115, from: 0.25, to: 0.5 } as const
+/** The fastest the head draws a view held, metres a second: a head that jumps (up to 15 cm in a frame of a front kick) goes past `most` for a moment instead of taking the view with it. */
+const VIEW_DRAWN = 3
+/** Seconds a view let go takes back to the head, and the same when something cuts the hold short (a jump, a fall, a strong blow taken): never in one frame. */
+const VIEW_EYE_BACK = 0.3
+const VIEW_EYE_CUT = 0.1
+/** The kicks that swing the whole body about, and those at a body on the floor, which the trunk leans over. */
+const VIEW_EYE_SWUNG: readonly (pure.KickKind | undefined)[] = ['round', 'side', 'low', 'stomp']
+/** A blow taken from this share of the whole reaction on (`FULL_BLOW`) is a strong one: it moves a view held still, for the seconds of its jolt (the hand stays on the place hit for seconds more). */
+const VIEW_BLOW_STRONG = 0.8
+const VIEW_BLOW_JOLT = 0.4
+/** From this strength on a blow gets the whole reaction of the body; a lighter one its share of it. */
 const FULL_BLOW = 0.3
 /** Seconds a blow takes to come out of the one it lands on. */
 const HURT_CARRY = 0.22
@@ -221,6 +250,8 @@ export type AvatarHeld = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
   readonly tool?: { readonly blade?: number; /** The legs' part in a blow of the whole body: not null, they are its own. */ readonly footwork?: object | null }
+  /** It leans the trunk in a blow of the player's own (the butt of a gun, the shield): the first-person view goes with the head, only not in jolts. */
+  readonly steadyView?: boolean
   /** The body stands where this frame leaves it, its feet on the floor: what is held in the world goes where the hands are. */
   settled?(): void
 }
@@ -265,7 +296,11 @@ export type AvatarDownSource = (pose: Float64Array, dt: number) => {
  * The body catching itself after a shove (`MannequinAvatar.setStumble`): lays over `pose` (the gait as it is) the legs of its recovery steps, the arms open and the trunk back, each by its own
  * weight; `done` ends it.
  */
-export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
+export type AvatarStumbleSource = {
+  (pose: Float64Array, dt: number): { readonly done: boolean; /** The pose says how high the body is, and it is on its feet: nothing else puts it on the floor, a kneel it came from neither. */ readonly stands?: boolean }
+  /** The first-person view is held still through it (a bump: the camera does not shake at one). */
+  readonly steadyView?: boolean
+}
 
 /** Where a strike's knuckles go, in the world (x, y, z into `out`), asked every frame from the strike's start to its end; false when there is nothing there any more (the strike then plays as its clip). */
 export type StrikeAim = {
@@ -489,6 +524,9 @@ export type MannequinAvatar = {
    * Answers true: this body has a guard.
    */
   guard(on: boolean): boolean
+  /** A body out on its feet (`setLimp`): it throws no blow and raises no guard, and what it was throwing is dropped. */
+  readonly limp: boolean
+  setLimp(on: boolean): void
   /**
    * The level of the guard (owner, 2026-12-19: "guarda baixa"): held while the view looks lower than `LOW_LOOK` degrees it drops to the trunk (`lowGuardPoseOf`: the elbows on the flanks, the
    * forearms in front of the stomach), else it is the high guard; and how much of the low guard shows (0 to 1, eased over a block's move, `duelMoveOf`).
@@ -673,6 +711,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const settledEye = new options.THREE.Vector3()
   const nextEye = new options.THREE.Vector3()
   const eyeCorrection = new options.THREE.Vector3()
+  const nextHead = new options.THREE.Vector3()
   let eyeReady = false
   let eyeRelease = 0
   const readEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => out.copy(eyeL.position).add(eyeR.position).multiplyScalar(0.5)
@@ -684,10 +723,131 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     // let go of little by little: what is left behind of a body on its way up does not come in one frame
     eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045 * (eyeRelease / 0.2)))
   }
-  const settleViewEye = (): void => {
-    settledEye.lerp(readEye(eyeAt), eyeShare)
+  /**
+   * How the view is held in a blow or a bump, if it is, where (`heldEye`), and `leftEye`, what the view drawn was off the one it changed to as the hold began or ended: it goes in `leftSeconds`. Both turned as the look is, not the body:
+   * the view stays where the player has it while the body turns under it to what it strikes. `shownEye`: the view of the last frame, the body's frame, turned `shownOff` off the look.
+   */
+  const heldEye = new options.THREE.Vector3()
+  /** How far the eyes go from the blow as it is standing to the body down for it as deep as it is planned (`FistStoop.lowest`), a unit of its depth, the body's frame; the view held goes down by it as the body does. */
+  const sinks = new options.THREE.Vector3()
+  const sunkEye = new options.THREE.Vector3()
+  const neckAt = new options.THREE.Vector3()
+  const aboveNeck = new options.THREE.Vector3()
+  const neckJoint = skeleton.index.get('neck')!
+  const leftEye = new options.THREE.Vector3()
+  const shownEye = new options.THREE.Vector3()
+  const viewOff = new options.THREE.Vector3()
+  const lookWay = new options.THREE.Vector3()
+  const up = new options.THREE.Vector3(0, 1, 0)
+  let hold: (typeof VIEW_HOLD)[keyof typeof VIEW_HOLD] | null = null
+  /** A view held is left behind the head (`notBehind`): in a front kick, whose head goes ahead and straight back, a view taken ahead with it came back with it, a swing. */
+  let trails = false
+  let holdShare = 0
+  /** What is left this frame of how far a view held is behind the head (`notBehind`): by the time gone, not by the frames. */
+  let behindLeft = 1
+  /** The farthest the view goes on with the head this frame, metres: just after a change of blow, whose head can jump (9 cm in a frame of a front kick cut by a sweep). Past it the head is as fast as its blow is, and a view left behind it has the own chest under it. */
+  let goesMost = 0
+  let drawMost = 0
+  /** How fast the head drew it in the last frame, metres a second. */
+  let drawn = 0
+  let leftFor = 0
+  let leftSeconds = 0
+  let shownOff = 0
+  /** How far a body facing `yaw` is turned off the look, radians. */
+  const offLookOf = (yaw: number): number => {
+    const look = view.camera?.getWorldDirection(lookWay)
+    return look ? yaw - Math.atan2(look.x, look.z) : 0
+  }
+  /** What the body has gone down for its blow from where the view is held (`heldEye`), turned as the look is. */
+  const sunkFrom = (off: number): THREE_NS.Vector3 => sunkEye.copy(sinks).multiplyScalar(stoop?.depth ?? 0).applyAxisAngle(up, off)
+  /** 0 to 1: how much the view looks down, onto the own chest. */
+  const looksDownNow = (): number => smoothstep(Math.min(1, Math.max(0, (-lookWay.y - VIEW_CHEST.from) / (VIEW_CHEST.to - VIEW_CHEST.from))))
+  /** Looking down, a view left behind the head (`fromHead`, the body's frame) has the own chest under it, across the screen: it goes on with the head, and held it stays there as the head comes back. */
+  const notBehind = (fromHead: THREE_NS.Vector3, gone: number): THREE_NS.Vector3 => {
+    if (!trails && fromHead.z < 0) fromHead.z = Math.min(fromHead.z * behindLeft, fromHead.z + Math.max(0, goesMost - gone))
+    return fromHead
+  }
+  /**
+   * From `eye` (the head's, the body's frame turned `off` from the look) to where the view is held, into `eyeCorrection`. The head past `free` draws it this frame (`holdShare`) and stops it short of `most`,
+   * slower the nearer to it; it is then held there: a head that comes back a little does not move it.
+   */
+  const heldFrom = (eye: THREE_NS.Vector3, off: number, { free, most }: NonNullable<typeof hold>): THREE_NS.Vector3 => {
+    let gone = 0
+    const away = eyeCorrection.copy(heldEye).add(sunkFrom(off)).applyAxisAngle(up, -off).sub(eye).length()
+    if (holdShare > 0 && away > free) {
+      const left = away - (away - free) * holdShare
+      // (stopped from half way there on: any nearer, the limit too would draw it at every sway of the head)
+      const knee = (free + most) / 2
+      const to = left <= knee ? left : knee + (most - knee) * Math.tanh((left - knee) / (most - knee))
+      const kept = Math.max(to, away - drawMost)
+      eyeCorrection.multiplyScalar(kept / away)
+      gone = away - kept
+    }
+    const { clear } = VIEW_CHEST
+    const looksDown = looksDownNow()
+    // from the base of the neck to the eyes of the head, and to the view
+    const neckToEye = aboveNeck.copy(eye).sub(neckAt.fromArray(posed.position, neckJoint * 3)).length()
+    const near = aboveNeck.add(eyeCorrection).length()
+    const lacks = Math.min(clear, neckToEye) - near
+    if (lacks > 0 && near > 0) eyeCorrection.addScaledVector(aboveNeck, (looksDown * lacks) / near)
+    // (after the room of the chest: a head behind its neck has that push going back)
+    return notBehind(eyeCorrection, gone)
+  }
+  /** Moves `eye` (as `heldFrom`) to where the view has it this frame. */
+  const toViewEye = (eye: THREE_NS.Vector3, off: number): THREE_NS.Vector3 => {
+    if (hold) eye.add(heldFrom(eye, off, hold))
+    else steadyEye(eye, nextEye.lerpVectors(settledEye, eye, eyeShare))
+    return leftFor < leftSeconds ? eye.addScaledVector(eyeCorrection.copy(leftEye).applyAxisAngle(up, -off), 1 - smoothstep(leftFor / leftSeconds)) : eye
+  }
+  /** Holds the view as `asked` or lets it go (`cut`: something else moves the body, and the view goes with it), from where it was drawn last; after `paceViewEye`, before the body is posed. */
+  const holdViewEye = (dt: number, asked: typeof hold, cut: boolean, trailing: boolean): void => {
+    if (view.mode !== 'first' || !eyeReady) {
+      hold = null
+      leftSeconds = 0
+      return
+    }
+    leftFor += dt
+    behindLeft = (1 - looksDownNow()) ** (dt * 60)
+    if (asked) [holdShare, drawMost] = [-Math.expm1(-dt / asked.lag), Math.min(VIEW_DRAWN, drawn + asked.gathers * dt) * dt]
+    // (a front kick straight into a sweep: the same hold, but no more left behind the head)
+    const isSame = asked === hold && trailing === trails
+    trails = trailing
+    goesMost = isSame && leftFor >= VIEW_EYE_CUT ? Infinity : VIEW_DRAWN * dt
+    if (isSame && !(cut && leftSeconds > VIEW_EYE_CUT && leftFor < leftSeconds)) return
+    hold = asked
+    if (asked) heldEye.copy(shownEye).applyAxisAngle(up, shownOff).sub(sunkFrom(shownOff))
+    leftSeconds = 0
+    leftEye.copy(shownEye).sub(toViewEye(nextHead.copy(eyeAt), shownOff)).applyAxisAngle(up, shownOff)
+    // (a slow frame counts as one of 1/60 here: from `VIEW_EYE_CUT` on, its whole `dt` had the view cut to the head in it)
+    leftFor = Math.min(dt, 1 / 60)
+    leftSeconds = cut ? VIEW_EYE_CUT : VIEW_EYE_BACK
+  }
+  const eyePosed = pure.createPosedSkeleton(skeleton)
+  const nowEye = new options.THREE.Vector3()
+  /** How far the view is from the eyes of the head (the body's frame), for what is placed before the eyes ahead of the pose. Held: the view held against the eyes of `pose`, this frame's. Else the lag of the last frame: the filter's is not known before the body is posed. */
+  const viewOffOf = (pose: Float64Array, stand: boolean | 'airborne'): THREE_NS.Vector3 => {
+    if (!eyeReady) return viewOff.set(0, 0, 0)
+    if (!hold) return viewOff.subVectors(shownEye, eyeAt)
+    pure.poseSkeleton(skeleton, pose, eyePosed, stand)
+    nowEye.fromArray(eyePosed.position, eyeJoints[0]! * 3).add(viewOff.fromArray(eyePosed.position, eyeJoints[1]! * 3)).multiplyScalar(0.5)
+    return toViewEye(viewOff.copy(nowEye), offLookOf(mannequin.root.rotation.y)).sub(nowEye)
+  }
+  const settleViewEye = (dt: number): void => {
+    shownOff = offLookOf(mannequin.root.rotation.y)
+    toViewEye(shownEye.copy(readEye(eyeAt)), shownOff)
+    settledEye.lerp(eyeAt, eyeShare)
+    if (hold && dt > 0) {
+      nextHead.copy(heldEye)
+      heldEye.copy(heldFrom(eyeAt, shownOff, hold)).add(eyeAt).applyAxisAngle(up, shownOff).sub(sunkFrom(shownOff))
+      drawn = nextHead.distanceTo(heldEye) / dt
+    } else drawn = 0
+    // it is there: read again before the next frame, it goes no farther
+    eyeShare = holdShare = 0
+    behindLeft = 1
     eyeReady = true
   }
+  /** The view's eye now, before the lens goes back from a fist (`lensRoom`), in the world. */
+  const seenEye = (out: THREE_NS.Vector3): THREE_NS.Vector3 => mannequin.root.localToWorld(eyeReady ? toViewEye(readEye(out), shownOff) : readEye(out))
   /** Moves `eye` (the head's) to where the view has it, `settled` the smoothed one: never `VIEW_EYE_OFF` away, and slower the nearer to it (a hard stop there jolted the view at every step of the run). */
   const steadyEye = (eye: THREE_NS.Vector3, settled: THREE_NS.Vector3): THREE_NS.Vector3 => {
     const away = eyeCorrection.subVectors(settled, eye).length()
@@ -710,6 +870,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let source: AvatarActionSource | null = null
   let downSource: AvatarPostureSource | null = null
   let proneNow: ProneView | null = null
+  let limp = false
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let held: AvatarHeld | null = null
@@ -851,6 +1012,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let legsMoved = false
   /** The body down for a punch, where it will stand as it lands. */
   const downPose = pure.createPose(skeleton)
+  /** That blow goes for a body on the floor. */
+  let isOverFloor = false
+  const sunkPosed = pure.createPosedSkeleton(skeleton)
+  const eyeJoints = [skeleton.index.get('eyeL')!, skeleton.index.get('eyeR')!]
   const stoopOf = (): FistStoop => (stoop ??= createFistStoop(skeleton))
   /** The arm of the guard's rear hand, held low while the body is down (`layStoopGuard`): its places in the pose, by side, and how much of the low guard shows. */
   const armSlotsOf = (side: pure.Side): readonly number[] => ['clavicle', 'shoulder', 'elbow', 'forearm', 'wrist'].flatMap((base) => {
@@ -1257,6 +1422,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       if (stand === 'airborne' && isLowBlow()) stand = true
       arms.begin(fist)
       let nearKick = false
+      // (a punch thrown standing, a kick or the shove: whatever the punch before went for)
+      isOverFloor = false
       const contactPose = id !== null && fist && point?.stoops ? fight.contactPoseOf(id) : null
       const began = fight.timeline
       if (fist && began && point?.stoops !== undefined && point(aimPoint)) {
@@ -1286,8 +1453,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           const turned = stoopOf().downAt(fist, contactPose, aimLocal, downPose)
           lyingLegsOf().plan(downPose, { x: at[0], y, z: at[1], yaw: yaw + turned })
         } else lyingLegs?.plan(null)
-        if (contactPose) stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw, point.least)
-        else stoopOf().face(aimLocal, contactIn, yaw)
+        if (contactPose) {
+          stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw, point.least)
+          readSinks(contactPose)
+          isOverFloor = point.floor !== undefined
+        } else stoopOf().face(aimLocal, contactIn, yaw)
       } else {
         // a kick or the shove: only turned to who it is thrown at
         const at = id !== null && began ? (faceSource?.(id) ?? null) : null
@@ -1422,6 +1592,19 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     else if (lying || lyingLegs) legsMoved = lyingLegsOf().lay(pose, stand, lying, placeNow(), timeline ? contactInOf(timeline) : -1, dt, swings, (aim?.point.least ?? 0) > 0)
   }
   const facesFrom = (yaw: number): number => stoop?.facesFrom(yaw) ?? yaw
+  /** Reads `sinks` for the blow just begun on `contactPose`; the view held stays where it is, on a body still down from the blow before too. */
+  const readSinks = (contactPose: Float64Array): void => {
+    // a unit of the depth laid in `downPose`, not of the one the body is still at: a high blow after a low one comes up by the low one's way
+    const deep = stoopOf().lowest(downPose)
+    if (!(deep > 0) && stoopOf().depth > 0) return
+    heldEye.add(sunkFrom(shownOff))
+    sinks.set(0, 0, 0)
+    if (deep > 0) for (const [laid, way] of [[contactPose, -0.5], [downPose, 0.5]] as const) {
+      pure.poseSkeleton(skeleton, laid, sunkPosed, true)
+      for (const eye of eyeJoints) sinks.add(nextHead.fromArray(sunkPosed.position, eye * 3).multiplyScalar(way / deep))
+    }
+    heldEye.sub(sunkFrom(shownOff))
+  }
   const aimLimb = (stand: boolean | 'airborne', dt: number): void => {
     const timeline = fight.timeline
     // the punch's fist with the body down for it: the body goes down first, then the arm is aimed, thrown short and kept out of the bodies on that pose
@@ -1526,8 +1709,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const stepLens = (dt: number): void => {
     const camera = view.mode === 'first' ? view.camera : null
     if (camera) mannequin.root.updateWorldMatrix(true, false)
-    lensRoom.step(mannequin.root.localToWorld(readEye(lensEye)), camera, around, dt)
+    lensRoom.step(seenEye(lensEye), camera, around, dt, hold !== null)
   }
+  /** The yaw the body is drawn at this frame; a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame). */
+  const drawnFacing = (isLying: boolean): number => (heldYaw ?? mannequin.root.rotation.y) - (held && !isLying && !downSource ? held.tool?.blade ?? 0 : 0)
   return {
     root: mannequin.root,
     sex: options.sex,
@@ -1623,7 +1808,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         mannequin.setEyelids(laid.lids)
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
         paceViewEye(0, false)
-        settleViewEye()
+        // (nor does a view held still when the body fell jump to it: it goes from where it was)
+        readEye(eyeAt)
+        holdViewEye(dt, null, true, false)
+        settleViewEye(dt)
         from.set(pose)
         bare.set(pose)
         // the body is where the room has it: the walk's detector of travel starts from here when it gets up, not from where it stood before it lay down
@@ -1879,7 +2067,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       aimArm(stand, dt)
       if (view.mode === 'first' && view.camera && !isOnBody) {
         if (fight.guarding && fight.state === 'guard') viewGuard.hold(pose, stand)
-        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt)
+        viewGuard.lay(pose, view.camera, root.rotation.y, fight.weight, viewBlowOf(), dt, viewOffOf(pose, stand))
       } else viewGuard.reset()
       const fights = around && (fight.weight > 0 || clearance.holding) && !isOnBody ? around : null
       if (fights) {
@@ -1927,6 +2115,15 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // a body that turns on its knee goes round by steps: the view goes round evenly, as it does over the steps of a gait
       const isTurningOnKnee = footingView.mode === 'kneels' && footing.active
       paceViewEye(groundedView ? dt : 0, groundedView && (isGait(playing.id) || isTurningOnKnee))
+      // the camera does not shake at an own blow nor at a bump; a strong blow taken moves it
+      const jolted = hurt !== null && hurt.share >= VIEW_BLOW_STRONG && hurt.t < VIEW_BLOW_JOLT
+      const cut = jolted || air !== null || state.airborne === true || state.down || choice.id === 'prone'
+      const strikes = fight.state === 'strike'
+      const kick = strikes ? pure.kickOfClip(fight.strike ?? '')?.kind : undefined
+      const swings = VIEW_EYE_SWUNG.includes(kick)
+      const isLeaning = held?.steadyView === true
+      const steadies = strikes || stoop?.active === true || isLeaning || stumbleSource?.steadyView === true
+      holdViewEye(dt, cut || !steadies ? null : swings || isLeaning || (strikes && state.crouch) || move ? VIEW_HOLD.after : kick ? VIEW_HOLD.kick : stoop?.active && isOverFloor ? VIEW_HOLD.low : VIEW_HOLD.still, cut, kick === 'front')
       const holds = held && !isLying && !downSource ? held : null
       const isOffFeet = isLying || isPlaced || stand === 'airborne' || air?.committed === true
       if (isOffFeet) {
@@ -1967,12 +2164,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       landedAt.sway = gait * Math.sin(phase - 0.35)
       mannequin.apply(fight.weight > 0 ? posed : seenPosed(dt), inhaleAt(clock), landedAt.bounce, landedAt.sway, dt)
       mannequin.setEyelids(lids)
-      if (heldYaw !== null) mannequin.root.rotation.y = heldYaw
-      // a long gun at the aim: the body stands bladed, the support shoulder ahead (the caller set the yaw of the aim this frame)
-      if (holds) mannequin.root.rotation.y -= holds.tool?.blade ?? 0
+      mannequin.root.rotation.y = drawnFacing(isLying)
       footOnFloor()
       held?.settled?.()
-      settleViewEye()
+      settleViewEye(dt)
       stepLens(dt)
       if (landedAt.has && aim) struckFist.landed(aim.hand, { posed, frame: placeNow(), around })
       const landed = landedNow
@@ -1985,11 +2180,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return mannequin.root.localToWorld(readEye(out))
     },
     viewEye(out = new options.THREE.Vector3()) {
-      readEye(out)
-      if (eyeReady) steadyEye(out, settledEye)
-      return lensRoom.pull(mannequin.root.localToWorld(out))
+      return lensRoom.pull(seenEye(out))
     },
-    steadiedEye: (eye) => steadyEye(eye, nextEye.lerpVectors(settledEye, eye, eyeShare)),
+    steadiedEye: (eye) => toViewEye(eye, hold || leftFor < leftSeconds ? offLookOf(drawnFacing(false)) : 0),
     setView(mode, camera) {
       hider.setView(mode, camera)
       neckLid.visible = mode === 'first'
@@ -2078,6 +2271,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return isDown
     },
     strike(clipId, limb) {
+      if (limp) return null
       const asked = fightMoveOf(clipId, limb, leadOf())
       const id = asked === null ? null : strikeChoice ? strikeChoice(asked) : asked
       const toContact = id === null ? null : fight.press(id)
@@ -2180,8 +2374,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       heldYaw = yaw
     },
     guard(on) {
+      if (limp && on) return false
       fight.guard(on)
       return true
+    },
+    get limp() {
+      return limp
+    },
+    setLimp(on) {
+      limp = on
+      if (on) fight.drop()
     },
     onHit(listener) {
       hitListener = listener
