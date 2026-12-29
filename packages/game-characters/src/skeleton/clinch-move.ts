@@ -39,6 +39,8 @@ export const CLINCH_MOVE = Object.freeze({
   crouch: 0.025,
   /** Once the feet are back under the body, it stands up in so many seconds. */
   settles: 0.12,
+  /** Over at the latest so many seconds after the two have parted, though a foot is not back under its body (what it stands in goes on changing). */
+  latest: 0.6,
   /**
    * The arms on their way in, past the guard of the other: both draw their hands back and open their elbows before they go to each other (shoulder flexion, abduction and turn, elbow; degrees),
    * there at `opened` of the time; the trunks come together from `closes` of it on. Looked for among many: the way that keeps the hands out of each other for bodies of any two sizes.
@@ -333,7 +335,8 @@ export const createClinchMove = (params: {
       Object.assign(places[1], stand[1])
     }
     stepFeet(dt, before)
-    if (clinch.phase === 'over' && bodies.every(({ feet }, role) => role === gone || feet.every((foot, k) => foot.u >= 1 && Math.hypot(foot.x - homeOf(role, k)[0], foot.z - homeOf(role, k)[1]) < HOME))) settled += dt
+    if (clinch.phase === 'over') ended += dt
+    if (clinch.phase === 'over' && (ended >= moves.latest - moves.settles || bodies.every(({ feet }, role) => role === gone || feet.every((foot, k) => foot.u >= 1 && Math.hypot(foot.x - homeOf(role, k)[0], foot.z - homeOf(role, k)[1]) < HOME)))) settled += dt
   }
 
   const heights = new Float64Array(3)
@@ -398,6 +401,8 @@ export const createClinchMove = (params: {
   let aimed = false
   /** Seconds since every foot is back under its body, the clinch over. */
   let settled = 0
+  /** Seconds since the two have parted. */
+  let ended = 0
   /** The clock when the arms were laid last. */
   let laid = 0
   /** How far ahead the hips go for the knee to be, once in, on the other's skin as it is posed in `out`: looked for once, as the knee starts. */

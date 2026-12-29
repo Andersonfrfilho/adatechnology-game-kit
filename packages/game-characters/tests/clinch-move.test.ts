@@ -156,4 +156,27 @@ describe('the standing clinch', { timeout: 170_000 }, () => {
     expect(kept).toBeLessThan(0.01)
     if (ending === 'knee') expect(kneeGap).toBeLessThan(pure.CLINCH_MOVE.short + 0.015)
   })
+
+  /** Seconds from the two apart to `over`; `sways`: how far the legs of what each stands in go to a side and back all the time, degrees. */
+  const endOf = (pair: readonly [Name, Name], ending: pure.ClinchEnding, sways: number): number => {
+    const { who, move, poses } = benchOf(pair, ending, 0.58)
+    const stands = who.map(({ guard }) => Float64Array.from(guard)) as [Float64Array, Float64Array]
+    const slots = who.map(({ skeleton }) => ['L', 'R'].map((side) => pure.poseSlot(skeleton, `hip${side}`, 'flexion')))
+    let ended = 0
+    for (let frame = 0; frame < 60 * 8 && !move.over; frame++) {
+      stands.forEach((stand, role) => slots[role]!.forEach((slot) => (stand[slot] = who[role]!.guard[slot]! + sways * Math.sin(frame / 4))))
+      move.step(1 / 60)
+      move.lay(stands, poses)
+      if (move.clinch.phase === 'over') ended++
+    }
+    expect(move.over).toBe(true)
+    return ended / 60
+  }
+  it('is over at the latest `latest` after the two are apart, though what they stand in never stays still', () => {
+    const still = PAIRS.flatMap((pair) => ENDINGS.map((ending) => endOf(pair, ending, 0)))
+    const swaying = endOf(PAIRS[0]!, 'shove', 14)
+    console.log(`over after ${Math.max(...still).toFixed(2)} s at most standing still, ${swaying.toFixed(2)} s swaying`)
+    expect(Math.max(...still)).toBeLessThan(pure.CLINCH_MOVE.latest - 0.05)
+    expect(swaying).toBeLessThan(pure.CLINCH_MOVE.latest + 0.05)
+  })
 })
