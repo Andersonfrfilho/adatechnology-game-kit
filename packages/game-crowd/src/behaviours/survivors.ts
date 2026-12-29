@@ -26,6 +26,10 @@ export type SurvivorGun<TShot = unknown> = {
   readonly fault?: string | null
   readonly clearing?: boolean
   clearFault?(): boolean
+  /** A double-action pull (`WeaponState.pulling`, `followPull`, `dropPull`): its shot comes on a later step than the trigger. */
+  readonly pulling?: number | null
+  followPull?(origin?: Vec3, direction?: Vec3): { readonly shots: readonly TShot[] } | null
+  dropPull?(): void
 }
 
 export type SurvivorState = 'idle' | 'aim' | 'fire' | 'reload' | 'clear' | 'move' | 'dead'
@@ -342,6 +346,7 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
           }
         }
         if (own.manual) {
+          // its trigger is the host's, and so is the shot of a pull
           survivor.gun.update(dt)
           if (survivor.gun.reloading) survivor.state = 'reload'
           else if (survivor.state === 'reload') survivor.state = 'idle'
@@ -381,6 +386,10 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
           }
         }
         survivor.gun.update(dt)
+        for (const shot of survivor.gun.followPull?.()?.shots ?? []) {
+          survivor.fired++
+          options.shoot(survivor, shot)
+        }
         // the target: chosen again now and then, and at once when the one it had is gone (the store moves the last agent into a removed one's slot: its identity tells)
         own.picked -= dt
         const lost = survivor.target >= store.n || (survivor.target >= 0 && ((store.identity[survivor.target] ?? 0) !== own.targetId || (store.hp[survivor.target] ?? 0) <= 0))
@@ -462,6 +471,8 @@ export function createSurvivors<TShot>(crowd: { readonly store: CrowdStore; read
           survivor.gun.release()
           pulled = true
         }
+        // a pull on its way leaves along where the gun points now
+        if (survivor.gun.pulling != null) survivor.gun.followPull?.(origin, direction)
         survivor.state = pulled ? 'fire' : 'aim'
         if (!pulled) continue
         // a burst's first step is a new pull, the rest hold the trigger down

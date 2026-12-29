@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
-import { HANDGUNS, WEAPONS } from '@adatechnology/game-weapons'
+import { HANDGUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -55,19 +55,19 @@ const CASES: readonly Case[] = [
   { weapon: 'walther_p99', body: 'average_f', side: 'L', actions: SLIDE },
   { weapon: 'colt_python', body: 'average_m', side: 'R', actions: ['cock'] },
 ]
-/** Every handgun a player can pick: a new one is measured without anyone adding it here. */
-const MENU = Object.keys(HANDGUNS).filter((id) => !WEAPONS.find((def) => def.id === id)?.offMenu)
+/** Every handgun of the arsenal, the ones off the menu too: a new one is measured without anyone adding it here. */
+const HANDGUN_IDS = Object.keys(HANDGUNS)
 describe('no finger goes through a handgun', () => {
   for (const inView of [false, true]) {
     const seen = inView ? 'in its own view' : 'on the body'
     it.each(CASES)(`$weapon $body $side ${seen}: at rest and while it is worked`, (each) => {
       for (const [doing, { deep, where }] of Object.entries(deepestOf(each, inView))) expect(deep, `${doing}: ${where}`).toBeLessThanOrEqual(doing === 'hold' ? HELD_MOST : WORKED_MOST)
     }, 60000)
-    it.each(MENU.filter((id) => !CASES.some(({ weapon }) => weapon === id)))(`%s ${seen}: at rest`, (weapon) => {
+    it.each(HANDGUN_IDS.filter((id) => !CASES.some(({ weapon }) => weapon === id)))(`%s ${seen}: at rest`, (weapon) => {
       const { hold } = deepestOf({ weapon, body: 'average_m', side: 'R', actions: [] }, inView)
       expect(hold!.deep, hold!.where).toBeLessThanOrEqual(HELD_MOST)
     }, 60000)
-    it.each(MENU)(`%s ${seen}: at rest with a hand under the grip`, (weapon) => {
+    it.each(HANDGUN_IDS)(`%s ${seen}: at rest with a hand under the grip`, (weapon) => {
       const { hold } = deepestOf({ weapon, body: 'average_m', side: 'R', actions: [], supportGrip: 'under' }, inView)
       expect(hold!.deep, hold!.where).toBeLessThanOrEqual(HELD_MOST)
     }, 60000)

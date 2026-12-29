@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { sampleClip } from '@adatechnology/game-contracts'
-import { arsenal, disposeRooms, setup, step, keyR } from './support/reload-room'
+import { arsenal, disposeRooms, setup, setupWithBody, step, keyR } from './support/reload-room'
 import { buildToolClips } from '../src/animation/clip-set'
 import { lockedSlideOf } from '../src/animation/context'
+import { CARRIED_NAME } from '../src/fx/feed-runtime'
+import { cartridgeDrawnOf } from '../src/fx/sidearm-cylinder'
+import { buildRound } from '../src/models/cartridge'
+import { modelKit } from '../src/models/kit'
 import { hasWeaponModel, buildWeaponModelById } from '../src/models'
 
 afterEach(disposeRooms)
@@ -43,7 +47,8 @@ describe('an empty reload of a weapon that loads round by round', () => {
   it('the catalogue has them', () => expect(ids.length).toBeGreaterThan(10))
 
   it.each(ids)('%s: the rounds go in one by one, one sound and one visit of the hand for each', (id) => {
-    const { room, last } = setup()
+    // a revolver is loaded from the pouch of the real body: without one there is no place to fetch the round from, and none to see
+    const { room, last } = buildWeaponModelById(THREE, id)!.parts.family === 'revolver' ? setupWithBody('first') : setup()
     room.setTool(id)
     step(room, 40)
     for (let n = 0; room.tool.ammo > 0 && n < 120; n++) {
@@ -64,8 +69,19 @@ describe('an empty reload of a weapon that loads round by round', () => {
     let away = false
     let frame = 0
     const rest = last().targets!.R!.position.slice()
+    // the rounds seen on their way: each one comes up in the hand as `reload-carried`, drawn and with something to draw
+    let seen = 0
+    let showing = false
+    // the most drawn pieces a thing seen in the hand has: one round's, never a loader's ring of them
+    let pieces = 0
     step(room, 60 * 14, () => {
       frame++
+      const item = room.scene.getObjectByName(CARRIED_NAME)
+      let isShown = !!item && item.getObjectsByProperty('isMesh', true).some((mesh) => mesh.visible)
+      for (let up = item ?? null; up; up = up.parent) isShown &&= up.visible
+      if (isShown && item) pieces = Math.max(pieces, item.getObjectsByProperty('isMesh', true).length)
+      if (isShown && !showing) seen++
+      showing = isShown
       const previous = ammo.at(-1)?.ammo ?? 0
       if (room.tool.ammo !== previous) ammo.push({ frame, ammo: room.tool.ammo })
       const hand = last().targets?.R?.position
@@ -91,7 +107,11 @@ describe('an empty reload of a weapon that loads round by round', () => {
     // a tube is filled with the hand going back to the grip between two rounds; a bolt action is loaded in one go from the top, the hand stays at the port
     const family = buildWeaponModelById(THREE, id)!.parts.family
     if (port && ['pump', 'lever', 'semi12'].includes(family)) expect(visits, 'a visit of the hand to the port per round').toBe(capacity)
-    else if (family === 'revolver') expect(visits).toBeGreaterThanOrEqual(0)
+    else if (family === 'revolver') {
+      expect(seen, 'a round seen in the hand for each one that goes in').toBe(capacity)
+      const { dims, shape } = cartridgeDrawnOf(id)!
+      expect(pieces, 'one round in the hand, not a loader').toBe(buildRound(modelKit(THREE), dims, shape).group.getObjectsByProperty('isMesh', true).length)
+    }
     else expect(visits).toBeGreaterThanOrEqual(1)
     expect(t0).toBeGreaterThanOrEqual(0)
   }, 60000)

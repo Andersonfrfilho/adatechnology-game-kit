@@ -160,8 +160,9 @@ const buildEntry = (kit: ModelKit, id: string, entry: ModelEntry, options: Build
   if (coat) modelOptions.coat = coat
   if (options.stock) Object.assign(modelOptions, { cabo: options.stock.grip, finish: options.stock.finish })
   if (options.worn === 'separate') modelOptions.separateWorn = true
-  const built = BUILDERS[entry.builder](kit, modelOptions)
   const contract = handgunOf(id)
+  if (contract?.cylinder) modelOptions.cylinder = contract.cylinder
+  const built = BUILDERS[entry.builder](kit, modelOptions)
   if (contract) addHandgunLevers(kit, built, contract)
   nameParts(built.parts)
   let root: THREE_NS.Group
