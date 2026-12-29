@@ -51,7 +51,7 @@ export interface PlayerOptions {
    * The physics world of the room's loop: the body is then a walker in it (`player-body.ts`) and the view stands where the feet are drawn between the last two
    * steps, set in the scheduler's `present` phase. Without it the room walks the player itself.
    */
-  engine?: EngineBody & { readonly scheduler: Pick<Scheduler, 'add'> }
+  engine?: EngineBody & { readonly scheduler: Pick<Scheduler, 'add' | 'timeScale'> }
   /**
    * Runs after the player moves the view between the room's own steps (the view standing on the drawn feet, the kick of a shot, a scripted walk): the view is then
    * at the player's own eye, and the room puts the body's eyes back where it wants the camera before anything (the weapon in the hands) is placed against it.
@@ -119,6 +119,8 @@ export interface Player {
   /** Where the body is drawn on the floor plane: `x` and `z`, or, on the engine path, the feet between the last two fixed steps. */
   readonly drawnX: number
   readonly drawnZ: number
+  /** Where this frame is going to draw it, for what is posed before the fixed steps run; what they stop it at is known only then (`drawnX`). */
+  comes(): { readonly x: number; readonly z: number }
   /** Feet position. */
   readonly position: Vec3
   /** Horizontal metres per second walked in the last update. */
@@ -378,8 +380,21 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   // ... and so does the body, before the modules read either one: left where the input phase had it, a frame behind the view, it jumps against the view at every frame longer or shorter than the last
   // moved by somebody else (`moveBy`: a blow's step, a shove) the body posed its feet on the floor from where it stood: it stays there until its next pose
   let isCarried = false
+  /** The seconds of fixed steps still to run before this frame is drawn (null: it is drawn as it is), and the share of the one after them there will be then. */
+  let secondsLeft: number | null = null
+  let shareThen = 0
+  const coming = { x: 0, z: 0 }
+  const stopComing = o.engine?.scheduler.add(
+    (context) => {
+      const steps = context.alpha + (context.dt * o.engine!.scheduler.timeScale) / context.fixedDt, whole = Math.floor(steps + 1e-6)
+      secondsLeft = context.scripted || context.paused || context.fixedFrozen ? null : whole * context.fixedDt
+      shareThen = Math.max(0, steps - whole)
+    },
+    { phase: 'input', order: -500, id: 'player.coming' },
+  )
   const stopDrawn = o.engine?.scheduler.add(
     (context) => {
+      secondsLeft = null
       if (context.scripted) return
       locomotion.present?.(context.alpha)
       if (!isCarried) o.onDrawn?.()
@@ -663,6 +678,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get drawnZ() {
       return locomotion.drawnZ
     },
+    comes() {
+      if (secondsLeft !== null && locomotion.comes) locomotion.comes(secondsLeft, shareThen, coming)
+      else {
+        coming.x = locomotion.drawnX
+        coming.z = locomotion.drawnZ
+      }
+      return coming
+    },
     get position() {
       return [locomotion.x, locomotion.feet, locomotion.z] as Vec3
     },
@@ -852,6 +875,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       applyMoved()
     },
     dispose() {
+      stopComing?.()
       stopDrawn?.()
       stopPresent?.()
       locomotion.dispose()

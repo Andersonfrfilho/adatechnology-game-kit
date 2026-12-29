@@ -96,6 +96,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const mass = engine.mass ?? PLAYER_MASS_KG
   const now = new Float64Array(3)
   const drawn = new Float64Array(3)
+  const coming = new Float64Array(3)
   const manual = new Float64Array(3)
   const anchor = new Float64Array(3)
   const ghost = { x: 0, y: 0, z: 0 }
@@ -104,6 +105,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   let wantX = 0
   let wantZ = 0
   let alpha = 0
+  let worldStep = 0
   let stepLag = 0
   let walked = 0
   let running = false
@@ -129,6 +131,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const stopPhase = loop.add(
     {
       beforeStep: (h) => {
+        worldStep = h
         if (walker.parked) return
         walker.read(now)
         watchFeet(h)
@@ -502,6 +505,18 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     present(next) {
       alpha = next
       refreshDrawn()
+    },
+    comes(seconds, share, out) {
+      if (walker.parked) {
+        out.x = manual[0] as number
+        out.z = manual[2] as number
+        return
+      }
+      walker.drawn(seconds > 0 ? 1 : share, coming)
+      // the world's own steps may be shorter than the room's: drawn between the last two of them
+      const further = Math.max(0, seconds - (1 - share) * worldStep)
+      out.x = (coming[0] as number) + wantX * further
+      out.z = (coming[2] as number) + wantZ * further
     },
     shadowBody: () => engine.services.world.characterBody(walker.id),
     dispose() {

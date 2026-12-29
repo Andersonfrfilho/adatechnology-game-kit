@@ -1790,7 +1790,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     Object.assign(avatarState, climbing.avatarPose())
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
-    else avatar.root.position.set(player.drawnX, player.drawnFeet, player.drawnZ)
     avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw((cameraMode === 'third' ? bodyHeading?.()?.yaw : undefined) ?? player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatarState.foam = roomItems.bodyFoam()

@@ -13,7 +13,7 @@ const SPEED_FOLLOW = 15
 const STANDS = 0.02
 
 export type BodyPlaceOptions = {
-  readonly player: Pick<Player, 'x' | 'z' | 'drawnX' | 'drawnZ' | 'drawnFeet' | 'grounded' | 'walkIntent' | 'canStand' | 'moveBy'>
+  readonly player: Pick<Player, 'x' | 'z' | 'drawnX' | 'drawnZ' | 'drawnFeet' | 'comes' | 'grounded' | 'walkIntent' | 'canStand' | 'moveBy'>
   readonly avatar: () => RoomAvatar | null
   /** A ladder has the body: it is not at the player's feet. */
   readonly isClimbing: () => boolean
@@ -27,7 +27,7 @@ export type BodyPlace = {
   readonly isTight: boolean
   /** Puts the body where the feet are drawn this frame. */
   draw(): void
-  /** Before the body's update: the speed its feet went at since the last one. `isCrouched`: a body that kneels needs room round its knee, and walks to it first. */
+  /** Before the body's update: puts it where this frame is going to draw it (posed where the last one did, a foot on the floor slid by what two frames differ, 2.7 cm as A turns into D), and the speed its feet go there at. `isCrouched`: a body that kneels needs room round its knee, and walks to it first. */
   speed(dt: number, isCrouched: boolean): number
   /** After it: the player goes to the place the body asks for (`RoomAvatar.settlePlace`). */
   settle(): void
@@ -38,8 +38,6 @@ export type BodyPlace = {
 export const createBodyPlace = ({ player, avatar, isClimbing, isHeld }: BodyPlaceOptions): BodyPlace => {
   let was: [number, number] | null = null
   let speed = 0
-  /** The seconds of the last step of the body: the way its feet went since then is of that frame. */
-  let strodeFor = 0
   /** No way to the room it needs: it squats, until it stands up or walks. */
   let isStuck = false
   const move = (dx: number, dz: number): readonly [number, number] => {
@@ -88,17 +86,17 @@ export const createBodyPlace = ({ player, avatar, isClimbing, isHeld }: BodyPlac
     speed(dt, isCrouched) {
       if (!isCrouched || player.walkIntent.some(Boolean)) isStuck = false
       const isGivingRoom = dt > 0 && isCrouched && giveRoom(dt)
-      const x = player.drawnX, z = player.drawnZ
+      const { x, z } = player.comes()
+      avatar()?.root.position.set(x, player.drawnFeet, z)
       if (dt > 0 && was) {
         // a jump of position faster than the player can run is a teleport (`look`, an area opening), not a stride
-        const raw = Math.hypot(x - was[0], z - was[1]) / (strodeFor || dt)
+        const raw = Math.hypot(x - was[0], z - was[1]) / dt
         speed = raw > MAX_STRIDE_SPEED ? 0 : speed + (raw - speed) * (1 - Math.exp(-dt * SPEED_FOLLOW))
         if (speed < STANDS) speed = 0
         // from its first step: read at rest it would kneel there
         if (isGivingRoom) speed = Math.max(speed, GIVES_ROOM)
       }
       was = [x, z]
-      strodeFor = dt
       return speed
     },
     settle() {

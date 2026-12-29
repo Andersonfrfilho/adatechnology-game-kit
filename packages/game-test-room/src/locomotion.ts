@@ -88,6 +88,8 @@ export interface Locomotion {
   update(dt: number, input: LocomotionInput): void
   /** The feet at the display moment, `alpha` of the way between two fixed steps (engine only). */
   present?(alpha: number): void
+  /** Where `present(alpha)` will have the feet over the floor once `seconds` more of fixed steps went by, going on as asked, into `out` (engine only). */
+  comes?(seconds: number, alpha: number, out: { x: number; z: number }): void
   /** The body the world sees of the player (engine only): what a thrown piece or a casing must not hit on leaving the hand. */
   shadowBody?(): BodyId | undefined
   dispose(): void
