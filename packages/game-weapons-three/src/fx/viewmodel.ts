@@ -22,6 +22,7 @@ import { sightLineOf } from '../models/sight-line'
 import type { SightLine } from '../models/sight-line'
 import { rigStock } from '../models/rig-stock'
 import { attachmentsKey } from '../attachments-key'
+import { selectorAngle } from '../animation/selector'
 import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
 import { applyCondition } from '../models/condition'
 import { cartridgeShape } from '../models/cartridge'
@@ -429,6 +430,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       rig.setPartPose('stock', collapsedStockPose(model.parts.stockMove))
       stockFolded = true
     }
+    const selected = selectorAngle(model.parts, onTool?.mode, onTool?.safety === true)
+    if (selected !== null) rig.setPartPose('safety', { rotation: [0, 0, selected] })
     // a pistol picked up empty has its slide locked back, as the last round leaves it (`shot_last`)
     if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [lockedSlideOf(model.parts), 0, 0] })
     applyCondition(kit, model, condition)
@@ -841,6 +844,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       // a revolver whose hammer a thumb or the pull already has back only drops it
       const fromCock = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'revolver' && (current.hammerCocked || doubleActionSecondsOf(handgunOf(current.id)) > 0)
       if (event.type === 'shot') current.hammerCocked = false
+      // a lever of three positions goes to safe from the mode it is at, and back to it
+      if (event.type === 'safety' && step.type === 'play' && current.model.parts.selectorStep !== undefined) return void player.apply({ ...step, variant: tool.mode })
       player.apply(last ? { ...step, variant: 'last' } : fromCock ? { ...step, variant: 'cocked' } : underbarrelStep(step, tool))
     },
     update(dt) {

@@ -1,0 +1,154 @@
+{
+  "hk_mp5a3_15": {
+    "emptyKg": 0.12,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5sd3_15": {
+    "emptyKg": 0.12,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5k_15": {
+    "emptyKg": 0.12,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5a3_30": {
+    "emptyKg": 0.17,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5sd3_30": {
+    "emptyKg": 0.17,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_mp5k_30": {
+    "emptyKg": 0.17,
+    "source": "HK SP5 Series Operators Manual 11/13/2025 (hk-usa.com), SP5K: \"Magazine Weight (empty 30, 15, 10-rd) 6 oz (170 g), 4.23 oz (120 g), 3.88 oz (110 g)\""
+  },
+  "hk_ump_45_25": {
+    "emptyKg": 0.17,
+    "source": "HK UMP manual (archive.org, MManuals/HkUmp40.pdf): \"Magazine, empty (25 rounds) ... 0.17 kg (.38 lb.)\""
+  },
+  "uzi_25": {
+    "emptyKg": 0.18,
+    "source": "FN Uzi operation manual (archive.org, MManuals): \"\"Standard\" magazine, empty: 0.180 kg (6 ozs.)\", capacity 25"
+  },
+  "fn_p90_50": {
+    "emptyKg": 0.14,
+    "source": "en-academic.com, \"FN P90\": 2.54 kg empty against 2.68 kg with an empty magazine; the difference"
+  },
+  "fn_ps90_50": {
+    "emptyKg": 0.14,
+    "source": "en-academic.com, \"FN P90\": 2.54 kg empty against 2.68 kg with an empty magazine; the difference"
+  },
+  "thompson_m1a1_20": {
+    "emptyKg": 0.18,
+    "source": "Dockery Armory, M1A1 Thompson (dockeryarmory.com): \"FEED DEVICE WEIGHT (EMPTY) - 20 rd 0.18 kg (6.4 oz), 30 rd 0.23 kg (8 oz)\""
+  },
+  "thompson_m1a1_30": {
+    "emptyKg": 0.23,
+    "source": "Dockery Armory, M1A1 Thompson (dockeryarmory.com): \"FEED DEVICE WEIGHT (EMPTY) - 20 rd 0.18 kg (6.4 oz), 30 rd 0.23 kg (8 oz)\""
+  },
+  "hk_mp7a1_20": {
+    "emptyKg": 0.1,
+    "source": "HK MP7 LE Brochure 6/14/24 (hk-usa.com): \"Magazine, 20 rounds (empty) .22 lb\""
+  },
+  "hk_mp7a1_30": {
+    "emptyKg": 0.15,
+    "source": "HK MP7 LE Brochure 6/14/24 (hk-usa.com): \"Magazine, 30 rounds (empty) .33 lb\""
+  },
+  "hk_mp7a1_40": {
+    "emptyKg": 0.2,
+    "source": "HK MP7 LE Brochure 6/14/24 (hk-usa.com): \"Magazine, 40 rounds (empty) .44 lb\""
+  },
+  "vz61_10": {
+    "emptyKg": 0.08,
+    "source": "Sa vz. 61 Skorpion instruction manual (armimilitari.it): \"Weight of empty magazine (short) 0,08 kg\""
+  },
+  "vz61_20": {
+    "emptyKg": 0.11,
+    "source": "Sa vz. 61 Skorpion instruction manual (armimilitari.it): \"Weight of empty magazine (long) 0,11 kg\""
+  },
+  "mp40_32": {
+    "emptyKg": 0.24,
+    "source": "Deutsche Digitale Bibliothek, \"Magazin - deutsche MP 38/40\": \"Gewicht: 240 g\" (it does not say empty; 32 rounds alone weigh more than that)"
+  },
+  "ppsh_41_71": {
+    "emptyKg": 1.15,
+    "source": "military.wikireading.ru/38645: drum without rounds 1.15 kg, with them 1.94 kg"
+  },
+  "colt_m4a1_30": {
+    "emptyKg": 0.11,
+    "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf: \"Empty magazine ... 4 oz 0.11 kg\""
+  },
+  "colt_m16a2_30": {
+    "emptyKg": 0.11,
+    "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf: \"Empty magazine ... 4 oz 0.11 kg\""
+  },
+  "hk416_30": {
+    "emptyKg": 0.25,
+    "source": "https://www.rooftopdefense.com/product/heckler-koch-maritime-steel-magazine/: \"Weight (empty): .54 lb. (.25 kg)\""
+  },
+  "l85a2_30": {
+    "emptyKg": 0.13,
+    "source": "https://www.gov.uk/government/news/troops-in-afghanistan-get-new-lightweight-rifle-magazines: \"Made from a polymer, the EMAG weighs 130g compared to its metal equivalent of 249g\""
+  },
+  "fn_scar_l_30": {
+    "emptyKg": 0.22,
+    "source": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/: \"14. FN SCAR 16S ... Weight, Magazine: Same as 11, 0.220 kg\""
+  },
+  "hk_g36_30": {
+    "emptyKg": 0.127,
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36: \"An empty G36 magazine weighs 127 g (4.5 oz)\""
+  },
+  "hk_g36k_30": {
+    "emptyKg": 0.127,
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36: \"An empty G36 magazine weighs 127 g (4.5 oz)\""
+  },
+  "hk_g36c_30": {
+    "emptyKg": 0.127,
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36: \"An empty G36 magazine weighs 127 g (4.5 oz)\""
+  },
+  "steyr_aug_a1_30": {
+    "emptyKg": 0.124,
+    "source": "https://www.thefirearmblog.com/blog/2016/01/16/tfbs-rifle-subgun-weight-omnibus-heavy-rifle-part-2-3/: \"51. STEYR AUG A3 ... Weight, Magazine: 0.124 kg\""
+  },
+  "famas_25": {
+    "emptyKg": 0.15,
+    "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf: \"of the empty magazine ... 0.150 kg\""
+  },
+  "ak_47_30": {
+    "emptyKg": 0.43,
+    "source": "https://en.wikipedia.org/wiki/AK-47: \"early slab-sided steel AK-47 30-round ... weighed 430 g (0.95 lb) empty\""
+  },
+  "akm_30": {
+    "emptyKg": 0.33,
+    "source": "https://en.wikipedia.org/wiki/AK-47: \"later steel AKM 30-round magazines ... weighing 0.33 kg (0.73 lb) empty\""
+  },
+  "rpk_75": {
+    "emptyKg": 0.9,
+    "source": "https://ru.wikipedia.org/wiki/Ручной_пулемёт_Калашникова: \"0,9 (барабанный магазин)\""
+  },
+  "ak_74_30": {
+    "emptyKg": 0.23,
+    "source": "https://en.wikipedia.org/wiki/AK-74: \"The empty weight of a 30-round AK-74 box magazine is 230 g (8.1 oz)\""
+  },
+  "aks_74u_30": {
+    "emptyKg": 0.23,
+    "source": "https://en.wikipedia.org/wiki/AK-74: \"The empty weight of a 30-round AK-74 box magazine is 230 g (8.1 oz)\""
+  },
+  "fn_fal_20": {
+    "emptyKg": 0.25,
+    "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf: \"Magazine (steel) empty: 250 g\""
+  },
+  "fn_parafal_20": {
+    "emptyKg": 0.25,
+    "source": "https://archive.org/download/MManuals/FnFalAssaultRifleManual.pdf: \"Magazine (steel) empty: 250 g\""
+  },
+  "hk_g3a3_20": {
+    "emptyKg": 0.26,
+    "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G3: \"either steel (260 g) or aluminium (140 g) 20-round ... box magazines\""
+  },
+  "fn_scar_h_20": {
+    "emptyKg": 0.242,
+    "source": "https://cdn-fastly.thefirearmblog.com/blog/2016/01/09/tfbs-rifle-weight-omnibus-how-heavy-is-your-rifle/: \"15. FN SCAR 17S ... Weight, Magazine: 0.242 kg\""
+  }
+}

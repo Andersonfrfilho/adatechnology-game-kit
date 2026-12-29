@@ -35,13 +35,13 @@ describe('launchers that go under a barrel', () => {
     expect(arsenal.explosives.get('vog_25')?.armRange).toEqual([10, 40])
   })
 
-  it('fit only where the real mount exists: the M203 on the M16 and the M4, the GP-25 on the AKs only (the SKS has the bayonet lug but not the GP-25 mount), the AG36 on the HK416', () => {
+  it('fit only where the real mount exists: the M203 on the M16 and the M4, the GP-25 on the AKM and the later AKs (made for them, not for the AK-47), the AG36 on the HK416, the G36, the G36K and the L85A2', () => {
     const fits = (launcher: string): string[] =>
       [...arsenal.weapons.values()].filter((def) => def.action.kind === 'firearm' && arsenal.canFit(def.id, launcher).ok).map((def) => def.id).sort()
     expect(fits('m203')).toEqual(['colt_m16a2', 'colt_m4a1'])
-    expect(fits('gp_25')).toEqual(['ak_12', 'ak_47', 'ak_74', 'akm'])
-    expect(fits('ag36')).toEqual(['hk416'])
-    expect(arsenal.canFit('ak_47', 'm203')).toEqual({ ok: false, reason: 'interface' })
+    expect(fits('gp_25')).toEqual(['ak_12', 'ak_74', 'akm'])
+    expect(fits('ag36')).toEqual(['hk416', 'hk_g36', 'hk_g36k', 'l85a2'])
+    expect(arsenal.canFit('akm', 'm203')).toEqual({ ok: false, reason: 'interface' })
     expect(arsenal.canFit('glock_17', 'm203')).toEqual({ ok: false, reason: 'no_mount' })
   })
 
@@ -195,8 +195,8 @@ describe('the M4 with an M203', () => {
 })
 
 describe('the other launchers', () => {
-  it('fire the VOG-25 from an AK-47 and the 40 mm grenade from an HK416 with an AG36', () => {
-    const ak = withLauncher('ak_47', 'gp_25')
+  it('fire the VOG-25 from an AKM and the 40 mm grenade from an HK416 with an AG36', () => {
+    const ak = withLauncher('akm', 'gp_25')
     switched(ak, true)
     expect(ak.trigger(ORIGIN, AIM, 0, false).uses[0]).toMatchObject({ explosive: 'vog_25' })
     const hk = withLauncher('hk416', 'ag36')

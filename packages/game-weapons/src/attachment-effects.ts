@@ -44,11 +44,15 @@ type Effects = readonly (readonly StatModifier[])[]
 /** Whether the accessory is turned on and off: a light, a laser, a dot sight with a switch. */
 export const isSwitched = (def: AttachmentDef): boolean => def.kind === 'light' || def.kind === 'laser' || def.optic?.switched === true
 
-/** The accessories that count: one with a switch only while it is on. */
+/** Whether `toggle` does something to it: it has a switch, or legs that fold. */
+export const isToggled = (def: AttachmentDef): boolean => isSwitched(def) || def.legs !== undefined
+
+/** The accessories that count: one with a switch only while it is on; one with folding legs always, as a rest only with them out. */
 const activeParts = (fitted: readonly FittedAttachment[], catalogue: Catalogue): AttachmentDef[] =>
   fitted.flatMap((part) => {
     const def = catalogue.get(part.id)
-    return def && (!isSwitched(def) || part.on === true) ? [def] : []
+    if (!def || (isSwitched(def) && part.on !== true)) return []
+    return def.legs && part.on !== true ? [{ ...def, effects: def.effects.filter(({ when }) => when !== 'supported') }] : [def]
   })
 
 const holds = (when: Condition | undefined, active: ReadonlySet<Condition>): boolean => when === undefined || when === 'always' || active.has(when)
@@ -164,8 +168,10 @@ export const resolveLoadout = (def: WeaponDef, fitted: readonly FittedAttachment
   const hipFactor = context.aiming ? 1 : 1 + (context.rules.aim.hipSpread - 1) * read('hipSpreadExcess', 1)
   const dual = (context.dualWield || context.oneHanded) && context.rules.dualWield ? context.rules.dualWield : ONE_HAND
   let action: WeaponAction = def.action
-  /** What the longest magazine made for this weapon holds, when one is in it. */
-  const rounds = def.mounts?.find((place) => place.rounds !== undefined && fitted.some((part) => part.mount === place.kind && catalogue.get(part.id)?.kind === 'magazine'))?.rounds
+  /** What the magazine made for this very weapon holds, when one is in it. */
+  const rounds = def.mounts
+    ?.flatMap((place) => fitted.filter((part) => part.mount === place.kind && catalogue.get(part.id)?.kind === 'magazine').map((part) => place.capacities?.[part.id] ?? place.rounds))
+    .find((count) => count !== undefined)
   if (firearm) {
     const baseNoise = firearm.noise ?? context.caliber?.noise
     const effects: ActionEffects = {
