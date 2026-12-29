@@ -159,3 +159,26 @@ export const fingerGaps = (body: THREE.Object3D, gun: THREE.Object3D, side: 'R' 
   }
   return Object.fromEntries(FINGERS_ROUND.map((finger) => [finger, Object.fromEntries(BONES.map((bone) => [bone, gapOf(body.getObjectByName(`${finger}${bone}${side}`)!)]))])) as FingerGaps
 }
+
+/** The hand on a pistol grip as a hand holds one: the palm on it from behind, and the ends of the three fingers under the index past its middle, on the side away from the hand, and on it. In the frame of the grip (its x ahead, its z to the right). */
+export const roundGrip = (body: THREE.Object3D, side: 'R' | 'L', grip: THREE.Object3D): { readonly holds: boolean; readonly said: string } => {
+  const outward = side === 'R' ? 1 : -1, all = (): boolean => true
+  const inGrip = (skin: THREE.Mesh): THREE.Vector3[] => {
+    const at = skin.geometry.getAttribute('position')
+    into.copy(grip.matrixWorld).invert().multiply(skin.matrixWorld)
+    return Array.from({ length: at.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(into))
+  }
+  const middleOf = (points: readonly THREE.Vector3[]): THREE.Vector3 => points.reduce((sum, one) => sum.add(one), new THREE.Vector3()).divideScalar(points.length)
+  const palm = skinsOf(body, side, ['palm']), onPalm = against(palm, grip, all), behind = -middleOf(inGrip(palm[0]!)).x
+  const fingers = FINGERS_ROUND.map((finger) => {
+    const skins = skinsOf(body, side, [`${finger}DIP`]), points = inGrip(skins[0]!)
+    const joint = grip.worldToLocal(body.getObjectByName(`${finger}DIP${side}`)!.getWorldPosition(new THREE.Vector3()))
+    const far = Math.max(...points.map((one) => one.distanceTo(joint)))
+    return { finger, gap: against(skins, grip, all).gap, past: -outward * middleOf(points.filter((one) => one.distanceTo(joint) > far - 0.004)).z }
+  })
+  const mm = (metres: number): string => (metres * 1000).toFixed(0)
+  return {
+    holds: onPalm.gap <= TOUCHES.palm && behind > 0 && fingers.every(({ gap, past }) => gap <= TOUCHES.finger && past > 0),
+    said: `palm ${mm(onPalm.gap)} off, ${mm(behind)} behind | ${fingers.map(({ finger, gap, past }) => `${finger} ${mm(gap)} off, ${mm(past)} past`).join(' | ')}`,
+  }
+}

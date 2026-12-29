@@ -276,6 +276,8 @@ export interface ModelParts {
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */
   aperture?: THREE_NS.Object3D
+  /** What stands round the line of the sights and the eye looks through besides the `aperture`: a rear drum, the ring round a front post. The line rests on the post's top, never on their crowns. */
+  sightRings?: THREE_NS.Object3D[]
   /** The radius of the hole of the barrel, metres: what a muzzle piece leaves open. */
   bore?: number
   muzzle?: THREE_NS.Object3D

@@ -199,8 +199,13 @@ function buildMagazine({ kit, group, parts }: Build): void {
 function buildGrip({ kit, group, parts }: Build): void {
   const { M, cylinderZ } = kit
   sidePlate(kit, group, gun([[1102, 478], [1178, 478], [1176, 498], [1104, 502]]), -0.0118, 0.0118, M.metal)
-  sidePlate(kit, group, gun([[1034, 480], [1039, 480], [1039, 516], [1046, 523], [1092, 523], [1101, 514], [1101, 482], [1106, 482], [1106, 517], [1094, 527], [1044, 527], [1034, 518]]), -0.0052, 0.0052, M.metal)
-  const centre: Point = gun([[1156, 556]])[0]!
+  // the guard in three bars: a finger goes through it, and the middle one closes under it
+  for (const bar of [
+    [[1034, 480], [1039, 480], [1039, 516], [1046, 523], [1044, 527], [1034, 518]],
+    [[1045, 523.4], [1093, 523.4], [1094, 527], [1044, 527]],
+    [[1101, 482], [1106, 482], [1106, 517], [1094, 527], [1092, 523], [1101, 514]],
+  ] as const) sidePlate(kit, group, gun(bar), -0.0052, 0.0052, M.metal)
+  const centre: Point = gun([[1158, 566]])[0]!
   const grip = kit.pivot(group, centre[0], centre[1], 0)
   grip.name = 'grip'
   parts.grip = grip
@@ -295,7 +300,8 @@ export function buildRpk(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverEnd: X(857),
     receiverHeight: S(82),
     receiverWidth: RECEIVER * 2,
-    handguardEnd: X(640),
+    // past its ferrule (640): the hand under the middle of this lies in the waist of the wood, ahead of the swell
+    handguardEnd: X(600),
     handguardUnder: -0.03,
     magazineX: X(963),
     gripX: X(1156),

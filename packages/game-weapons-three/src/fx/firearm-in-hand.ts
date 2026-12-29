@@ -409,27 +409,29 @@ const DOWN_THE_THUMB = [0, -0.01, -0.02, -0.03, -0.04] as const
 const PAD_ROWS = [-0.006, -0.003, 0, 0.003, 0.006] as const
 /** A part of the gun as a block in the model's frame: its middle, half sizes and axes. */
 type Triple = readonly [number, number, number]
-type ToolSolid = { readonly center: Triple; readonly half: Triple; readonly axes: readonly [Triple, Triple, Triple]; /** It gives way to a digit that presses it (the trigger). */ readonly gives?: boolean }
+type ToolSolid = { readonly center: Triple; readonly half: Triple; readonly axes: readonly [Triple, Triple, Triple]; /** It gives way to a digit that presses it (the trigger). */ readonly gives?: boolean; /** The hand on the grip closes behind it (`HeldSolid.passed`): the magazine. */ readonly passed?: boolean }
 /** The pull of a trigger: its turn about its pin (`pin` over its middle, inside the frame), the tip going back, how far back that takes the finger's pad, metres, how long it is held through a shot and how fast it is taken up and let go, seconds. */
 const PULL = { turn: 0.3, pin: 0.013, travel: 0.005, hold: 0.06, up: 0.02, back: 0.12 } as const
 
 /** Every drawn part of a gun as blocks in the frame of its root: what the fingers go round. */
-export const solidsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Object3D | null): ToolSolid[] => {
+export const solidsOf = (THREE: Three, root: THREE_NS.Object3D, trigger: THREE_NS.Object3D | null, magazine: THREE_NS.Object3D | null = null): ToolSolid[] => {
   root.updateMatrixWorld(true)
   const toRoot = root.matrixWorld.clone().invert()
   const out: ToolSolid[] = []
   const place = new THREE.Matrix4()
-  let gives = false
+  let gives = false, passed = false
   const add = (matrix: THREE_NS.Matrix4, center: THREE_NS.Vector3, size: THREE_NS.Vector3): void => {
     const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3()
     matrix.extractBasis(x, y, z)
     const half: Triple = [(size.x * x.length()) / 2, (size.y * y.length()) / 2, (size.z * z.length()) / 2]
-    out.push({ center: center.applyMatrix4(matrix).toArray() as unknown as Triple, half, axes: [x.normalize().toArray(), y.normalize().toArray(), z.normalize().toArray()] as unknown as [Triple, Triple, Triple], ...(gives ? { gives } : {}) })
+    out.push({ center: center.applyMatrix4(matrix).toArray() as unknown as Triple, half, axes: [x.normalize().toArray(), y.normalize().toArray(), z.normalize().toArray()] as unknown as [Triple, Triple, Triple], ...(gives ? { gives } : {}), ...(passed ? { passed } : {}) })
   }
   root.traverseVisible((object) => {
     const mesh = object as THREE_NS.Mesh
     if (!mesh.isMesh) return
     gives = trigger !== null && (mesh === trigger || mesh.parent === trigger)
+    passed = false
+    if (magazine) mesh.traverseAncestors((above) => void (passed ||= above === magazine))
     place.multiplyMatrices(toRoot, mesh.matrixWorld)
     for (const { center, half, rotation } of drawnSolidsOf(THREE, mesh)) {
       const at = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...rotation)).setPosition(...center)
@@ -965,7 +967,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const tubeActions = long && cartridge && perRound ? createLongGunActions({ THREE, model: built, side, cartridge, perRound, ...(options.carrier ? { carrier: options.carrier } : {}), ...(options.sound ? { sound: options.sound } : {}), ...loose }) : null
   const longActions = tubeActions ?? magazineActions
   /** What the hands close on: the gun as it is made, before its sling is hung on it. */
-  const firm = laidDigits ? solidsOf(THREE, built.root, built.parts.trigger ?? null) : null
+  const firm = laidDigits ? solidsOf(THREE, built.root, built.parts.trigger ?? null, fed ? built.parts.mag ?? null : null) : null
   const slingGun = tubeActions && longGunOf(options.weapon)?.carry.sling ? createLongGunSling(THREE, built, side) : null
   const switching = tubeActions && support ? createLongGunPress(THREE, built, side, options.accessories?.defs ?? [], gestures!) : null
   /** A sidearm comes to the hand next: the long gun is left hanging where its contract says. */
@@ -1073,7 +1075,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const ejectMark = markOn(built.parts.eject), loadMark = markOn((fed && built.parts.selector) || built.parts.loadPort)
   /** The gun turned a little about the hand on the grip while its thumb is on the selector: held square, the wrist has no turn left to go round the grip with. */
   const leanForSelector = ({ quaternion: [x, y, z, w] }: HoldFrame): void => {
-    const { across, up, ahead, yaw, pitch: rise, roll } = SELECTOR_LEAN, share = (selector?.crosses ? selector.regrip?.share ?? 0 : 0) * (1 - lying), mirror = side === 'L' ? -1 : 1
+    const { across, up, ahead, yaw, pitch: rise, roll } = SELECTOR_LEAN[onPost ? 'post' : 'under'], share = (selector?.crosses ? selector.regrip?.share ?? 0 : 0) * (1 - lying), mirror = side === 'L' ? -1 : 1
     pivot.part.localToWorld(gripOn.copy(pivot.offset))
     hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, mirror * yaw * share)).multiply(turn.setFromAxisAngle(xAxis, rise * share)).multiply(turn.setFromAxisAngle(zAxis, mirror * roll * share))
     hand.updateMatrixWorld(true)

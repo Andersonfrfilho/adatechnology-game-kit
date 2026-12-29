@@ -72,7 +72,7 @@ export const LONG_GUN_LOADING = { down: -0.02, ahead: 0.067, across: -0.069, yaw
  * The same for a gun fed by magazines, whose hand goes to a magazine under the gun and not to a port: lower and farther out, off the shoulder. Found by search on the drawn body, right- and left-handed: with the pose of the pumps the
  * elbow of that hand went 11 cm over its shoulder and the stock 5 cm into the chest.
  */
-export const FED_GUN_LOADING = { down: 0.109, ahead: 0.139, across: -0.038, yaw: 0.047, pitch: 0.209, tube: -0.221 } as const
+export const FED_GUN_LOADING = { down: 0.088, ahead: 0.133, across: -0.077, yaw: 0.132, pitch: 0.041, tube: -0.33 } as const
 
 /**
  * Where the gun goes off the shoulder for what is done with it, about the hand on the grip, from where it is shouldered: metres `across` toward the support side, `up` and `ahead`; radians the muzzle turned
@@ -150,12 +150,12 @@ export const GRIP_LOOKS: Record<'under' | 'post' | 'fitted', Record<'outside' | 
   // the support hand round a grip that hangs: its wrist turns with the gun
   post: {
     outside: {
-      own: { across: 0.113, up: 0.051, ahead: -0.082, yaw: 0.511, pitch: 0.587, roll: 1.183 },
-      far: { across: -0.019, up: -0.131, ahead: 0.184, yaw: -0.071, pitch: 0.506, roll: -0.84 },
+      own: { across: 0.104, up: 0.035, ahead: -0.083, yaw: 0.551, pitch: 0.629, roll: 1.13 },
+      far: { across: -0.02, up: -0.116, ahead: 0.187, yaw: -0.048, pitch: 0.521, roll: -0.695 },
     },
     view: {
-      own: { across: 0.057, up: -0.082, ahead: -0.07, yaw: 0.064, pitch: 0.614, roll: 0.967 },
-      far: { across: 0.005, up: -0.176, ahead: 0.061, yaw: 0.055, pitch: 0.659, roll: -0.44 },
+      own: { across: 0.057, up: -0.081, ahead: -0.079, yaw: 0.18, pitch: 0.756, roll: 0.894 },
+      far: { across: 0.007, up: -0.182, ahead: 0.061, yaw: 0.059, pitch: 0.649, roll: -0.432 },
     },
   },
   // round one fitted under a handguard, farther ahead
