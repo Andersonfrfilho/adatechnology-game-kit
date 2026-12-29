@@ -54,8 +54,8 @@ const smoothstep = (x: number): number => x * x * (3 - 2 * x)
 export type ViewGuardBlow = { readonly hand: 'L' | 'R' | 'both'; readonly contactIn: number }
 
 export type ViewGuard = {
-  /** Lays the arms of `pose` wide of the view of `camera`, `weight` of the way (0: lets them go at once), `blow` the punch or shove playing (null: none, or a kick), `bodyYaw` the yaw of the body's root. */
-  lay(pose: Float64Array, camera: THREE_NS.Object3D, bodyYaw: number, weight: number, blow: ViewGuardBlow | null, dt: number): void
+  /** Lays the arms of `pose` wide of the view of `camera`, `weight` of the way (0: lets them go at once), `blow` the punch or shove playing (null: none, or a kick), `bodyYaw` the yaw of the body's root, `viewOff` how far the view is from the eyes of the head (the body's frame, metres): held still in a blow, it is not where the head goes. */
+  lay(pose: Float64Array, camera: THREE_NS.Object3D, bodyYaw: number, weight: number, blow: ViewGuardBlow | null, dt: number, viewOff: THREE_NS.Vector3): void
   /** A blow the held guard stops reaches it in `contactIn` seconds (negative: it just did): told every frame, taken by the next `lay`. */
   brace(contactIn: number): void
   /** The body with its guard not laid wide (`hold`, before the last `lay`), or null with no guard held there. */
@@ -127,7 +127,7 @@ export const createViewGuard = (THREE: Three, skeleton: pure.Skeleton): ViewGuar
   const braced: { hand: 'both'; contactIn: number } = { hand: 'both', contactIn: 0 }
 
   /** Takes the arm of `pose` `w` of the way to its wide places before the eyes (`frame`: the sines and cosines of the look in the solver's frame, set by the caller; the eyes are filled here). */
-  const solve = (arm: ReturnType<typeof armOf>, pose: Float64Array, far: number, w: number, look?: () => void): void => {
+  const solve = (arm: ReturnType<typeof armOf>, pose: Float64Array, far: number, w: number, look?: () => void, viewOff?: THREE_NS.Vector3): void => {
     const { solver, sign, last } = arm
     const { slots } = solver
     work.set(pose)
@@ -138,9 +138,9 @@ export const createViewGuard = (THREE: Three, skeleton: pure.Skeleton): ViewGuar
     targets[0] = at[9]! + sign * VIEW_GUARD.elbow.side * scale
     targets[1] = at[10]! - VIEW_GUARD.elbow.down * scale
     targets[2] = at[11]! + VIEW_GUARD.elbow.ahead * scale
-    frame[0] = ex
-    frame[1] = ey
-    frame[2] = ez
+    frame[0] = ex + (viewOff?.x ?? 0)
+    frame[1] = ey + (viewOff?.y ?? 0)
+    frame[2] = ez + (viewOff?.z ?? 0)
     place(3, VIEW_GUARD.wrist, sign * far, far)
     place(6, VIEW_GUARD.knuckle, sign * far, far)
     held.set(work)
@@ -261,7 +261,7 @@ export const createViewGuard = (THREE: Three, skeleton: pure.Skeleton): ViewGuar
       ruled = guarded
       holding = true
     },
-    lay(pose, camera, bodyYaw, weight, own, dt) {
+    lay(pose, camera, bodyYaw, weight, own, dt, viewOff) {
       if (weight <= LEAST) return reset()
       if (!holding) ruled = null
       holding = false
@@ -294,7 +294,7 @@ export const createViewGuard = (THREE: Three, skeleton: pure.Skeleton): ViewGuar
         }
         const w = arm.weight * weight
         if (w <= LEAST) continue
-        solve(arm, pose, far, w)
+        solve(arm, pose, far, w, undefined, viewOff)
       }
     },
   }

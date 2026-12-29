@@ -3861,13 +3861,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (bumped && (bumped.kind === 'twist' || bumped.kind === 'none')) {
       if (bumped.kind === 'none') {
         // shrugged off: the trunk does not turn, the head still looks at the other, late
-        if (energy >= pure.BUMP_RULES.feltFrom && playerShoveLayer && !me.stumbling) me.setStumble(twistSourceOf(pure.bumpShrugOf(direction, spin), playerShoveLayer))
+        if (energy >= pure.BUMP_RULES.feltFrom && playerShoveLayer && !me.stumbling) me.setStumble(Object.assign(twistSourceOf(pure.bumpShrugOf(direction, spin), playerShoveLayer), { steadyView: true }))
         return 'none'
       }
       // a bump's jolt: the body's trunk turns, the shoulder of the contact going back (the walkers' own: `staggerOf`), and the player walks on; the view sways with it in the first person only (the room)
       const twist = pure.staggerOf(request)?.twist ?? null
       if (twist && playerShoveLayer && !me.stumbling) {
-        me.setStumble(twistSourceOf(twist, playerShoveLayer))
+        me.setStumble(Object.assign(twistSourceOf(twist, playerShoveLayer), { steadyView: true }))
         playerJolt = { t: 0, of: twist.seconds }
       }
       options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: 0.02, seconds: twist?.seconds ?? pure.BUMP_RULES.twistSeconds, strength: Math.min(0.4, bumped.ratio), view: 'none' })
@@ -3895,7 +3895,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const plan = shovePlanOf(sector, outcome.steps)
     playerSteps?.want(id, plan)
     const clip = playerSteps?.clip(id) ?? null
-    if (clip && playerShoveLayer) me.setStumble(stumbleSourceOf(me.skeleton, clip, recovery, playerShoveLayer))
+    if (clip && playerShoveLayer) me.setStumble(Object.assign(stumbleSourceOf(me.skeleton, clip, recovery, playerShoveLayer), { steadyView: cause === 'bump' }))
     playerStumble = { steps: outcome.steps, t: 0, end: recovery.end }
     push.took?.(plan.duration)
     options.slot.shoved?.({ away: [away[0], 0, away[1]], distance: Math.hypot(plan.pelvis.shift[0], plan.pelvis.shift[1]), seconds: plan.duration, strength: Math.min(1, outcome.ratio), ...(cause === 'bump' ? { view: 'none' } : {}) })
