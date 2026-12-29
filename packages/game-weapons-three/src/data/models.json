@@ -1004,19 +1004,12 @@
     }
   },
   "fn_minimi": {
-    "builder": "rifle",
+    "builder": "m249",
     "caliber": "5,56×45",
     "length": 1040,
     "barrel": 465,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
       "bipod": 1,
-      "hR": 0.08,
-      "carry": 1,
-      "charge": 1,
       "rpm": 850
     }
   },
@@ -1370,21 +1363,14 @@
     "variantOf": "fn_minimi"
   },
   "fn_minimi_para": {
-    "builder": "rifle",
+    "builder": "m249",
     "caliber": "5,56×45",
     "length": 893,
     "barrel": 349,
     "options": {
-      "stock": "retract",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.35,
+      "look": "para",
       "bipod": 1,
-      "hR": 0.08,
-      "carry": 1,
-      "charge": 1,
-      "rpm": 850,
-      "stockLen": 0.22
+      "rpm": 850
     },
     "variantOf": "fn_minimi"
   },

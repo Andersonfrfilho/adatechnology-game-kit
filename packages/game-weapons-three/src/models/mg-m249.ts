@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
-import { recordFitting } from './capture'
+import { captured, recordFitting } from './capture'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid } from './loft'
@@ -15,6 +15,8 @@ import type { BuiltModel, ModelOptions, ModelParts } from './types'
 // The M249 with the fixed stock, traced from "FN MINIMI Standard Right.jpg", CC BY 2.5, https://commons.wikimedia.org/wiki/File:FN_MINIMI_Standard_Right.jpg, turned level by
 // its barrel; the box, the belt and the left side after "M249 FN MINIMI DA-SC-85-11586 c1.jpg", public domain,
 // https://commons.wikimedia.org/wiki/File:M249_FN_MINIMI_DA-SC-85-11586_c1.jpg. The widths are by eye: neither photo shows the gun from over it.
+// The short Para with its sliding stock after "FN Minimi 7.62 TR with Sliding Buttstock.jpg", CC BY-SA 2.0,
+// https://commons.wikimedia.org/wiki/File:FN_Minimi_7.62_TR_with_Sliding_Buttstock.jpg.
 // The outlines are in the units of the trace: x from the butt, y down, the bore at BORE; the whole gun is 1870 units long. Metres in the model: x from the butt, y up, z right.
 
 type Point = readonly [number, number]
@@ -44,6 +46,37 @@ interface Build {
   readonly group: Parent
   readonly parts: ModelParts
   readonly caliber: string
+}
+
+/** The Para's: where its butt plate starts, in the units of the trace, and how much shorter its barrel is than the standard one (465 and 349 mm). */
+const PARA = { butt: 71, barrel: 0.116 } as const
+
+/** The rear of the Para that stays on the gun: the frame, the two tubes the rods run in and the buffer between them. */
+function buildParaFrame({ kit, group }: Build): void {
+  const { M, cylinderX, cylinderZ, torus, THREE } = kit
+  sidePlate(kit, group, gun([[436, 176], [449, 171], [492, 334], [474, 340], [440, 340]]), -0.0241, 0.0241, M.metal)
+  for (const [y, radius] of [[202, 23], [320, 21]] as const) {
+    cylinderX(group, S(radius), S(104), M.metal, X(392), Y(y), 0, 26)
+    cylinderX(group, S(radius + 2), S(9), M.dark, X(347), Y(y), 0, 26)
+  }
+  sidePlate(kit, group, gun([[350, 206], [442, 206], [442, 318], [350, 318]]), -0.0098, 0.0098, M.metal)
+  cylinderX(group, S(35), S(86), M.metal, X(399), Y(262), 0, 28)
+  cylinderX(group, S(19), S(40), M.dark, X(342), Y(262), 0, 22)
+  cylinderZ(group, S(12), 0.052, M.dark, X(462), Y(219), 0, 18)
+  torus(group, new THREE.TorusGeometry(S(11), 0.0015, 8, 18), M.metal, X(436), Y(168), 0)
+}
+
+/** The butt plate of the Para on its two rods, which slide into the receiver. */
+function buildParaStock({ kit, group }: Build): void {
+  const { M, box, cylinderX, cylinderZ } = kit
+  for (const y of [202, 320]) {
+    cylinderX(group, S(10), S(368), M.steel, X(266), Y(y), 0, 18)
+    for (let i = 0; i < 8; i++) cylinderX(group, S(13), S(3.4), M.dark, X(96 + i * 6), Y(y), 0, 18)
+  }
+  sidePlate(kit, group, gun([[76, 178], [84, 172], [92, 178], [92, 338], [86, 350], [78, 344]]), -0.0165, 0.0165, M.dark)
+  for (let i = 0; i < 11; i++) box(group, S(5), S(7), 0.031, M.rubber, X(PARA.butt + 2.5), Y(190 + i * 14), 0)
+  box(group, S(6), S(152), 0.029, M.rubber, X(76), Y(260), 0)
+  for (const y of [180, 340]) cylinderZ(group, S(6), 0.035, M.steel, X(84), Y(y), 0, 12)
 }
 
 function buildStock({ kit, group }: Build): void {
@@ -110,7 +143,7 @@ function buildCover({ kit, group, parts }: Build): void {
   // the rear sight between its ears, with the knob that turns it
   { const [px, py] = at(540, 151); box(face, S(106), S(12), 0.0252, M.dark, px, py, 0) }
   for (const side of [-1, 1]) sidePlate(kit, face, inner([[486, 153], [486, 116], [497, 105], [530, 104], [586, 126], [596, 153]]), side * 0.0132 - 0.0013, side * 0.0132 + 0.0013, M.dark)
-  { const [px, py] = at(570, 135); cylinderZ(face, S(11), 0.034, M.metal, px, py, 0, 18) }
+  { const [px, py] = at(570, 135); for (const side of [-1, 1]) cylinderZ(face, S(11), 0.0042, M.metal, px, py, side * 0.0149, 18) }
   const [ex, ey] = at(538, SIGHT)
   const ring = new THREE.TorusGeometry(0.0046, 0.0015, 8, 20)
   ring.rotateY(PI / 2)
@@ -129,7 +162,7 @@ function buildBelt({ kit, group, parts }: Build): void {
   parts.belt = belt
   const outline = (inset: number): Outline => [[-0.036 + inset, -0.004 - inset], [0.036 - inset, -0.004 - inset], [0.041 - inset, -0.012 - inset], [0.041 - inset, -0.142 + inset], [0.034 - inset, -0.15 + inset], [-0.034 + inset, -0.15 + inset], [-0.041 + inset, -0.142 + inset], [-0.041 + inset, -0.012 - inset]]
   sidePlate(kit, belt, outline(0), -0.062, 0.028, M.green)
-  sidePlate(kit, belt, outline(0.006), -0.0638, 0.0298, M.green)
+  for (const [from, to] of [[-0.0638, -0.059], [0.025, 0.0298]] as const) sidePlate(kit, belt, outline(0.006), from, to, M.green)
   box(belt, 0.05, 0.012, 0.03, M.dark, 0, 0.001, 0)
   box(belt, 0.066, 0.004, 0.024, M.dark, 0, -0.003, -0.046)
   // nine rounds with their links, nose to the muzzle: a case, its shoulder and the bullet
@@ -200,10 +233,10 @@ function buildHandguard({ kit, group }: Build): void {
   for (const [x, y, radius, tube] of [[1278, 307, 24, 0.0046], [1365, 306, 12, 0.003]] as const) torus(group, new THREE.TorusGeometry(S(radius), tube, 10, 24), M.dark, X(x), Y(y), 0)
 }
 
-function buildBarrel({ kit, group, parts, caliber }: Build, length: number): void {
+function buildBarrel({ kit, group, parts, caliber }: Build, muzzle: number, /** How much shorter than the standard barrel, metres. */ cut: number): void {
   const { M, box, cylinderX, cylinderZ, THREE, torus } = kit
   const bore = boreIn(caliber, BARREL_RADIUS)
-  for (const [from, to, radius, end] of [[950, 1404, 0.0101, 0.0101], [1404, 1432, 0.0113, 0.0113], [1432, 1500, 0.0104, 0.0104], [1500, 1776, 0.0094, 0.0076]] as const) {
+  for (const [from, to, radius, end] of [[950, 1404, 0.0101, 0.0101], [1404, 1432, 0.0113, 0.0113], [1432, 1500, 0.0104, 0.0104], [1500, 1776 - cut / SCALE, 0.0094, 0.0076]] as const) {
     heatify(parts.glow, boredX(kit, group, { radius, radiusEnd: end, bore, length: X(to) - X(from), material: M.metal, x: (X(from) + X(to)) / 2, segments: 22 }))
   }
   // the gas block, its regulator, and the front sight that stands on it
@@ -221,7 +254,7 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
   parts.sights = [box(group, 0.0022, S(24), 0.0021, M.dark, X(1486), Y(SIGHT + 12), 0)]
 
   // the carrying handle, laid over to the right as it is carried: upright it would stand before the sights
-  sidePlate(kit, group, gun([[980, 164], [1018, 164], [1046, 186], [1046, 208], [980, 208]]), -0.0088, 0.0088, M.metal)
+  sidePlate(kit, group, gun([[980, 154], [1016, 154], [1046, 186], [1046, 208], [980, 208]]), -0.0088, 0.0088, M.metal)
   const handle = kit.pivot(group, 0, Y(152), 0)
   handle.rotation.x = 1.2
   const up = (y: number): number => Y(y) - Y(152)
@@ -235,14 +268,14 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
   recordFitting(parts, 'muzzle_default', group, () => {
     const hider = bore + BORE_CLEARANCE
     for (const [from, to, radius, end] of [[1775, 1824, 0.0092, 0.0092], [1824, 1834, 0.0106, 0.0106], [1834, 1884.99, 0.0078, 0.0116]] as const) {
-      heatify(parts.glow, boredX(kit, group, { radius, radiusEnd: end, bore: hider, length: X(to) - X(from), material: M.dark, x: (X(from) + X(to)) / 2, segments: 22 }))
+      heatify(parts.glow, boredX(kit, group, { radius, radiusEnd: end, bore: hider, length: X(to) - X(from), material: M.dark, x: (X(from) + X(to)) / 2 - cut, segments: 22 }))
     }
     for (let i = 0; i < 5; i++) {
       const angle = ((i - 2) * PI) / 3
-      box(group, 0.0175, 0.0014, 0.0034, M.hole, X(1858), Math.cos(angle) * 0.0097, Math.sin(angle) * 0.0097).rotation.x = angle
+      box(group, 0.0175, 0.0014, 0.0034, M.hole, X(1858) - cut, Math.cos(angle) * 0.0097, Math.sin(angle) * 0.0097).rotation.x = angle
     }
   })
-  boreBottom(kit, group, { muzzle: length, bore })
+  boreBottom(kit, group, { muzzle, bore })
 }
 
 /** The bipod under the collar of the gas tube: legs of folded sheet with a foot each, back under the handguard when folded. */
@@ -261,27 +294,40 @@ function buildBipod({ kit, group }: Build): void {
   }
 }
 
-/** The M249: belt fed from the box on the left, the cover hinged at the front, the charging handle on the right. */
+/** Moves the whole gun back so that x is measured from its own butt, not from the longer stock of the standard gun. */
+function startAt({ group, parts }: Build, rear: number): void {
+  for (const child of group.children) child.position.x -= rear
+  const { frames, places } = parts
+  if (frames) parts.frames = { ...frames, receiverStart: frames.receiverStart - rear, receiverEnd: frames.receiverEnd - rear, handguardEnd: frames.handguardEnd - rear, magazineX: frames.magazineX - rear, gripX: frames.gripX - rear }
+  const sling = places?.sling
+  if (sling?.secondary) parts.places = { ...places, sling: { ...sling, position: [sling.position[0] - rear, sling.position[1], sling.position[2]], secondary: [sling.secondary[0] - rear, sling.secondary[1], sling.secondary[2]] } }
+}
+
+/** The M249, the Minimi it is and, with the look of `para`, the short one with the sliding stock: belt fed from the box on the left, the cover hinged at the front, the charging handle on the right. */
 export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
   const group = kit.group()
-  const length = (options.L ?? 1040) / 1000
+  const length = (options.L ?? 1040) / 1000, isPara = options.look === 'para'
+  const muzzle = isPara ? 1.04 - PARA.barrel : length
   const parts: ModelParts = { family: 'belt', glow: [] }
   const build: Build = { kit, group, parts, caliber: options.cal ?? '5,56×45' }
-  buildStock(build)
+  if (isPara) {
+    buildParaFrame(build)
+    parts.stockMeshes = captured(group, () => buildParaStock(build))
+  } else buildStock(build)
   buildReceiver(build)
   buildCover(build)
   buildBelt(build)
   buildCharging(build)
   buildGrip(build)
   buildHandguard(build)
-  buildBarrel(build, length)
+  buildBarrel(build, muzzle, isPara ? PARA.barrel : 0)
   if (options.bipod) recordFitting(parts, 'bipod', group, () => buildBipod(build))
   parts.mag = null
-  parts.muzzle = kit.mark(group, length + 0.01, 0, 0)
+  parts.muzzle = kit.mark(group, muzzle + 0.01, 0, 0)
   parts.eject = kit.mark(group, X(883), Y(270), RECEIVER + 0.006)
   parts.loadPort = kit.mark(group, X(FEED), Y(200), 0)
   parts.topLoad = kit.mark(group, X(FEED), Y(150), 0)
-  parts.places = { sling: { position: [X(1365), Y(306), 0], secondary: [X(57), Y(182), 0] } }
+  parts.places = { sling: { position: [X(1365), Y(306), 0], secondary: isPara ? [X(436), Y(168), 0] : [X(57), Y(182), 0] } }
   parts.frames = {
     length,
     barrelY: 0,
@@ -295,5 +341,6 @@ export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
     gripX: X(640),
     hasRail: true,
   }
+  if (isPara) startAt(build, X(PARA.butt))
   return { group, parts }
 }
