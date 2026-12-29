@@ -95,9 +95,10 @@ describe.each(redrawn)('the shape of the %s', (id) => {
     else if (side !== 'top') expect(Math.sign(z(parts.boltHandle!))).toBe(side === 'right' ? 1 : -1)
     if (contract.release!.place === 'left' || contract.release!.place === 'right') expect(Math.sign(z(button!))).toBe(contract.release!.place === 'right' ? 1 : -1)
     if (contract.selector!.place === 'left' || contract.selector!.place === 'right') expect(Math.sign(z(parts.selector!))).toBe(contract.selector!.place === 'right' ? 1 : -1)
-    // the lever goes round one way: from safe it passes by semi on its way to automatic
-    const tails = [-1, 0, 1].map((step) => {
-      parts.selector!.rotation.z = step * parts.selectorStep!
+    // the lever goes round one way: from the first position it passes by the second on its way to the last
+    const { positions } = contract.selector!
+    const tails = positions.map((_, at) => {
+      parts.selector!.rotation.z = (at - positions.indexOf('semi')) * parts.selectorStep!
       inner.updateMatrixWorld(true)
       return middleOf(parts.selector!)
     })

@@ -1,4 +1,4 @@
-import { handgunOf } from '@adatechnology/game-weapons'
+import { handgunOf, magazineGunOf } from '@adatechnology/game-weapons'
 import { markKitOrigin } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import { WEAPONS } from '@adatechnology/game-weapons'
@@ -178,6 +178,8 @@ const buildEntry = (kit: ModelKit, id: string, entry: ModelEntry, options: Build
   } else root = fitLength(kit, built.group, entry.length / 1000)
   if ((contract || JOINED.has(entry.builder)) && !options.apart) joinParts(kit, built.group, built.parts, JSON.stringify([ARCHETYPE_MODELS[id] ?? id, modelOptions, options.finish, options.sights]))
   root.name = id
+  const positions = built.parts.selectorStep === undefined ? undefined : magazineGunOf(ARCHETYPE_MODELS[id] ?? id)?.selector?.positions
+  if (positions) built.parts.selectorPositions = positions
   markKitOrigin(root, { owner: 'game-weapons-three', kind: 'weapon', id })
   const model: WeaponModel = { id, root, inner: built.group, parts: built.parts }
   if (!built.parts.frames) built.parts.frames = deriveFrames(THREE, model)
