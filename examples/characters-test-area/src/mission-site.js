@@ -41,12 +41,13 @@ const CARS = [
 const TRUCK = { from: 62, to: 21, z: 0.4, half: 3.6, seconds: 7 }
 const HEADLIGHTS = { color: 0xfff4dc, intensity: 140, distance: 34, angle: 0.6, penumbra: 0.7, decay: 1.5 }
 const SOLID = 1
+/** @typedef {{ type: string, off?: boolean, f: number, h?: number, obb: { cx: number, cz: number, hw: number, hd: number, c: number, s: number } }} HouseCollider */
 // the closed lots beside the two buildings, by the middle of their wall
 const WALL = { id: 'closed_lot_wall', length: 18, height: 2.7 }
 const WALLS = [[-17.1, -6.4], [17.1, -6.4], [-18.1, 6.4], [18.1, 6.4]]
 /** Where the player and the dead may stand: the street, and the lots of the buildings. */
 const YARDS = [[-STREET_HALF, -6.2, STREET_HALF, 6.2], [-8.8, -30.4, 8.8, -6], [-9.8, 6, 9.8, 23.4]]
-const isInYards = (x, z, radius) => YARDS.some(([x0, z0, x1, z1]) => x > x0 + radius && x < x1 - radius && z > z0 + (z0 === 6 ? -radius : radius) && z < z1 - (z1 === -6 ? -radius : radius))
+const isInYards = (/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ radius) => YARDS.some(([x0, z0, x1, z1]) => x > x0 + radius && x < x1 - radius && z > z0 + (z0 === 6 ? -radius : radius) && z < z1 - (z1 === -6 ? -radius : radius))
 const FURNITURE_LOW = 0.5
 
 let isRegistered = false
@@ -60,6 +61,7 @@ function registerPacks() {
 }
 
 /** The street between the lots: only its ground (the houses area lays the lots' own). */
+/** @type {import('@adatechnology/game-floorplan-three/testing').AreaSite} */
 const street = {
   before: [],
   after: [],
@@ -77,11 +79,15 @@ const street = {
 }
 
 /** Loads the storm and the buildings into the room; `createSite` finishes the place once the room has them. */
+/**
+ * @param {import('@adatechnology/game-test-room').TestRoom} room
+ * @param {{ models: ReturnType<typeof import('@adatechnology/game-items-three').createContainedItemModel> }} options
+ */
 export function loadSite(room, { models }) {
   registerPacks()
   const weather = createWeatherTestModule({ locale: 'pt-BR', startHour: 1, start: 'heavy_rain', fog: true, targets: { film: room.film, vfx: room.vfx }, visual: createWeatherVisual({ vfx: room.vfx, layers: { headlights: false, haze: false }, rig: false }) })
   room.loadModule(weather)
-  const wallOf = (THREE) => wallPiece(THREE, { w: WALL.length, h: WALL.height, finish: 'exposed_block' })
+  const wallOf = (/** @type {typeof import('three')} */ THREE) => wallPiece(THREE, { w: WALL.length, h: WALL.height, finish: 'exposed_block' })
   room.loadModule({
     id: 'street_walls',
     name: 'Muros',
@@ -91,15 +97,16 @@ export function loadSite(room, { models }) {
       name: 'Muro',
       group: 'street_walls',
       movable: false,
-      build: (THREE) => {
-        const wall = wallOf(THREE)
-        const root = wall.build(THREE)
+      build: (/** @type {unknown} */ THREE) => {
+        const wall = wallOf(/** @type {typeof import('three')} */ (THREE))
+        const root = wall.build(/** @type {typeof import('three')} */ (THREE))
         root.userData.wallSpec = wall.spec
         return root
       },
-      spec: (root) => root.userData.wallSpec,
+      spec: (/** @type {unknown} */ root) => /** @type {import('three').Object3D} */ (root).userData.wallSpec,
     }],
   })
+  /** @type {{ obstacles?: ReturnType<typeof createHouseNavObstacles> }} */
   const route = {}
   const area = createFloorplanTestModule({
     engine,
@@ -113,7 +120,7 @@ export function loadSite(room, { models }) {
     specimens: [],
     layers: { night: true, room_lights: true, lot: true },
     house: {
-      onCollider: (collider) => route.obstacles?.colliderChanged(collider),
+      onCollider: (/** @type {Parameters<ReturnType<typeof createHouseNavObstacles>['colliderChanged']>[0]} */ collider) => route.obstacles?.colliderChanged(collider),
       interactives: { GameInteractables, GameInteractablesHousehold, GameInteractablesThree, itemModel: models },
       vegetation: { GameVegetation: { ...GameVegetation, ...GameVegetationThree }, GameVegetationSpecies },
     },
@@ -122,45 +129,50 @@ export function loadSite(room, { models }) {
   return { area, route, weather }
 }
 
+/**
+ * @param {{ THREE: typeof import('three'), room: import('@adatechnology/game-test-room').TestRoom, host: import('@adatechnology/game-contracts').ModuleHost,
+ *   group: import('three').Group, loaded: ReturnType<typeof loadSite> }} options
+ */
 export function createSite({ THREE, room, host, group, loaded }) {
   const { area, route } = loaded
   area.build()
   const houses = Object.fromEntries(PLOTS.map((plot, i) => [plot.name, area.houses[i]]))
   const lent = defaultParkedVehicles(THREE)
   const cars = CARS.flatMap((car, i) => {
-    const ref = lent.kit.fleet?.[car.key] || car.key
     try {
-      const { group: drawn, color } = lent.build(ref, { quality: 'lite', seed: 20 + i })
+      const { group: drawn, color } = /** @type {{ group: import('three').Group, color?: string | null }} */ (lent.build(car.key, { quality: 'lite', seed: 20 + i }))
       drawn.position.set(car.x, 0, car.z)
       drawn.rotation.y = car.turn
       group.add(drawn)
       return [standVehicle({ destruction: { world: room.world } }, { THREE, scene: group, kit: lent.kit, key: car.key, id: `wreck_${i}`, drawn, color })]
     } catch (error) {
-      console.error(`mission car ${car.key}: ${error.message}`)
+      console.error(`mission car ${car.key}: ${/** @type {Error} */ (error).message}`)
       return []
     }
   })
   for (const [x, z] of WALLS) room.spawn(WALL.id, [x, 0, z], 0)
-  const isInCar = (x, z, radius) => cars.some(({ footprint: [x0, z0, x1, z1] }) => x > x0 - radius && x < x1 + radius && z > z0 - radius && z < z1 + radius)
+  const isInCar = (/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ radius) => cars.some(({ footprint: [x0, z0, x1, z1] }) => x > x0 - radius && x < x1 + radius && z > z0 - radius && z < z1 + radius)
   // the truck that comes for the player: built with the rest, kept out of the street until it is called
-  const truck = lent.build(lent.kit.fleet?.troop_truck ?? 'troop_truck', { quality: 'lite', seed: 5 }).group
+  const truck = lent.build('troop_truck', { quality: 'lite', seed: 5 }).group
   truck.rotation.y = -Math.PI / 2
   truck.position.set(TRUCK.from, 0, TRUCK.z)
   group.add(truck)
+  /** @type {number | null} */
   let truckTime = null
+  /** @type {ReturnType<NonNullable<typeof room.lights>['acquire']> | null} */
   let beam = null
-  const isInTruck = (x, z, radius) => truckTime !== null && Math.abs(z - TRUCK.z) < 1.4 + radius && Math.abs(x - truck.position.x) < TRUCK.half + radius
-  const stopBlocker = host.addBlocker?.((x, z, radius) => !isInYards(x, z, radius) || isInCar(x, z, radius) || isInTruck(x, z, radius))
+  const isInTruck = (/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ radius) => truckTime !== null && Math.abs(z - TRUCK.z) < 1.4 + radius && Math.abs(x - truck.position.x) < TRUCK.half + radius
+  const stopBlocker = host.addBlocker?.((/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ radius) => !isInYards(x, z, radius) || isInCar(x, z, radius) || isInTruck(x, z, radius))
   const at = new THREE.Vector3()
   /** A point of a building's plan in the world. */
-  const pointOf = (house, u, v, y = 0) => houses[house].house.group.localToWorld(at.set(u, y, v)).toArray()
+  const pointOf = (/** @type {string} */ house, /** @type {number} */ u, /** @type {number} */ v, y = 0) => houses[house].house.group.localToWorld(at.set(u, y, v)).toArray()
 
   return {
     houses,
     pointOf,
-    isFree: (x, z) => isInYards(x, z, 0.4) && !isInCar(x, z, 0.4),
+    isFree: (/** @type {number} */ x, /** @type {number} */ z) => isInYards(x, z, 0.4) && !isInCar(x, z, 0.4),
     /** The power of a building: its lamps, and what is plugged in. */
-    setPower(name, on) {
+    setPower(/** @type {string} */ name, /** @type {boolean} */ on) {
       houses[name].house.interactives?.world.power.setGrid(on)
     },
     /** The convoy's truck drives in and waits with its headlights on. */
@@ -171,23 +183,24 @@ export function createSite({ THREE, room, host, group, loaded }) {
       beam?.release()
       beam = null
     },
-    update(delta) {
+    update(/** @type {number} */ delta) {
       if (truckTime === null) return
       truckTime = Math.min(TRUCK.seconds, truckTime + delta)
       const left = 1 - truckTime / TRUCK.seconds
       truck.position.x = TRUCK.to + (TRUCK.from - TRUCK.to) * left * left
       const nose = truck.position.x - TRUCK.half
+      /** @type {{ position: [number, number, number], target: [number, number, number] }} */
       const place = { position: [nose, 1.1, TRUCK.z], target: [nose - 10, 0.4, TRUCK.z] }
       if (beam?.alive) beam.update(place)
       else beam = room.lights?.acquire({ owner: 'convoy_headlights', kind: 'spot', priority: 650, ...HEADLIGHTS, ...place }) ?? null
     },
     /** What stands on the floor for a horde's grid, before its crowd is made. */
-    fill(grid) {
+    fill(/** @type {import('@adatechnology/game-crowd').NavGrid} */ grid) {
       const { half, cell } = grid
       for (let x = -half; x < half; x += cell) for (let z = -half; z < half; z += cell) if (!isInYards(x + cell / 2, z + cell / 2, 0)) grid.fillRect(x, z, x + cell, z + cell, SOLID, WALL.height)
       for (const { footprint, height } of cars) grid.fillRect(...footprint, SOLID, height)
       for (const { house } of Object.values(houses)) {
-        for (const collider of house.colliders) {
+        for (const collider of /** @type {HouseCollider[]} */ (house.colliders)) {
           if (collider.type !== 'furniture' || collider.off || collider.f > 0 || (collider.h ?? 1) < FURNITURE_LOW) continue
           const { cx, cz, hw, hd, c, s } = collider.obb
           const [halfX, halfZ] = [Math.abs(hw * c) + Math.abs(hd * s), Math.abs(hw * s) + Math.abs(hd * c)]
@@ -198,7 +211,7 @@ export function createSite({ THREE, room, host, group, loaded }) {
       }
     },
     /** Puts the walls and the doors in a crowd's grid; the crowd follows them until `dispose`. */
-    bind(crowd) {
+    bind(/** @type {import('@adatechnology/game-crowd').Crowd} */ crowd) {
       route.obstacles?.dispose()
       const obstacles = createHouseNavObstacles(Object.values(houses).map(({ house }) => house))
       route.obstacles = obstacles

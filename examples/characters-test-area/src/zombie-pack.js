@@ -3,6 +3,29 @@
 import { skeleton } from '@adatechnology/game-characters'
 import { BALANCE, STATE } from '@adatechnology/game-crowd'
 
+/** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-characters-three').MannequinHorde} MannequinHorde */
+/** @typedef {import('@adatechnology/game-characters-three/testing').MannequinAvatar} MannequinAvatar */
+/** @typedef {TestRoom & { readonly avatar: MannequinAvatar | null }} BenchRoom the room with the mannequin of the player in it */
+/** @typedef {[number, number, number]} Vec3 */
+/** @typedef {import('@adatechnology/game-characters').skeleton.BiteHold} BiteHold */
+/** @typedef {'hold' | 'bite' | 'tear'} BiteMoment */
+/**
+ * One of the pack. `x` and `z` are set with `hold`, when it first takes it.
+ * @typedef {{ id: number, seat: number, hold: BiteHold | null, stage: number, moment: BiteMoment, since: number, rests: number, isTorn: boolean, tears: number, x: number, z: number }} Biter
+ */
+/** @typedef {{ id: number, at: () => Vec3, out: Vec3, away: number[], isFirst: boolean, size: number }} PackBite */
+/** @typedef {{ torn: Map<number, number>, first: number, bites: { point: Vec3, out: Vec3, tears: number }[], pulled: { region: number, by: number } | null }} PackDeath */
+/**
+ * What the one who makes the pack is told of it.
+ * @typedef {object} PackCalls
+ * @property {(bite: PackBite) => void} onBite
+ * @property {(bite: PackBite) => void} onTorn
+ * @property {(death: PackDeath) => void} onDeath
+ * @property {(id: number, voice: 'breath' | 'attack') => void} onVoice
+ */
+
 const { BITE_SECONDS, PACK_SEATS, packPoseOf } = skeleton
 /** Metres within which another of them comes in. */
 const COMES_FROM = 2.6
@@ -28,27 +51,42 @@ const OFF = 0.018
 const BREATHES = 0.6
 /** One bite at a time can be fended off, a key drawn from these as it comes: the one that bites is thrown off its rhythm, and they drag themselves round away from it. */
 const FENDS = { id: 'pack', keys: ['KeyF', 'KeyQ', 'KeyR'], label: 'Desvie da mordida!', warns: 0.55, every: 1.4, rests: 1.3, turns: 0.4, settles: 2.5 }
-const REGION_OF = { nape: () => 1, forearm: (side) => (side === 'L' ? 2 : 3), leg: (side) => (side === 'L' ? 4 : 5) }
+const REGION_OF = { nape: () => 1, forearm: (/** @type {string | undefined} */ side) => (side === 'L' ? 2 : 3), leg: (/** @type {string | undefined} */ side) => (side === 'L' ? 4 : 5) }
 
-const wrapped = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
+const wrapped = (/** @type {number} */ angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
-/** Whoever stands near enough of (x, z) to come in, the nearest first: rows of the crowd. */
+/**
+ * Whoever stands near enough of (x, z) to come in, the nearest first: rows of the crowd.
+ * @param {Pick<Crowd, 'store'>} crowd
+ * @param {number} x
+ * @param {number} z
+ * @param {number[]} [except]
+ * @param {(identity: number) => boolean} [isTaken]
+ */
 export function packNear({ store }, x, z, except = [], isTaken = () => false) {
-  const far = (i) => Math.hypot(store.x[i] - x, store.z[i] - z)
+  const far = (/** @type {number} */ i) => Math.hypot(store.x[i] - x, store.z[i] - z)
   return [...Array(store.n).keys()]
     .filter((i) => store.balance[i] === BALANCE.STANDING && !store.crawl[i] && !except.includes(store.identity[i]) && !isTaken(store.identity[i]) && far(i) < COMES_FROM)
     .sort((a, b) => far(a) - far(b))
 }
 
-/** `first`: the identity of the one that has hold of them already; `seat`: the place it has (`PACK_SEATS`); `yaw`: the way they face; `onDeath({ torn, bites, pulled, first })`: they had enough of it. */
+/**
+ * `first`: the identity of the one that has hold of them already; `seat`: the place it has (`PACK_SEATS`); `yaw`: the way they face; `onDeath({ torn, bites, pulled, first })`: they had enough of it.
+ * @param {PackCalls & {
+ *   room: TestRoom, crowdOf: () => Crowd, hordeOf: () => MannequinHorde, struggle: import('@adatechnology/game-characters-three/testing').AvatarStruggle,
+ *   first: number, seat?: number, yaw: number, isTaken?: (identity: number) => boolean, quick?: ReturnType<typeof import('./quick-key.js').createQuickKey>,
+ * }} options
+ */
 export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firstSeat = 0, yaw: facing, isTaken, onBite, onTorn, onDeath, onVoice, quick }) {
-  const victim = room.avatar.skeleton
-  const poses = new Map()
-  const poseOf = (count) => poses.get(count) ?? poses.set(count, packPoseOf(victim, count)).get(count)
-  const biterOf = (id, seat) => ({ id, seat, hold: null, stage: 0, moment: 'hold', since: 0, rests: 0.3 + Math.random() * 0.4, isTorn: false, tears: 0, x: null, z: null })
+  const benchRoom = /** @type {BenchRoom} */ (room)
+  const victim = /** @type {MannequinAvatar} */ (benchRoom.avatar).skeleton
+  const poses = /** @type {Map<number, Float64Array>} */ (new Map())
+  const poseOf = (/** @type {number} */ count) => poses.get(count) ?? /** @type {Float64Array} */ (poses.set(count, packPoseOf(victim, count)).get(count))
+  const biterOf = (/** @type {number} */ id, /** @type {number} */ seat) => /** @type {Biter} */ ({ id, seat, hold: null, stage: 0, moment: 'hold', since: 0, rests: 0.3 + Math.random() * 0.4, isTorn: false, tears: 0, x: /** @type {number} */ (/** @type {number | null} */ (null)), z: /** @type {number} */ (/** @type {number | null} */ (null)) })
   let biters = [biterOf(first, firstSeat)]
   let stage = 2
   let yaw = facing
+  /** @type {number | null} */
   let turned = null
   let clock = 0
   let isOver = false
@@ -56,16 +94,16 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
   let jerk = 0
   struggle.to(poseOf(stage))
 
-  const rowOf = (id) => {
+  const rowOf = (/** @type {number} */ id) => {
     const { store } = crowdOf()
     return store.identity.subarray(0, store.n).indexOf(id)
   }
-  const spot = (left, ahead) => {
+  const spot = (/** @type {number} */ left, /** @type {number} */ ahead) => {
     const [x, , z] = room.playerPosition
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
     return { x: x + s * ahead + c * left, z: z + c * ahead - s * left }
   }
-  const letGo = (biter) => {
+  const letGo = (/** @type {Biter} */ biter) => {
     hordeOf().biteAs(biter.id, null)
     biters = biters.filter((other) => other !== biter)
   }
@@ -77,7 +115,7 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
     if (row !== undefined) biters.push(biterOf(crowdOf().store.identity[row], free))
   }
   /** On its way to its place, round them and never through. */
-  const walk = (biter, row, delta) => {
+  const walk = (/** @type {Biter} */ biter, /** @type {number} */ row, /** @type {number} */ delta) => {
     const { store } = crowdOf()
     const [px, , pz] = room.playerPosition
     const goal = spot(...PACK_SEATS[biter.seat].from)
@@ -96,31 +134,31 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
     store.yaw[row] = Math.atan2(px - at.x, pz - at.z)
     return false
   }
-  const pointOf = ({ hold }, off = 0) => {
-    const [left, up, ahead] = hold.at
+  const pointOf = (/** @type {Biter} */ { hold }, off = 0) => {
+    const [left, up, ahead] = /** @type {BiteHold} */ (hold).at
     const { x, z } = spot(left + off, ahead)
-    return [x, up + off / 2, z]
+    return /** @type {Vec3} */ ([x, up + off / 2, z])
   }
-  const outOf = ({ hold }) => {
-    const [left, up, ahead] = hold.out
+  const outOf = (/** @type {Biter} */ { hold }) => {
+    const [left, up, ahead] = /** @type {BiteHold} */ (hold).out
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
-    return [s * ahead + c * left, up, c * ahead - s * left]
+    return /** @type {Vec3} */ ([s * ahead + c * left, up, c * ahead - s * left])
   }
-  const toldOf = (biter, off = 0) => {
+  const toldOf = (/** @type {Biter} */ biter, off = 0) => {
     const out = outOf(biter)
     return { id: biter.id, at: () => pointOf(biter, off), out, away: out.map((value) => -value), isFirst: biter.tears === 0, size: 1 + WIDENS * Math.max(0, biter.tears - 1) }
   }
-  const go = (biter, moment) => {
+  const go = (/** @type {Biter} */ biter, /** @type {BiteMoment} */ moment) => {
     biter.moment = moment
     if (moment === 'hold' && Math.random() < BREATHES) onVoice(biter.id, 'breath')
     biter.since = 0
     biter.isTorn = false
-    hordeOf().biteAs(biter.id, { hold: biter.hold, moment })
+    hordeOf().biteAs(biter.id, { hold: /** @type {BiteHold} */ (biter.hold), moment })
   }
-  const bite = (biter, delta) => {
+  const bite = (/** @type {Biter} */ biter, /** @type {number} */ delta) => {
     const was = biter.since
     biter.since += delta
-    const reached = (seconds) => was < seconds && biter.since >= seconds
+    const reached = (/** @type {number} */ seconds) => was < seconds && biter.since >= seconds
     if (biter.moment === 'hold') {
       if (biter.since > biter.rests) go(biter, 'bite')
     } else if (biter.moment === 'bite') {
@@ -161,7 +199,7 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
     quick?.drop(FENDS.id)
     const torn = new Map()
     const bitten = biters.filter(({ tears }) => tears > 0)
-    for (const { seat, tears } of bitten) torn.set(REGION_OF[PACK_SEATS[seat].site](PACK_SEATS[seat].side), tears)
+    for (const { seat, tears } of bitten) torn.set(REGION_OF[/** @type {keyof typeof REGION_OF} */ (PACK_SEATS[seat].site)](PACK_SEATS[seat].side), tears)
     const arms = bitten.filter(({ seat }) => seat < 2).sort((a, b) => b.tears - a.tears)
     onDeath({ torn, first: biters[0].id, bites: bitten.map((biter) => ({ point: pointOf(biter), out: outOf(biter), tears: biter.tears })), pulled: stage >= PULLS_OFF_FROM && arms[0] ? { region: 2 + arms[0].seat, by: arms[0].id } : null })
   }
@@ -171,9 +209,9 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
     get yaw() { return yaw },
     get count() { return biters.filter(({ hold }) => hold).length },
     get size() { return biters.length },
-    has: (identity) => biters.some(({ id }) => id === identity),
+    has: (/** @type {number} */ identity) => biters.some(({ id }) => id === identity),
     /** Before the crowd's step. False: nobody has hold of them any more. */
-    update(delta) {
+    update(/** @type {number} */ delta) {
       if (isOver) return false
       const { store } = crowdOf()
       clock += delta
@@ -191,7 +229,7 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
       jerk *= Math.exp(-delta * FENDS.settles)
       const wanted = turned + jerk + DRAGS.by * (Math.sin((clock / DRAGS.every) * Math.PI * 2) + 0.4 * Math.sin((clock / DRAGS.every) * Math.PI * 4.6))
       yaw += wrapped(wanted - yaw) * (1 - Math.exp(-delta * TURNS))
-      room.avatar.holdYaw(yaw)
+      benchRoom.avatar?.holdYaw(yaw)
       const highest = Math.max(...biters.filter(({ hold }) => hold).map(({ seat }) => seat + 1), 2)
       if (highest !== stage) {
         stage = highest
@@ -220,14 +258,14 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
       return !isOver
     },
     /** After the crowd's step, which keeps bodies apart: each where its mouth is on the skin. */
-    settle(delta) {
+    settle(/** @type {number} */ delta) {
       const hands = crowdOf().asPlayerCrowd()
       const { store } = crowdOf()
       const [px, , pz] = room.playerPosition
       for (const biter of biters) {
         const row = biter.hold ? rowOf(biter.id) : -1
         if (row < 0) continue
-        const goal = spot(biter.hold.left, biter.hold.ahead)
+        const goal = spot(/** @type {BiteHold} */ (biter.hold).left, /** @type {BiteHold} */ (biter.hold).ahead)
         const k = 1 - Math.exp(-delta * FOLLOWS)
         biter.x += (goal.x - biter.x) * k
         biter.z += (goal.z - biter.z) * k
@@ -236,10 +274,10 @@ export function createPack({ room, crowdOf, hordeOf, struggle, first, seat: firs
         store.stateTimer[row] = 1
       }
     },
-    end(cooldown) {
+    end(/** @type {number} */ cooldown) {
       isOver = true
       quick?.drop(FENDS.id)
-      room.avatar.holdYaw(null)
+      benchRoom.avatar?.holdYaw(null)
       for (const { id } of biters) {
         hordeOf().biteAs(id, null)
         const row = rowOf(id)

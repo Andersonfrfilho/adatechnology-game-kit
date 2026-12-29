@@ -20,6 +20,26 @@ const prone = proneOf(body)
 const [HALF, GIVES] = [0.1, 0.012]
 const jointOf = (skeleton: pure.Skeleton, pose: pure.MixablePose, name: string): readonly number[] => [...pose.position.slice(skeleton.index.get(name)! * 3, skeleton.index.get(name)! * 3 + 3)]
 
+/** Degrees the bone of `joint` turns at most between two frames next to each other, as its chest sees it (`from` a joint of the trunk), up to `until` seconds, and when. */
+const snapOf = (skeleton: pure.Skeleton, frames: readonly pure.MixablePose[], joint: string, from: string, secondsAt: (k: number) => number, until: number): readonly [degrees: number, seconds: number] => {
+  const seenOf = ({ orientation }: pure.MixablePose): readonly number[] => {
+    const [a, b] = [skeleton.index.get(from)! * 4, skeleton.index.get(joint)! * 4]
+    const [x, y, z, w] = [-orientation[a]!, -orientation[a + 1]!, -orientation[a + 2]!, orientation[a + 3]!]
+    const [p, q, r, s] = [orientation[b]!, orientation[b + 1]!, orientation[b + 2]!, orientation[b + 3]!]
+    return [w * p + x * s + y * r - z * q, w * q - x * r + y * s + z * p, w * r + x * q - y * p + z * s, w * s - x * p - y * q - z * r]
+  }
+  let [most, at] = [0, 0]
+  for (let k = 1; k < frames.length && secondsAt(k) <= until; k++) {
+    const [was, now] = [seenOf(frames[k - 1]!), seenOf(frames[k]!)]
+    const turn = (360 / Math.PI) * Math.acos(Math.min(1, Math.abs(was.reduce((sum, value, n) => sum + value * now[n]!, 0))))
+    if (turn > most) [most, at] = [turn, secondsAt(k)]
+  }
+  return [most, at]
+}
+/** At 40 frames a second: some 750 degrees a second. The one pushed over throws its arms across in 0.16 s, which is 94 degrees of its shoulder. */
+const [SNAPS, THROWS] = [19, 21]
+const LIMB_BONES = [['shoulder', 'thoracic'], ['elbow', 'thoracic'], ['hip', 'pelvis'], ['knee', 'pelvis']] as const
+
 describe('over a low wall', () => {
   const { frames, duration } = overOf(body)
   const secondsAt = (k: number): number => (k / (frames.length - 1)) * duration
@@ -48,6 +68,14 @@ describe('over a low wall', () => {
       expect(over, `at ${seconds.toFixed(2)} s`).toBeLessThan(0.02)
       expect(over, `at ${seconds.toFixed(2)} s`).toBeGreaterThan(-0.045)
     })
+  })
+  it.each([['average', 1.76, 'male'], ['short', 1.58, 'female'], ['tall', 1.9, 'male']] as const)('its limbs are on their way before the wall is: none snaps over it: %s', (_, stature, sex) => {
+    const skeleton = bodyOf(stature, sex, 1)
+    const over = overOf(skeleton).frames
+    for (const [bone, from] of LIMB_BONES) for (const side of ['L', 'R']) {
+      const [degrees, seconds] = snapOf(skeleton, over, bone + side, from, secondsAt, duration)
+      expect(degrees, `${bone}${side} at ${seconds.toFixed(3)} s`).toBeLessThan(SNAPS)
+    }
   })
   it('goes down curled up: its knees bent from when its hips are past the wall until it is on its shoulders', () => {
     const slots = ['L', 'R'].map((side) => pure.poseSlot(body, `knee${side}`, 'flexion'))
@@ -100,6 +128,23 @@ describe('onto its face', () => {
     const down = heights.findIndex((height) => height < 0.3)
     for (let k = 4; k < down - 2; k++) expect(heights[k]! - heights[k + 1]!).toBeGreaterThan(0)
   })
+  it('never moves both arms alike', () => {
+    const changesOf = (joint: string): readonly number[] => frames.slice(1).map((frame, k) => frame.angles[pure.poseSlot(body, joint, 'flexion')]! - frames[k]!.angles[pure.poseSlot(body, joint, 'flexion')]!)
+    for (const joint of ['shoulder', 'elbow']) {
+      const [left, right] = [changesOf(`${joint}L`), changesOf(`${joint}R`)]
+      const [ml, mr] = [left, right].map((values) => values.reduce((sum, value) => sum + value, 0) / values.length) as [number, number]
+      const [ll, rr, lr] = left.reduce(([a, b, c], value, k) => [a + (value - ml) ** 2, b + (right[k]! - mr) ** 2, c + (value - ml) * (right[k]! - mr)] as const, [0, 0, 0] as readonly [number, number, number])
+      expect(lr / Math.sqrt(ll * rr), joint).toBeLessThan(0.9)
+    }
+  })
+  it('goes over on its knees, not on its hands', () => {
+    const { volume } = pure.ground.groundOf(body)
+    const knees = (['kneeL', 'kneeR'] as const).map(pure.ground.partIndex)
+    frames.forEach((frame, k) => {
+      const seconds = (k / (frames.length - 1)) * 1.5
+      if (seconds > 0.75 && seconds < 1) expect(pure.ground.lowestOfParts(volume, frame as unknown as pure.PosedSkeleton, knees, new Float64Array(3)), `at ${seconds.toFixed(2)} s`).toBeLessThan(0.02)
+    })
+  })
 })
 
 describe('pushed over it by the ones behind', () => {
@@ -133,6 +178,14 @@ describe('pushed over it by the ones behind', () => {
       const head = jointOf(skeleton, frame, 'head')
       expect(depthInWall(head[1]!, head[2]!, 0.09, wall), `head at ${seconds.toFixed(2)} s`).toBeLessThan(GIVES)
     })
+  })
+  it.each(BODIES)('no arm snaps over the wall: %s', (_, stature, sex) => {
+    const skeleton = bodyOf(stature, sex, 1)
+    const { frames } = rollOf(skeleton)
+    for (const [bone, from] of LIMB_BONES) for (const side of ['L', 'R']) {
+      const [degrees, seconds] = snapOf(skeleton, frames, bone + side, from, (k) => (k / (frames.length - 1)) * way!.seconds, way!.seconds)
+      expect(degrees, `${bone}${side} at ${seconds.toFixed(3)} s`).toBeLessThan(THROWS)
+    }
   })
   it.each(BODIES)('it goes round over its head, touching the floor from its shoulders on, and ends on its back: %s', (_, stature, sex) => {
     const skeleton = bodyOf(stature, sex, 1)

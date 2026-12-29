@@ -1,10 +1,11 @@
+import { limitsOf } from './pose-mix'
 import { createPose, poseSlot } from './skeleton'
 import type { Skeleton } from './skeleton'
 
 /**
  * How a living person walks on a leg that hurts (an antalgic gait): the leg is loaded as little and as short as it can be, its knee kept bent and stiff, the trunk thrown over it while it carries, the
  * hip hiked to bring it forward without bending it, no push from its toes, and the good leg takes the weight early. Laid over the gait the body has, by where in the cycle it is. The signs are those of
- * the clinical description of the gait (docs/referencias-tecnicas.md); the degrees are design values, no source.
+ * the antalgic gait of the clinic (Perry & Burnfield, *Gait Analysis*, pathological gait, in docs/referencias-tecnicas.md); the degrees are design values, no source.
  */
 
 /** Where in a cycle of the kit's gaits each foot lands: the left at 0, the right half a cycle later. */
@@ -49,13 +50,19 @@ export const createLimpLayer = (skeleton: Skeleton): LimpLayer => {
     return out
   }
   const made = { L: [CARRIES, SWINGS, STANDS].map((one) => slotsOf(one, 'L')), R: [CARRIES, SWINGS, STANDS].map((one) => slotsOf(one, 'R')) }
+  const { min, max } = limitsOf(skeleton)
   const [kneeL, kneeR] = [poseSlot(skeleton, 'kneeL', 'flexion'), poseSlot(skeleton, 'kneeR', 'flexion')]
   return (pose, { side, share }, phase, weight = 1) => {
     const [carries, swings, stands] = made[side] as [Float64Array, Float64Array, Float64Array]
     const at = phase === null ? 0 : wrap(phase - LANDS[side])
     const [c, s, r] = phase === null ? [0, 0, 1] : [bump(at / STANCE), bump((at - STANCE * 0.9) / (1 - STANCE * 0.9)), 0]
     const whole = share * weight
-    for (let k = 0; k < pose.length; k++) pose[k] = pose[k]! + (carries[k]! * c + swings[k]! * s + stands[k]! * r) * whole
+    for (let k = 0; k < pose.length; k++) {
+      const more = (carries[k]! * c + swings[k]! * s + stands[k]! * r) * whole
+      // only the room the gait leaves the joint: an ankle a deep step has bent all the way bends no further
+      if (more > 0) pose[k] = Math.max(pose[k]!, Math.min(max[k]!, pose[k]! + more))
+      else if (more < 0) pose[k] = Math.min(pose[k]!, Math.max(min[k]!, pose[k]! + more))
+    }
     const knee = side === 'L' ? kneeL : kneeR
     // stiff, never past straight
     pose[knee] = Math.max(2, pose[knee]!)

@@ -6,6 +6,28 @@ import { PLAYER_DEFAULTS } from '@adatechnology/game-player'
 import { bellyOf, pushOff } from './push-off.js'
 import { createPack, packNear } from './zombie-pack.js'
 
+/** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
+/** @typedef {import('@adatechnology/game-contracts').ModuleHost} ModuleHost */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-characters-three').MannequinHorde} MannequinHorde */
+/** @typedef {import('@adatechnology/game-characters-three/testing').MannequinAvatar} MannequinAvatar */
+/** @typedef {TestRoom & { readonly avatar: MannequinAvatar | null }} BenchRoom the room with the mannequin of the player in it */
+/** @typedef {[number, number, number]} Vec3 */
+/** @typedef {import('@adatechnology/game-characters').skeleton.BiteHold} BiteHold */
+/** @typedef {import('@adatechnology/game-characters').skeleton.BiteSite} BiteSite */
+/** @typedef {'L' | 'R'} Side */
+/** @typedef {'front' | 'side' | 'back'} From */
+/** @typedef {{ by: number, away: Vec3, at: () => Vec3, out: Vec3, site: ReturnType<typeof import('@adatechnology/game-characters').skeleton.bittenPartOf>, side: Side }} Bite what its teeth are told of */
+/**
+ * The hold of the one that has the player now.
+ * @typedef {{
+ *   by: number, identity: number, from: From, bearing: number, bodyYaw: number | null, isFacing: boolean, turnsTo: boolean, x: number, z: number,
+ *   seconds: number, pushes: number, sinceShove: number, freeIn: number | null, isLow: boolean, grip: number, kickIn: number | null,
+ *   moment: 'hold' | 'bite' | 'tear', since: number, isIn: boolean, isTorn: boolean, isAsked: boolean, plan: BiteHold | null, site: BiteSite, side: Side,
+ *   pack?: ReturnType<typeof createPack>, where?: Vec3,
+ * }} Hold
+ */
+
 const RULES = PLAYER_DEFAULTS.numbers
 const SHOVE_EVERY = 0.55
 const VIEW_FOLLOW = 7
@@ -32,10 +54,10 @@ const TURNED_BY = 8
 /** It has turned enough to the one that has its leg from behind for it to be before it (radians). */
 const TURNED_ROUND = 1.1
 const IS_BACK = 0.02
-const fromOf = (site) => (site === 'nape' || site === 'calf' ? 'back' : SIDE_BITE_SITES.includes(site) ? 'side' : 'front')
-const PACK_SEAT_OF = { back: () => 2, front: () => 0, side: (side) => (side === 'L' ? 0 : 1) }
+const fromOf = (/** @type {BiteSite} */ site) => /** @type {From} */ (site === 'nape' || site === 'calf' ? 'back' : /** @type {readonly BiteSite[]} */ (SIDE_BITE_SITES).includes(site) ? 'side' : 'front')
+const PACK_SEAT_OF = { back: () => 2, front: () => 0, side: (/** @type {Side} */ side) => (side === 'L' ? 0 : 1) }
 
-const wrapped = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
+const wrapped = (/** @type {number} */ angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 
 /** `crowdOf`: the crowd of now. `onBite({ by, away, at, site })`: nobody shoved it off in time and its teeth are in, at the point `at()` of the skin; `onTorn` the same, as the flesh comes off. */
 /**
@@ -48,8 +70,27 @@ const KICK_KEYS = ['KeyE', 'KeyK']
 /** Pushes it takes to be free of a pack: these times those of one, for each more that has hold. */
 const HARDER = 0.6
 
+/**
+ * @param {object} options
+ * @param {TestRoom} options.room
+ * @param {ModuleHost} options.host
+ * @param {() => Crowd} options.crowdOf
+ * @param {() => MannequinHorde} options.hordeOf
+ * @param {(bite: Bite) => void} options.onBite
+ * @param {(bite: Bite) => void} options.onTorn
+ * @param {() => void} options.onEnd
+ * @param {() => void} options.onShove
+ * @param {(way: { x: number, z: number }) => void} options.onFree
+ * @param {import('./zombie-pack.js').PackCalls} options.onPack
+ * @param {(by: number, what: 'kick') => void} options.onLegBlow
+ * @param {(identity: number) => boolean} [options.isTaken]
+ * @param {ReturnType<typeof import('./quick-key.js').createQuickKey>} [options.quick]
+ */
 export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd, onShove, onFree, onPack, onLegBlow, isTaken, quick }) {
+  const benchRoom = /** @type {BenchRoom} */ (room)
+  /** @type {Hold | null} */
   let hold = null
+  /** @type {import('@adatechnology/game-characters-three/testing').AvatarStruggle | null} */
   let struggle = null
   const notice = document.createElement('div')
   notice.style.cssText = 'position:fixed;left:50%;top:80%;transform:translateX(-50%);z-index:45;display:none;color:#fff;font:700 24px system-ui;text-align:center;text-shadow:0 2px 6px #000'
@@ -64,12 +105,15 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
   document.body.appendChild(notice)
 
   /** The way the body still faces, let go of, on its way back to the player's; null: it is theirs. */
+  /** @type {number | null} */
   let returning = null
-  const turnBack = (delta) => {
+  const turnBack = (/** @type {number} */ delta) => {
+    if (returning === null) return
     const off = wrapped(room.viewControl.yaw + Math.PI - returning)
     returning = Math.abs(off) < IS_BACK ? null : returning + off * (1 - Math.exp(-delta * TURNED_BY))
-    room.avatar?.holdYaw(returning)
+    benchRoom.avatar?.holdYaw(returning)
   }
+  /** @type {BiteSite | null} */
   let asked = null
   let isSoon = false
   const end = () => {
@@ -79,7 +123,7 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     if (hold.pack) returning = hold.pack.yaw
     hold.pack?.end(RULES.grabAttackCooldown)
     if (hold.bodyYaw !== null && !hold.pack) returning = hold.bodyYaw
-    if (returning !== null) room.avatar?.holdYaw(returning)
+    if (returning !== null) benchRoom.avatar?.holdYaw(returning)
     hold = null
     notice.style.display = 'none'
     struggle?.end()
@@ -90,21 +134,23 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
   const isFirearm = () => room.tool?.def.action?.kind === 'firearm'
   /** The heel of the free foot on the one that has the other. */
   const kick = () => {
+    if (!hold) return
     if (hold.kickIn !== null || hold.freeIn !== null) return
     // behind them there is nothing to kick with: they turn to it first
     if (hold.from === 'back') return void (hold.turnsTo = true)
     const free = hold.side === 'L' ? 'R' : 'L'
     const kind = skeleton.groundKickKindOf(hold.plan?.ahead ?? AT_ARMS_LENGTH) ?? 'low'
     struggle?.pause(0)
-    hold.kickIn = room.avatar?.strike?.(`kick_${kind}_${free}`) ?? 0
+    hold.kickIn = benchRoom.avatar?.strike?.(`kick_${kind}_${free}`) ?? 0
   }
   /** What the hand does with nothing to fire: the butt of the gun (the range's own key for it). */
   const whip = () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true }))
   const wayOut = () => (isFirearm() ? (room.tool.ammo > 0 ? 'Atire nele ou chute (E)' : 'Sem bala: coronhada (clique) ou chute (E)') : 'Bata nele (clique) ou chute (E)')
   /** The one that has them by the leg was hurt by `what` (`LOOSENS`). */
-  const loosen = (identity, what) => {
+  const loosen = (/** @type {number} */ identity, /** @type {string} */ what) => {
+    if (!hold) return
     if (!isByLeg() || hold.identity !== identity || hold.freeIn !== null) return
-    hold.grip -= LOOSENS[what] ?? 1
+    hold.grip -= LOOSENS[/** @type {keyof typeof LOOSENS} */ (what)] ?? 1
     bar.style.width = `${Math.min(100, (100 * (LEG_GRIP - hold.grip)) / LEG_GRIP)}%`
     if (hold.grip <= 0) hold.freeIn = 0.12
   }
@@ -142,7 +188,7 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     // its mouth was on the way: it is held off again till the hands have it
     if (!hold.pack && hold.moment === 'bite') {
       hold.moment = 'hold'
-      hordeOf().biteAs(hold.identity, { hold: hold.plan, moment: 'hold' })
+      hordeOf().biteAs(hold.identity, { hold: /** @type {BiteHold} */ (hold.plan), moment: 'hold' })
     }
     hold.seconds = RULES.grabSeconds
     if (isByLeg()) {
@@ -153,6 +199,7 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     shove()
   }
   const askTeeth = () => {
+    if (!hold) return
     hold.isAsked = true
     const { identity } = hold
     quick?.ask({
@@ -167,13 +214,14 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
   }
   /** One more of them near: from now on they are a pack. What crawls gives its place up. */
   const joinPack = () => {
+    if (!hold) return
     const crowd = crowdOf()
     const { store } = crowd
     const [x, , z] = room.playerPosition
     const others = packNear(crowd, x, z, [hold.identity], isTaken)
     const isLow = store.crawl[hold.by] === 1
-    if (hold.isTorn || hold.freeIn !== null || !room.avatar?.skeleton || others.length < (isLow ? 2 : 1)) return
-    struggle ??= createAvatarStruggle(room.avatar, { pose: skeleton.packPoseOf(room.avatar.skeleton, 2), side: 'L', isPinned: true })
+    if (hold.isTorn || hold.freeIn !== null || !benchRoom.avatar?.skeleton || others.length < (isLow ? 2 : 1)) return
+    struggle ??= createAvatarStruggle(benchRoom.avatar, { pose: skeleton.packPoseOf(benchRoom.avatar.skeleton, 2), side: 'L', isPinned: true })
     if (isLow) {
       hordeOf().biteAs(hold.identity, null)
       crowd.asPlayerCrowd().chase(hold.by, RULES.grabAttackCooldown)
@@ -185,7 +233,8 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     hold.pack = createPack({ quick, isTaken, room, crowdOf, hordeOf, struggle, first, seat: isLow ? 0 : PACK_SEAT_OF[hold.from](hold.side), yaw: Math.atan2(hold.x, hold.z), ...onPack })
   }
   /** Held from a side or from behind the body is turned to where the hold has it, and the view stays the player's. By a leg, once they look round at it, it has the shin instead. */
-  const turnBody = (delta) => {
+  const turnBody = (/** @type {number} */ delta) => {
+    if (!hold) return
     const { plan, bearing } = hold
     if (hold.isLow) {
       const off = wrapped(bearing - Math.PI - room.viewControl.yaw)
@@ -198,14 +247,16 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
         return
       }
     }
-    const goal = hold.isFacing ? bearing : bearing - Math.atan2(plan.left, plan.ahead)
+    const goal = hold.isFacing ? bearing : bearing - Math.atan2(/** @type {BiteHold} */ (plan).left, /** @type {BiteHold} */ (plan).ahead)
+    if (hold.bodyYaw === null) return
     hold.bodyYaw += wrapped(goal - hold.bodyYaw) * (1 - Math.exp(-delta * TURNED_BY))
-    room.avatar?.holdYaw(hold.bodyYaw)
+    benchRoom.avatar?.holdYaw(hold.bodyYaw)
     if (hold.isFacing) return
     hold.x = Math.sin(hold.bodyYaw)
     hold.z = Math.cos(hold.bodyYaw)
   }
-  const updatePack = (delta) => {
+  const updatePack = (/** @type {number} */ delta) => {
+    if (!hold?.pack) return
     const { pack } = hold
     if (!pack.update(delta)) return end()
     hold.x = Math.sin(pack.yaw)
@@ -218,16 +269,16 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     end()
     onFree(freed)
   }
-  const holdMouse = (event) => {
+  const holdMouse = (/** @type {Event} */ event) => {
     if (!hold) return
     if (isByLeg()) {
-      if (event.type !== 'mousedown' || event.button !== 0 || !isFirearm() || room.tool.ammo > 0) return
+      if (event.type !== 'mousedown' || /** @type {MouseEvent} */ (event).button !== 0 || !isFirearm() || room.tool.ammo > 0) return
       whip()
     }
     event.stopImmediatePropagation()
     if (event.cancelable) event.preventDefault()
   }
-  const holdKeys = (event) => {
+  const holdKeys = (/** @type {KeyboardEvent} */ event) => {
     if (!hold || event.code === 'Escape') return
     if (isByLeg() && !KICK_KEYS.includes(event.code)) return
     event.stopImmediatePropagation()
@@ -240,19 +291,19 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
   return {
     get isHolding() { return hold !== null },
     /** The next one bites there, and soon (`isSure`) or once it was not shaken off in time. */
-    ask(site, isSure = true) {
+    ask(/** @type {BiteSite} */ site, isSure = true) {
       asked = site
       isSoon = isSure
     },
     get by() { return hold?.by ?? -1 },
     /** Whether that one has hold of them, alone or in the pack. */
-    has: (identity) => hold?.identity === identity || (hold?.pack?.has(identity) ?? false),
+    has: (/** @type {number} */ identity) => hold?.identity === identity || (hold?.pack?.has(identity) ?? false),
     /** The one that has them by the leg, or -1: what they strike with goes to it. */
-    get byLeg() { return isByLeg() ? hold.by : -1 },
+    get byLeg() { return isByLeg() ? /** @type {Hold} */ (hold).by : -1 },
     loosen,
     shove,
     breakFree,
-    begin(by) {
+    begin(/** @type {number} */ by) {
       const { store } = crowdOf()
       const [x, , z] = room.playerPosition
       const bearing = Math.atan2(store.x[by] - x, store.z[by] - z)
@@ -280,8 +331,8 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     },
     end,
     /** After the crowd's step. */
-    settle(delta) { hold?.pack?.settle(delta) },
-    update(delta) {
+    settle(/** @type {number} */ delta) { hold?.pack?.settle(delta) },
+    update(/** @type {number} */ delta) {
       if (returning !== null) turnBack(delta)
       if (!hold) return
       if (!hold.pack && crowdOf().store.identity[hold.by] === hold.identity) joinPack()
@@ -292,12 +343,12 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
       if (hold.by < 0) return end()
       const hands = crowd.asPlayerCrowd()
       // the flesh off, it is over for the one bitten, who may be another body by now: the biter finishes where it is
-      const [x, , z] = hold.isTorn ? hold.where : room.playerPosition
-      if (!hold.plan && room.avatar?.skeleton && (hold.plan = hordeOf().biteOf(hold.by, room.avatar.skeleton, hold.site, hold.side))) {
+      const [x, , z] = hold.isTorn ? /** @type {Vec3} */ (hold.where) : room.playerPosition
+      if (!hold.plan && benchRoom.avatar?.skeleton && (hold.plan = hordeOf().biteOf(hold.by, benchRoom.avatar.skeleton, hold.site, hold.side))) {
         hordeOf().biteAs(hold.identity, { hold: hold.plan, moment: 'hold' })
         // the same one has them by another part: they are dragged over to it
         if (struggle) struggle.to(hold.plan.victim, false)
-        else struggle = createAvatarStruggle(room.avatar, { pose: hold.plan.victim, side: hold.side, isArmed: hold.isLow, isBehind: hold.from === 'back' && !hold.isLow })
+        else struggle = createAvatarStruggle(benchRoom.avatar, { pose: hold.plan.victim, side: hold.side, isArmed: hold.isLow, isBehind: hold.from === 'back' && !hold.isLow })
       }
       if (hold.from !== 'front' && hold.plan && !hold.isTorn) turnBody(delta)
       if (!hold.plan) return
@@ -333,8 +384,10 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
       hold.since += delta
       const { by, site, plan, x: hx, z: hz } = hold
       const [left0, up, ahead0] = plan.at
+      /** @type {() => Vec3} */
       const at = () => [room.playerPosition[0] + hx * ahead0 + hz * left0, up, room.playerPosition[2] + hz * ahead0 - hx * left0]
       const [outLeft, outUp, outAhead] = plan.out
+      /** @type {Bite} */
       const told = { by, away: [-Math.sin(hold.bearing), 0, -Math.cos(hold.bearing)], at, out: [hx * outAhead + hz * outLeft, outUp, hz * outAhead - hx * outLeft], site: bittenPartOf(site), side: hold.side }
       if (hold.moment === 'bite') {
         if (!hold.isIn && hold.since >= BITE_SECONDS.lunge) {
@@ -359,7 +412,7 @@ export function createBite({ room, host, crowdOf, hordeOf, onBite, onTorn, onEnd
     },
     dispose() {
       end()
-      if (returning !== null) room.avatar?.holdYaw(null)
+      if (returning !== null) benchRoom.avatar?.holdYaw(null)
       for (const type of BLOCKED_MOUSE) window.removeEventListener(type, holdMouse, true)
       window.removeEventListener('keydown', holdKeys, true)
       stopRooted?.()

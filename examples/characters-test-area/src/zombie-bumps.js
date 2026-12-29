@@ -1,6 +1,12 @@
 // Bodies that run into each other: the player running into the dead fells or shoves them and stumbles, a press of them takes the player down. What counts as a touch and a push is the kit's.
 import { BALANCE, createContactLatch, jerkOfShove } from '@adatechnology/game-crowd'
 
+/** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-crowd').CrowdStore} CrowdStore */
+/** @typedef {import('@adatechnology/game-crowd').CrowdTarget['state']} CrowdState */
+/** @typedef {[number, number, number]} Vec3 */
+
 const REACH = 0.6
 const LATCH = { pairCooldown: 1.2, releaseGap: 0.15 }
 // closing speeds, m/s: a shove of the shoulder, one that fells the dead body, one that costs the player their feet
@@ -12,22 +18,31 @@ const LIE_SECONDS = 1.1
 const UNTOUCHED_SECONDS = 4
 const SPEED_FOLLOW = 12
 
+/**
+ * @param {object} options
+ * @param {TestRoom} options.room
+ * @param {() => Crowd} options.crowdOf
+ * @param {CrowdState} options.state
+ * @param {(point: Vec3, speed: number) => void} options.onBump
+ * @param {() => void} options.onFall
+ */
 export function createBumps({ room, crowdOf, state, onBump, onFall }) {
   const latch = createContactLatch(LATCH)
   let seconds = 0
   let safeUntil = 0
+  /** @type {{ x: number, z: number } | null} */
   let last = null
   let [vx, vz] = [0, 0]
   const isDown = () => room.playerKnockout !== null
 
-  const fell = (away) => {
+  const fell = (/** @type {Vec3} */ away) => {
     if (isDown() || seconds < safeUntil) return false
     safeUntil = seconds + LIE_SECONDS + UNTOUCHED_SECONDS
     onFall()
     room.knockOutPlayer({ away, lieSeconds: LIE_SECONDS, blackout: false })
     return true
   }
-  const bump = (store, agent, nx, nz, closing) => {
+  const bump = (/** @type {CrowdStore} */ store, /** @type {number} */ agent, /** @type {number} */ nx, /** @type {number} */ nz, /** @type {number} */ closing) => {
     onBump([state.x + nx * 0.3, 1.1, state.z + nz * 0.3], closing)
     if (closing >= FELLS_FROM) crowdOf().knockDown(agent, { x: nx * closing * PASSED_ON, z: nz * closing * PASSED_ON })
     else {
@@ -60,7 +75,7 @@ export function createBumps({ room, crowdOf, state, onBump, onFall }) {
       const length = Math.hypot(x, z)
       return fell(length > 0.05 ? [x / length, 0, z / length] : [Math.sin(state.yaw), 0, Math.cos(state.yaw)])
     },
-    update(delta) {
+    update(/** @type {number} */ delta) {
       seconds += delta
       if (last && delta > 0) {
         const follow = 1 - Math.exp(-delta * SPEED_FOLLOW)

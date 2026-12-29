@@ -16,8 +16,10 @@ const PELLET_SPREAD = 0.014
 // each look is a body of its own to build when the page opens: a few is what a bench can afford
 const DEFAULT_LOOKS = 3
 
-const meleeList = Array.isArray(MELEE) ? MELEE : Object.values(MELEE.weapons ?? MELEE)
-const meleeOf = (id) => meleeList.find((weapon) => weapon.id === id)
+// the file is a bare list today; `{ weapons }` is read too
+const melee = /** @type {typeof MELEE & { weapons?: typeof MELEE }} */ (MELEE)
+const meleeList = /** @type {typeof MELEE} */ (Array.isArray(MELEE) ? MELEE : Object.values(melee.weapons ?? melee))
+const meleeOf = (/** @type {string} */ id) => meleeList.find((weapon) => weapon.id === id)
 
 const WEAPONS = [
   { id: 'pistol', label: 'Pistola 9 mm', kind: 'round', energy: 480, mass: 8, caliberId: '9x19' },
@@ -49,6 +51,7 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 32), new THREE.
 marker.rotation.x = -Math.PI / 2
 marker.position.y = 0.005
 scene.add(marker)
+/** @type {{ line: import('three').Line<import('three').BufferGeometry, import('three').LineBasicMaterial>, seconds: number }[]} */
 const tracers = []
 
 const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 80)
@@ -68,16 +71,18 @@ resize()
 
 const target = {
   state: { x: 0, z: 0, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 },
-  grab(by) { this.state.grabbedBy = by },
+  grab(/** @type {number} */ by) { this.state.grabbedBy = by },
   hurt() {},
   knock() {},
   release() { this.state.grabbedBy = -1 },
 }
 
+/** @typedef {{ group: import('three').Group, crowd: import('@adatechnology/game-crowd').Crowd, horde: import('@adatechnology/game-characters-three').MannequinHorde }} BenchWorld */
+/** @type {BenchWorld | null} */
 let world = null
-const loading = document.getElementById('loading')
-function showLoading(message) {
-  loading.querySelector('p').textContent = message
+const loading = /** @type {HTMLElement} */ (document.getElementById('loading'))
+function showLoading(/** @type {string} */ message) {
+  /** @type {HTMLParagraphElement} */ (loading.querySelector('p')).textContent = message
   loading.hidden = false
 }
 // the warm-up holds the main thread, so the message has to reach the screen before it starts
@@ -105,9 +110,9 @@ async function restart() {
 
 // one at a time through a doorway the camera cannot see into, until the hall holds the chosen number; none appears while every doorway is in view
 let secondsToArrival = 0
-function bringIn(delta) {
+function bringIn(/** @type {number} */ delta) {
   secondsToArrival -= delta
-  const { crowd } = world
+  const { crowd } = /** @type {BenchWorld} */ (world)
   if (secondsToArrival > 0 || crowd.store.n >= state.count) return
   const doorways = hiddenDoorways(THREE, camera)
   if (!doorways.length) return
@@ -117,33 +122,33 @@ function bringIn(delta) {
   secondsToArrival = SECONDS_BETWEEN_ARRIVALS
 }
 
-function directionFrom(event) {
+function directionFrom(/** @type {PointerEvent} */ event) {
   const pointer = new THREE.Vector2((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2)
   const raycaster = new THREE.Raycaster()
   raycaster.setFromCamera(pointer, camera)
   return { origin: raycaster.ray.origin.toArray(), direction: raycaster.ray.direction.clone() }
 }
 
-function addTracer(origin, point) {
+function addTracer(/** @type {import('@adatechnology/game-contracts').Vec3} */ origin, /** @type {import('@adatechnology/game-contracts').Vec3} */ point) {
   const from = new THREE.Vector3(...origin).lerp(new THREE.Vector3(...point), 0.6)
   const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, new THREE.Vector3(...point)]), new THREE.LineBasicMaterial({ color: 0xffe6a0 }))
   scene.add(line)
   tracers.push({ line, seconds: 0.08 })
 }
 
-function attack(event) {
+function attack(/** @type {PointerEvent} */ event) {
   if (!world) return
   const { crowd, horde } = world
   const { origin, direction } = directionFrom(event)
-  const options = { bodyVolumes: (agent) => horde.bodyVolumes(agent) }
+  const options = { bodyVolumes: (/** @type {number} */ agent) => horde.bodyVolumes(agent) }
   const weapon = state.weapon
   if (weapon.kind === 'blade') {
     const hit = rayHitCrowd(crowd.store, origin, direction.toArray(), options)
     if (!hit) return
-    const { damage, energy } = meleeOf(weapon.id).action
+    const { damage, energy } = /** @type {{ damage: string, energy: number }} */ (/** @type {NonNullable<ReturnType<typeof meleeOf>>} */ (meleeOf(weapon.id)).action)
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
     const swing = direction.clone().multiplyScalar(0.4).addScaledVector(right, -1).normalize()
-    bladeHit(crowd, hit.agent, { damage, energy, mass: meleeOf(weapon.id).mass, region: hit.region, point: hit.point, direction: swing.toArray() })
+    bladeHit(crowd, hit.agent, { damage, energy, mass: /** @type {NonNullable<ReturnType<typeof meleeOf>>} */ (meleeOf(weapon.id)).mass, region: hit.region, point: hit.point, direction: swing.toArray() })
     addTracer(origin, hit.point)
     return
   }
@@ -152,11 +157,12 @@ function attack(event) {
     const spread = direction.clone()
     if (i > 0) spread.x += Math.sin(i * 2.4) * PELLET_SPREAD * Math.sqrt(i / 3)
     if (i > 0) spread.y += Math.cos(i * 2.4) * PELLET_SPREAD * Math.sqrt(i / 3)
-    const hit = shootCrowd(crowd, { origin, direction: spread.normalize().toArray(), energy: weapon.energy, mass: weapon.mass, caliberId: weapon.caliberId }, options)
+    const hit = shootCrowd(crowd, { origin, direction: spread.normalize().toArray(), energy: /** @type {number} */ (weapon.energy), mass: weapon.mass, caliberId: weapon.caliberId }, options)
     if (hit) addTracer(origin, hit.point)
   }
 }
 
+/** @type {{ x: number, y: number, hasMoved: boolean } | null} */
 let drag = null
 renderer.domElement.addEventListener('pointerdown', (event) => { drag = { x: event.clientX, y: event.clientY, hasMoved: false } })
 addEventListener('pointermove', (event) => {
@@ -178,7 +184,7 @@ const panel = document.createElement('div')
 panel.id = 'panel'
 document.body.appendChild(panel)
 
-function button(label, handleClick) {
+function button(/** @type {string} */ label, /** @type {(element: HTMLButtonElement) => void} */ handleClick) {
   const element = document.createElement('button')
   element.textContent = label
   element.addEventListener('click', () => handleClick(element))
@@ -187,7 +193,7 @@ function button(label, handleClick) {
 }
 const weaponButtons = WEAPONS.map((weapon, index) =>
   button(`${index + 1} ${weapon.label}`, () => selectWeapon(index)))
-function selectWeapon(index) {
+function selectWeapon(/** @type {number} */ index) {
   state.weapon = WEAPONS[index]
   weaponButtons.forEach((element, i) => element.classList.toggle('on', i === index))
 }
@@ -253,5 +259,5 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera)
 })
 
-window.zombieBench = { get world() { return world }, camera }
+;/** @type {Window & { zombieBench?: { readonly world: BenchWorld | null, camera: import('three').PerspectiveCamera } }} */ (window).zombieBench = { get world() { return world }, camera }
 void restart()

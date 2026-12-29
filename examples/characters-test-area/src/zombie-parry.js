@@ -4,6 +4,12 @@ import { BALANCE, STATE } from '@adatechnology/game-crowd'
 
 import { bellyOf, pushOff } from './push-off.js'
 
+/** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-crowd').CrowdTarget['state']} CrowdState */
+/** @typedef {import('@adatechnology/game-characters-three').MannequinHorde} MannequinHorde */
+/** @typedef {[number, number, number]} Vec3 */
+
 const KEYS = ['KeyE']
 /** Metres it reaches from, and how far to the side the player still sees it come (cosine from where they look). */
 const REACH = { lunge: 2.1, arms: 1.2 }
@@ -19,17 +25,32 @@ const GIVES = 3.6
 const FALLS_AT_TIMES = 0.35
 const STOPPED_SECONDS = 1
 
+/**
+ * @param {object} options
+ * @param {TestRoom} options.room
+ * @param {ReturnType<typeof import('./quick-key.js').createQuickKey>} options.quick
+ * @param {() => Crowd} options.crowdOf
+ * @param {() => MannequinHorde} options.hordeOf
+ * @param {CrowdState} options.state
+ * @param {() => boolean} options.canStart
+ * @param {ReturnType<typeof import('./zombie-bite.js').createBite>} options.bite
+ * @param {() => void} options.onShove
+ * @param {(point: Vec3) => void} options.onHit
+ */
 export function createParry({ room, quick, crowdOf, hordeOf, state, canStart, bite, onShove, onHit }) {
+  /** @type {number | null} */
   let coming = null
+  /** @type {{ identity: number, isFelled: boolean, contactIn: number | null, left: number } | null} */
   let thrown = null
   /** Each of its tries is asked about once. */
+  /** @type {number | null} */
   let last = null
-  const rowOf = (identity) => {
+  const rowOf = (/** @type {number} */ identity) => {
     const { store } = crowdOf()
     return store.identity.subarray(0, store.n).indexOf(identity)
   }
   /** Seconds till row `i` has its arms round the player, or null. */
-  const comesIn = (i) => {
+  const comesIn = (/** @type {number} */ i) => {
     const { store } = crowdOf()
     if (store.balance[i] !== BALANCE.STANDING || store.crawl[i] || store.hunts[i] >= 0) return null
     const [dx, dz] = [store.x[i] - state.x, store.z[i] - state.z]
@@ -38,7 +59,7 @@ export function createParry({ room, quick, crowdOf, hordeOf, state, canStart, bi
     if (store.lunge[i] > 0) return far < REACH.lunge ? skeleton.UNDEAD_LUNGE.reaches - store.lunge[i] : null
     return store.state[i] === STATE.SWING && far < REACH.arms ? store.stateTimer[i] : null
   }
-  const answer = (identity) => (isRight) => {
+  const answer = (/** @type {number} */ identity) => (/** @type {boolean} */ isRight) => {
     coming = null
     if (!isRight) return
     // its arms are round them already: out of them before they close
@@ -61,8 +82,8 @@ export function createParry({ room, quick, crowdOf, hordeOf, state, canStart, bi
   }
   return {
     /** It was thrown back in time: its hands do not take hold. */
-    refuses: (by) => thrown?.identity === crowdOf().store.identity[by],
-    update(delta) {
+    refuses: (/** @type {number} */ by) => thrown?.identity === crowdOf().store.identity[by],
+    update(/** @type {number} */ delta) {
       if (last !== null && (rowOf(last) < 0 || comesIn(rowOf(last)) === null)) last = null
       // it was shot, it fell, or somebody else has them
       if (coming !== null && (rowOf(coming) < 0 || (bite.isHolding ? !bite.has(coming) : crowdOf().store.balance[rowOf(coming)] !== BALANCE.STANDING))) {

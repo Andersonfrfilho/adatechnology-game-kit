@@ -29,6 +29,8 @@ const LOOKS = 9
 const [ROUNDS, TRIES, SPREAD] = [10, 5, 7]
 /** Degrees a joint turns at most in a look. */
 const STRIDE = 9
+/** Rounds of reaching ahead after them, and degrees a joint may be turned more in a frame than in the one beside it: each frame looked at alone, a limb goes past the face in one and over the top in the next. */
+const [REACHES, HASTE] = [8, 4]
 
 /** How deep the point (y, z) of a limb of `flesh` is in the wall, metres: the shortest way out of it, over the top or past a face. 0 outside. */
 export const depthInWall = (y: number, z: number, flesh: number, wall: WallAcross): number => {
@@ -66,6 +68,17 @@ export const overTopOf = (volume: GroundVolume, posed: Pick<PosedSkeleton, 'posi
   return least
 }
 
+/** Turns the frames beside one that is turned most by `slot` nearly as much, so that it is on its way before it and back after it: no frame is turned less. The ends stay as they are. */
+const reachAhead = (turns: readonly Float64Array[], slot: number): void => {
+  const last = turns.length - 1
+  const follow = (k: number, beside: number): void => {
+    const [own, other] = [turns[k]![slot]!, turns[beside]![slot]!]
+    if (Math.abs(other) - HASTE > Math.abs(own) || (own * other < 0 && Math.abs(other) > Math.abs(own))) turns[k]![slot] = Math.sign(other) * Math.max(0, Math.abs(other) - HASTE)
+  }
+  for (let k = 1; k < last; k++) follow(k, k - 1)
+  for (let k = last - 1; k > 0; k--) follow(k, k + 1)
+}
+
 /** Turns the limbs of `frames`, one movement, out of the wall each has at that moment (`wallAt`). In place. */
 export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], wallAt: (k: number) => WallAcross): void => {
   const { min, max } = limitsOf(skeleton)
@@ -100,7 +113,7 @@ export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], 
     }
     return sum
   }
-  for (let round = 0; round < ROUNDS; round++) {
+  for (let round = 0; round < ROUNDS + REACHES; round++) {
     frames.forEach((frame, k) => {
       const turned = turns[k]!
       load(frame, turned)
@@ -127,7 +140,11 @@ export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], 
       }
     })
     // the last look is not evened: what is out stays out
-    if (round === ROUNDS - 1) break
+    if (round === ROUNDS + REACHES - 1) break
+    if (round >= ROUNDS - 1) {
+      for (const { slots } of limbs) for (const slot of slots) reachAhead(turns, slot)
+      continue
+    }
     const was = turns.map((turned) => Float64Array.from(turned))
     turns.forEach((turned, k) => {
       // the ends of the movement stay as they are

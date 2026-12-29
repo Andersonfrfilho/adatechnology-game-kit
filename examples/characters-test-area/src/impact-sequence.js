@@ -1,6 +1,7 @@
 // Every movement of the zombie one after another, drawn at random but each going on from the last: what comes next is among what a body can do as that one left it, and starts when that one is over.
 
 /** By how the body is: what it can do next, and for how many seconds at least before the next is asked. */
+/** @typedef {keyof typeof NEXT} Situation */
 const NEXT = {
   up: {
     still: 5, walk: 6, reach: 5, limp_left: 5, limp_right: 5, pack: 6, crawl: 6, bite: 4, bump_player: 3, bump_dead: 3, roll_back: 4, roll_left: 4, roll_right: 4, roll_front: 4, hurled: 4, fall_back: 2.6, fall_left: 2.6, fall_right: 2.6,
@@ -19,26 +20,32 @@ const LATE = new Set(['lose_arm_left', 'lose_jaw'])
 const LONGEST = 45
 
 /** `act(id)` does one; `show(id)` says which is on, null when it stops. */
+/** @param {{ act: (id: string) => void, show: (id: string | null) => void }} options */
 export function createSequence({ act, show }) {
   const seen = new Set()
+  /** @type {string | null} */
   let now = null
+  /** @type {string | null} */
   let last = null
   let seconds = 0
   let least = 0
 
+  /** @param {string[]} ids */
   const drawn = (ids) => ids[Math.floor(Math.random() * ids.length)]
-  const choose = (situation) => {
+  const choose = (/** @type {Situation} */ situation) => {
+    /** @type {Record<string, number>} */
     const acts = NEXT[situation]
     if (situation !== 'up') return drawn(Object.keys(acts))
     const left = Object.keys(acts).filter((id) => !seen.has(id))
     if (left.length === 0) return drawn(Object.keys(ENDS))
     const whole = left.filter((id) => !LATE.has(id))
     // never the same family twice running when there is another: a fall after a fall says nothing
-    const family = (id) => id.split('_')[0]
+    const family = (/** @type {string} */ id) => id.split('_')[0]
     const pool = whole.length > 0 ? whole : left
     const others = pool.filter((id) => family(id) !== family(last ?? ''))
     return drawn(others.length > 0 ? others : pool)
   }
+  /** @param {string} id @param {number} lasts */
   const go = (id, lasts) => {
     now = last = id
     seconds = 0
@@ -60,12 +67,13 @@ export function createSequence({ act, show }) {
       now = null
       show(null)
     },
+    /** @param {number} delta @param {Situation} situation @param {boolean} isSettled */
     update(delta, situation, isSettled) {
       if (!now) return
       seconds += delta
       if (seconds < least || (!isSettled && seconds < LONGEST)) return
       const id = choose(situation)
-      go(id, NEXT[situation][id] ?? ENDS[id])
+      go(id, /** @type {Record<string, number>} */ (NEXT[situation])[id] ?? /** @type {Record<string, number>} */ (ENDS)[id])
     },
   }
 }

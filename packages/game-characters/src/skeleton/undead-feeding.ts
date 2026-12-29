@@ -1,4 +1,6 @@
-import { createFloorContact } from './floor-contact'
+import { groundOf } from './ground/clips'
+import { lowestOfParts } from './ground/solve'
+import { partIndex } from './ground/volume'
 import { limitsOf, mixablePoseOf } from './pose-mix'
 import type { MixablePose } from './pose-mix'
 import { createPose, createPosedSkeleton, poseSkeleton, poseSlot } from './skeleton'
@@ -15,11 +17,13 @@ type Part = 'trunk' | 'head' | 'arms'
 /** Seconds of one round; when its teeth shut, when the piece comes off, and how far before its knees what it eats is (m). */
 export const UNDEAD_FEEDING = { seconds: 3.4, shuts: 0.72, rips: 1.12, ahead: 0.46 } as const
 
-const LEGS: Angles = { 'hipL.abduction': 14, 'hipR.abduction': 9, 'kneeL.flexion': 138, 'kneeR.flexion': 131, 'ankleL.dorsiflexion': -40, 'ankleR.dorsiflexion': -34 }
+/** The thighs as they stand on the knees whatever the trunk does (degrees ahead of the upright): the two knees are as low as each other, one leg wider than the other. */
+const THIGHS = { L: 29, R: 31 } as const
+const LEGS: Angles = { 'hipL.abduction': 14, 'hipR.abduction': 9, 'kneeL.flexion': 129, 'kneeR.flexion': 131, 'ankleL.dorsiflexion': -40, 'ankleR.dorsiflexion': -34 }
 /** Seconds each part comes behind the trunk. */
 const BEHIND: Readonly<Record<Part, number>> = { trunk: 0, arms: 0.05, head: 0.09 }
-/** Its trunk from the upright (degrees), and with it the thighs, which stay under it. */
-const LEAN: readonly (readonly [at: number, degrees: number])[] = [[0, 60], [0.45, 80], [0.72, 86], [0.86, 83], [1.12, 34], [1.4, 27], [2.1, 36], [2.6, 39], [3.1, 54], [3.4, 60]]
+/** Its trunk from the upright (degrees): its face comes down to what lies there (some 20 cm thick), never through it to the floor. */
+const LEAN: readonly (readonly [at: number, degrees: number])[] = [[0, 60], [0.45, 65], [0.72, 68], [0.86, 66], [1.12, 34], [1.4, 27], [2.1, 36], [2.6, 39], [3.1, 54], [3.4, 60]]
 /** What is over that in each part, by the second. */
 const KEYS: readonly { readonly at: number; readonly part: Part; readonly angles: Angles }[] = [
   { at: 0, part: 'trunk', angles: { 'lumbar.flexion': 22, 'thoracic.flexion': 24, 'thoracic.twist': -6, 'thoracic.lateralFlexion': 4 } },
@@ -40,16 +44,21 @@ const KEYS: readonly { readonly at: number; readonly part: Part; readonly angles
   { at: 3.4, part: 'head', angles: { 'neck.flexion': -6, 'neck.twist': 6, 'neck.lateralFlexion': 5, 'head.flexion': -4, 'jaw.opening': 12 } },
 
   // one hand digs while the other holds it down
-  { at: 0, part: 'arms', angles: { 'shoulderL.flexion': 62, 'shoulderL.abduction': 20, 'elbowL.flexion': 58, 'wristL.flexion': 30, 'shoulderR.flexion': 78, 'shoulderR.abduction': 14, 'elbowR.flexion': 34, 'wristR.flexion': 42 } },
-  { at: 0.5, part: 'arms', angles: { 'shoulderL.flexion': 74, 'shoulderL.abduction': 24, 'elbowL.flexion': 40, 'wristL.flexion': 46, 'shoulderR.flexion': 66, 'shoulderR.abduction': 20, 'elbowR.flexion': 60, 'wristR.flexion': 34 } },
-  { at: 0.86, part: 'arms', angles: { 'shoulderL.flexion': 76, 'shoulderL.abduction': 26, 'elbowL.flexion': 44, 'wristL.flexion': 50, 'shoulderR.flexion': 72, 'shoulderR.abduction': 18, 'elbowR.flexion': 52, 'wristR.flexion': 48 } },
+  { at: 0, part: 'arms', angles: { 'shoulderL.flexion': 46, 'shoulderL.abduction': 20, 'elbowL.flexion': 90, 'wristL.flexion': 30, 'shoulderR.flexion': 56, 'shoulderR.abduction': 14, 'elbowR.flexion': 77, 'wristR.flexion': 42 } },
+  { at: 0.5, part: 'arms', angles: { 'shoulderL.flexion': 36, 'shoulderL.abduction': 24, 'elbowL.flexion': 111, 'wristL.flexion': 46, 'shoulderR.flexion': 25, 'shoulderR.abduction': 20, 'elbowR.flexion': 125, 'wristR.flexion': 34 } },
+  { at: 0.86, part: 'arms', angles: { 'shoulderL.flexion': 28, 'shoulderL.abduction': 26, 'elbowL.flexion': 122, 'wristL.flexion': 50, 'shoulderR.flexion': 38, 'shoulderR.abduction': 18, 'elbowR.flexion': 117, 'wristR.flexion': 48 } },
   { at: 1.14, part: 'arms', angles: { 'shoulderL.flexion': 44, 'shoulderL.abduction': 24, 'elbowL.flexion': 92, 'wristL.flexion': 38, 'shoulderR.flexion': 34, 'shoulderR.abduction': 30, 'elbowR.flexion': 104, 'wristR.flexion': 30 } },
   { at: 1.55, part: 'arms', angles: { 'shoulderL.flexion': 84, 'shoulderL.abduction': 10, 'elbowL.flexion': 134, 'wristL.flexion': 26, 'shoulderR.flexion': 92, 'shoulderR.abduction': 8, 'elbowR.flexion': 136, 'wristR.flexion': 34 } },
   { at: 2.5, part: 'arms', angles: { 'shoulderL.flexion': 74, 'shoulderL.abduction': 12, 'elbowL.flexion': 124, 'wristL.flexion': 36, 'shoulderR.flexion': 88, 'shoulderR.abduction': 9, 'elbowR.flexion': 134, 'wristR.flexion': 40 } },
-  { at: 3.4, part: 'arms', angles: { 'shoulderL.flexion': 62, 'shoulderL.abduction': 20, 'elbowL.flexion': 58, 'wristL.flexion': 30, 'shoulderR.flexion': 78, 'shoulderR.abduction': 14, 'elbowR.flexion': 34, 'wristR.flexion': 42 } },
+  { at: 3.4, part: 'arms', angles: { 'shoulderL.flexion': 46, 'shoulderL.abduction': 20, 'elbowL.flexion': 90, 'wristL.flexion': 30, 'shoulderR.flexion': 56, 'shoulderR.abduction': 14, 'elbowR.flexion': 77, 'wristR.flexion': 42 } },
 ]
 /** Its jaws while it chews: from, until (s), how wide (degrees) and how many times a second. */
 const CHEWS = { from: 1.4, until: 3, opens: 9, beats: 2.3 } as const
+
+/** What of an arm meets the floor. */
+const REACHES = ['elbow', 'forearm', 'hand', 'fingers'] as const
+/** An arm the floor stops folds: degrees its elbow bends at the most over what the movement asks, how far the upper arm goes back for each of them (the hand stays by its place), and halvings of the search. */
+const [FOLDS, BACK, HALVINGS] = [100, 0.55, 12]
 
 const smooth = (t: number): number => {
   const u = Math.min(1, Math.max(0, t))
@@ -61,7 +70,8 @@ export const undeadFeedingOf = (skeleton: Skeleton, samplesPerSecond = 30, isMir
   const { seconds } = UNDEAD_FEEDING
   const count = Math.round(seconds * samplesPerSecond) + 1
   const { min, max } = limitsOf(skeleton)
-  const liftOf = createFloorContact(skeleton)
+  const { volume } = groundOf(skeleton)
+  const point = new Float64Array(3)
   const posed = createPosedSkeleton(skeleton)
   const slotOf = (name: string): number => {
     const [joint, axis] = name.split('.') as [string, string]
@@ -81,6 +91,28 @@ export const undeadFeedingOf = (skeleton: Skeleton, samplesPerSecond = 30, isMir
     return was + (will - was) * smooth((at - from) / (to - from))
   }
   const legs = Object.entries(LEGS).map(([name, value]) => [slotOf(name), value] as const)
+  const knees = (['L', 'R'] as const).flatMap((side) => (['knee', 'shank', 'heel', 'arch', 'ball', 'toes'] as const).map((part) => partIndex(`${part}${side}`)))
+  const arms = (['L', 'R'] as const).map((side) => ({ parts: REACHES.map((part) => partIndex(`${part}${side}`)), shoulder: poseSlot(skeleton, `shoulder${side}`, 'flexion'), elbow: poseSlot(skeleton, `elbow${side}`, 'flexion') }))
+  /** Folds each arm by the least that keeps it out of the floor, which is `floor` high under the posed body. */
+  const foldArms = (angles: Float64Array, floor: number): void => {
+    for (const { parts, shoulder, elbow } of arms) {
+      const [ahead, bent] = [angles[shoulder]!, angles[elbow]!]
+      const isClearAt = (fold: number): boolean => {
+        angles[elbow] = Math.min(max[elbow]!, bent + fold)
+        angles[shoulder] = Math.max(min[shoulder]!, ahead - fold * BACK)
+        poseSkeleton(skeleton, angles, posed, false)
+        return lowestOfParts(volume, posed, parts, point) >= floor
+      }
+      if (isClearAt(0)) continue
+      let [least, most] = [0, FOLDS]
+      for (let n = 0; n < HALVINGS; n++) {
+        const half = (least + most) / 2
+        if (isClearAt(half)) most = half
+        else least = half
+      }
+      isClearAt(most)
+    }
+  }
   const [pelvis, hipL, hipR, jaw] = ['pelvis.flexion', 'hipL.flexion', 'hipR.flexion', 'jaw.opening'].map(slotOf) as [number, number, number, number]
   const frames = Array.from({ length: count }, (_, k): MixablePose => {
     const t = (k / (count - 1)) * seconds
@@ -89,16 +121,19 @@ export const undeadFeedingOf = (skeleton: Skeleton, samplesPerSecond = 30, isMir
     for (const { slot, behind, keys } of tracks) angles[slot] = valueAt(keys, t - behind)
     const lean = valueAt(LEAN, t)
     angles[pelvis] = lean * 0.72
-    // the thighs lean on under it: it sits back on its heels as it goes up
-    angles[hipL] = lean * 0.72 + 38
-    angles[hipR] = lean * 0.72 + 31
+    // the thighs stand still on the knees, whatever the pelvis does over them
+    angles[hipL] = lean * 0.72 + THIGHS.L
+    angles[hipR] = lean * 0.72 + THIGHS.R
     const chews = smooth((t - CHEWS.from) / 0.25) * (1 - smooth((t - CHEWS.until) / 0.25))
     angles[jaw] = angles[jaw]! + CHEWS.opens * chews * Math.sin(t * CHEWS.beats * Math.PI * 2)
     for (let n = 0; n < angles.length; n++) if (max[n]! > min[n]!) angles[n] = Math.min(max[n]!, Math.max(min[n]!, angles[n]!))
     poseSkeleton(skeleton, angles, posed, false)
+    // its knees carry it: the arms never hold it off the floor
+    const floor = lowestOfParts(volume, posed, knees, point)
+    foldArms(angles, floor)
+    poseSkeleton(skeleton, angles, posed, false)
     const frame = mixablePoseOf(skeleton, posed)
-    const lift = liftOf(frame, { armL: false, armR: false, legL: false, legR: false })
-    for (let n = 1; n < frame.position.length; n += 3) frame.position[n] = frame.position[n]! + lift
+    for (let n = 1; n < frame.position.length; n += 3) frame.position[n] = frame.position[n]! - floor
     frame.low = 0
     return frame
   })

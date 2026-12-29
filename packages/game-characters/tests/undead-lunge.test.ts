@@ -24,6 +24,16 @@ describe('a dead body that throws itself at its prey', () => {
     }
   })
 
+  it.each(bodies.map((body, n) => [n, body] as const))('body %i: no knee and no hip snaps: the back foot leaves before the leg is at its end', (_, body) => {
+    for (const isMirrored of [false, true]) {
+      const { frames } = pure.undeadLungeOf(body, RATE, isMirrored)
+      for (const joint of ['hipL', 'hipR', 'kneeL', 'kneeR']) {
+        const slot = pure.poseSlot(body, joint, 'flexion')
+        for (let k = 1; k < frames.length; k++) expect(Math.abs(frames[k]!.angles[slot]! - frames[k - 1]!.angles[slot]!), `${joint} at ${(k / RATE).toFixed(3)} s`).toBeLessThan(16)
+      }
+    }
+  })
+
   it('it sinks before it goes, and goes in half a second a fencer’s lunge far', () => {
     const { goes, misses } = pure.UNDEAD_LUNGE
     expect(Math.abs(pure.undeadLungeAt(goes))).toBeLessThan(0.06)

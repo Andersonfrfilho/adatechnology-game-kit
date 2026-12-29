@@ -34,22 +34,45 @@ const MORSEL = { size: 0.13, holds: 1.7 }
 const SCRAP = { size: 0.06, holds: 0.22 }
 const THROWN = 0.7
 
+/** @typedef {import('@adatechnology/game-crowd').Region} Region */
+/** @typedef {import('@adatechnology/game-crowd').FeastBody} FeastBody */
+/** @typedef {import('@adatechnology/game-crowd').FeastPlace} FeastPlace */
+/** @typedef {{ id: number, seconds: number, place: { x: number, z: number, yaw: number } | null, meal: { readonly seconds: number } | null, from?: { x: number, z: number }, heldUp?: number }} Eater */
+/** @typedef {{ id: number, off: { x: number, z: number, yaw: number, seconds: number, chase: number } }} Leaver */
+
+/**
+ * @param {{
+ *   THREE: Parameters<typeof createFleshMorsels>[0],
+ *   scene: Parameters<typeof createFleshMorsels>[1],
+ *   crowdOf: () => import('@adatechnology/game-crowd').Crowd,
+ *   hordeOf: () => import('@adatechnology/game-characters-three').MannequinHorde,
+ *   gore: ReturnType<typeof import('./zombie-gore.js').createGore>,
+ *   onLeft: (identity: number) => void,
+ *   isBusy?: (identity: number) => boolean,
+ * }} options
+ */
 export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, isBusy = () => false }) {
   const morsels = createFleshMorsels(THREE, scene)
+  /** @type {import('@adatechnology/game-crowd').Feast | null} */
   let feast = null
   let eaten = -1
+  /** @type {Eater[]} */
   let eaters = []
   /** The ones that had enough, on their way off: they go on when the feast is over. */
+  /** @type {Leaver[]} */
   let leavers = []
   let hasLanded = false
 
+  /** @param {number} identity */
   const rowOf = (identity) => {
     const { store } = crowdOf()
     return store.identity.subarray(0, store.n).indexOf(identity)
   }
-  const middleOf = ({ start, end }) => start.map((value, axis) => (value + end[axis]) / 2)
+  const middleOf = (/** @type {{ start: number[], end: number[] }} */ { start, end }) => /** @type {[number, number, number]} */ (start.map((value, axis) => (value + end[axis]) / 2))
+  /** @param {number} row @param {number} region */
   const volumesOf = (row, region) => [...(hordeOf().bodyVolumes(row) ?? [])].filter((volume) => volume.region === region).map(({ start, end }) => ({ start: [...start], end: [...end] }))
   /** How it lies: its hips, where its head is from them, and where each limb is now. */
+  /** @param {number} row @returns {FeastBody | null} */
   const bodyOf = (row) => {
     const [head] = volumesOf(row, HEAD)
     const [chest] = volumesOf(row, CHEST)
@@ -68,33 +91,38 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
       },
     }
   }
+  /** @param {number} row @param {Region} region @param {number} pieces */
   const pointOn = (row, region, pieces) => {
     const volumes = volumesOf(row, region)
     return volumes.length > 0 ? middleOf(volumes[region === CHEST ? 0 : pieces % Math.min(2, volumes.length)]) : null
   }
+  /** @param {number} id */
   const mouthOf = (id) => () => {
     const row = rowOf(id)
     return row < 0 ? null : hordeOf().mouthOf(row)
   }
   /** A piece in the teeth of `id`: chewed till it is gone, and a scrap of it that falls. */
+  /** @param {number} id */
   const showPiece = (id, isEaten = true) => {
     const at = mouthOf(id)
     const angle = Math.random() * Math.PI * 2
+    /** @type {[number, number, number]} */
     const thrown = [Math.cos(angle) * THROWN * Math.random(), 0.4, Math.sin(angle) * THROWN * Math.random()]
     morsels.tear({ at, size: MORSEL.size * (0.8 + 0.4 * Math.random()), holds: isEaten ? MORSEL.holds : 0.6, isEaten, thrown })
     morsels.tear({ at, size: SCRAP.size * (0.7 + 0.6 * Math.random()), holds: SCRAP.holds, thrown })
   }
+  /** @param {Eater} eater @param {number} dead */
   const tear = (eater, dead) => {
     const crowd = crowdOf()
     const { store } = crowd
-    const told = feast.tear(eater.id)
+    const told = /** @type {import('@adatechnology/game-crowd').Feast} */ (feast).tear(eater.id)
     hordeOf().feed(rowOf(eater.id))
     if (!told) return
     const { region, pieces } = told
     const point = pointOn(dead, region, pieces)
     if (!point) return
     const skin = hordeOf().wound(dead, { origin: [point[0], point[1] + 0.6, point[2]], direction: [0, -1, 0], radius: HOLE.first + HOLE.more * pieces })
-    gore.eaten(skin ?? point)
+    gore.eaten(/** @type {[number, number, number]} */ (skin ?? point))
     showPiece(eater.id)
     if (told.isOpened) store.missing[dead] |= MISSING.OPEN_CHEST
     if (told.isOff) {
@@ -105,6 +133,7 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
       if (rowOf(eaten) === dead) hp[dead] = had
     }
   }
+  /** @param {Eater} eater @param {number} row @param {FeastPlace} place @param {FeastBody} body @param {number} delta */
   const walk = (eater, row, place, body, delta) => {
     const { store } = crowdOf()
     const at = { x: store.x[row], z: store.z[row] }
@@ -115,7 +144,7 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
     eater.from = at
     const isPressed = left < NEAR_PLACE && eater.heldUp > HELD_UP.kneels
     if (eater.heldUp > HELD_UP.leaves) {
-      feast.leave(eater.id)
+      feast?.leave(eater.id)
       eater.heldUp = 0
       return
     }
@@ -127,7 +156,7 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
       hordeOf().eatAs(eater.id, eater.meal)
       return
     }
-    const way = feast.wayOf(eater.id, body, at)
+    const way = /** @type {{ x: number, z: number }} */ (/** @type {import('@adatechnology/game-crowd').Feast} */ (feast).wayOf(eater.id, body, at))
     const length = Math.hypot(way.x - at.x, way.z - at.z) || 1
     const speed = Math.min(store.chaseSpeed[row] * WALKS_AT, length / Math.max(delta, 0.05))
     store.vx[row] = ((way.x - at.x) / length) * speed
@@ -135,6 +164,7 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
     store.yaw[row] = Math.atan2(way.x - at.x, way.z - at.z)
   }
   /** It comes down among them: whoever is where it falls steps aside. */
+  /** @param {number} row @param {number} dead */
   const giveWay = (row, dead) => {
     const { store } = crowdOf()
     const [dx, dz] = [store.x[row] - store.x[dead], store.z[row] - store.z[dead]]
@@ -145,11 +175,13 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
     store.vx[row] = left[0] * speed
     store.vz[row] = left[1] * speed
   }
+  /** @param {{ id: number }} eater */
   const stopEater = ({ id }) => {
-    feast.leave(id)
+    feast?.leave(id)
     hordeOf().eatAs(id, null)
   }
   /** One that has had enough gets up and walks off, away from what it ate. */
+  /** @param {Eater} eater @param {number} row */
   const leave = (eater, row) => {
     const { store } = crowdOf()
     stopEater(eater)
@@ -158,11 +190,13 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
     eaters = eaters.filter((other) => other !== eater)
   }
   /** Its body is moved from here, not by the hunt. */
+  /** @param {number} row */
   const keep = (row) => {
     const { store } = crowdOf()
     store.state[row] = STATE.STUNNED
     store.stateTimer[row] = 1
   }
+  /** @param {Leaver} leaver @param {number} row @param {number} delta */
   const walkOff = ({ id, off }, row, delta) => {
     const { store } = crowdOf()
     // it is still on its knees as it turns
@@ -191,11 +225,12 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
     /** Whether someone is at it still, or on the way to it. */
     get isEaten() { return eaters.length > 0 },
     /** Whether that one is at the body, with its mouth full. */
-    isEating: (identity) => eaters.some(({ id, meal }) => id === identity && meal),
+    isEating: (/** @type {number} */ identity) => eaters.some(({ id, meal }) => id === identity && meal),
     /** Whether that one eats here, or is on its way to it or off it. */
-    has: (identity) => eaters.some(({ id }) => id === identity) || leavers.some(({ id }) => id === identity),
+    has: (/** @type {number} */ identity) => eaters.some(({ id }) => id === identity) || leavers.some(({ id }) => id === identity),
     get isHollow() { return feast?.isHollow ?? false },
     /** The body `identity`, just dead: `first`, who killed it, and whoever is near and on its feet eat it, going on from what they tore while it stood (`torn`, pieces by region). How many they are. */
+    /** @param {number} identity @param {number} first @param {ReadonlyMap<Region, number>} [torn] */
     begin(identity, first, torn) {
       end()
       const { store } = crowdOf()
@@ -216,6 +251,7 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
     end,
     showPiece,
     /** Before the crowd's step. `canStart`: the body lies. */
+    /** @param {number} delta @param {boolean} canStart */
     update(delta, canStart) {
       morsels.update(delta)
       const { store } = crowdOf()
@@ -248,7 +284,7 @@ export function createRoomFeast({ THREE, scene, crowdOf, hordeOf, gore, onLeft, 
           if (place) walk(eater, row, place, body, delta)
           continue
         }
-        const { x, z, yaw } = eater.place
+        const { x, z, yaw } = /** @type {{ x: number, z: number, yaw: number }} */ (eater.place)
         crowdOf().asPlayerCrowd().hold(row, x, z, 1 - Math.exp(-delta * SETTLES), x + Math.sin(yaw), z + Math.cos(yaw))
         const was = eater.seconds % UNDEAD_FEEDING.seconds
         eater.seconds += delta

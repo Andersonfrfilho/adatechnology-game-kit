@@ -14,20 +14,23 @@ export const SIDES = [
   { x: HALF, z: 0, yaw: -Math.PI / 2, doors: [2.5] },
 ]
 
+/** @typedef {(typeof SIDES)[number]} Side */
+/** @typedef {{ side: Side, along: number }} Doorway */
+
 /** A point of a side's own frame (`along` the wall, `depth` into the hall, negative behind it) in the world. */
-export function worldOf(side, along, depth) {
+export function worldOf(/** @type {Side} */ side, /** @type {number} */ along, /** @type {number} */ depth) {
   return { x: side.x + along * Math.cos(side.yaw) + depth * Math.sin(side.yaw), z: side.z - along * Math.sin(side.yaw) + depth * Math.cos(side.yaw) }
 }
 
 /** The stretches of a wall between its doorways, as [from, to] along it. */
-export function stretchesOf(side) {
+export function stretchesOf(/** @type {Side} */ side) {
   const edges = [-HALF, ...side.doors.flatMap((door) => [door - DOOR_WIDTH / 2, door + DOOR_WIDTH / 2]), HALF]
   return Array.from({ length: edges.length / 2 }, (_, i) => [edges[i * 2], edges[i * 2 + 1]])
 }
 
 /** Marks the walls and the passages' own walls solid in the crowd's grid. */
-export function blockWalls(grid) {
-  const fill = (side, fromAlong, toAlong, fromDepth, toDepth) => {
+export function blockWalls(/** @type {import('@adatechnology/game-crowd').NavGrid} */ grid) {
+  const fill = (/** @type {Side} */ side, /** @type {number} */ fromAlong, /** @type {number} */ toAlong, /** @type {number} */ fromDepth, /** @type {number} */ toDepth) => {
     const a = worldOf(side, fromAlong, fromDepth)
     const b = worldOf(side, toAlong, toDepth)
     grid.fillRect(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z), 1, WALL_HEIGHT)
@@ -39,12 +42,19 @@ export function blockWalls(grid) {
 
 export const DOORWAYS = SIDES.flatMap((side) => side.doors.map((along) => ({ side, along })))
 
+/**
+ * @param {{ frustum: import('three').Frustum, point: import('three').Vector3 }} sight
+ * @param {import('three').Camera} camera
+ * @param {Doorway} doorway
+ * @param {number} along
+ * @param {number} height
+ */
 function isPointSeen({ frustum, point }, camera, doorway, along, height) {
   const { side } = doorway
   const place = worldOf(side, along, -PASSAGE_DEPTH + 0.8)
   point.set(place.x, height, place.z)
   if (!frustum.containsPoint(point)) return false
-  const depthOf = (x, z) => (x - side.x) * Math.sin(side.yaw) + (z - side.z) * Math.cos(side.yaw)
+  const depthOf = (/** @type {number} */ x, /** @type {number} */ z) => (x - side.x) * Math.sin(side.yaw) + (z - side.z) * Math.cos(side.yaw)
   const eye = depthOf(camera.position.x, camera.position.z)
   // from behind the wall it is not drawn, so it hides nothing
   if (eye <= 0) return true
@@ -56,13 +66,13 @@ function isPointSeen({ frustum, point }, camera, doorway, along, height) {
 }
 
 /** The doorways whose spawn spot no line from the camera reaches. */
-export function hiddenDoorways(THREE, camera) {
+export function hiddenDoorways(/** @type {typeof import('three')} */ THREE, /** @type {import('three').Camera} */ camera) {
   camera.updateMatrixWorld()
   const sight = { frustum: new THREE.Frustum(), point: new THREE.Vector3() }
   sight.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
   return DOORWAYS.filter((doorway) => ![-0.4, 0, 0.4].some((offset) => [0.1, 1, 1.9].some((height) => isPointSeen(sight, camera, doorway, doorway.along + offset, height))))
 }
 
-export function spawnPointOf(doorway) {
+export function spawnPointOf(/** @type {Doorway} */ doorway) {
   return worldOf(doorway.side, doorway.along, -PASSAGE_DEPTH + 0.8)
 }

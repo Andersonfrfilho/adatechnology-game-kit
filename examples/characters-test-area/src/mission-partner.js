@@ -35,36 +35,66 @@ const STOPPED = { seconds: 0.9, back: 1.3 }
 // it heals by itself once nobody has touched it for this long
 const HEALS_AFTER = 9
 
-const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
+const angleTo = (/** @type {number} */ from, /** @type {number} */ to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
+/** @typedef {[number, number, number]} Point */
+/** @typedef {import('@adatechnology/game-characters-three/testing').ArmedBodyOptions} ArmedBodyOptions */
+/** @typedef {NonNullable<ReturnType<import('@adatechnology/game-test-room').TestRoom['arsenal']['calibers']['get']>>} Caliber */
+/** @typedef {NonNullable<ReturnType<import('@adatechnology/game-test-room').TestRoom['arsenal']['weapons']['get']>>} WeaponDef */
+/** @typedef {'gun' | 'shield'} Role */
+
+/**
+ * @param {object} options
+ * @param {typeof import('three')} options.THREE
+ * @param {import('@adatechnology/game-test-room').TestRoom} options.room
+ * @param {import('@adatechnology/game-contracts').ModuleHost} options.host
+ * @param {import('three').Group} options.group
+ * @param {ArmedBodyOptions['guns'] & Pick<import('@adatechnology/game-characters-three/testing').GunnerGuns, 'report'> & { hear?: (sound: string) => void }} options.guns
+ * @param {NonNullable<ArmedBodyOptions['shield']>['shields']} options.shields
+ * @param {Parameters<typeof createMannequinTarget>[0]['look'] & { carry?: ArmedBodyOptions['wear'] }} options.look
+ * @param {() => import('@adatechnology/game-crowd').Crowd} options.crowdOf
+ * @param {() => import('@adatechnology/game-crowd').NavGrid} options.gridOf
+ * @param {Parameters<typeof createMannequinTarget>[0]['solve']} options.solve
+ * @param {{ x: number, z: number }} options.state
+ * @param {(x: number, z: number) => boolean} options.isSeen
+ * @param {(round: { origin: import('@adatechnology/game-contracts').Vec3, direction: Point, energy: number, caliber: Caliber, mass: number | undefined }) => void} options.onRound
+ * @param {(point: Point) => void} options.onShoved
+ */
 export function createPartner({ THREE, room, host, group, guns, shields, look, crowdOf, gridOf, solve, state, isSeen, onRound, onShoved }) {
   const target = createMannequinTarget({ THREE, id: 'partner', name: 'Parceiro', body: { sex: 'male', build: 1.06 }, look, at: [0, 0, 0], ...(host.effects ? { effects: host.effects } : {}), solve })
   const { root } = target.avatar
   group.add(root)
   const chest = new THREE.Vector3()
   const way = new THREE.Vector3()
+  /** @type {import('@adatechnology/game-characters-three/testing').ArmedBody | null} */
   let body = null
+  /** @type {Role | null} */
   let role = null
+  /** @type {{ id: string, action: import('@adatechnology/game-weapons').FirearmAction, caliber: Caliber } | null} */
   let gun = null
   let loaded = 0
   let nextShot = 0
+  /** @type {{ left: number } | null} */
   let reloading = null
   let lookIn = 0
   let enemy = -1
+  /** @type {[number, number][]} */
   let crumbs = []
   let lostFor = 0
   let sinceHurt = 0
   // where it aims: the body itself stands turned from it by the gun's stance, laid on by its `update`
   let yaw = 0
   // told to stay: where, and which way the shield faces
+  /** @type {{ x: number, z: number, facing: number } | null} */
   let post = null
   let lastHealth = 1
+  /** @type {Map<number, number>} */
   const strikes = new Map()
 
   const place = () => root.position
-  const walkable = (x, z) => !gridOf().blocked(x, z)
+  const walkable = (/** @type {number} */ x, /** @type {number} */ z) => !gridOf().blocked(x, z)
   /** A body wide all the way. */
-  const isClear = (x0, z0, x1, z1) => {
+  const isClear = (/** @type {number} */ x0, /** @type {number} */ z0, /** @type {number} */ x1, /** @type {number} */ z1) => {
     const length = Math.hypot(x1 - x0, z1 - z0)
     const [ux, uz] = length > 0 ? [(x1 - x0) / length, (z1 - z0) / length] : [0, 0]
     for (let at = 0.2; at <= length; at += 0.25) {
@@ -103,7 +133,7 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
 
   const isPlayerLoading = () => host.tool().reloading
 
-  const step = (dt) => {
+  const step = (/** @type {number} */ dt) => {
     const at = place()
     const to = goal()
     const far = to ? Math.hypot(to[0] - at.x, to[1] - at.z) : 0
@@ -115,7 +145,7 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
     const isLow = role === 'shield' && !isPlayerLoading() && speed !== RUN && enemy >= 0 && Math.hypot(crowdOf().store.x[enemy] - at.x, crowdOf().store.z[enemy] - at.z) < LOW_WITHIN
     target.crouch = isLow
     if (isLow) speed = Math.min(speed, LOW_SPEED)
-    let [dx, dz] = speed > 0 ? [((to[0] - at.x) / far) * speed * dt, ((to[1] - at.z) / far) * speed * dt] : [0, 0]
+    let [dx, dz] = speed > 0 ? [((/** @type {[number, number]} */ (to)[0] - at.x) / far) * speed * dt, ((/** @type {[number, number]} */ (to)[1] - at.z) / far) * speed * dt] : [0, 0]
     // never in the player's place
     if (apart < NEXT_TO_PLAYER) {
       const push = (NEXT_TO_PLAYER - apart) * Math.min(1, dt * 8)
@@ -140,8 +170,8 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
     lostFor = 0
   }
 
-  const heightOf = (agent) => (crowdOf().store.crawl[agent] ? 0.35 : 1.2)
-  const canHit = (agent) => {
+  const heightOf = (/** @type {number} */ agent) => (crowdOf().store.crawl[agent] ? 0.35 : 1.2)
+  const canHit = (/** @type {number} */ agent) => {
     const { store } = crowdOf()
     chest.set(place().x, 1.35, place().z)
     way.set(store.x[agent], heightOf(agent), store.z[agent]).sub(chest)
@@ -165,10 +195,11 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
   }
 
   const shootNow = () => {
+    if (!body || !gun) return
     const bore = body.bore()
     if (!bore) return
     const { store } = crowdOf()
-    const { action, caliber } = gun
+    const { action, caliber, id } = gun
     way.set(store.x[enemy], heightOf(enemy), store.z[enemy]).sub(chest.fromArray(bore.origin)).normalize()
     const spread = caliber.pellets ? SPREAD.pellets : SPREAD.pistol
     const energy = room.arsenal.muzzleEnergy(action.caliber)
@@ -179,12 +210,13 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
       direction.z += (Math.random() - 0.5) * spread
       onRound({ origin: bore.origin, direction: direction.normalize().toArray(), energy, caliber, mass: caliber.bulletGrams })
     }
-    guns.report?.(gun.id, Math.hypot(place().x - state.x, place().z - state.z), { origin: bore.origin, direction: way.toArray(), effects: host.effects })
+    guns.report?.(id, Math.hypot(place().x - state.x, place().z - state.z), { origin: bore.origin, direction: way.toArray(), effects: host.effects })
     loaded--
     body.fire(loaded === 0)
     nextShot = action.modes.includes('pump') ? 1.25 : 0.42 + Math.random() * 0.25
   }
-  const work = (dt) => {
+  const work = (/** @type {number} */ dt) => {
+    if (!body || !gun) return
     if (reloading) {
       reloading.left -= dt
       if (reloading.left > 0) return
@@ -207,12 +239,12 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
     if (wants && body.isReady && body.reload(loaded === 0, gun.action.reload)) reloading = { left: gun.action.perRound ? gun.action.reload * 1.6 : gun.action.reload }
   }
 
-  const isBefore = (x, z, share = HUNT.covers) => {
+  const isBefore = (/** @type {number} */ x, /** @type {number} */ z, share = HUNT.covers) => {
     const [dx, dz] = [x - place().x, z - place().z]
     return dx * Math.sin(yaw) + dz * Math.cos(yaw) > Math.hypot(dx, dz) * share
   }
   /** The dead against it: the nearer ones leave the player for it, and hit what is not behind the shield. */
-  const hunted = (dt) => {
+  const hunted = (/** @type {number} */ dt) => {
     const { store } = crowdOf()
     for (let i = 0; i < store.n; i++) {
       const [dx, dz] = [place().x - store.x[i], place().z - store.z[i]]
@@ -245,7 +277,7 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
       strikes.delete(identity)
       const i = store.identity.subarray(0, store.n).indexOf(identity)
       if (i < 0 || target.down || Math.hypot(place().x - store.x[i], place().z - store.z[i]) > HUNT.arm + 0.25) continue
-      const point = [place().x + (store.x[i] - place().x) * 0.5, 1.25, place().z + (store.z[i] - place().z) * 0.5]
+      const point = /** @type {Point} */ ([place().x + (store.x[i] - place().x) * 0.5, 1.25, place().z + (store.z[i] - place().z) * 0.5])
       if (body?.shield && isBefore(store.x[i], store.z[i])) {
         guns.hear?.('shield_clash')
         onShoved(point)
@@ -261,7 +293,7 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
   }
 
   /** Goes for it (`Crowd.setHunt`), for the agents `hunted` gave to it. */
-  const huntStep = (i) => {
+  const huntStep = (/** @type {number} */ i) => {
     const crowd = crowdOf()
     const { store } = crowd
     const [dx, dz] = [place().x - store.x[i], place().z - store.z[i]]
@@ -290,12 +322,13 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
     get enemy() { return enemy },
     get body() { return body },
     /** `gun` or `shield`, and what it fires. */
-    equip(next, weapon) {
+    equip(/** @type {Role} */ next, /** @type {string} */ weapon) {
       body?.dispose()
       role = next
-      const def = room.arsenal.weapons.get(weapon)
-      gun = { id: weapon, action: def.action, caliber: room.arsenal.calibers.get(def.action.caliber) }
-      loaded = def.action.magazine
+      const def = /** @type {WeaponDef} */ (room.arsenal.weapons.get(weapon))
+      const action = /** @type {import('@adatechnology/game-weapons').FirearmAction} */ (def.action)
+      gun = { id: weapon, action, caliber: /** @type {Caliber} */ (room.arsenal.calibers.get(action.caliber)) }
+      loaded = action.magazine
       reloading = null
       body = createArmedBody({
         THREE, target, guns, weapon, parent: group, groundAt: () => 0, wear: look.carry,
@@ -304,7 +337,7 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
       })
       body.update(0)
     },
-    standAt(x, z, facing) {
+    standAt(/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ facing) {
       place().set(x, 0, z)
       yaw = facing
       post = null
@@ -314,7 +347,7 @@ export function createPartner({ THREE, room, host, group, guns, shields, look, c
       if (!target.down) target.clear()
     },
     /** `isActive`: the mission goes on; else it only stands there. */
-    update(dt, isActive) {
+    update(/** @type {number} */ dt, /** @type {boolean} */ isActive) {
       target.pace = 0
       target.running = false
       if (isActive && body && crowdOf()) {

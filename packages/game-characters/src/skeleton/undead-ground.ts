@@ -24,8 +24,10 @@ const HALF = {
   'pelvis.flexion': 20, 'hip.flexion': 34, kneeL: 18, kneeR: 32, 'ankle.dorsiflexion': 12, 'lumbar.flexion': 26, 'lumbar.lateralFlexion': 9, 'thoracic.flexion': 28, 'neck.flexion': 34,
   'shoulder.flexion': 58, 'shoulder.abduction': 12, 'elbow.flexion': 22,
 } as const
+/** On its way to the wall: the elbows are back and the hands come up close to the belly, over the top before the wall is under them. */
+const RAISE = { 'pelvis.flexion': 5.4, 'pelvis.lateralFlexion': 1.7, 'hipL.flexion': 15.5, 'hipR.flexion': 10, 'hipL.abduction': 1.4, 'hipR.abduction': 3, kneeL: 18, kneeR: 14, 'ankleL.dorsiflexion': 7, 'ankleR.dorsiflexion': 5, 'lumbar.flexion': 12, 'thoracic.flexion': 15, 'thoracic.twist': 4, 'thoracic.lateralFlexion': 2, 'neck.flexion': 10, 'neck.twist': -3, 'neck.lateralFlexion': 12, 'jaw.opening': 3, 'shoulderL.flexion': -22, 'shoulderR.flexion': -40, 'shoulder.abduction': 18, 'elbowL.flexion': 98, 'elbowR.flexion': 120, 'wristL.flexion': 18, 'wristR.flexion': -10 } as const
 /** The wall is against its belly: the elbows go back and the hands come up in front of the chest, on this side of it. */
-const MEET = { 'pelvis.flexion': 6, 'hip.flexion': 10, kneeL: 6, kneeR: 14, 'lumbar.flexion': 12, 'lumbar.lateralFlexion': 4, 'thoracic.flexion': 14, 'thoracic.twist': 8, 'neck.flexion': 14, 'neck.lateralFlexion': 10, 'shoulderL.flexion': -6, 'shoulderR.flexion': -16, 'shoulder.abduction': 16, 'elbowL.flexion': 106, 'elbowR.flexion': 114, 'wristL.flexion': 20, 'wristR.flexion': -8 } as const
+const MEET = { 'pelvis.flexion': 6, 'hip.flexion': 10, kneeL: 6, kneeR: 14, 'lumbar.flexion': 12, 'lumbar.lateralFlexion': 4, 'thoracic.flexion': 14, 'thoracic.twist': 8, 'neck.flexion': 14, 'neck.lateralFlexion': 10, 'shoulderL.flexion': -6, 'shoulderR.flexion': -16, 'shoulder.abduction': 16, 'elbowL.flexion': 122, 'elbowR.flexion': 128, 'wristL.flexion': 14, 'wristR.flexion': -12 } as const
 /** The forearms go down over the top as the trunk does. */
 const DRAPE = { 'pelvis.flexion': 18, 'pelvis.lateralFlexion': 3, 'hip.flexion': 20, kneeL: 6, kneeR: 16, 'lumbar.flexion': 22, 'thoracic.flexion': 18, 'thoracic.twist': 12, 'neck.flexion': 20, 'neck.lateralFlexion': 12, 'shoulderL.flexion': 88, 'shoulderR.flexion': 56, 'shoulderL.abduction': 12, 'shoulderR.abduction': 24, 'elbowL.flexion': 68, 'elbowR.flexion': 102, 'wristL.flexion': 30, 'wristR.flexion': 4 } as const
 /** Walked into the wall, going over at the hips. */
@@ -47,10 +49,10 @@ const ROUND = { 'pelvis.flexion': 238, 'hipL.flexion': 84, 'hipR.flexion': 98, '
 const FLOP = { 'pelvis.flexion': 288, 'hipL.flexion': 46, 'hipR.flexion': 62, 'hip.abduction': 14, kneeL: 34, kneeR: 66, 'ankle.dorsiflexion': -14, 'lumbar.flexion': 24, 'thoracic.flexion': 22, 'neck.flexion': 34, 'neck.lateralFlexion': 8, 'shoulderL.flexion': 34, 'shoulderR.flexion': 12, 'shoulderL.abduction': 44, 'shoulderR.abduction': 58, 'elbowL.flexion': 40, 'elbowR.flexion': 58 } as const
 /** Its back and its arms as they will lie, the knees still up: they go down last. */
 const SPRAWL = { 'hipL.flexion': 34, 'hipR.flexion': 46, 'hipL.abduction': 18, 'hipR.abduction': 18, 'kneeL.flexion': 46, 'kneeR.flexion': 74 } as const
-/** Its knees give and it is down on them, then the trunk goes over ahead of them, nothing put out to break it. */
-const BUCKLE = { 'pelvis.flexion': 16, 'hip.flexion': 46, kneeL: 74, kneeR: 86, 'ankle.dorsiflexion': 22, 'lumbar.flexion': 14, 'thoracic.flexion': 16, 'neck.flexion': 26, 'shoulder.flexion': 14, 'shoulder.abduction': 12, 'elbow.flexion': 28 } as const
-const KNEES = { 'pelvis.flexion': 34, 'hip.flexion': 40, kneeL: 92, kneeR: 98, 'ankle.dorsiflexion': -30, 'lumbar.flexion': 16, 'lumbar.lateralFlexion': 6, 'thoracic.flexion': 14, 'neck.flexion': 10, 'shoulder.flexion': 34, 'shoulder.abduction': 16, 'elbow.flexion': 34 } as const
-const TOPPLE = { 'pelvis.flexion': 70, 'hip.flexion': 12, kneeL: 56, kneeR: 66, 'ankle.dorsiflexion': -34, 'lumbar.flexion': 2, 'thoracic.flexion': 4, 'neck.flexion': -12, 'neck.twist': 26, 'shoulder.flexion': 56, 'shoulder.abduction': 36, 'elbow.flexion': 78 } as const
+/** Its knees give, one before the other, and it is down on them, then the trunk goes over ahead of them, nothing put out to break it: the arms swing with it, never the two alike. */
+const BUCKLE = { 'pelvis.flexion': 16, 'hipL.flexion': 42, 'hipR.flexion': 50, kneeL: 68, kneeR: 90, 'ankle.dorsiflexion': 22, 'lumbar.flexion': 14, 'thoracic.flexion': 16, 'thoracic.twist': -5, 'neck.flexion': 26, 'neck.lateralFlexion': 6, 'shoulderL.flexion': 4, 'shoulderR.flexion': 24, 'shoulderL.abduction': 16, 'shoulderR.abduction': 9, 'elbowL.flexion': 40, 'elbowR.flexion': 18 } as const
+const KNEES = { 'pelvis.flexion': 34, 'hip.flexion': 40, kneeL: 92, kneeR: 98, 'ankle.dorsiflexion': -30, 'lumbar.flexion': 16, 'lumbar.lateralFlexion': 6, 'thoracic.flexion': 14, 'thoracic.twist': 6, 'neck.flexion': 10, 'neck.lateralFlexion': -5, 'shoulderL.flexion': 42, 'shoulderR.flexion': 24, 'shoulderL.abduction': 12, 'shoulderR.abduction': 22, 'elbowL.flexion': 36, 'elbowR.flexion': 82 } as const
+const TOPPLE = { 'pelvis.flexion': 70, 'hipL.flexion': 14, 'hipR.flexion': 10, kneeL: 52, kneeR: 68, 'ankle.dorsiflexion': -34, 'lumbar.flexion': 2, 'thoracic.flexion': 4, 'thoracic.twist': 4, 'neck.flexion': -12, 'neck.twist': 26, 'shoulderL.flexion': 58, 'shoulderR.flexion': 26, 'shoulderL.abduction': 30, 'shoulderR.abduction': 44, 'elbowL.flexion': 116, 'elbowR.flexion': 128 } as const
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 /** Slow to start, then all at once. */
@@ -118,6 +120,7 @@ export const undeadRiseOf = (skeleton: Skeleton, from: UndeadRiseFrames, standin
  */
 const OVER_KEYS = [
   { at: 0, along: -0.46, aside: 0, turn: 0, up: 0.92, top: 0, pose: 'stand' },
+  { at: 0.2, along: -0.448, aside: 0, turn: 0, up: 0.92, top: 0, pose: 'raise' },
   { at: 0.33, along: -0.43, aside: 0, turn: 0, up: 0.92, top: 0, pose: 'meet' },
   { at: 0.58, along: -0.37, aside: 0, turn: 0, up: 0.91, top: 0, pose: 'drape' },
   { at: 0.78, along: -0.29, aside: 0, turn: 0, up: 0.965, top: 0, pose: 'lean' },
@@ -132,6 +135,7 @@ const OVER_KEYS = [
 /** Pushed over by the ones behind: the same way there in less time, then the hips go on over its head and it ends on its back, its feet from the wall. */
 const ROLL_KEYS = [
   { at: 0, along: -0.46, aside: 0, turn: 0, up: 0.92, top: 0, pose: 'stand' },
+  { at: 0.13, along: -0.45, aside: 0, turn: 0, up: 0.92, top: 0, pose: 'raise' },
   { at: 0.24, along: -0.43, aside: 0, turn: 0, up: 0.92, top: 0, pose: 'meet' },
   { at: 0.4, along: -0.37, aside: 0, turn: 0, up: 0.91, top: 0, pose: 'drape' },
   { at: 0.55, along: -0.29, aside: 0, turn: 0, up: 0.965, top: 0, pose: 'lean' },
@@ -212,7 +216,7 @@ export const overWallFramesOf = (skeleton: Skeleton, standing: MixablePose, lyin
   const curveOf = (values: readonly number[]): Curve => curveThrough(times, values)
   const root = skeleton.index.get('pelvis')! * 3
   const poses = {
-    stand: standing, meet: posedOf(skeleton, MEET), drape: posedOf(skeleton, DRAPE), lean: posedOf(skeleton, LEAN), over: posedOf(skeleton, OVER), tip: posedOf(skeleton, TIP), drag: posedOf(skeleton, DRAG), crash: posedOf(skeleton, CRASH), slump: posedOf(skeleton, SLUMP), dive: posedOf(skeleton, DIVE), round: posedOf(skeleton, ROUND), flop: posedOf(skeleton, FLOP), sprawl: withAngles(skeleton, lying, SPRAWL), prone: lying, back: lying,
+    stand: standing, raise: posedOf(skeleton, RAISE), meet: posedOf(skeleton, MEET), drape: posedOf(skeleton, DRAPE), lean: posedOf(skeleton, LEAN), over: posedOf(skeleton, OVER), tip: posedOf(skeleton, TIP), drag: posedOf(skeleton, DRAG), crash: posedOf(skeleton, CRASH), slump: posedOf(skeleton, SLUMP), dive: posedOf(skeleton, DIVE), round: posedOf(skeleton, ROUND), flop: posedOf(skeleton, FLOP), sprawl: withAngles(skeleton, lying, SPRAWL), prone: lying, back: lying,
   }
   const keyed = keys.map(({ pose }) => poses[pose])
   const secondsAt = (k: number): number => (k / (samples - 1)) * lasts
@@ -262,21 +266,11 @@ const FRONT_KEYS = [{ at: 0, pose: 'stand' }, { at: 0.34, pose: 'buckle' }, { at
 export const undeadFrontFallOf = (skeleton: Skeleton, standing: MixablePose, prone: MixablePose, samplesPerSecond: number): UndeadRiseFrames => {
   const root = skeleton.index.get('pelvis')! * 3
   const poses = { stand: standing, buckle: posedOf(skeleton, BUCKLE), knees: posedOf(skeleton, KNEES), topple: posedOf(skeleton, TOPPLE), prone }
-  // each on the floor, on whatever part of it is lowest
-  for (const pose of [poses.buckle, poses.knees, poses.topple]) movePose(skeleton, pose, 0, -pose.low, 0, 0)
   const duration = FRONT_KEYS[FRONT_KEYS.length - 1]!.at
   const samples = Math.ceil(duration * samplesPerSecond)
-  const frames = Array.from({ length: samples }, (_, k) => {
-    const seconds = (k / (samples - 1)) * duration
-    let n = 0
-    while (n < FRONT_KEYS.length - 2 && seconds >= FRONT_KEYS[n + 1]!.at) n++
-    const [a, b] = [FRONT_KEYS[n]!, FRONT_KEYS[n + 1]!]
-    const t = Math.min(1, (seconds - a.at) / (b.at - a.at))
-    const out = createMixablePose(skeleton)
-    // it goes on falling through each: nothing stops it before the floor
-    mixPoses(skeleton, poses[a.pose], poses[b.pose], n === 0 ? t * t : t, out)
-    return out
-  })
+  // one curve through all of them, each part a little after the hips: nothing stops it before the floor
+  const poseAt = posesThrough(skeleton, FRONT_KEYS.map(({ at }) => at), FRONT_KEYS.map(({ pose }) => poses[pose]))
+  const frames = Array.from({ length: samples }, (_, k) => poseAt((k / (samples - 1)) * duration, 0))
   evenFrames(skeleton, frames, Math.round(samplesPerSecond * 0.09), undefined, undefined, true)
   for (const frame of frames) movePose(skeleton, frame, -frame.position[root]!, 0, -frame.position[root + 2]!, 0)
   return { frames, duration }

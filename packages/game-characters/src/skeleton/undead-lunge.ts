@@ -28,7 +28,7 @@ const HIPS: readonly (readonly [number, number])[] = [[0, 0.97], [0.24, 0.86], [
 /** Each foot: where its ankle is ahead, how high over standing, and how far its heel is up (degrees), by the second. The back one is the left. */
 type Track = readonly (readonly [at: number, ahead: number, up: number, heel: number])[]
 const LEFT: Track = [
-  [0, -0.2, 0, 0], [0.42, -0.2, 0.01, 8], [0.56, -0.18, 0.06, 34], [0.64, -0.1, 0.13, 58], [0.78, 0.5, 0.2, 40], [0.92, 1.08, 0.1, 8], [1.02, 1.32, 0, 0], [1.3, 1.32, 0, 0], [1.48, 1.34, 0.02, 12], [2.1, 1.36, 0, 0],
+  [0, -0.2, 0, 0], [0.42, -0.2, 0.01, 8], [0.56, -0.18, 0.05, 36], [0.64, 0.03, 0.14, 58], [0.71, 0.3, 0.2, 54], [0.78, 0.6, 0.2, 36], [0.92, 1.08, 0.1, 8], [1.02, 1.32, 0, 0], [1.3, 1.32, 0, 0], [1.48, 1.34, 0.02, 12], [2.1, 1.36, 0, 0],
 ]
 const RIGHT: Track = [
   [0, 0.1, 0, 0], [0.4, 0.1, 0, 0], [0.5, 0.36, 0.1, 6], [0.6, 0.84, 0.09, -8], [0.68, 1.04, 0, 0], [1.04, 1.04, 0.01, 10], [1.14, 1.12, 0.09, 26], [1.28, 1.46, 0.06, 4], [1.38, 1.58, 0, 0], [2.1, 1.58, 0, 0],
@@ -71,6 +71,12 @@ const STRADDLE = 5
 /** Metres from the ankle to the tip of the foot, which stays on the floor as the heel goes up. */
 const BALL = 0.17
 const DEG = 180 / Math.PI
+/** Shares of a leg's length: from which on it straightens ever less, and what it never goes past. A foot asked for out of reach leaves the floor, it does not lock the knee and snap it loose. */
+const [EASES, STRAIGHT] = [0.985, 0.998]
+const reachOf = (far: number, length: number): number => {
+  const [free, left] = [EASES * length, (STRAIGHT - EASES) * length]
+  return far <= free ? far : free + left * (1 - Math.exp((free - far) / left))
+}
 
 /** The frames of it, the hips over the body's place, which `undeadLungeAt` moves on. `isMirrored`: it goes off the other leg. */
 export const undeadLungeOf = (skeleton: Skeleton, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } => {
@@ -120,7 +126,7 @@ export const undeadLungeOf = (skeleton: Skeleton, samplesPerSecond = 30, isMirro
       const from = placeOf(foot.joint)
       const down = high + from[1] - pelvisAt[1] - ankle[1] - Math.max(foot.up(t), BALL * Math.sin(Math.max(0, foot.heel(t)) / DEG)) * scale
       const ahead = foot.ahead(t) - undeadLungeAt(t) - (from[2] - pelvisAt[2])
-      const reach = Math.min((thigh + shank) * 0.998, Math.hypot(down, ahead))
+      const reach = reachOf(Math.hypot(down, ahead), thigh + shank)
       const bend = Math.PI - Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shank * shank - reach * reach) / (2 * thigh * shank))))
       const forward = Math.atan2(ahead, down) + Math.asin((shank * Math.sin(bend)) / reach)
       angles[foot.hip] = fitted(foot.hip, forward * DEG + angles[pelvis]!)

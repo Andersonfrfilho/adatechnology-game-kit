@@ -18,7 +18,26 @@ const takeKept = () => {
   return kept
 }
 
-/** @param {import('@adatechnology/game-test-room').TestRoom} room */
+/** @typedef {import('@adatechnology/game-characters-three/testing').MannequinRangeOptions} RangeOptions */
+/** @typedef {NonNullable<RangeOptions['player']>} RangePlayer */
+/**
+ * What another page adds to the range.
+ * @typedef {object} RangeExtra
+ * @property {(guns: ReturnType<typeof createBodyGuns>) => void} [onGuns]
+ * @property {NonNullable<Parameters<typeof createWeaponsTestModule>[0]>['arsenal']} [arsenal]
+ * @property {RangeOptions['targets']} [targets]
+ * @property {RangePlayer['look']} [look]
+ * @property {boolean} [shields]
+ * @property {RangePlayer['inReach']} [inReach]
+ * @property {NonNullable<RangePlayer['strike']>} [strike]
+ * @property {boolean} [reserve]
+ * @property {(range: ReturnType<typeof createMannequinRangeModule>) => void} [onRange]
+ */
+
+/**
+ * @param {import('@adatechnology/game-test-room').TestRoom} room
+ * @param {RangeExtra} [extra]
+ */
 export function loadInto(room, extra = {}) {
   const search = new URLSearchParams(globalThis.location?.search ?? '')
   const locale = search.get('lang') === 'en' ? 'en' : 'pt-BR'

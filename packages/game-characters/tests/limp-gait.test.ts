@@ -25,4 +25,21 @@ describe('a leg that hurts', () => {
     expect(speeds[8]!).toBeGreaterThan(speeds[28]! * 1.3)
     expect(pure.limpSpeedOf({ side: 'R', share: 0 }, 'run', 0.2)).toBe(1)
   })
+  it.each(['walk', 'run', 'crouch_walk'])('asks no joint for more than it has: %s', (id) => {
+    const gait = pure.compileSequence(body, pure.DEMO_SEQUENCES.find((one) => one.id === id)!)
+    const { min, max } = pure.limitsOf(body)
+    const own = pure.createPose(body)
+    const pose = pure.createPose(body)
+    for (const side of ['L', 'R'] as const)
+      for (let k = 0; k < 60; k++) {
+        pure.samplePose(gait, (k / 60) * gait.sequence.duration, own)
+        pose.set(own)
+        lay(pose, { side, share: 1 }, k / 60)
+        // what the gait itself asks is the gait's
+        for (let slot = 0; slot < pose.length; slot++) {
+          expect(pose[slot]!).toBeLessThanOrEqual(Math.max(max[slot]!, own[slot]!) + 1e-9)
+          expect(pose[slot]!).toBeGreaterThanOrEqual(Math.min(min[slot]!, own[slot]!) - 1e-9)
+        }
+      }
+  })
 })

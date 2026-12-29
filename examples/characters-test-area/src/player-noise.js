@@ -8,9 +8,14 @@ const MOVING_FROM = 0.4
 const RUNNING_FROM = 2.6
 const THROW = { reach: 14, seconds: 0.7 }
 
+/**
+ * @param {{ THREE: typeof import('three'), host: import('@adatechnology/game-contracts').ModuleHost, room: import('@adatechnology/game-test-room').TestRoom,
+ *   crowdOf: () => import('@adatechnology/game-crowd').Crowd, state: { x: number, z: number, alive: boolean, crouch: boolean } }} options
+ */
 export const createPlayerNoise = ({ THREE, host, room, crowdOf, state }) => {
   const last = { x: state.x, z: state.z }
   let sinceStep = 0
+  /** @type {{ x: number, z: number, in: number }[]} */
   const falling = []
   const stopEvents = host.on((event) => {
     if (event.type === 'shot') crowdOf().emitNoise(state.x, state.z, event.suppressed ? HEARD.suppressed : HEARD.shot)
@@ -27,7 +32,7 @@ export const createPlayerNoise = ({ THREE, host, room, crowdOf, state }) => {
       const metres = Math.min(THROW.reach, along * flat)
       falling.push({ x: eye.x + (aim.x / flat) * metres, z: eye.z + (aim.z / flat) * metres, in: THROW.seconds })
     },
-    update(delta) {
+    update(/** @type {number} */ delta) {
       for (let k = falling.length - 1; k >= 0; k--) {
         const thing = falling[k]
         if ((thing.in -= delta) > 0) continue

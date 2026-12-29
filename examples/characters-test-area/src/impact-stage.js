@@ -12,13 +12,22 @@ const HALF = 18.5
 const SQUARE_TO_WALL = 0.75
 /** Metres a wall has to stand to hide somebody. */
 const COVERS_FROM = 0.8
+/**
+ * @typedef {'screen' | 'wall' | 'low'} WallKind
+ * @typedef {[kind: WallKind, x: number, z: number, turn: number]} Placed
+ * @typedef {{ rect: [number, number, number, number], height: number }} Box
+ * @typedef {{ id: string, layout: string, kind: WallKind, x: number, z: number, turn: number, boxes: Box[] }} Wall
+ */
+/** @type {Record<WallKind, { name: string, length: number, height: number }>} */
 const KINDS = {
   screen: { name: 'Muro alto', length: 9, height: 2.7 },
   wall: { name: 'Parede', length: 4, height: 2.6 },
   low: { name: 'Mureta', length: 3, height: 0.95 },
 }
 /** Kind, middle and turn of each wall. The screen at the far end hides where the dead come from. */
+/** @type {Placed[]} */
 const SCREENS = [['screen', -6, -14, 0], ['screen', 6, -14, 0]]
+/** @type {Record<string, Placed[]>} */
 const LAYOUTS = {
   open: [],
   horde: SCREENS,
@@ -33,6 +42,7 @@ const LAYOUTS = {
 /** Where the feet of a standing body reach, from its middle. */
 const FOOTPRINT = [[0, 0], [0.16, 0], [-0.16, 0], [0, 0.16], [0, -0.16]]
 
+/** @param {import('@adatechnology/game-test-room').TestRoom} room */
 export function loadStage(room) {
   room.loadModule({
     id: 'impact_walls',
@@ -44,23 +54,29 @@ export function loadStage(room) {
       group: 'impact_walls',
       movable: false,
       build: (THREE) => {
-        const wall = wallPiece(THREE, { w: length, h: height, finish: 'plaster', color: 0xb9ab92 })
-        const root = wall.build(THREE)
+        const wall = wallPiece(/** @type {Parameters<typeof wallPiece>[0]} */ (THREE), { w: length, h: height, finish: 'plaster', color: 0xb9ab92 })
+        const root = wall.build(/** @type {Parameters<typeof wallPiece>[0]} */ (THREE))
         root.userData.wallSpec = wall.spec
         return root
       },
-      spec: (root) => root.userData.wallSpec,
+      spec: (root) => /** @type {import('three').Object3D} */ (root).userData.wallSpec,
     })),
   })
 }
 
+/** @param {{ room: import('@adatechnology/game-test-room').TestRoom, host: import('@adatechnology/game-contracts').ModuleHost }} options */
 export function createStage({ room, host }) {
+  /** @type {Wall[]} */
   const walls = Object.entries(LAYOUTS).flatMap(([layout, placed]) => placed.map(([kind, x, z, turn], i) => ({ id: `${layout}_${i}`, layout, kind, x, z, turn, boxes: [] })))
+  /** @type {Wall[]} */
   let changed = []
   /** What stands of all of them, made again when one of them changes. */
+  /** @type {Box[]} */
   let boxes = []
   const gather = () => { boxes = walls.flatMap((wall) => wall.boxes) }
+  /** @type {(() => void)[]} */
   let pavings = []
+  /** @type {((x: number, z: number) => number)[]} */
   const heights = []
   const liftPavings = () => { for (const stop of pavings.splice(0)) stop(); heights.length = 0 }
   let sinceLook = 0
@@ -69,14 +85,16 @@ export function createStage({ room, host }) {
   const stopEvents = host.on((event) => { if (event.type === 'explosion') isShaken = true })
 
   /** The stretches of a wall that still stand, each with its height: a ray through it every half metre, at the chest and at the knee. */
+  /** @param {Wall} wall */
   const standing = ({ kind, x, z, turn }) => {
     const { length, height } = KINDS[kind]
     const [along, across] = [[Math.cos(turn), -Math.sin(turn)], [Math.sin(turn), Math.cos(turn)]]
+    /** @type {Box[]} */
     const boxes = []
     for (let at = -length / 2; at < length / 2; at += STEP) {
       const middle = at + STEP / 2
       const [px, pz] = [x + along[0] * middle, z + along[1] * middle]
-      const isUp = (y) => room.world.raycast([px - across[0] * 0.6, y, pz - across[1] * 0.6], [across[0], 0, across[1]], 1.2) !== null
+      const isUp = (/** @type {number} */ y) => room.world.raycast([px - across[0] * 0.6, y, pz - across[1] * 0.6], [across[0], 0, across[1]], 1.2) !== null
       const top = height > 1.3 && isUp(1.3) ? height : isUp(0.35) ? Math.min(height, 0.95) : 0
       if (top === 0) continue
       const [halfX, halfZ] = [Math.abs(along[0]) * STEP / 2 + Math.abs(across[0]) * THICKNESS / 2, Math.abs(along[1]) * STEP / 2 + Math.abs(across[1]) * THICKNESS / 2]
@@ -84,10 +102,12 @@ export function createStage({ room, host }) {
     }
     return boxes
   }
+  /** @param {Wall} wall */
   const asObstacle = (wall) => ({ id: wall.id, kind: NAV_OBSTACLE_KIND.SOLID, boxes: wall.boxes, open: false, boards: 0 })
 
   return {
     /** Lays the walls of a scene, whole again. The crowd follows by `bind`: the walls of the other scenes are there with nothing standing. */
+    /** @param {string} layout */
     lay(layout) {
       room.clear()
       liftPavings()
@@ -95,7 +115,7 @@ export function createStage({ room, host }) {
         const isLaid = wall.layout === layout
         if (isLaid) {
           const { objectId, root } = room.spawn(`impact_${wall.kind}`, [wall.x, 0, wall.z], wall.turn)
-          const stands = (part) => !['broken', 'melted', 'ashes', undefined].includes(room.world.part(objectId, part)?.status)
+          const stands = (/** @type {string} */ part) => !['broken', 'melted', 'ashes', undefined].includes(room.world.part(objectId, part)?.status)
           const height = pavingHeightOf(root.userData.wallSpec, [wall.x, 0, wall.z], wall.turn, stands)
           heights.push(height)
           const paving = host.addPaving?.(height)
@@ -109,6 +129,7 @@ export function createStage({ room, host }) {
     get walls() { return walls },
     get boxes() { return boxes },
     /** Whether there is a low wall to go over within `reach` of (x, z), ahead of a body that looks along (lookX, lookZ). */
+    /** @param {number} x @param {number} z @param {number} lookX @param {number} lookZ @param {number} reach */
     isLowAhead(x, z, lookX, lookZ, reach) {
       return walls.some((wall) => {
         if (wall.kind !== 'low' || wall.boxes.length === 0) return false
@@ -120,7 +141,9 @@ export function createStage({ room, host }) {
       })
     },
     /** The low wall within `reach` in front of a body at (x, z) that looks along (lookX, lookZ), with how far its face is (`off`), the way out of it on this side and how high it stands there; null for none. */
+    /** @param {number} x @param {number} z @param {number} lookX @param {number} lookZ @param {number} reach */
     lowWallAhead(x, z, lookX, lookZ, reach) {
+      /** @type {{ off: number, height: number, away: [number, number] } | null} */
       let nearest = null
       for (const wall of walls) {
         if (wall.kind !== 'low') continue
@@ -140,11 +163,13 @@ export function createStage({ room, host }) {
       return nearest
     },
     /** The height of what a body stands on at (x, z): the slabs at the foot of a wall from the moment a foot reaches them. */
+    /** @param {number} x @param {number} z */
     groundAt(x, z) {
       let top = 0
       for (const height of heights) for (const [dx, dz] of FOOTPRINT) top = Math.max(top, height(x + dx, z + dz))
       return top
     },
+    /** @param {import('@adatechnology/game-crowd').Crowd} crowd */
     bind(crowd) {
       const binding = bindNavObstacles(crowd, {
         obstacles: () => walls.map(asObstacle),
@@ -153,7 +178,8 @@ export function createStage({ room, host }) {
       })
       return binding
     },
-    isFree: (x, z) => Math.abs(x) < HALF - 0.5 && Math.abs(z) < HALF - 0.5 && !walls.some(({ boxes }) => boxes.some(({ rect: [x0, z0, x1, z1] }) => x > x0 - 0.4 && x < x1 + 0.4 && z > z0 - 0.4 && z < z1 + 0.4)),
+    isFree: (/** @type {number} */ x, /** @type {number} */ z) => Math.abs(x) < HALF - 0.5 && Math.abs(z) < HALF - 0.5 && !walls.some(({ boxes }) => boxes.some(({ rect: [x0, z0, x1, z1] }) => x > x0 - 0.4 && x < x1 + 0.4 && z > z0 - 0.4 && z < z1 + 0.4)),
+    /** @param {number} delta */
     update(delta) {
       sinceLook += delta
       if (sinceLook < LOOK_EVERY || !isShaken) return

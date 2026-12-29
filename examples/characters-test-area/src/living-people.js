@@ -48,8 +48,48 @@ const healthy = [
   { colors: { body: 0xd9a583, joint: 0xc49070, lid: 0xbb886a, lip: 0xb86a60, hair: 0x6a452a }, clothes: { upper: 0xb4483e, lower: 0x4a4a52, torn: 0, boots: 0x1e1e22 }, hair: 'norwood_3' },
   { colors: { body: 0x9c6a48, joint: 0x885a3c, lid: 0x7d5237, lip: 0x8a4c40, hair: 0x1b130e }, clothes: { upper: 0xe4e0d4, lower: 0x26406b, torn: 0, boots: 0x8a857c }, hair: 'bob' },
 ]
+/** @typedef {[number, number, number]} Point */
+/** What a pack reads of a room, here of a person held by it. @typedef {import('@adatechnology/game-test-room').TestRoom & { avatar: { skeleton: import('@adatechnology/game-characters').skeleton.Skeleton, holdYaw: (yaw: number | null) => void } }} PackRoom */
+/** @typedef {import('./zombie-pack.js').PackBite} PackBite */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-crowd').Region} Region */
+/** @typedef {import('@adatechnology/game-characters-three').MannequinHorde} MannequinHorde */
+/** @typedef {import('@adatechnology/game-characters-three').HordeCivilian} HordeCivilian */
+/** @typedef {import('@adatechnology/game-characters-three/testing').AvatarStruggle} AvatarStruggle */
+/** One of the crowd's civilians, as the horde draws it. @typedef {import('@adatechnology/game-crowd').Civilian & { action?: HordeCivilian['action'], limp?: HordeCivilian['limp'] }} Person */
+/**
+ * @typedef {object} Hold
+ * @property {number} identity
+ * @property {number} bearing
+ * @property {boolean} isFront
+ * @property {import('@adatechnology/game-characters').skeleton.BiteSite} site
+ * @property {'L' | 'R'} side
+ * @property {number} seconds
+ * @property {boolean} shoves
+ * @property {'hold' | 'bite' | 'tear'} moment
+ * @property {number} since
+ * @property {boolean} isIn
+ * @property {boolean} isTorn
+ * @property {import('@adatechnology/game-characters').skeleton.BiteHold | null} plan
+ * @property {AvatarStruggle | null} struggle
+ */
+/** @typedef {{ identity: number, rises: number, lain: number, turns: number, isDone: boolean, pulled: { region: Region, by: number } | null }} Fallen */
+/**
+ * @typedef {object} Fate
+ * @property {Hold | null} hold
+ * @property {ReturnType<typeof createPack> | null} pack
+ * @property {AvatarStruggle | null} struggle
+ * @property {number} torn
+ * @property {import('@adatechnology/game-characters-three/testing').AvatarSickness | null} sickness
+ * @property {{ site: import('@adatechnology/game-characters').skeleton.BittenSite, side: 'L' | 'R' } | null} wound
+ * @property {Fallen | null} body
+ * @property {ReturnType<typeof createRoomFeast> | null} feast
+ * @property {number} callsIn
+ */
+/** @typedef {{ away: number[], by: number, isThroat: boolean, torn?: Parameters<ReturnType<typeof createRoomFeast>['begin']>[2], pulled?: Fallen['pulled'], turns?: boolean }} Death */
+
 /** The falls solved by the build are those of these bodies (horde-falls.mjs): the people have the same ones, alive. Men and women in turns. */
-const bodiesOf = (seed) => {
+const bodiesOf = (/** @type {number} */ seed) => {
   const drawn = drawUndeadLooks(seed)
   const [men, women] = ['male', 'female'].map((sex) => drawn.filter((look) => look.sex === sex))
   return healthy.map((worn, n) => {
@@ -58,39 +98,57 @@ const bodiesOf = (seed) => {
     return { sex, stature, build, age, muscularity, ...worn, clothes, wear: { uniform: { cloth: clothes.lower, gear: boots, isPlain: true } }, coverJoints: 'all' }
   })
 }
-const castOf = (k) => `turned_person_${k % healthy.length}`
+const castOf = (/** @type {number} */ k) => `turned_person_${k % healthy.length}`
 /** How they look alive, and each of them once turned, for the horde. */
-export const peopleLooks = (seed) => {
+export const peopleLooks = (/** @type {number} */ seed) => {
   // the clothes hang the same on them alive and dead: only the rot is missing
   const alive = bodiesOf(seed).map((look, k) => ({ ...look, decay: { amount: 0, seed: k + 1, wounds: 0, filth: 0, fed: 0 } }))
   return { alive, turned: alive.map((look, k) => turnedLookOf({ ...look, cast: castOf(k) }, k + 1)) }
 }
 
-const between = ([least, most]) => least + Math.random() * (most - least)
-const wrapped = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
+const between = (/** @type {number[]} */ [least, most]) => least + Math.random() * (most - least)
+const wrapped = (/** @type {number} */ angle) => Math.atan2(Math.sin(angle), Math.cos(angle))
 /** How the two stand while the horde has not drawn them: the bite goes on out of sight. */
+/** @type {{ ahead: number, left: number, at: Point, out: Point }} */
 const UNSEEN = { ahead: 0.45, left: 0, at: [0, 1.4, 0.1], out: [0, 0, 1] }
+/** @type {Partial<Record<string, string>>} */
 const SITE_NAMES = { shoulder: 'ombro', forearm: 'braço', leg: 'perna' }
 
+/**
+ * @param {object} options
+ * @param {typeof import('three')} options.THREE
+ * @param {import('three').Object3D} options.scene
+ * @param {import('@adatechnology/game-contracts').ModuleHost} options.host
+ * @param {Crowd} options.crowd
+ * @param {() => MannequinHorde} options.hordeOf
+ * @param {ReturnType<typeof import('./zombie-gore.js').createGore>} options.gore
+ * @param {{ minX: number, minZ: number, maxX: number, maxZ: number }} options.area
+ * @param {import('@adatechnology/game-characters-three/testing').SicknessTimes & { reanimateSeconds: number }} options.sickens
+ * @param {string} options.walker
+ * @param {(identity: number) => boolean} options.isTaken
+ * @param {Parameters<typeof createRoomFeast>[0]['onLeft']} options.onLeft
+ */
 export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, area, sickens, walker, isTaken, onLeft }) {
   /** What each is going through: the hold, the sickness, the body it has once fallen. */
+  /** @type {Map<Person, Fate>} */
   const fates = new Map()
-  const rowOf = (identity) => crowd.store.identity.subarray(0, crowd.store.n).indexOf(identity)
-  const isBusy = (identity) => isTaken(identity) || isTheirs(identity)
-  const isTheirs = (identity) => [...fates.values()].some(({ hold, pack, feast }) => hold?.identity === identity || pack?.has(identity) || feast?.has(identity))
+  const rowOf = (/** @type {number} */ identity) => crowd.store.identity.subarray(0, crowd.store.n).indexOf(identity)
+  const isBusy = (/** @type {number} */ identity) => isTaken(identity) || isTheirs(identity)
+  const isTheirs = (/** @type {number} */ identity) => [...fates.values()].some(({ hold, pack, feast }) => hold?.identity === identity || pack?.has(identity) || feast?.has(identity))
   // the first of them to scream is heard: a take not loaded yet is silent
   host.audio?.preload?.(VOICES)
   let seconds = 0
+  /** @type {Map<Person, number>} */
   const lastScream = new Map()
   /** It cries out, `call` as it runs or `scream` with teeth in it, in its own voice (men and women take turns, `bodiesOf`); one breath at a time. The dead come for it. */
-  const scream = (n, moment = 'scream') => {
+  const scream = (/** @type {Person} */ n, moment = 'scream') => {
     crowd.emitNoise(n.x, n.z, HEARD.scream)
     if (seconds - (lastScream.get(n) ?? -Infinity) < BREATH) return
     lastScream.set(n, seconds)
     host.audio?.play({ sound: `person_${moment}_${n.k % 2 ? 'female' : 'male'}`, position: [n.x, 1.6, n.z], volume: 0.9 })
   }
 
-  const letGo = (n, fate, isShoved) => {
+  const letGo = (/** @type {Person} */ n, /** @type {Fate} */ fate, /** @type {boolean} */ isShoved) => {
     const { hold } = fate
     if (!hold) return
     fate.hold = null
@@ -108,7 +166,7 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     store.pushZ[row] += (dz / far) * SHOVED_BACK
     host.bodySounds?.hit('shove', 'body', [n.x + dx / 2, 1.2, n.z + dz / 2], { energyJ: 120 })
   }
-  const onReach = (n, agent) => {
+  const onReach = (/** @type {Person} */ n, /** @type {number} */ agent) => {
     const fate = fates.get(n)
     const identity = crowd.store.identity[agent]
     if (!fate || isBusy(identity)) return people.release(n.id)
@@ -126,16 +184,16 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
   const people = createCivilians(crowd, {
     people: Array.from({ length: MOST_PEOPLE }, (_, k) => ({ id: `person_${k}`, home: '' })),
     buildings: {},
-    open: { ...area, onReach, onSick: (n) => fallDead(n, fates.get(n), { away: [-Math.sin(n.yaw), -Math.cos(n.yaw)], by: -1, isThroat: false }) },
+    open: { ...area, onReach, onSick: (/** @type {Person} */ n) => fallDead(n, /** @type {Fate} */ (fates.get(n)), { away: [-Math.sin(n.yaw), -Math.cos(n.yaw)], by: -1, isThroat: false }) },
   })
   /** An avatar as the struggle and the sickness ask for one. */
-  const avatarOf = (n, body) => ({
+  const avatarOf = (/** @type {Person} */ n, /** @type {import('@adatechnology/game-characters').skeleton.Skeleton} */ body) => ({
     skeleton: body,
-    setAction: (source) => { n.action = source },
-    locomotion: { get id() { return Math.hypot(n.vx, n.vz) < 0.15 ? 'idle' : 'walk' } },
+    setAction: (/** @type {NonNullable<Person['action']> | null} */ source) => { n.action = source },
+    locomotion: /** @type {import('@adatechnology/game-characters-three/testing').MannequinAvatar['locomotion']} */ ({ get id() { return /** @type {'idle' | 'walk'} */ (Math.hypot(n.vx, n.vz) < 0.15 ? 'idle' : 'walk') } }),
   })
 
-  const fallDead = (n, fate, { away, by, isThroat, torn, pulled = null, turns = true }) => {
+  const fallDead = (/** @type {Person} */ n, /** @type {Fate} */ fate, /** @type {Death} */ { away, by, isThroat, torn, pulled = null, turns = true }) => {
     const drawn = hordeOf().civilianBodyOf(n)
     fate.sickness?.end()
     letGo(n, fate, false)
@@ -157,11 +215,11 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     if (isThroat) gore.bleeds(() => {
       const row = rowOf(identity)
       const head = row < 0 ? undefined : [...(hordeOf().bodyVolumes(row) ?? [])].find(({ region }) => region === 0)
-      return head ? [...head.start] : null
+      return head ? /** @type {Point} */ ([...head.start]) : null
     }, 'artery')
   }
-  const lie = (fate, delta) => {
-    const { body, feast } = fate
+  const lie = (/** @type {Fate} */ fate, /** @type {number} */ delta) => {
+    const { body, feast } = /** @type {{ body: Fallen, feast: NonNullable<Fate['feast']> }} */ (fate)
     const row = rowOf(body.identity)
     body.lain += delta
     feast.update(delta, body.lain > FALLS_FOR)
@@ -199,25 +257,25 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     fate.body = null
   }
 
-  const dropPack = (fate) => {
+  const dropPack = (/** @type {Fate} */ fate) => {
     fate.pack?.end(RULES.grabAttackCooldown)
     fate.pack = null
   }
   /** One more of them near: from now on they are a pack, and pull it apart as they do the player (`createPack`). */
-  const joinPack = (n, fate) => {
-    const held = fate.hold
+  const joinPack = (/** @type {Person} */ n, /** @type {Fate} */ fate) => {
+    const held = /** @type {Hold} */ (fate.hold)
     const others = packNear(crowd, n.x, n.z, [held.identity], isBusy)
     if (held.moment === 'tear' || others.length === 0) return false
     const body = hordeOf().civilianBodyOf(n)
     if (!body) return false
     const struggle = held.struggle ?? createAvatarStruggle(avatarOf(n, body.skeleton), { pose: packPoseOf(body.skeleton, 2), side: 'L', isPinned: true })
-    const mark = (point, out, radius) => hordeOf().woundCivilian(n, { origin: point.map((value, k) => value + out[k] * 0.3), direction: out.map((value) => -value), radius }, 0.4)
+    const mark = (/** @type {Point} */ point, /** @type {Point} */ out, /** @type {number} */ radius) => hordeOf().woundCivilian(n, { origin: /** @type {Point} */ (point.map((value, k) => value + out[k] * 0.3)), direction: /** @type {Point} */ (out.map((value) => -value)), radius }, 0.4)
     const seat = held.isFront ? 0 : Math.cos(held.bearing - n.yaw) < 0 ? 2 : held.side === 'L' ? 0 : 1
     fate.hold = null
     fate.struggle = struggle
     fate.torn = 0
     fate.pack = createPack({
-      room: { avatar: { skeleton: body.skeleton, holdYaw: (yaw) => { if (yaw !== null) n.yaw = yaw } }, get playerPosition() { return [n.x, 0, n.z] } },
+      room: /** @type {PackRoom} */ ({ avatar: { skeleton: body.skeleton, holdYaw: (/** @type {number | null} */ yaw) => { if (yaw !== null) n.yaw = yaw } }, get playerPosition() { return /** @type {Point} */ ([n.x, 0, n.z]) } }),
       crowdOf: () => crowd,
       hordeOf,
       struggle,
@@ -225,28 +283,28 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       seat,
       yaw: n.yaw,
       isTaken: isBusy,
-      onVoice: (id, moment) => { const row = rowOf(id); if (row >= 0) gore.heard(moment, [crowd.store.x[row], 1.5, crowd.store.z[row]]) },
-      onBite: ({ id, at, out, away, isFirst }) => {
+      onVoice: (/** @type {number} */ id, /** @type {import('@adatechnology/game-characters-three').VoiceMoment} */ moment) => { const row = rowOf(id); if (row >= 0) gore.heard(moment, [crowd.store.x[row], 1.5, crowd.store.z[row]]) },
+      onBite: (/** @type {PackBite} */ { id, at, out, away, isFirst }) => {
         hordeOf().feed(rowOf(id))
-        gore.bitten(at(), away)
+        gore.bitten(at(), /** @type {Point} */ (away))
         if (isFirst) mark(at(), out, BITE_SOAKS * 0.6)
       },
-      onTorn: ({ id, at, out, away, size }) => {
+      onTorn: (/** @type {PackBite} */ { id, at, out, away, size }) => {
         fate.torn++
         mark(at(), out, BITE_SOAKS + PACK_SOAKS * size)
         fate.feast?.showPiece(id)
-        gore.torn(at, away.map((value) => -value), false)
+        gore.torn(at, /** @type {Point} */ (away.map((value) => -value)), false)
         scream(n)
       },
-      onDeath: ({ torn, first, pulled }) => fallDead(n, fate, { away: [-Math.sin(n.yaw) * 0.4, -Math.cos(n.yaw) * 0.4], by: first, isThroat: true, torn, pulled }),
+      onDeath: (/** @type {import('./zombie-pack.js').PackDeath} */ { torn, first, pulled }) => fallDead(n, fate, { away: [-Math.sin(n.yaw) * 0.4, -Math.cos(n.yaw) * 0.4], by: first, isThroat: true, torn: /** @type {Death['torn']} */ (torn), pulled: /** @type {Fallen['pulled']} */ (pulled) }),
     })
     return true
   }
-  const packHolds = (n, fate, delta) => {
-    if (fate.pack.update(delta) || !fate.pack) return
+  const packHolds = (/** @type {Person} */ n, /** @type {Fate} */ fate, /** @type {number} */ delta) => {
+    if (/** @type {NonNullable<Fate['pack']>} */ (fate.pack).update(delta) || !fate.pack) return
     // the last of them shot off it
     dropPack(fate)
-    fate.struggle.end()
+    ;/** @type {AvatarStruggle} */ (fate.struggle).end()
     if (fate.torn > 0 && n.biteTimer <= 0) {
       n.biteTimer = sickens.deathSeconds
       fate.wound = { site: 'forearm', side: 'L' }
@@ -254,8 +312,8 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     people.release(n.id)
   }
 
-  const hold = (n, fate, delta) => {
-    const held = fate.hold
+  const hold = (/** @type {Person} */ n, /** @type {Fate} */ fate, /** @type {number} */ delta) => {
+    const held = /** @type {Hold} */ (fate.hold)
     const { store } = crowd
     const row = rowOf(held.identity)
     // shot, felled or gone: whoever it had is free
@@ -273,10 +331,10 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       if (held.plan) {
         horde.biteAs(held.identity, { hold: held.plan, moment: held.moment })
         const isBehind = !held.isFront && Math.cos(held.bearing - n.yaw) < 0
-        held.struggle = createAvatarStruggle(avatarOf(n, drawn.skeleton), { pose: held.plan.victim, side: held.side, isBehind })
+        held.struggle = createAvatarStruggle(avatarOf(n, /** @type {NonNullable<typeof drawn>} */ (drawn).skeleton), { pose: held.plan.victim, side: held.side, isBehind })
       }
     }
-    const goOn = (moment) => {
+    const goOn = (/** @type {Hold['moment']} */ moment) => {
       held.moment = moment
       held.since = 0
       if (held.plan) horde.biteAs(held.identity, { hold: held.plan, moment })
@@ -295,10 +353,10 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       return goOn('bite')
     }
     held.since += delta
-    const at = () => [n.x + hx * atAhead + hz * atLeft, up, n.z + hz * atAhead - hx * atLeft]
-    const out = [hx * outAhead + hz * outLeft, outUp, hz * outAhead - hx * outLeft]
-    const away = [-Math.sin(held.bearing), 0, -Math.cos(held.bearing)]
-    const mark = (radius) => horde.woundCivilian(n, { origin: at().map((value, k) => value + out[k] * 0.3), direction: out.map((value) => -value), radius })
+    const at = () => /** @type {Point} */ ([n.x + hx * atAhead + hz * atLeft, up, n.z + hz * atAhead - hx * atLeft])
+    const out = /** @type {Point} */ ([hx * outAhead + hz * outLeft, outUp, hz * outAhead - hx * outLeft])
+    const away = /** @type {Point} */ ([-Math.sin(held.bearing), 0, -Math.cos(held.bearing)])
+    const mark = (/** @type {number} */ radius) => horde.woundCivilian(n, { origin: /** @type {Point} */ (at().map((value, k) => value + out[k] * 0.3)), direction: /** @type {Point} */ (out.map((value) => -value)), radius })
     if (held.moment === 'bite') {
       if (!held.isIn && held.since >= BITE_SECONDS.lunge) {
         held.isIn = true
@@ -314,7 +372,7 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     if (!held.isTorn && held.since >= TORN_AT) {
       held.isTorn = true
       mark(BITE_SOAKS)
-      gore.torn(at, away.map((value) => -value), part === 'neck')
+      gore.torn(at, /** @type {Point} */ (away.map((value) => -value)), part === 'neck')
       // a throat torn out does not scream
       if (part !== 'neck') scream(n)
       if (part === 'neck') return fallDead(n, fate, { away: [away[0], away[2]], by: held.identity, isThroat: true })
@@ -322,13 +380,13 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     if (held.since < BITE_SECONDS.tear) return
     letGo(n, fate, true)
     if (n.biteTimer <= 0) n.biteTimer = sickens.deathSeconds
-    fate.wound = { site: part, side: held.side }
+    fate.wound = { site: /** @type {import('@adatechnology/game-characters').skeleton.BittenSite} */ (part), side: held.side }
     if (part === 'leg') n.limp = held.side
     people.release(n.id)
   }
 
   let sinceTalk = 0
-  const nameOf = (n) => {
+  const nameOf = (/** @type {Person} */ n) => {
     const fate = fates.get(n)
     if (n.state === 'held') return 'agarrada'
     if (n.biteTimer > 0 && fate?.wound) return `mordida (${SITE_NAMES[fate.wound.site] ?? 'corpo'}), morre em ${Math.ceil(n.biteTimer)} s`
@@ -339,9 +397,9 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
     isBusy,
     /** Whether that one is at one of them (`isBusy` also asks who is at the player). */
     has: isTheirs,
-    isEating: (identity) => [...fates.values()].some(({ feast }) => feast?.isEating(identity)),
+    isEating: (/** @type {number} */ identity) => [...fates.values()].some(({ feast }) => feast?.isEating(identity)),
     /** So many of them, whole and well, on the ground. `isFree(x, z)`: whether one can stand there. */
-    fill(count, isFree) {
+    fill(/** @type {number} */ count, /** @type {(x: number, z: number) => unknown} */ isFree) {
       this.clear()
       for (const n of people.list.slice(0, count)) {
         let [x, z] = [0, 0]
@@ -354,6 +412,10 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       }
     },
     /** A round met it: `region` of the crowd's, `isBrain`, the joules it left in it. Through the head it never gets up again; bitten before, or not, tells whether it does from any other. */
+    /**
+     * @param {Person} n
+     * @param {{ region: number, isBrain: boolean, energy: number, direction: readonly number[] }} round
+     */
     shot(n, { region, isBrain, energy, direction }) {
       const fate = fates.get(n)
       if (!fate || fate.body || (n.state !== 'roaming' && n.state !== 'held')) return
@@ -365,16 +427,16 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       fallDead(n, fate, { away: [direction[0], direction[2]], by: -1, isThroat: false, turns: isBitten && !isBrain })
     },
     /** Where it bleeds from as it goes; null once it is down. */
-    bleedsAt: (n) => (n.state === 'roaming' || n.state === 'held' ? [n.x, 0.9, n.z] : null),
+    bleedsAt: (/** @type {Person} */ n) => (n.state === 'roaming' || n.state === 'held' ? /** @type {Point} */ ([n.x, 0.9, n.z]) : null),
     /** After the crowd's step. */
-    settle(delta) { for (const { pack } of fates.values()) pack?.settle(delta) },
+    settle(/** @type {number} */ delta) { for (const { pack } of fates.values()) pack?.settle(delta) },
     /** Before the crowd's step. */
-    update(delta) {
+    update(/** @type {number} */ delta) {
       if (fates.size === 0) return
       people.update(delta)
       sinceTalk += delta
       seconds += delta
-      for (const [n, fate] of fates) {
+      for (const [n, fate] of /** @type {Map<Person, Fate>} */ (fates)) {
         if (fate.pack) packHolds(n, fate, delta)
         else if (fate.hold) hold(n, fate, delta)
         if (fate.body) lie(fate, delta)

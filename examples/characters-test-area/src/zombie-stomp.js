@@ -2,6 +2,15 @@
 import { skeleton } from '@adatechnology/game-characters'
 import { BALANCE } from '@adatechnology/game-crowd'
 
+/** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
+/** @typedef {import('@adatechnology/game-contracts').ModuleHost} ModuleHost */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-crowd').CrowdStore} CrowdStore */
+/** @typedef {import('@adatechnology/game-crowd').CrowdTarget['state']} CrowdState */
+/** @typedef {import('@adatechnology/game-characters-three').MannequinHorde} MannequinHorde */
+/** @typedef {ReturnType<typeof import('./zombie-gore.js').createGore>} Gore */
+/** @typedef {import('@adatechnology/game-contracts').Vec3} Point */
+
 const KEY = 'KeyE'
 /** From the feet to its head, along the floor (m), and how high a head may be for a heel to come down on it. */
 const REACH = 0.95
@@ -11,12 +20,27 @@ const COOLDOWN = 1.1
 const LANDS = { fallen: 0.85, crawling: 0.65 }
 const AHEAD = -0.2
 
+/**
+ * @param {object} options
+ * @param {TestRoom} options.room
+ * @param {ModuleHost} options.host
+ * @param {CrowdState} options.state
+ * @param {() => Crowd} options.crowdOf
+ * @param {() => MannequinHorde} options.hordeOf
+ * @param {Gore} options.gore
+ * @param {() => boolean} options.canStart
+ * @param {() => boolean} options.isShod
+ * @param {(row: number) => void} options.onCaught
+ * @param {(row: number, head: Point) => void} options.onHead
+ * @param {() => number} [options.random]
+ */
 export function createStomp({ room, host, state, crowdOf, hordeOf, gore, canStart, isShod, onCaught, onHead, random = () => Math.random() }) {
   let wait = 0
+  /** @type {{ identity: number, left: number, lands: boolean } | null} */
   let going = null
   /** Crawling, lying or on its way up: what tells is how high its head still is. */
-  const isDown = (store, row) => store.crawl[row] === 1 || store.balance[row] === BALANCE.FALLEN || store.balance[row] === BALANCE.GETTING_UP
-  const headOf = (row) => hordeOf().mouthOf(row)
+  const isDown = (/** @type {CrowdStore} */ store, /** @type {number} */ row) => store.crawl[row] === 1 || store.balance[row] === BALANCE.FALLEN || store.balance[row] === BALANCE.GETTING_UP
+  const headOf = (/** @type {number} */ row) => hordeOf().mouthOf(row)
   /** The head on the floor nearest to the feet, in front of them. */
   const candidate = () => {
     if (wait > 0 || going || !canStart()) return -1
@@ -41,7 +65,7 @@ export function createStomp({ room, host, state, crowdOf, hordeOf, gore, canStar
     const row = candidate()
     if (row < 0) return false
     const { store } = crowdOf()
-    const head = headOf(row)
+    const head = /** @type {Point} */ (headOf(row))
     const distance = Math.hypot(head[0] - state.x, head[2] - state.z)
     // the head is on the side of the foot that comes down
     const turned = room.viewControl.yaw
@@ -55,8 +79,8 @@ export function createStomp({ room, host, state, crowdOf, hordeOf, gore, canStar
   }
   const land = () => {
     const { store } = crowdOf()
-    const row = store.identity.subarray(0, store.n).indexOf(going.identity)
-    const { lands } = going
+    const row = store.identity.subarray(0, store.n).indexOf(/** @type {{ identity: number }} */ (going).identity)
+    const { lands } = /** @type {{ lands: boolean }} */ (going)
     going = null
     if (row < 0) return
     const head = headOf(row)
@@ -68,7 +92,7 @@ export function createStomp({ room, host, state, crowdOf, hordeOf, gore, canStar
     gore.heard('attack', head ?? [store.x[row], 0.3, store.z[row]])
     if (isLow && !isShod()) onCaught(row)
   }
-  const handleKey = (event) => {
+  const handleKey = (/** @type {KeyboardEvent} */ event) => {
     if (event.code !== KEY || event.repeat || !start()) return
     event.stopImmediatePropagation()
   }
@@ -77,7 +101,7 @@ export function createStomp({ room, host, state, crowdOf, hordeOf, gore, canStar
     /** Whether there is a head under the foot now. */
     get isReady() { return candidate() >= 0 },
     start,
-    update(delta) {
+    update(/** @type {number} */ delta) {
       wait -= delta
       if (going && (going.left -= delta) <= 0) land()
     },

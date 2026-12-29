@@ -20,6 +20,22 @@ import { PISTOL } from './mission-script.js'
 import { createPartner } from './mission-partner.js'
 import { createSite, loadSite } from './mission-site.js'
 
+/** @typedef {import('@adatechnology/game-test-room').TestRoom} TestRoom */
+/** @typedef {import('@adatechnology/game-contracts').ModuleHost} ModuleHost */
+/** @typedef {import('@adatechnology/game-crowd').Crowd} Crowd */
+/** @typedef {import('@adatechnology/game-crowd').CrowdTarget} CrowdTarget */
+/** @typedef {import('@adatechnology/game-characters-three').MannequinHorde & { root: import('three').Group }} RoomHorde */
+/** @typedef {import('./range.js').RangeExtra} RangeExtra */
+/**
+ * What the range lends, as it loads.
+ * @typedef {{
+ *   guns: Parameters<NonNullable<RangeExtra['onGuns']>>[0] | null, range: Parameters<NonNullable<RangeExtra['onRange']>>[0] | null,
+ *   strike: RangeExtra['strike'] | null, buttTargets: RangeExtra['inReach'] | null,
+ * }} Lent
+ */
+/** @typedef {NonNullable<Lent['guns']>} Guns */
+/** @typedef {NonNullable<Lent['range']>} Range */
+
 const DEFAULT_LOOKS = 8
 // the build solves the falls of these (horde-falls.mjs)
 const LOOKS_SEED = 84
@@ -39,16 +55,17 @@ const REHEARSAL_SECONDS = 15
 const CALM_FRAME = 0.15
 const SHOTGUN = 'remington_870'
 // the pair of the military police: the same uniform, the partner in the riot helmet
-const officer = ({ skin, shade, lip, hair, head }) => ({
+const officer = /** @type {(skins: { skin: number, shade: number, lip: number, hair: number, head: 'cap' | 'helmet' }) => NonNullable<RangeExtra['look']> & Parameters<typeof createPartner>[0]['look']} */ (({ skin, shade, lip, hair, head }) => ({
   colors: { body: skin, joint: shade, lid: shade, lip, hair },
   clothes: { upper: 0x6f7d92, lower: 0x4a5568, boots: 0x121316, sleeves: 'long', gloves: 0x17181b },
   coverJoints: 'all',
   uniform: { cloth: 0x5a677b, head, kneePads: head === 'helmet', radio: true, beltGear: true, patch: { text: 'POLÍCIA', field: 0x1a2230, border: 0xd8b13a } },
   carry: { vest: { color: 0x3a3e45, dark: 0x26292e, label: 'POLÍCIA' } },
-})
+}))
 const PLAYER_LOOK = officer({ skin: 0xb48663, shade: 0x9c7050, lip: 0xa06b57, hair: 0x20160f, head: 'cap' })
 const PARTNER_LOOK = officer({ skin: 0x8a5f43, shade: 0x744e36, lip: 0x744a3d, hair: 0x15100c, head: 'helmet' })
 // what the player and the partner carry by the role the player takes
+/** @type {Record<'shield' | 'gun', { player: string, partner: string, partnerRole: import('./mission-partner.js').Role }>} */
 const ROLES = {
   shield: { player: PISTOL, partner: SHOTGUN, partnerRole: 'gun' },
   gun: { player: SHOTGUN, partner: PISTOL, partnerRole: 'shield' },
@@ -62,11 +79,12 @@ const BRIEFING = 'Você é Rocha. Seu parceiro é Nunes. Um leva o escudo, o out
 const released = new Set([...Object.keys(HANDGUNS), SHOTGUN, 'lighter', ...MELEE_FAMILIES.flatMap((family) => family.weapons), ...Object.keys(BARE), 'shove'])
 const page = /** @type {{ __areaReady?: Promise<unknown>; __hordeFalls?: string }} */ (/** @type {unknown} */ (globalThis))
 
-const mark = (what) => console.info(`missao ${what} ${(performance.now() / 1000).toFixed(1)}s`)
+const mark = (/** @type {string} */ what) => console.info(`missao ${what} ${(performance.now() / 1000).toFixed(1)}s`)
 
-export function loadInto(room) {
+export function loadInto(/** @type {TestRoom} */ room) {
   mark('sala')
   const search = new URLSearchParams(globalThis.location?.search ?? '')
+  /** @type {Lent} */
   const lent = { guns: null, range: null, strike: null, buttTargets: null }
   const report = loadRange(room, { targets: false, reserve: false, onGuns: (guns) => { lent.guns = guns }, onRange: (range) => { lent.range = range }, strike: (blow) => lent.strike?.(blow) ?? false, inReach: () => lent.buttTargets?.() ?? [], look: PLAYER_LOOK, arsenal: createArsenal({ locale: 'pt-BR', include: (weapon) => released.has(weapon.id) }) })
   const rangeReady = page.__areaReady
@@ -90,16 +108,24 @@ export function loadInto(room) {
 }
 
 /** The place is lit by its lamps and the player's flashlight: the room's own sky is left as moonlight. */
-function dimDaylight(scene) {
-  scene.traverse((light) => {
+function dimDaylight(/** @type {import('three').Scene} */ scene) {
+  scene.traverse((object) => {
+    const light = /** @type {import('three').Light & { isDirectionalLight?: boolean, isHemisphereLight?: boolean, isAmbientLight?: boolean }} */ (object)
     if (!light.isDirectionalLight && !light.isHemisphereLight && !light.isAmbientLight) return
     light.intensity *= light.isDirectionalLight ? MOON_SHARE : NIGHT_SHARE
     light.color.lerp(light.color.clone().setHex(MOON_COLOR), 0.6)
   })
 }
 
+/**
+ * @param {TestRoom} room
+ * @param {ModuleHost} host
+ * @param {ReturnType<typeof loadSite>} loaded
+ * @param {Lent} lent
+ * @param {{ looks: number, isImmortal: boolean }} options
+ */
 function createBench(room, host, loaded, lent, { looks, isImmortal }) {
-  const THREE = host.THREE
+  const THREE = /** @type {typeof import('three')} */ (host.THREE)
   const horizon = horizonOf(THREE)
   const group = new THREE.Group()
   room.scene.add(group)
@@ -112,21 +138,26 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
 
   const player = { health: PLAYER_HEALTH, flinchIn: 0, isImmortal }
   const state = { x: 0, z: 0, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
+  /** @type {Crowd} */
   let crowd
+  /** @type {RoomHorde} */
   let horde
+  /** @type {import('@adatechnology/game-crowd').NavGrid} */
   let grid
+  /** @type {ReturnType<ReturnType<typeof createSite>['bind']>} */
   let walls
   /** Behind the shield, held up toward (x, z). */
-  const isCovered = (x, z) => {
-    if (!lent.range.isGuarding) return false
+  const isCovered = (/** @type {number} */ x, /** @type {number} */ z) => {
+    if (!(/** @type {Range} */ (lent.range)).isGuarding) return false
     const [dx, dz] = [x - state.x, z - state.z]
     const yaw = room.viewControl.yaw
     return -dx * Math.sin(yaw) - dz * Math.cos(yaw) > Math.hypot(dx, dz) * SHIELD_COVERS
   }
-  const onShield = (by) => {
-    lent.guns.hear?.('shield_clash')
+  const onShield = (/** @type {number} */ by) => {
+    ;/** @type {Guns} */ (lent.guns).hear?.('shield_clash')
     crowd.asPlayerCrowd().stun(by, 0.7, 0, 0)
   }
+  /** @param {number} amount @param {number} [by] */
   const hurt = (amount, by) => {
     if (!state.alive) return
     if (by !== undefined && isCovered(crowd.store.x[by], crowd.store.z[by])) return onShield(by)
@@ -138,12 +169,12 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     gore.player('hurt')
     strike(awayFrom(by), 0.15)
   }
-  const awayFrom = (by) => {
+  const awayFrom = (/** @type {number} */ by) => {
     const way = [state.x - crowd.store.x[by], 0, state.z - crowd.store.z[by]]
     const length = Math.hypot(way[0], way[2]) || 1
-    return [way[0] / length, 0, way[2] / length]
+    return /** @type {[number, number, number]} */ ([way[0] / length, 0, way[2] / length])
   }
-  const strike = (direction, strength) => room.strikePlayer({ direction, strength, place: 'chest' })
+  const strike = (/** @type {[number, number, number]} */ direction, /** @type {number} */ strength) => room.strikePlayer({ direction, strength, place: 'chest' })
   const bumps = createBumps({
     room,
     crowdOf: () => crowd,
@@ -166,15 +197,34 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
       gore.suffers(at(), false)
     },
     onTorn: ({ away, at, site }) => {
-      gore.torn(at, away.map((value) => -value), site === 'neck')
+      gore.torn(at, /** @type {[number, number, number]} */ (away.map((value) => -value)), site === 'neck')
       gore.suffers(at(), true)
       strike(away, 0.6)
       hurt(BITE_DAMAGE)
     },
+    onLegBlow: (by, what) => fight.strikeHolder(by, { ...BARE.kick, sound: 'kick' }, what),
+    onPack: {
+      onVoice: (id, moment) => { const row = rowOf(id); if (row >= 0) gore.heard(moment, [crowd.store.x[row], 1.5, crowd.store.z[row]]) },
+      onBite: ({ id, at, away }) => {
+        horde.feed(rowOf(id))
+        gore.bitten(at(), /** @type {[number, number, number]} */ (away))
+      },
+      onTorn: ({ at, away }) => {
+        gore.torn(at, /** @type {[number, number, number]} */ (away.map((value) => -value)), false)
+        gore.suffers(at(), true)
+        hurt(BITE_DAMAGE)
+      },
+      // whoever cannot die here is let go of
+      onDeath: () => {
+        hurt(player.health)
+        if (state.alive) bite.end()
+      },
+    },
   })
+  const rowOf = (/** @type {number} */ identity) => crowd.store.identity.subarray(0, crowd.store.n).indexOf(identity)
   const target = {
     state,
-    grab(by) {
+    grab(/** @type {number} */ by) {
       // on the floor or just up: it only paws at the player
       if (isCovered(crowd.store.x[by], crowd.store.z[by])) return onShield(by)
       if (bumps.isSafe) return void crowd.asPlayerCrowd().chase(by, PLAYER_DEFAULTS.numbers.grabAttackCooldown)
@@ -197,14 +247,14 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
   headline.style.cssText = 'white-space:pre-line;text-align:center;max-width:720px;line-height:1.5'
   const begin = document.createElement('button')
   begin.style.cssText = 'font:600 22px system-ui;padding:14px 40px;border-radius:10px;border:0;background:#c98a2b;color:#111;cursor:pointer'
-  const other = begin.cloneNode()
+  const other = /** @type {HTMLButtonElement} */ (begin.cloneNode())
   const choices = document.createElement('div')
   choices.style.cssText = 'display:flex;gap:18px'
   choices.append(begin, other)
   other.style.display = 'none'
   curtain.append(headline, choices)
   document.body.appendChild(curtain)
-  const prepare = async (message) => {
+  const prepare = async (/** @type {string} */ message) => {
     headline.textContent = 'Preparando a missão…'
     begin.style.display = 'none'
     curtain.style.background = '#0b0a09'
@@ -213,7 +263,7 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     mark('ensaio')
     offer(message, 'Atirador: calibre 12', 'Escudeiro: escudo e pistola')
   }
-  const offer = (message, action, second = '') => {
+  const offer = (/** @type {string} */ message, /** @type {string} */ action, second = '') => {
     other.textContent = second
     other.style.display = second ? '' : 'none'
     begin.style.display = ''
@@ -222,14 +272,15 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     begin.textContent = action
     curtain.style.display = 'flex'
   }
+  /** @type {keyof typeof ROLES | null} */
   let role = null
   /** Dresses the pair for the role: the player's hands by the room's own ways, the partner's by `createPartner`. */
-  const takeRole = (next) => {
+  const takeRole = (/** @type {keyof typeof ROLES} */ next) => {
     role = next
     const kit = ROLES[next]
     room.setTool(kit.player)
-    lent.range.carryShield(next === 'shield')
-    partner.equip(kit.partnerRole, kit.partner)
+    ;/** @type {Range} */ (lent.range).carryShield(next === 'shield')
+    ;/** @type {NonNullable<typeof partner>} */ (partner).equip(kit.partnerRole, kit.partner)
   }
   const play = () => {
     if (!state.alive) {
@@ -270,7 +321,7 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     walls?.dispose()
     grid = createNavGrid({ size: GRID_SIZE })
     site.fill(grid)
-    crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }), seed: 9, capacity: CAPACITY, grid, target, numbers: { targetBody: PLAYER_BODY }, physics: { ...CROWD_PHYSICS_DEFAULTS, balance: { ...CROWD_PHYSICS_DEFAULTS.balance, shoveFlinch: 1 }, playerPressure: { enabled: true, crushDamagePerSecond: 0 }, worker: 'off' } })
+    crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }), seed: 9, capacity: CAPACITY, grid, target, numbers: { targetBody: PLAYER_BODY }, physics: { ...CROWD_PHYSICS_DEFAULTS, balance: { .../** @type {import('@adatechnology/game-crowd').CrowdBalanceOptions} */ (CROWD_PHYSICS_DEFAULTS.balance), shoveFlinch: 1 }, playerPressure: { enabled: true, crushDamagePerSecond: 0 }, worker: 'off' } })
     crowd.setHunt((i) => partner?.huntStep(i) ?? false)
     crowd.on('effect', (event) => fight.effect(event))
     walls = site.bind(crowd)
@@ -281,14 +332,15 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     crowd.on('sound', (event) => { if (event.sound === 'groan') gore.heard('idle', event.position) })
     const bodies = new THREE.Group()
     group.add(bodies)
-    horde = createMannequinHorde({ THREE, scene: bodies, crowd, solve, onPart: (agent, torn) => fight.part(agent, torn), looks: [...drawUndeadLooks(LOOKS_SEED).slice(0, looks), ...drawUndeadOutfits(LOOKS_SEED)].map((look) => ({ ...look, coverJoints: 'all' })) })
+    horde = /** @type {RoomHorde} */ (createMannequinHorde({ THREE, scene: bodies, crowd, solve, onPart: (agent, torn) => fight.part(agent, torn), looks: [...drawUndeadLooks(LOOKS_SEED).slice(0, looks), ...drawUndeadOutfits(LOOKS_SEED)].map((look) => ({ ...look, coverJoints: 'all' })) }))
     horde.root = bodies
     return horde.warm()
   }
 
   // Every look, the marks and the blood are drawn once behind the curtain: the GPU makes their programs and takes their buffers then, not when a body first walks in.
+  /** @type {{ frames: number, calm: number, seconds: number, point: import('@adatechnology/game-contracts').Vec3, way: import('@adatechnology/game-contracts').Vec3, resolve: () => void } | null} */
   let rehearsal = null
-  const rehearse = () => new Promise((resolve) => {
+  const rehearse = () => new Promise((/** @type {(value?: void) => void} */ resolve) => {
     const aim = new THREE.Vector3()
     room.camera.getWorldDirection(aim)
     const flat = Math.hypot(aim.x, aim.z) || 1
@@ -300,8 +352,8 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     }
     rehearsal = { frames: 0, calm: 0, seconds: 0, point: [state.x + ax * 2, 1.2, state.z + az * 2], way: [ax, 0, az], resolve }
   })
-  const stepRehearsal = (delta) => {
-    const now = rehearsal
+  const stepRehearsal = (/** @type {number} */ delta) => {
+    const now = /** @type {NonNullable<typeof rehearsal>} */ (rehearsal)
     now.frames++
     now.seconds += delta
     now.calm = delta < CALM_FRAME ? now.calm + 1 : 0
@@ -322,6 +374,7 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
     gore.clear()
   }
   let isOver = false
+  /** @type {ReturnType<typeof createPartner> | null} */
   let partner = null
   // the player's shield thrown forward: who is before it goes down
   lent.strike = ({ from }) => {
@@ -357,19 +410,19 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
   })
   partner = createPartner({
     THREE, room, host, group, solve, state,
-    guns: lent.guns,
-    shields: createBodyShields(host.addObject.bind(host)),
+    guns: /** @type {Parameters<typeof createPartner>[0]['guns']} */ (lent.guns),
+    shields: createBodyShields(/** @type {NonNullable<ModuleHost['addObject']>} */ (host.addObject).bind(host)),
     look: PARTNER_LOOK,
     crowdOf: () => crowd,
     gridOf: () => grid,
     isSeen: mission.isSeen,
-    onRound: ({ origin, direction, energy, caliber, mass }) => room.world.shoot(origin, direction, energy, caliber, 'partner', { mass }),
+    onRound: ({ origin, direction, energy, caliber, mass }) => room.world.shoot(origin, direction, energy, caliber.diameter, 'partner', { mass }),
     onShoved: (point) => host.bodySounds?.hit('shove', 'body', point, { energyJ: 120 }),
   })
   mission.toStart()
 
   let lastFrameAt = performance.now()
-  const handleCommand = (event) => {
+  const handleCommand = (/** @type {KeyboardEvent} */ event) => {
     if (event.code !== 'KeyQ' || event.repeat || !isPlaying || !partner.command()) return
     event.stopImmediatePropagation()
     host.gesture?.({ gesture: 'press', at: () => [state.x - Math.sin(room.viewControl.yaw) * 0.6, 1.4, state.z - Math.cos(room.viewControl.yaw) * 0.6], onAct() {} })
@@ -406,7 +459,7 @@ function createBench(room, host, loaded, lent, { looks, isImmortal }) {
   const ready = start()
   void ready.then(() => mark('zumbis'))
   void ready.then(() => prepare(BRIEFING))
-  globalThis.zombieRoom = { bite, bumps, get crowd() { return crowd }, get horde() { return horde }, get partner() { return partner }, get role() { return role }, range: lent.range, mission, player, site, state }
+  ;/** @type {{ zombieRoom?: Record<string, unknown> }} */ (globalThis).zombieRoom = { bite, bumps, get crowd() { return crowd }, get horde() { return horde }, get partner() { return partner }, get role() { return role }, range: lent.range, mission, player, site, state }
   return {
     ready,
     dispose() {

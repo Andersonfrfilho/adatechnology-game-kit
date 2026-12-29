@@ -10,6 +10,15 @@ import { createAvatarBump } from '@adatechnology/game-characters-three/testing'
 
 import { BUTTON, make } from './impact-panel.js'
 
+/** @typedef {import('@adatechnology/game-crowd').CrowdStore} CrowdStore */
+/** @typedef {import('@adatechnology/game-crowd').Region} Region */
+/** @typedef {import('@adatechnology/game-crowd').LimbSegment} LimbSegment */
+/** @typedef {import('@adatechnology/game-characters').skeleton.BiteSite} BiteSite */
+/** @typedef {import('@adatechnology/game-characters-three/testing').MannequinAvatar} MannequinAvatar */
+/** @typedef {[number, number, number]} Vec3 */
+/** @typedef {{ energy: number, mass: number, diameter: number, pellets: number, spread?: number }} Round */
+/** @typedef {{ kind: 'person' | 'dead', seconds: number, ahead: [number, number], other?: number, isHit?: boolean }} Bump */
+
 const TURN_PER_PIXEL = 0.006
 const SPIN_PER_SECOND = 0.45
 const ZOOM_PER_NOTCH = 1.12
@@ -24,6 +33,7 @@ const LASTING = 1e5
 const RING = 4
 /** How far ahead goes what they follow (m): out of the reach of the arms, and within it (`REACH_FROM` of the horde's drawing). */
 const LURE = { far: 6, near: 2.5 }
+/** @type {[Vec3, Vec3]} */
 const PARKED = [[7, 0, 8], [0, 1.2, 0]]
 const BITE_FROM = 1.5
 const BUMP_FROM = 1.7
@@ -58,7 +68,7 @@ const AFTER_BITE = 6
 const AFTER_DEATH = 6
 const { BACK_BITE_SITES, BITE_SITES, SIDE_BITE_SITES } = skeleton
 /** The one bitten stands turned so that what comes for it is at its left, or behind it (radians). */
-const ASIDE_SITES = new Map([...SIDE_BITE_SITES.map((site) => [site, Math.PI / 2]), ...BACK_BITE_SITES.map((site) => [site, Math.PI])])
+const ASIDE_SITES = new Map(/** @type {[BiteSite, number][]} */ ([...SIDE_BITE_SITES.map((site) => [site, Math.PI / 2]), ...BACK_BITE_SITES.map((site) => [site, Math.PI])]))
 /** The view steps back from a blast, or it is all smoke. */
 const BLAST_SEEN_FROM = 9
 const SEVER = 200
@@ -68,22 +78,26 @@ const GRABS_AT = 0.85
 const FACES_THEM = 0.82
 const ROOM_TO_RISE = 1.6
 const STANDS_FOR = new Set(['walk', 'pack', 'reach', 'limp_left', 'limp_right', 'rise', 'feast', 'pack_2', 'pack_3', 'pack_4', 'bump_player', 'bump_dead', 'over', ...WAY_OF.keys()])
-const PISTOL = { energy: 500, mass: 7.5, pellets: 1 }
-const SHOTGUN = { energy: 230, mass: 3.5, pellets: 9, spread: 0.035 }
+const PISTOL = { energy: 500, mass: 7.5, diameter: 9, pellets: 1 }
+const SHOTGUN = { energy: 230, mass: 3.5, diameter: 8.4, pellets: 9, spread: 0.035 }
 const MACHETE = { damage: 'slash', energy: 110, mass: 0.6, sound: 'blade' }
 const PUNCH = { damage: 'blunt', energy: 70, mass: 0.6, sound: 'punch' }
-const [HEAD, CHEST, ARM_L, ARM_R, LEG_L, LEG_R] = [0, 1, 2, 3, 4, 5]
+const [HEAD, CHEST, ARM_L, ARM_R, LEG_L, LEG_R] = /** @type {const} */ ([0, 1, 2, 3, 4, 5])
 const LEGS_OFF = MISSING.LEG_L | MISSING.LEG_R
 const LEGS_BROKEN = MISSING.LEG_L_BROKEN | MISSING.LEG_R_BROKEN
+/** @type {('pointerdown' | 'pointerup' | 'mousedown' | 'mouseup' | 'click' | 'dblclick' | 'contextmenu')[]} */
 const BLOCKED = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu']
 const PASSES = new Set(['Tab', 'Escape', 'F5', 'F11', 'F12'])
+/** @type {Record<string, string>} */
 const STEPS = { ArrowLeft: 'previous', ArrowRight: 'following' }
+/** @type {Record<string, [number, number]>} */
 const PANS = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }
 
+/** @type {[title: string, entries: [id: string, label: string][]][]} */
 const GROUPS = [
   ['Tudo', [['parade', 'Ver todas em ordem'], ['sequence', 'Sequência aleatória'], ['previous', '◀ Anterior'], ['following', 'Próxima ▶']]],
   ['Andar', [['still', 'Parado'], ['walk', 'Andar'], ['pack', 'Andar em bando'], ['reach', 'Esticar os braços'], ['limp_left', 'Mancar (esq.)'], ['limp_right', 'Mancar (dir.)'], ['crawl', 'Rastejar'], ['over', 'Passar a mureta']]],
-  ...WAY_GROUPS,
+  .../** @type {[string, [string, string][]][]} */ (WAY_GROUPS),
   ['Contato', [['bite', 'Morder (sorteia)'], ['bite_neck', 'Morder o pescoço'], ['bite_shoulder', 'Morder o ombro'], ['bite_forearm', 'Morder o braço'], ['bite_leg', 'Morder a perna'], ['bite_neck_side', 'De lado: pescoço'], ['bite_shoulder_side', 'De lado: ombro'], ['bite_forearm_side', 'De lado: braço'], ['bite_nape', 'Por trás: nuca'], ['pack_2', '2 zumbis agarram'], ['pack_3', '3 zumbis agarram'], ['pack_4', '4 zumbis agarram'], ['feast', 'Devorar (bando de 5)'], ['escapes', 'Escapar depois da mordida'], ['hasten', 'Adiantar a transformação'], ['bump_player', 'Esbarrar em pessoa'], ['bump_dead', 'Esbarrar em zumbi']]],
   ['Cair', [['fall_back', 'Para trás'], ['fall_left', 'Para a esquerda'], ['fall_right', 'Para a direita'], ['fall_front', 'Para a frente'], ['roll_back', 'Rolar para trás'], ['roll_left', 'Rolar para a esquerda'], ['roll_right', 'Rolar para a direita'], ['roll_front', 'Rolar para a frente'], ['hurled', 'Arremessado para trás'], ['rise', 'Levantar (sorteia)'], ['rise_hauled', 'Levantar arrastado'], ['rise_folded', 'Levantar dobrado'], ['rise_relapse', 'Levanta e cai de novo'], ['rise_backwards', 'Dobrado para trás']]],
   ['Levar tiro', [['shot_head', 'Cabeça'], ['shot_chest', 'Peito'], ['shot_arm_left', 'Braço esq.'], ['shot_arm_right', 'Braço dir.'], ['shot_leg_left', 'Perna esq.'], ['shot_leg_right', 'Perna dir.'], ['shotgun', 'Calibre 12 no peito']]],
@@ -94,7 +108,7 @@ const GROUPS = [
 const BACKWARDS = skeleton.UNDEAD_RISE_WAYS.indexOf('backwards')
 /** Seconds it lies before it is let up by the way asked. */
 const LIES_FOR = 1.6
-const WALKS = GROUPS.find(([title]) => title === 'Andar')[1]
+const WALKS = /** @type {[string, [string, string][]]} */ (GROUPS.find(([title]) => title === 'Andar'))[1]
 /** What the buttons are for the camera and the bench, not for the body. */
 const NOT_SHOWN = new Set(['Tudo', 'Câmera'])
 /** A button for what goes on already, which shows nothing by itself. */
@@ -108,9 +122,9 @@ const tapHolster = () => {
   for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyJ', key: 'j', bubbles: true }))
 }
 
-const createMovesPanel = (onPress) => {
+const createMovesPanel = (/** @type {(id: string) => void} */ onPress) => {
   const root = make('div', 'position:fixed;top:12px;left:12px;z-index:45;width:250px;max-height:calc(100vh - 70px);overflow:auto;box-sizing:border-box;padding:12px;border-radius:10px;background:#14161aee;color:#eee;font:13px system-ui;display:none;flex-direction:column;gap:6px')
-  const buttons = new Map()
+  const buttons = /** @type {Map<string, HTMLElement>} */ (new Map())
   for (const [title, entries] of GROUPS) {
     root.append(make('b', 'margin-top:4px', title))
     const grid = make('div', 'display:grid;grid-template-columns:1fr 1fr;gap:5px')
@@ -126,18 +140,18 @@ const createMovesPanel = (onPress) => {
   const title = make('div', 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:45;padding:8px 14px;border-radius:8px;background:#14161aee;color:#fff;font:600 16px system-ui;pointer-events:none;display:none')
   document.body.append(root, title)
   return {
-    show(isShown) {
+    show(/** @type {boolean} */ isShown) {
       root.style.display = isShown ? 'flex' : 'none'
       if (!isShown) title.style.display = 'none'
     },
     /** What is on, over the page: which of how many. */
-    say(text) {
+    say(/** @type {string | null | undefined} */ text) {
       title.textContent = text ?? ''
       title.style.display = text ? 'block' : 'none'
     },
-    name(id, label) { buttons.get(id).textContent = label },
-    mark(id, isOn) { buttons.get(id).style.background = isOn ? '#8a5a1c' : '#262a31' },
-    contains: (element) => root.contains(element),
+    name(/** @type {string} */ id, /** @type {string | undefined} */ label) { /** @type {HTMLElement} */ (buttons.get(id)).textContent = /** @type {string} */ (label) },
+    mark(/** @type {string} */ id, /** @type {boolean} */ isOn) { /** @type {HTMLElement} */ (buttons.get(id)).style.background = isOn ? '#8a5a1c' : '#262a31' },
+    contains: (/** @type {Node} */ element) => root.contains(element),
     dispose() {
       root.remove()
       title.remove()
@@ -146,59 +160,81 @@ const createMovesPanel = (onPress) => {
 }
 
 /** It stands where it is and is still a body: a sleeping one (`DORMANT`) is left out of the contacts, and nothing bumps into it. */
-export const keepStill = (store, i) => {
+export const keepStill = (/** @type {CrowdStore} */ store, /** @type {number} */ i) => {
   store.state[i] = STATE.STUNNED
   store.stateTimer[i] = 1
 }
 
 /** It stands, but steps aside for one that gets up under it. */
-const standAside = (store, i) => {
+const standAside = (/** @type {CrowdStore} */ store, /** @type {number} */ i) => {
   store.state[i] = STATE.WANDER
   store.pause[i] = 1
 }
-const isOverOneThatRises = (store, i) => {
+const isOverOneThatRises = (/** @type {CrowdStore} */ store, /** @type {number} */ i) => {
   for (let k = 0; k < store.n; k++) if (k !== i && store.balance[k] === BALANCE.GETTING_UP && Math.hypot(store.x[k] - store.x[i], store.z[k] - store.z[i]) < ROOM_TO_RISE) return true
   return false
 }
 /** Whether what it is after is before it: it does not bite with its back to them. */
-const isTurnedTo = (store, i, x, z) => Math.cos(Math.atan2(x - store.x[i], z - store.z[i]) - store.renderYaw[i]) > FACES_THEM
+const isTurnedTo = (/** @type {CrowdStore} */ store, /** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z) => Math.cos(Math.atan2(x - store.x[i], z - store.z[i]) - store.renderYaw[i]) > FACES_THEM
 
 /** Made before whatever else takes the mouse: while the scene is open the mouse and the keys are the camera's. `bring(x, z, yaw)` a new body, its row. */
+/**
+ * @param {object} options
+ * @param {typeof import('three')} options.THREE
+ * @param {import('@adatechnology/game-test-room').TestRoom} options.room
+ * @param {import('@adatechnology/game-contracts').ModuleHost} options.host
+ * @param {() => import('@adatechnology/game-crowd').Crowd} options.crowdOf
+ * @param {() => import('@adatechnology/game-characters-three').MannequinHorde} options.hordeOf
+ * @param {() => ReturnType<typeof import('./zombie-fight.js').createFight>} options.fightOf
+ * @param {() => ReturnType<typeof import('./zombie-bite.js').createBite>} options.biteOf
+ * @param {(x: number, z: number, yaw: number) => number} options.bring
+ * @param {(i: number) => void} options.grab
+ * @param {(point: Vec3, speed: number) => void} options.onBump
+ * @param {() => boolean} options.isTurning
+ * @param {() => boolean} options.isAlive
+ * @param {() => string | null | undefined} options.turningText
+ * @param {() => void} options.hasten
+ * @param {() => void} options.dropTurning
+ */
 export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, biteOf, bring, grab, onBump, isTurning, isAlive, turningText, hasten, dropTurning }) {
   const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200)
   const view = { yaw: 0.5, pitch: PITCH.first, distance: DISTANCE.first, focus: new THREE.Vector3(0, FOCUS_UP, 0), isFollowing: true, isSpinning: false }
-  const keys = new Set()
+  const keys = /** @type {Set<string>} */ (new Set())
   let isOpen = false
+  /** @type {{ x: number, y: number } | null} */
   let drag = null
   let way = 'still'
   let subject = -1
   let staysDown = false
   let calm = -1
+  /** @type {Bump | null} */
   let bump = null
   let laterReaction = 0
   let wasHeld = false
   let afterBite = AFTER_BITE
+  /** @type {{ id: string, frames: number } | null} */
   let waiting = null
   let gun = ''
   let wanted = -1
+  /** @type {string | null | undefined} */
   let told = null
   /** Whether one bitten in a limb gets away, and sickens; else it is bitten till it dies. */
   let isEscaping = false
   /** Bites so far of the one before it. */
   let bitten = 0
 
-  const rowOf = (identity) => {
+  const rowOf = (/** @type {number} */ identity) => {
     const { store } = crowdOf()
     return identity < 0 ? -1 : store.identity.subarray(0, store.n).indexOf(identity)
   }
-  const add = (x, z, yaw) => {
+  const add = (/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ yaw) => {
     const row = bring(x, z, yaw)
     const { store } = crowdOf()
     if (row >= 0) store.hp[row] = store.headHp[row] = LASTING
     return row
   }
   const park = () => room.placePlayer(...PARKED)
-  const setWay = (next) => {
+  const setWay = (/** @type {string} */ next) => {
     way = next
     for (const [id] of WALKS) panel.mark(id, id === next)
     for (const id of WAY_OF.keys()) panel.mark(id, false)
@@ -229,29 +265,29 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     const crowd = crowdOf()
     for (let i = crowd.store.n - 1; i >= 0; i--) if (crowd.store.identity[i] !== subject) crowd.remove(i)
   }
-  const forwardOf = (i) => [Math.sin(crowdOf().store.renderYaw[i]), Math.cos(crowdOf().store.renderYaw[i])]
-  const letRise = (i) => {
+  const forwardOf = (/** @type {number} */ i) => /** @type {[number, number]} */ ([Math.sin(crowdOf().store.renderYaw[i]), Math.cos(crowdOf().store.renderYaw[i])])
+  const letRise = (/** @type {number} */ i) => {
     if (!staysDown) return
     staysDown = false
     crowdOf().store.reaction[i] = laterReaction
   }
 
   /** Up by way `n` of `UNDEAD_RISE_WAYS`; from its feet it is put on its back first. Only from its back does it fold backwards. */
-  const riseBy = (i, n) => {
+  const riseBy = (/** @type {number} */ i, /** @type {number} */ n) => {
     const { store } = crowdOf()
     const isBack = store.balance[i] === BALANCE.FALLEN && (n !== BACKWARDS || store.fallSide[i] === FALL_SIDE.back)
     if (!isBack) fall(i, 0, -1)
     wanted = n
   }
   /** The one bitten steps back from it. */
-  const escape = (i) => {
+  const escape = (/** @type {number} */ i) => {
     if (i < 0) return
     const { store } = crowdOf()
     const [x, , z] = room.playerPosition
     const length = Math.hypot(x - store.x[i], z - store.z[i]) || 1
     room.shovePlayer({ away: [(x - store.x[i]) / length, 0, (z - store.z[i]) / length], distance: CLEAR_OF_IT, seconds: 0.9, strength: 0, view: 'none' })
   }
-  const bite = (i, site) => {
+  const bite = (/** @type {number} */ i, /** @type {BiteSite} */ site) => {
     // the last one bitten is over with, and the quiet after it too
     dropTurning()
     wasHeld = false
@@ -264,7 +300,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     setWay('bite')
   }
   /** `count` of them on the same person: the one in the middle first, the others from round them. */
-  const packOn = (i, count) => {
+  const packOn = (/** @type {number} */ i, /** @type {number} */ count) => {
     bite(i, 'forearm')
     afterBite = AFTER_DEATH
     const [fx, fz] = forwardOf(i)
@@ -272,17 +308,17 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     for (const [aside, ahead] of PACK_ROUND.slice(0, count - 1)) add(x + fz * aside + fx * ahead, z - fx * aside + fz * ahead, Math.atan2(-fz * aside - fx * ahead, fx * aside - fz * ahead))
   }
   // ---- what is done to it
-  const middleOf = (i, region) => {
+  const middleOf = (/** @type {number} */ i, /** @type {Region} */ region) => {
     // the trunk by its chest, a limb by its first bone
-    const volume = [...hordeOf().bodyVolumes(i)].filter((candidate) => candidate.region === region)[region === CHEST ? 1 : 0]
-    return volume && volume.start.map((value, axis) => (value + volume.end[axis]) / 2)
+    const volume = [.../** @type {NonNullable<ReturnType<import('@adatechnology/game-characters-three').MannequinHorde['bodyVolumes']>>} */ (hordeOf().bodyVolumes(i))].filter((candidate) => candidate.region === region)[region === CHEST ? 1 : 0]
+    return volume && /** @type {Vec3} */ (volume.start.map((value, axis) => (value + volume.end[axis]) / 2))
   }
   /** A round from the camera, or from the first side it meets that part first. */
-  const shotAt = (i, region) => {
+  const shotAt = (/** @type {number} */ i, /** @type {Region} */ region) => {
     const aim = middleOf(i, region)
     if (!aim) return null
     const [fx, fz] = forwardOf(i)
-    const sides = [[fx, fz], [fz, -fx], [-fz, fx], [-fx, -fz]].map(([x, z]) => [aim[0] + x * 5, Math.max(0.6, aim[1] + 0.3), aim[2] + z * 5])
+    const sides = /** @type {[number, number][]} */ ([[fx, fz], [fz, -fx], [-fz, fx], [-fx, -fz]]).map(([x, z]) => /** @type {Vec3} */ ([aim[0] + x * 5, Math.max(0.6, aim[1] + 0.3), aim[2] + z * 5]))
     const tries = [camera.position.toArray(), ...sides].map((origin) => {
       const direction = new THREE.Vector3(...aim).sub(new THREE.Vector3(...origin)).normalize().toArray()
       return { origin, direction }
@@ -292,32 +328,32 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
       return hit?.agent === i && hit.region === region
     }) ?? null
   }
-  const fire = (i, region, gun) => {
+  const fire = (/** @type {number} */ i, /** @type {Region} */ region, /** @type {Round} */ gun) => {
     const shot = shotAt(i, region)
     if (!shot) return
     host.audio?.play({ sound: gun.pellets > 1 ? 'shotgun' : 'shot_9mm', position: shot.origin, volume: 0.6 })
     for (let pellet = 0; pellet < gun.pellets; pellet++) {
-      const off = pellet === 0 ? 0 : gun.spread
+      const off = pellet === 0 ? 0 : /** @type {number} */ (gun.spread)
       const angle = pellet * 2.4
       const direction = new THREE.Vector3(...shot.direction).add(new THREE.Vector3(Math.cos(angle) * off, Math.sin(angle) * off, Math.sin(angle * 1.7) * off)).normalize().toArray()
-      room.world.shoot(shot.origin, direction, gun.energy, gun.pellets > 1 ? '12_gauge' : '9x19', 'partner', { mass: gun.mass })
+      room.world.shoot(shot.origin, direction, gun.energy, gun.diameter, 'partner', { mass: gun.mass })
     }
   }
-  const strike = (i, blow) => {
+  const strike = (/** @type {number} */ i, /** @type {Parameters<ReturnType<typeof import('./zombie-fight.js').createFight>['strike']>[1]} */ blow) => {
     const [fx, fz] = forwardOf(i)
     const { store } = crowdOf()
     fightOf().strike(i, blow, { region: CHEST, from: [store.x[i] + fx, 1.35, store.z[i] + fz], point: middleOf(i, CHEST) ?? [store.x[i], 1.3, store.z[i]], direction: [-fx * 0.5 + fz * 0.8, 0, -fz * 0.5 - fx * 0.8] })
   }
-  const sever = (i, region) => crowdOf().damage(i, { region, amount: SEVER, distance: 1, cut: 1 })
+  const sever = (/** @type {number} */ i, /** @type {Region} */ region) => crowdOf().damage(i, { region, amount: SEVER, distance: 1, cut: 1 })
   /** A piece of a limb of its own (`LimbSegment`): 1 from the forearm or the shin down, 2 the hand or the foot. */
-  const severPiece = (i, region, segment) => crowdOf().damage(i, { region, segment, amount: 1, distance: 1, cut: 1, limb: { breaks: SEVER, tears: SEVER } })
-  const limp = (i, side) => {
+  const severPiece = (/** @type {number} */ i, /** @type {Region} */ region, /** @type {LimbSegment} */ segment) => crowdOf().damage(i, { region, segment, amount: 1, distance: 1, cut: 1, limb: { breaks: SEVER, tears: SEVER } })
+  const limp = (/** @type {number} */ i, /** @type {0 | 1} */ side) => {
     const { store } = crowdOf()
     store.limp[i] = 1
     store.legHp[i * 2 + side] = Math.min(store.legHp[i * 2 + side], store.legHp[i * 2 + 1 - side] * 0.4)
     setWay(side === 0 ? 'limp_left' : 'limp_right')
   }
-  const fall = (i, x, z, speed = FALL_SPEED) => {
+  const fall = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ z, speed = FALL_SPEED) => {
     // told in its own frame: +x its left, +z its front
     const [fx, fz] = forwardOf(i)
     const crowd = crowdOf()
@@ -326,20 +362,21 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     crowd.store.reaction[i] = STAYS_DOWN
     crowd.knockDown(i, { x: (fx * z + fz * x) * speed, z: (fz * z - fx * x) * speed })
   }
-  const besides = (i, distance) => {
+  const besides = (/** @type {number} */ i, /** @type {number} */ distance) => {
     const { store } = crowdOf()
     const [fx, fz] = forwardOf(i)
     return [store.x[i] + fx * distance, store.z[i] + fz * distance]
   }
-  const standPersonBefore = (i, distance, turned = 0) => {
+  const standPersonBefore = (/** @type {number} */ i, /** @type {number} */ distance, turned = 0) => {
     const { store } = crowdOf()
     const [x, z] = besides(i, distance)
     const [dx, dz] = [store.x[i] - x, store.z[i] - z]
     const [s, c] = [Math.sin(turned), Math.cos(turned)]
     room.placePlayer([x, 0, z], [x + dx * c - dz * s, 1.5, z + dz * c + dx * s])
   }
-  const isUp = (i) => crowdOf().store.balance[i] === BALANCE.STANDING || crowdOf().store.balance[i] === BALANCE.STAGGERING
+  const isUp = (/** @type {number} */ i) => crowdOf().store.balance[i] === BALANCE.STANDING || crowdOf().store.balance[i] === BALANCE.STAGGERING
 
+  /** @type {Record<string, (i: number) => unknown>} */
   const MOVES = {
     still: () => { alone(); setWay('still') },
     walk: (i) => { alone(); unlimp(i); setWay('walk') },
@@ -450,14 +487,14 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     },
     die: (i) => crowdOf().kill(i),
   }
-  const unlimp = (i) => {
+  const unlimp = (/** @type {number} */ i) => {
     const { store } = crowdOf()
     if (store.crawl[i] || store.missing[i] & (LEGS_OFF | LEGS_BROKEN)) return
     store.limp[i] = 0
     store.legHp[i * 2] = store.legHp[i * 2 + 1] = Math.max(store.legHp[i * 2], store.legHp[i * 2 + 1])
   }
   /** One that crawls with both its legs gets up from the floor. */
-  const standAgain = (i) => {
+  const standAgain = (/** @type {number} */ i) => {
     const { store } = crowdOf()
     if (!store.crawl[i] || store.missing[i] & (LEGS_OFF | LEGS_BROKEN)) return
     store.crawl[i] = 0
@@ -467,19 +504,19 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     store.fallSide[i] = FALL_SIDE.front
   }
   /** What a body on row `i` can do next: how it is now. */
-  const situationOf = (i) => {
+  const situationOf = (/** @type {number} */ i) => {
     const { store } = crowdOf()
     if (i < 0) return 'gone'
     if (store.crawl[i]) return store.missing[i] & (LEGS_OFF | LEGS_BROKEN) ? 'legless' : 'crawling'
     return staysDown ? 'down' : 'up'
   }
   /** Whether nothing was taken off or broken for good. */
-  const isWhole = (i) => {
+  const isWhole = (/** @type {number} */ i) => {
     const { store } = crowdOf()
     return store.missing[i] === 0
   }
   /** Whether what it was told last is over: it is not on its way down or up, nobody is held and nobody walks past. */
-  const isSettled = (i) => i < 0 || (!waiting && !bump && way !== 'bite' && way !== 'over' && calm < 0 && !biteOf().isHolding && (staysDown ? crowdOf().store.balance[i] === BALANCE.FALLEN : crowdOf().store.balance[i] === BALANCE.STANDING))
+  const isSettled = (/** @type {number} */ i) => i < 0 || (!waiting && !bump && way !== 'bite' && way !== 'over' && calm < 0 && !biteOf().isHolding && (staysDown ? crowdOf().store.balance[i] === BALANCE.FALLEN : crowdOf().store.balance[i] === BALANCE.STANDING))
   const sequence = createSequence({
     act: (id) => perform(id),
     show: (id) => {
@@ -499,7 +536,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
       panel.say(text)
     },
   })
-  const press = (id) => {
+  const press = (/** @type {string} */ id) => {
     if (id === 'sequence') {
       parade.stop()
       return sequence.toggle()
@@ -521,7 +558,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     }
     perform(id)
   }
-  const perform = (id) => {
+  const perform = (/** @type {string} */ id) => {
     if (id === 'spin') {
       view.isSpinning = !view.isSpinning
       return panel.mark('spin', view.isSpinning)
@@ -546,15 +583,15 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
   const panel = createMovesPanel(press)
 
   // ---- the camera
-  const isOnPage = (event) => event.target instanceof HTMLCanvasElement
-  const handlePointer = (event) => {
+  const isOnPage = (/** @type {Event} */ event) => event.target instanceof HTMLCanvasElement
+  const handlePointer = (/** @type {MouseEvent} */ event) => {
     if (!isOpen || (!isOnPage(event) && !drag)) return
     event.stopImmediatePropagation()
     if (event.type === 'contextmenu') event.preventDefault()
     if (event.type === 'mousedown') drag = { x: event.clientX, y: event.clientY }
     if (event.type === 'mouseup') drag = null
   }
-  const handleMove = (event) => {
+  const handleMove = (/** @type {MouseEvent} */ event) => {
     if (!isOpen) return
     event.stopImmediatePropagation()
     if (!drag) return
@@ -562,13 +599,13 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     view.pitch = Math.min(PITCH.most, Math.max(PITCH.least, view.pitch + (event.clientY - drag.y) * TURN_PER_PIXEL))
     drag = { x: event.clientX, y: event.clientY }
   }
-  const handleWheel = (event) => {
+  const handleWheel = (/** @type {WheelEvent} */ event) => {
     if (!isOpen || !isOnPage(event)) return
     event.stopImmediatePropagation()
     event.preventDefault()
     view.distance = Math.min(DISTANCE.most, Math.max(DISTANCE.least, view.distance * (event.deltaY > 0 ? ZOOM_PER_NOTCH : 1 / ZOOM_PER_NOTCH)))
   }
-  const handleKey = (event) => {
+  const handleKey = (/** @type {KeyboardEvent} */ event) => {
     if (!isOpen || PASSES.has(event.code) || event.target instanceof HTMLSelectElement) return
     event.stopImmediatePropagation()
     if (event.type === 'keyup') keys.delete(event.code)
@@ -578,9 +615,9 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
   for (const type of BLOCKED) window.addEventListener(type, handlePointer, true)
   window.addEventListener('mousemove', handleMove, true)
   window.addEventListener('wheel', handleWheel, { capture: true, passive: false })
-  for (const type of ['keydown', 'keyup']) window.addEventListener(type, handleKey, true)
+  for (const type of /** @type {const} */ (['keydown', 'keyup'])) window.addEventListener(type, handleKey, true)
 
-  const placeCamera = (delta) => {
+  const placeCamera = (/** @type {number} */ delta) => {
     const i = rowOf(subject)
     const { store } = crowdOf()
     if (view.isSpinning) view.yaw += delta * SPIN_PER_SECOND
@@ -604,7 +641,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
 
   // ---- what they do
   /** What they follow: always ahead, round the ring. */
-  const lure = (i, state) => {
+  const lure = (/** @type {number} */ i, /** @type {import('@adatechnology/game-crowd').CrowdTarget['state']} */ state) => {
     const { store } = crowdOf()
     if (way === 'over') return void Object.assign(state, { x: OVER.to[0], z: OVER.to[1], alive: true })
     const away = Math.hypot(store.x[i], store.z[i]) || 1e-3
@@ -616,9 +653,10 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     Object.assign(state, { x: store.x[i] + (dx / length) * gap, z: store.z[i] + (dz / length) * gap, alive: true })
   }
   /** The body that walks past, straight ahead, and brushes the other with its shoulder. */
-  const runBump = (i, delta, state) => {
+  const runBump = (/** @type {number} */ i, /** @type {number} */ delta, /** @type {import('@adatechnology/game-crowd').CrowdTarget['state']} */ state) => {
+    if (!bump) return
     const { store } = crowdOf()
-    const walker = bump.kind === 'dead' ? rowOf(bump.other) : i
+    const walker = bump.kind === 'dead' ? rowOf(/** @type {number} */ (bump.other)) : i
     bump.seconds += delta
     if (walker < 0 || bump.seconds > BUMP_SECONDS) {
       bump = null
@@ -633,8 +671,8 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
     bump.isHit = true
     onBump([(px + store.x[walker]) / 2, 1.35, (pz + store.z[walker]) / 2], 1)
     const speed = Math.hypot(store.vx[walker], store.vz[walker])
-    const bodyOf = (row) => ({ place: [store.x[row], store.z[row]], velocity: [store.vx[row], store.vz[row]], yaw: store.renderYaw[row], mass: store.mass[row] })
-    const recoil = (row, { kick, outcome }) => {
+    const bodyOf = (/** @type {number} */ row) => /** @type {import('@adatechnology/game-characters').skeleton.BumpBody} */ ({ place: [store.x[row], store.z[row]], velocity: [store.vx[row], store.vz[row]], yaw: store.renderYaw[row], mass: store.mass[row] })
+    const recoil = (/** @type {number} */ row, /** @type {import('@adatechnology/game-characters').skeleton.Bump['a']} */ { kick, outcome }) => {
       store.pushX[row] += kick[0]
       store.pushZ[row] += kick[1]
       jerkOfShove(store, row, BUMP_JERK, Math.sign(outcome.spin) || 1)
@@ -645,8 +683,8 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
       recoil(i, b)
       return
     }
-    const person = { place: [px, pz], velocity: [0, 0], yaw: Math.atan2(-wx, -wz), mass: room.avatar.skeleton.measures.mass }
-    const { a, b } = createAvatarBump(room.avatar).meet(person, bodyOf(walker), BUMP_SEEN)
+    const person = /** @type {import('@adatechnology/game-characters').skeleton.BumpBody} */ ({ place: [px, pz], velocity: [0, 0], yaw: Math.atan2(-wx, -wz), mass: /** @type {MannequinAvatar} */ (room.avatar).skeleton.measures.mass })
+    const { a, b } = createAvatarBump(/** @type {MannequinAvatar} */ (room.avatar)).meet(person, bodyOf(walker), BUMP_SEEN)
     recoil(walker, b)
     const length = Math.hypot(...a.kick) || 1
     room.shovePlayer({ away: [a.kick[0] / length, 0, a.kick[1] / length], distance: 0.08 + 0.1 * speed, seconds: 0.45, strength: 0, view: 'none' })
@@ -698,7 +736,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
       clear()
     },
     /** Before the crowd's own step: `state` is whom it hunts. */
-    update(delta, state) {
+    update(/** @type {number} */ delta, /** @type {import('@adatechnology/game-crowd').CrowdTarget['state']} */ state) {
       const crowd = crowdOf()
       const { store } = crowd
       const i = rowOf(subject)
@@ -739,7 +777,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
         if (store.balance[k] !== BALANCE.STANDING) continue
         const isHunting = state.alive && !bite.isHolding && (!bump || store.identity[k] === (bump.kind === 'dead' ? bump.other : subject))
         if (!isHunting && !bite.isHolding) (isOverOneThatRises(store, k) ? standAside : keepStill)(store, k)
-        else if (isHunting && [STATE.STUNNED, STATE.WANDER].includes(store.state[k])) crowd.asPlayerCrowd().chase(k, 0)
+        else if (isHunting && /** @type {number[]} */ ([STATE.STUNNED, STATE.WANDER]).includes(store.state[k])) crowd.asPlayerCrowd().chase(k, 0)
       }
       if (way === 'over' && i >= 0 && store.balance[i] !== BALANCE.STANDING) setWay('still')
       sequence.update(delta, situationOf(i), isSettled(i))
@@ -754,7 +792,7 @@ export function createMoves({ THREE, room, host, crowdOf, hordeOf, fightOf, bite
       for (const type of BLOCKED) window.removeEventListener(type, handlePointer, true)
       window.removeEventListener('mousemove', handleMove, true)
       window.removeEventListener('wheel', handleWheel, true)
-      for (const type of ['keydown', 'keyup']) window.removeEventListener(type, handleKey, true)
+      for (const type of /** @type {const} */ (['keydown', 'keyup'])) window.removeEventListener(type, handleKey, true)
       panel.dispose()
     },
   }

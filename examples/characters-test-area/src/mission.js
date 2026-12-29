@@ -3,6 +3,7 @@
 import { STATE } from '@adatechnology/game-crowd'
 import { createContainedItemModel } from '@adatechnology/game-items-three'
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
+import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import { createHud } from './mission-hud.js'
 import { START, STARTING_ROUNDS, STEPS } from './mission-script.js'
@@ -25,14 +26,59 @@ const TRIES_PER_FRAME = 3
 const LOST_SECONDS = 22
 const FLASHLIGHT = { color: 0xfff1d6, intensity: 17, distance: 32, angle: 0.62, penumbra: 0.85, decay: 1 }
 
-const distance = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz)
+const distance = (/** @type {number} */ ax, /** @type {number} */ az, /** @type {number} */ bx, /** @type {number} */ bz) => Math.hypot(ax - bx, az - bz)
 
+/** @typedef {[number, number, number]} Point */
+/** A spot of the mission: a point of a building's plan, or of the street. @typedef {{ house?: string, u?: number, v?: number, x?: number, z?: number }} Place */
+/** What E does: a step, or what it has to give besides. @typedef {{ place: Place, action: string, hold: number, item?: string, stays?: boolean, gives?: Gifts }} Thing */
+/** @typedef {{ rounds?: Record<string, number>, weapons?: string[], kits?: number }} Gifts */
+/** @typedef {{ rounds: Record<string, number>, kits: number, index: number, position: [number, number], look: number }} Checkpoint */
+/**
+ * @typedef {object} Step
+ * @property {string} id
+ * @property {string} title
+ * @property {Place} [place]
+ * @property {string} [item]
+ * @property {boolean} [stays]
+ * @property {number} [hold]
+ * @property {string} [action]
+ * @property {Gifts} [gives]
+ * @property {Thing} [supply]
+ * @property {number} [wave]
+ * @property {number} [every]
+ * @property {(string | number)[][]} [inside]
+ * @property {string[]} [radio]
+ * @property {boolean} [clear]
+ * @property {number} [seconds]
+ * @property {number} [near]
+ * @property {boolean} [truck]
+ * @property {string} [power]
+ */
+
+/**
+ * @param {object} options
+ * @param {typeof import('three')} options.THREE
+ * @param {import('@adatechnology/game-test-room').TestRoom} options.room
+ * @param {import('@adatechnology/game-contracts').ModuleHost} options.host
+ * @param {import('three').Group} options.group
+ * @param {ReturnType<typeof import('./mission-site.js').createSite>} options.site
+ * @param {{ x: number, z: number }} options.state
+ * @param {{ health: number }} options.player
+ * @param {() => import('@adatechnology/game-crowd').Crowd} options.crowdOf
+ * @param {() => import('@adatechnology/game-crowd').NavGrid} options.gridOf
+ * @param {() => boolean} options.isBusy
+ * @param {(tally: { seconds: number, kills: number }) => void} options.onEnd
+ * @param {() => void} [options.clearDead]
+ * @param {(x: number, z: number, dx: number, dz: number) => void} [options.onStand]
+ * @param {() => string} [options.partnerLine]
+ */
 export function createMission({ THREE, room, host, group, site, state, player, crowdOf, gridOf, isBusy, onEnd, clearDead, onStand, partnerLine }) {
   const hud = createHud()
   const ray = new THREE.Vector3()
   const frustum = new THREE.Frustum()
   const matrix = new THREE.Matrix4()
   let index = 0
+  /** @type {Record<string, number>} */
   let rounds = {}
   let kits = 0
   let kills = 0
@@ -41,27 +87,35 @@ export function createMission({ THREE, room, host, group, site, state, player, c
   let nextWave = 0
   let toArrive = 0
   let arrivalIn = 0
+  /** @type {[string, number, number][]} */
   let inside = []
+  /** @type {{ thing: Thing, seconds: number } | null} */
   let hold = null
+  /** @type {{ left: number } | null} */
   let healing = null
   let isRunning = false
   let isSupplied = false
+  /** @type {import('@adatechnology/game-test-room').TestRoom['tool'] | null} */
   let lastTool = null
+  /** @type {Checkpoint | null} */
   let checkpoint = null
   let isLit = true
+  /** @type {{ drawn: import('three').Object3D, stays?: boolean } | null} */
   let prop = null
+  /** @type {import('three').Object3D[]} */
   const kept = []
+  /** @type {Map<number, { nearest: number, since: number }>} */
   const watched = new Map()
 
-  const step = () => STEPS[index]
-  const placeOf = (place) => (place.house ? site.pointOf(place.house, place.u, place.v) : [place.x, 0, place.z])
+  const step = () => /** @type {Step} */ (STEPS[index])
+  const placeOf = (/** @type {Place} */ place) => /** @type {Point} */ (place.house ? site.pointOf(place.house, /** @type {number} */ (place.u), /** @type {number} */ (place.v)) : [place.x, 0, place.z])
   /** The top of what stands there: a table, a shelf, or the floor. */
-  const topOf = ([x, , z]) => {
+  const topOf = (/** @type {Point} */ [x, , z]) => {
     const hit = room.world.raycast([x, 1.55, z], [0, -1, 0], 1.6)
     return hit ? hit.point[1] : 0.02
   }
 
-  const isSeen = (x, z) => {
+  const isSeen = (/** @type {number} */ x, /** @type {number} */ z) => {
     const eye = room.camera.position
     for (const height of [0.4, 1.6]) {
       ray.set(x, height, z)
@@ -122,7 +176,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     }
   }
 
-  const give = ({ rounds: more = {}, weapons = [], kits: some = 0 } = {}) => {
+  const give = (/** @type {Gifts} */ { rounds: more = {}, weapons = [], kits: some = 0 } = {}) => {
     for (const [weapon, count] of Object.entries(more)) {
       rounds[weapon] = (rounds[weapon] ?? 0) + count
       if (room.tool.def.id === weapon) room.tool.reserve = rounds[weapon]
@@ -143,8 +197,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     if (!prop) return
     if (prop.stays) kept.push(prop.drawn)
     else {
-      prop.drawn.removeFromParent()
-      host.release?.(prop.drawn)
+      discardObject3D(prop.drawn)
     }
     prop = null
   }
@@ -154,7 +207,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     if (!item) return
     const drawn = itemDrawing({ type: item }, THREE)
     if (!drawn) return
-    const at = placeOf(place)
+    const at = placeOf(/** @type {Place} */ (place))
     drawn.position.set(at[0], topOf(at), at[2])
     drawn.traverse((node) => { node.castShadow = false })
     group.add(drawn)
@@ -164,7 +217,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
   const save = () => {
     checkpoint = { index, rounds: { ...rounds }, kits, position: [state.x, state.z], look: room.viewControl.yaw }
   }
-  const begin = (next) => {
+  const begin = (/** @type {number} */ next) => {
     index = next
     stepSeconds = 0
     hold = null
@@ -175,7 +228,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     else site.sendTruckBack()
     toArrive += now.wave ?? 0
     nextWave = now.every ?? 0
-    inside.push(...(now.inside ?? []))
+    inside.push(.../** @type {[string, number, number][]} */ (now.inside ?? []))
     layProp()
     hud.goal({ index: index + 1, total: STEPS.length, title: now.title })
     hud.silence()
@@ -197,19 +250,19 @@ export function createMission({ THREE, room, host, group, site, state, player, c
   /** What E does here now: the step's own thing, or what is left to take besides. */
   const actionHere = () => {
     const now = step()
-    const things = [now.hold && now, now.supply && !isSupplied && now.supply].filter(Boolean)
+    const things = /** @type {Thing[]} */ ([now.hold && now, now.supply && !isSupplied && now.supply].filter(Boolean))
     return things.find((thing) => {
       const [x, , z] = placeOf(thing.place)
       return distance(x, z, state.x, state.z) < HAND_REACH
     }) ?? null
   }
-  const reachOut = (thing) => {
+  const reachOut = (/** @type {Thing} */ thing) => {
     const at = placeOf(thing.place)
     const y = prop && thing === step() ? prop.drawn.position.y + 0.08 : Math.max(0.6, topOf(at))
     host.gesture?.({ gesture: thing.item && !thing.stays ? 'pick_up' : 'press', at: () => [at[0], y, at[2]], onAct() {} })
   }
   const release = () => { hold = null }
-  const handleKey = (event) => {
+  const handleKey = (/** @type {KeyboardEvent} */ event) => {
     if (!isRunning || event.repeat) return
     if (event.type === 'keyup') {
       if (event.code === 'KeyE') release()
@@ -234,6 +287,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
   window.addEventListener('keydown', handleKey, true)
   window.addEventListener('keyup', handleKey, true)
 
+  /** @type {ReturnType<NonNullable<typeof room.lights>['acquire']> | null} */
   let torch = null
   const forward = new THREE.Vector3()
   const lightTheWay = () => {
@@ -243,7 +297,9 @@ export function createMission({ THREE, room, host, group, site, state, player, c
       return
     }
     room.camera.getWorldDirection(forward)
+    /** @type {Point} */
     const position = [state.x + forward.x * 0.6, 1.5, state.z + forward.z * 0.6]
+    /** @type {Point} */
     const target = [position[0] + forward.x * 10, position[1] + forward.y * 10, position[2] + forward.z * 10]
     if (torch?.alive) torch.update({ position, target })
     else torch = room.lights?.acquire({ owner: 'player_flashlight', kind: 'spot', priority: 700, ...FLASHLIGHT, position, target }) ?? null
@@ -253,7 +309,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
   const showMarker = () => {
     const now = step()
     if (!now.place) return hud.marker(null)
-    const [x, , z] = placeOf(now.place)
+    const [x, , z] = placeOf(/** @type {Place} */ (now.place))
     const metres = distance(x, z, state.x, state.z)
     if (metres < 1.2) return hud.marker(null)
     point.set(x, prop ? prop.drawn.position.y + 0.35 : 1.3, z).applyMatrix4(room.camera.matrixWorldInverse)
@@ -276,10 +332,10 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     if (now.clear) return stepSeconds > 3 && toArrive === 0 && crowdOf().store.n === 0
     if (now.seconds) return stepSeconds >= now.seconds
     if (!now.near) return false
-    const [x, , z] = placeOf(now.place)
+    const [x, , z] = placeOf(/** @type {Place} */ (now.place))
     return distance(x, z, state.x, state.z) < now.near
   }
-  const work = (delta) => {
+  const work = (/** @type {number} */ delta) => {
     const here = isBusy() ? null : actionHere()
     if (!hold || here !== hold.thing) {
       hold = null
@@ -295,7 +351,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     give(thing.gives)
   }
 
-  const stand = ([x, z], [lookX, lookZ]) => {
+  const stand = (/** @type {number[]} */ [x, z], /** @type {number[]} */ [lookX, lookZ]) => {
     room.placePlayer([x, EYE, z], [lookX, EYE - 0.1, lookZ])
     onStand?.(x, z, lookX - x, lookZ - z)
   }
@@ -305,16 +361,16 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     get step() { return step().id },
     isSeen,
     /** For the checks: goes straight on to a step. */
-    skipTo(id) {
+    skipTo(/** @type {string} */ id) {
       toArrive = 0
       const next = STEPS.findIndex((one) => one.id === id)
       for (let i = index; i < next; i++) {
-        give(STEPS[i].gives)
-        if (STEPS[i].power) site.setPower(STEPS[i].power, true)
+        give(/** @type {Step} */ (STEPS[i]).gives)
+        if (/** @type {Step} */ (STEPS[i]).power) site.setPower(/** @type {string} */ (/** @type {Step} */ (STEPS[i]).power), true)
       }
       begin(next)
     },
-    standAt: (place, look) => stand([placeOf(place)[0], placeOf(place)[2]], [placeOf(look)[0], placeOf(look)[2]]),
+    standAt: (/** @type {Place} */ place, /** @type {Place} */ look) => stand([placeOf(place)[0], placeOf(place)[2]], [placeOf(look)[0], placeOf(look)[2]]),
     toStart: () => stand([START.x, START.z], START.look),
     start() {
       rounds = { ...STARTING_ROUNDS }
@@ -331,7 +387,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     },
     /** After a death: from the last thing done, with what was carried then. */
     resume() {
-      const from = checkpoint
+      const from = /** @type {Checkpoint} */ (checkpoint)
       hud.silence()
       rounds = { ...from.rounds }
       kits = Math.max(1, from.kits)
@@ -351,7 +407,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
       hud.prompt(null)
     },
     killed() { kills++ },
-    update(delta) {
+    update(/** @type {number} */ delta) {
       lightTheWay()
       site.update(delta)
       if (!isRunning) return
@@ -365,9 +421,9 @@ export function createMission({ THREE, room, host, group, site, state, player, c
         player.health = Math.min(100, player.health + KIT_HEALS)
       }
       const now = step()
-      if (now.every && stepSeconds < now.seconds - 10 && (nextWave -= delta) <= 0) {
+      if (now.every && stepSeconds < /** @type {number} */ (now.seconds) - 10 && (nextWave -= delta) <= 0) {
         nextWave = now.every
-        toArrive += now.wave
+        toArrive += /** @type {number} */ (now.wave)
       }
       arrivalIn -= delta
       if (toArrive > 0 && arrivalIn <= 0 && crowdOf().store.n < MAXIMUM_ALIVE && bringIn()) {

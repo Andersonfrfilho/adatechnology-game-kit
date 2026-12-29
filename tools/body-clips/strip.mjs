@@ -38,31 +38,32 @@ const load = async () => {
       entryPoints: [join(here, 'strip-entry.ts')], outfile, bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'error',
       alias: { '@adatechnology/game-characters': join(root, 'packages/game-characters/src/index.ts') },
     })
-    return await import(pathToFileURL(outfile).href)
+    return /** @type {typeof import('./strip-entry.ts')} */ (await import(pathToFileURL(outfile).href))
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
 }
 const { bodyOf, changesOf, clipIds, keep, limbsOf, limpingClip, clipOf, undeadClips, measure, strip } = await load()
-const body = bodyOf(Number(values.stature), values.sex, Number(values.age))
+const body = bodyOf(Number(values.stature), /** @type {'male' | 'female'} */ (values.sex), Number(values.age))
 if (values.list) {
   console.log(clipIds(body).filter((id) => positionals.every((text) => id.includes(text))).join('\n'))
   process.exit(0)
 }
-const clips = [...(values.clips?.split(',').map((id) => clipOf(body, id)) ?? []), ...(values.limp?.split(',').flatMap((id) => ['L', 'R'].map((side) => limpingClip(body, id, side))) ?? []), ...(values.undead ? undeadClips(body).filter(({ name }) => positionals.length === 0 || positionals.some((text) => name.includes(text))) : [])]
+const clips = [...(values.clips?.split(',').map((id) => clipOf(body, id)) ?? []), ...(values.limp?.split(',').flatMap((id) => /** @type {const} */ (['L', 'R']).map((side) => limpingClip(body, id, side))) ?? []), ...(values.undead ? undeadClips(body).filter(({ name }) => positionals.length === 0 || positionals.some((text) => name.includes(text))) : [])]
 console.table(clips.map((clip) => measure(body, clip)))
 console.log('each limb against the frame before: its fastest, m/s@s; WALL where it goes through one')
 console.table(clips.filter(({ seconds }) => seconds > 0).map((clip) => limbsOf(body, clip)))
 const before = values.before ? JSON.parse(readFileSync(resolve(values.before), 'utf8')) : []
 if (values.before) {
-  const known = clips.flatMap((clip) => before.filter(({ name }) => name === clip.name).map((was) => changesOf(body, clip, was)))
+  const known = clips.flatMap((clip) => before.filter((/** @type {import('./strip-entry.ts').Kept} */ { name }) => name === clip.name).map((/** @type {import('./strip-entry.ts').Kept} */ was) => changesOf(body, clip, was)))
   console.log(`each limb against the version before (${values.before}): the farthest from where it was; ${known.filter((row) => row === null).length} clips the same`)
   console.table(known.filter(Boolean))
 }
 const out = resolve(values.out)
 mkdirSync(dirname(out), { recursive: true })
-writeFileSync(`${out}.svg`, strip(body, clips, values.view.split(','), Number(values.cells), before))
+writeFileSync(`${out}.svg`, strip(body, clips, /** @type {('side' | 'front' | 'quarter')[]} */ (values.view.split(',')), Number(values.cells), before))
 writeFileSync(`${out}.json`, JSON.stringify(clips.map(keep)))
+/** @type {[string, string[]][]} */
 const converters = [['rsvg-convert', [`${out}.svg`, '-o', `${out}.png`]], ['magick', [`${out}.svg`, `${out}.png`]]]
 const drew = converters.some(([command, args]) => {
   try {

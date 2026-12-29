@@ -139,7 +139,7 @@ const SITES: Readonly<Record<BiteSite, Site>> = {
     victim: {
       'shoulderL.flexion': 38, 'shoulderL.abduction': 58, 'elbowL.flexion': 24, 'wristL.flexion': 20, 'shoulderR.flexion': 40, 'shoulderR.abduction': 26, 'elbowR.flexion': 74,
       'neck.flexion': 4, 'neck.twist': 34, 'head.flexion': 4, 'jaw.opening': 18, 'thoracic.lateralFlexion': -7, 'lumbar.lateralFlexion': -7, 'thoracic.twist': 14,
-      'hipL.flexion': 14, 'hipL.abduction': 12, 'kneeL.flexion': 14, 'ankleL.dorsiflexion': 0, 'hipR.flexion': 24, 'hipR.abduction': 16, 'kneeR.flexion': 46, 'ankleR.dorsiflexion': 22,
+      'hipL.flexion': 14, 'hipL.abduction': 12, 'kneeL.flexion': 14, 'ankleL.dorsiflexion': 0, 'hipR.flexion': 24, 'hipR.abduction': 16, 'kneeR.flexion': 46, 'ankleR.dorsiflexion': 20,
     },
     biter: { 'neck.flexion': -4, 'head.flexion': 2 },
     hands: { R: ['elbowL', 0.02, -0.05, 0.05], L: ['wristL', -0.02, -0.04, 0.04] },
@@ -164,7 +164,7 @@ const SITES: Readonly<Record<BiteSite, Site>> = {
   // on its belly behind them: both hands round the shank, the teeth in the calf; the one bitten looks back over the shoulder at it
   calf: {
     victim: {
-      'hipL.flexion': -10, 'kneeL.flexion': 26, 'ankleL.dorsiflexion': 8, 'hipR.flexion': 26, 'kneeR.flexion': 34, 'ankleR.dorsiflexion': 14, 'lumbar.flexion': 10, 'thoracic.flexion': 8, 'thoracic.twist': 26, 'lumbar.twist': 6,
+      'hipL.flexion': -10, 'kneeL.flexion': 26, 'ankleL.dorsiflexion': 8, 'hipR.flexion': 26, 'kneeR.flexion': 34, 'ankleR.dorsiflexion': 14, 'lumbar.flexion': 10, 'thoracic.flexion': 8, 'thoracic.twist': 25, 'lumbar.twist': 5,
       'neck.twist': 40, 'neck.flexion': 12, 'head.twist': 10, 'head.flexion': 8, 'jaw.opening': 20, 'shoulderL.flexion': -10, 'shoulderL.abduction': 34, 'elbowL.flexion': 40, 'shoulderR.flexion': 40, 'shoulderR.abduction': 30, 'elbowR.flexion': 62,
     },
     biter: {},
@@ -636,9 +636,9 @@ const smooth = (t: number): number => {
 }
 export type BiteFrames = { readonly strain: readonly MixablePose[]; readonly lunge: readonly MixablePose[]; readonly chew: readonly MixablePose[]; readonly tear: readonly MixablePose[] }
 /** Share of the trunk's sway one on the floor has. */
-const LOW_SWAY = 0.35
+const LOW_TRUNK = 0.35
 /** And one at their side, whose hands both have the one arm: farther back they would slip on it. */
-const SIDE_SWAY = 0.2
+const SIDE_TRUNK = 0.2
 /** What of the hand is kept in its place: where it is and, by two of its knuckles, how it is turned. */
 const KEPT = ['wrist', 'middleMCP', 'thumbMCP'] as const
 /** Degrees an angle is tried by, what holds it to what it was in the hold (metres a degree), and the most it goes in one round. */
@@ -712,7 +712,7 @@ export const biteFramesOf = (biter: Skeleton, hold: BiteHold, samplesPerSecond =
   const kept = createPosedSkeleton(biter)
   placed(biter, Float64Array.from(hold.biter), kept, hold.isLow)
   // on the floor its trunk hangs on its arms: it has little to draw back by
-  const trunk = hold.isLow ? LOW_SWAY : /_side$/.test(hold.site) ? SIDE_SWAY : 1
+  const trunk = hold.isLow ? LOW_TRUNK : /_side$/.test(hold.site) ? SIDE_TRUNK : 1
   const frameOf = (jaw: number, more: Angles): MixablePose => {
     pose.set(hold.biter)
     pose[slot('jaw.opening')] = jaw

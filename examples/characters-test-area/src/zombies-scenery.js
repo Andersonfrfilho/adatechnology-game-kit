@@ -40,12 +40,13 @@ const OBSTACLES = [
 ]
 
 // the host's copy of three.js, set by `createScenery` before anything is built with it
+/** @type {typeof import('three')} */
 let THREE
 
 function floorTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
-  const context = canvas.getContext('2d')
+  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'))
   for (let row = 0; row < 2; row++) {
     for (let column = 0; column < 2; column++) {
       context.fillStyle = (row + column) % 2 ? '#2a2622' : '#8f8776'
@@ -64,6 +65,12 @@ function floorTexture() {
   return texture
 }
 
+/**
+ * @param {number} width
+ * @param {number} depth
+ * @param {import('three').Material} material
+ * @param {number} height
+ */
 function flat(width, depth, material, height) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material)
   mesh.rotation.x = -Math.PI / 2
@@ -73,7 +80,7 @@ function flat(width, depth, material, height) {
 }
 
 // dark boards up to the hip and a rail over them, along a stretch of wall
-function panelling(from, to) {
+function panelling(/** @type {number} */ from, /** @type {number} */ to) {
   const group = new THREE.Group()
   const wood = new THREE.MeshStandardMaterial({ color: PANEL_COLOR, roughness: 0.6 })
   const boards = new THREE.Mesh(new THREE.BoxGeometry(to - from, PANEL_HEIGHT, 0.04), wood)
@@ -87,7 +94,7 @@ function panelling(from, to) {
 }
 
 // the lintel over a doorway and the unlit passage behind it, hidden together with their wall
-function doorway(along) {
+function doorway(/** @type {number} */ along) {
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(DOOR_WIDTH, 0.22, 0.24), new THREE.MeshStandardMaterial({ color: 0x3a281b, roughness: 0.8 }))
   lintel.position.set(along, DOOR_HEIGHT + 0.11, 0)
   const passage = new THREE.Mesh(new THREE.BoxGeometry(DOOR_WIDTH + 0.5, DOOR_HEIGHT, PASSAGE_DEPTH), new THREE.MeshBasicMaterial({ color: 0x030304, side: THREE.BackSide, fog: false }))
@@ -98,21 +105,30 @@ function doorway(along) {
   return [lintel, passage, header]
 }
 
+/**
+ * @param {ReturnType<typeof createHouseholdAssemblies>} assemblies
+ * @param {ReturnType<typeof createThreeAdapter>} adapter
+ * @param {string} type
+ */
 function furniturePiece(assemblies, adapter, type) {
-  const mesh = adapter.createMeshApi({ quality: 'medium', shadows: false })
+  const mesh = adapter.createMeshApi({ quality: 'game', shadows: false })
   const result = mesh.finish(assemblies.draw('pt-BR', type, mesh.api))
   for (const light of result.lights) light.removeFromParent()
   return result.group
 }
 
 /** The floor a piece stands on and how tall it is: what neither the player nor the dead walk through. */
-function footprintOf(piece) {
+function footprintOf(/** @type {import('three').Object3D} */ piece) {
   piece.updateWorldMatrix(true, true)
   const box = new THREE.Box3().setFromObject(piece)
   return { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, height: box.max.y }
 }
 
 /** Builds the hall into `scene`; `update` hides the walls between the camera and the hall and flickers the fire. */
+/**
+ * @param {typeof import('three')} three
+ * @param {import('three').Object3D} scene
+ */
 export function createScenery(three, scene, { hasLights = true, floorHeight = 0 } = {}) {
   THREE = three
   const root = new THREE.Group()
@@ -141,7 +157,9 @@ export function createScenery(three, scene, { hasLights = true, floorHeight = 0 
     return group
   })
   root.updateMatrixWorld(true)
+  /** @type {string[]} */
   const missing = []
+  /** @type {ReturnType<typeof footprintOf>[]} */
   const footprints = []
   for (const entry of FURNITURE) {
     try {
@@ -150,7 +168,7 @@ export function createScenery(three, scene, { hasLights = true, floorHeight = 0 
       sides[entry.side].add(piece)
       if (!HANGING.has(entry.type)) footprints.push(footprintOf(piece))
     } catch (error) {
-      missing.push(`${entry.type}: ${error.message}`)
+      missing.push(`${entry.type}: ${/** @type {Error} */ (error).message}`)
     }
   }
   for (const { type, x, z, yaw } of OBSTACLES) {
@@ -161,7 +179,7 @@ export function createScenery(three, scene, { hasLights = true, floorHeight = 0 
       root.add(piece)
       footprints.push(footprintOf(piece))
     } catch (error) {
-      missing.push(`${type}: ${error.message}`)
+      missing.push(`${type}: ${/** @type {Error} */ (error).message}`)
     }
   }
   if (missing.length) console.error('scenery pieces not drawn', missing.join(' | '))
@@ -180,12 +198,12 @@ export function createScenery(three, scene, { hasLights = true, floorHeight = 0 
   if (hasLights) root.add(lamp, moon, new THREE.HemisphereLight(0x9aa6c4, 0x3a2a1e, 1.7))
 
   // the falloff of a flame on a dark wall shows as rings without it
-  root.traverse((node) => { for (const material of [node.material].flat()) if (material) material.dithering = true })
+  root.traverse((node) => { for (const material of [/** @type {import('three').Mesh} */ (node).material].flat()) if (material) material.dithering = true })
 
   let seconds = 0
   return {
     footprints,
-    update(delta, camera) {
+    update(/** @type {number} */ delta, /** @type {import('three').Camera} */ camera) {
       seconds += delta
       lantern.intensity = 10 + Math.sin(seconds * 7) * 0.8
       fire.intensity = 14 + Math.sin(seconds * 11) * 2 + Math.sin(seconds * 23) * 1.4

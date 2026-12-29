@@ -26,13 +26,13 @@ const TWO: Angles = {
 }
 /** Bent back over the one behind, the face to the sky. */
 const THREE: Angles = {
-  ...TWO, 'lumbar.flexion': -12, 'thoracic.flexion': -14, 'thoracic.twist': -4, 'neck.flexion': -20, 'neck.twist': 12, 'neck.lateralFlexion': 20, 'head.flexion': -14, 'head.lateralFlexion': 8, 'jaw.opening': 28,
-  'hipL.flexion': 22, 'kneeL.flexion': 40, 'ankleL.dorsiflexion': 16, 'hipR.flexion': 10, 'kneeR.flexion': 36, 'ankleR.dorsiflexion': 22,
+  ...TWO, 'lumbar.flexion': -12, 'thoracic.flexion': -12, 'thoracic.twist': -4, 'neck.flexion': -20, 'neck.twist': 12, 'neck.lateralFlexion': 20, 'head.flexion': -14, 'head.lateralFlexion': 8, 'jaw.opening': 28,
+  'hipL.flexion': 22, 'kneeL.flexion': 40, 'ankleL.dorsiflexion': 16, 'hipR.flexion': 10, 'kneeR.flexion': 36, 'ankleR.dorsiflexion': 20,
 }
 /** Its leg taken from under it: it sinks between them. */
 const FOUR: Angles = {
   ...THREE, 'shoulderL.abduction': 74, 'shoulderR.abduction': 82, 'elbowL.flexion': 18, 'elbowR.flexion': 24, 'lumbar.flexion': 2, 'thoracic.flexion': -6, 'thoracic.lateralFlexion': 7, 'jaw.opening': 32,
-  'hipL.flexion': 40, 'kneeL.flexion': 40, 'ankleL.dorsiflexion': 0, 'hipR.flexion': 34, 'kneeR.flexion': 66, 'ankleR.dorsiflexion': 28,
+  'hipL.flexion': 40, 'kneeL.flexion': 40, 'ankleL.dorsiflexion': 0, 'hipR.flexion': 34, 'kneeR.flexion': 66, 'ankleR.dorsiflexion': 20,
 }
 const STAGES = [TWO, THREE, FOUR] as const
 
