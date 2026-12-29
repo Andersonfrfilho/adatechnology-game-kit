@@ -8,7 +8,7 @@ import { solid } from './loft'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buildCurvedTrigger } from './pistol-guard'
 import { sharp } from './shotgun-parts'
-import { sidePlate, type Outline } from './side-plate'
+import { piercedPlate, sidePlate, type Outline } from './side-plate'
 import { standing } from './smg-mp5'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
@@ -233,12 +233,91 @@ function buildHandguard({ kit, group }: Build): void {
   for (const [x, y, radius, tube] of [[1278, 307, 24, 0.0046], [1365, 306, 12, 0.003]] as const) torus(group, new THREE.TorusGeometry(S(radius), tube, 10, 24), M.dark, X(x), Y(y), 0)
 }
 
-function buildBarrel({ kit, group, parts, caliber }: Build, muzzle: number, /** How much shorter than the standard barrel, metres. */ cut: number): void {
-  const { M, box, cylinderX, cylinderZ, THREE, torus } = kit
-  const bore = boreIn(caliber, BARREL_RADIUS)
-  for (const [from, to, radius, end] of [[950, 1404, 0.0101, 0.0101], [1404, 1432, 0.0113, 0.0113], [1432, 1500, 0.0104, 0.0104], [1500, 1776 - cut / SCALE, 0.0094, 0.0076]] as const) {
-    heatify(parts.glow, boredX(kit, group, { radius, radiusEnd: end, bore, length: X(to) - X(from), material: M.metal, x: (X(from) + X(to)) / 2, segments: 22 }))
+/** A round hole of `radius` units at (x, y) of the trace. */
+const hole = (x: number, y: number, radius: number): Outline => gun(Array.from({ length: 16 }, (_, i) => [x + Math.cos((i / 16) * PI * 2) * radius, y + Math.sin((i / 16) * PI * 2) * radius] as const))
+
+/** The front of the Para: the pierced channel the barrel lies in, the round ribbed cover under it and the rails behind and below. */
+function buildParaHandguard({ kit, group }: Build): void {
+  const { M, box, cylinderX, cylinderZ, torus, THREE } = kit
+  const section = (x: number, low: number, high: number, width: number): [number, number, number, number] => [X(x), Y(low), Y(high), width]
+  // the channel: a cheek on each side of the barrel, pierced, and its floor
+  const cheek = gun([[955, 200], [1362, 200], [1376, 212], [1376, 240], [955, 240]])
+  const holes = [1290, 1175, 1060].map((x) => hole(x, 214, 5.5)).concat([hole(1349, 215, 9)])
+  for (const side of [-1, 1]) {
+    piercedPlate(kit, group, cheek, holes, Math.min(side * 0.0158, side * 0.0186), Math.max(side * 0.0158, side * 0.0186), M.metal)
+    torus(group, new THREE.TorusGeometry(S(11), 0.0013, 8, 20), M.dark, X(1349), Y(215), side * 0.0186)
   }
+  sidePlate(kit, group, gun([[957, 232], [1373, 232], [1373, 246], [957, 246]]), -0.017, 0.017, M.metal)
+  // the core all of it hangs from, and the ribbed cover with its clip in front
+  solid(kit, group, [section(954, 304, 243, 0.034), section(1366, 304, 243, 0.034)], M.dark, 0.5, 'para-core')
+  solid(kit, group, [section(1092, 308, 238, 0.043), section(1097, 312, 236, 0.047), section(1366, 312, 236, 0.047), section(1371, 308, 238, 0.043)], M.rubber, 0.95, 'para-cover')
+  for (let i = 0; i < 11; i++) {
+    const x = 1101 + i * 21
+    solid(kit, group, [section(x, 314.5, 234, 0.0498), section(x + 17, 314.5, 234, 0.0498)], M.rubber, 0.95, `para-rib-${i}`)
+  }
+  solid(kit, group, [section(1342, 317, 232, 0.0525), section(1351, 317, 232, 0.0525)], M.metal, 0.95, 'para-clip')
+  // the rails: one on each side behind the cover, one under it, and the block that clamps that one
+  for (const side of [-1, 1]) {
+    box(group, S(130), S(44), 0.0102, M.dark, X(1025), Y(270), side * 0.0172)
+    for (let i = 0; i < 7; i++) box(group, S(10), S(39), 0.0042, M.dark, X(968 + i * 18.6), Y(270), side * 0.0236)
+  }
+  box(group, S(236), S(31), 0.0212, M.dark, X(1078), Y(305.5), 0)
+  for (let i = 0; i < 11; i++) box(group, S(10), S(9), 0.0178, M.dark, X(972 + i * 21.2), Y(322), 0)
+  sidePlate(kit, group, gun([[956, 294], [1004, 294], [1004, 340], [998, 346], [956, 346]]), -0.0142, 0.0142, M.metal)
+  cylinderZ(group, S(9), 0.0308, M.dark, X(982), Y(327), 0, 16)
+  // the front of the receiver, that carries the gas tube and the collar of the bipod
+  sidePlate(kit, group, gun([[1360, 222], [1390, 222], [1390, 300], [1360, 300]]), -0.0145, 0.0145, M.metal)
+  cylinderX(group, S(31), S(46), M.metal, X(1409), Y(267), 0, 26)
+  for (const x of [1434, 1442]) cylinderX(group, S(30), S(4.5), M.dark, X(x), Y(267), 0, 26)
+  cylinderX(group, S(24), S(18), M.metal, X(1438), Y(267), 0, 22)
+  for (const [x, y, radius, tube] of [[1274, 316, 23, 0.0046], [1362, 312, 13, 0.003]] as const) torus(group, new THREE.TorusGeometry(S(radius), tube, 10, 24), M.dark, X(x), Y(y), 0)
+}
+
+/** The Para's bright gas block round the barrel, with the regulator before it and the pierced leaf of the front sight on it. */
+function buildParaGasBlock({ kit, group, parts }: Build): void {
+  const { M, box, cylinderX, cylinderZ, THREE, torus } = kit
+  boredX(kit, group, { radius: 0.0152, bore: 0.0098, length: S(52), material: M.steelL, x: X(1471), segments: 8 })
+  boredX(kit, group, { radius: 0.0138, bore: 0.0098, length: S(24), material: M.steelL, x: X(1434), segments: 24 })
+  sidePlate(kit, group, gun([[1448, 228], [1497, 228], [1497, 290], [1450, 290]]), -0.0096, 0.0096, M.steelL)
+  cylinderX(group, S(17), S(50), M.dark, X(1516), Y(267), 0, 20)
+  cylinderX(group, S(29), S(13), M.dark, X(1545), Y(267), 0, 10)
+  box(group, S(24), S(9), S(12), M.dark, X(1550), Y(238), 0)
+  cylinderZ(group, S(6), 0.0212, M.dark, X(1475), Y(236), 0, 14)
+  piercedPlate(kit, group, gun([[1449, 188], [1450, 150], [1462, 130], [1490, 130], [1490, 188]]), [hole(1471, 157, 9)], -0.0062, 0.0062, M.metal)
+  box(group, S(48), S(5), 0.0142, M.dark, X(1470), Y(179), 0)
+  const hood = new THREE.TorusGeometry(S(19), 0.0019, 8, 22)
+  hood.rotateY(PI / 2)
+  hood.scale(S(27) / 0.0038, 1, 1)
+  torus(group, hood, M.metal, X(1476), Y(SIGHT), 0)
+  parts.sights = [box(group, 0.0022, S(24), 0.0021, M.dark, X(1476), Y(SIGHT + 12), 0)]
+}
+
+/** The Para's carrying handle: a bent wire from the hinge over the barrel up to a grip with finger swells, leaning to the right so that it leaves the sights clear. */
+function buildParaHandle({ kit, group }: Build): void {
+  const { M, cylinderX, THREE } = kit
+  sidePlate(kit, group, gun([[960, 134], [1000, 134], [1004, 160], [1022, 184], [1022, 208], [960, 208]]), -0.0088, 0.0088, M.metal)
+  const handle = kit.pivot(group, 0, Y(146), 0)
+  handle.rotation.x = 0.62
+  const up = (y: number): number => (Y(y) - Y(146)) / Math.cos(0.62)
+  cylinderX(handle, S(13.5), S(64), M.metal, X(990), 0, 0, 18)
+  cylinderX(handle, S(9), S(16), M.dark, X(1027), 0, 0, 14)
+  const path = new THREE.CatmullRomCurve3(([[1024, 146], [1080, 146], [1100, 142], [1114, 128], [1122, 100], [1125, 82], [1118, 66], [1100, 60]] as const).map(([x, y]) => new THREE.Vector3(X(x), up(y), 0)), false, 'centripetal')
+  const wire = new THREE.Mesh(new THREE.TubeGeometry(path, 40, 0.0036, 10), M.metal)
+  wire.castShadow = true
+  wire.receiveShadow = true
+  handle.add(wire)
+  const hold = kit.pivot(handle, X(1036), up(42), 0)
+  hold.rotation.z = -Math.atan2(up(15) - up(69), S(179))
+  const swell = 187 / 10
+  for (let i = 0; i < 10; i++) {
+    const wide = [0.0117, 0.0101] as const
+    cylinderX(hold, wide[i % 2]!, S(swell), M.rubber, S((i - 4.5) * swell), 0, 0, 22, wide[(i + 1) % 2]!)
+  }
+}
+
+/** The gas block of the standard gun, its regulator and front sight, and its carrying handle. */
+function buildFrontSight({ kit, group, parts }: Build): void {
+  const { M, box, cylinderX, cylinderZ, THREE, torus } = kit
   // the gas block, its regulator, and the front sight that stands on it
   boredX(kit, group, { radius: 0.0132, bore: 0.0098, length: S(66), material: M.metal, x: X(1463), segments: 24 })
   sidePlate(kit, group, gun([[1444, 226], [1497, 226], [1497, 288], [1449, 288]]), -0.0078, 0.0078, M.metal)
@@ -264,6 +343,19 @@ function buildBarrel({ kit, group, parts, caliber }: Build, muzzle: number, /** 
   hold.rotation.z = -0.26
   cylinderX(hold, 0.0108, S(178), M.rubber, 0, 0, 0, 20)
   for (let i = 0; i < 5; i++) cylinderX(hold, 0.0122, S(17), M.rubber, S(-68 + i * 33), 0, 0, 20)
+}
+
+function buildBarrel(build: Build, muzzle: number, /** How much shorter than the standard barrel, metres. */ cut: number): void {
+  const { kit, group, parts, caliber } = build
+  const { M, box } = kit
+  const bore = boreIn(caliber, BARREL_RADIUS)
+  for (const [from, to, radius, end] of [[950, 1404, 0.0101, 0.0101], [1404, 1432, 0.0113, 0.0113], [1432, 1500, 0.0104, 0.0104], [1500, 1776 - cut / SCALE, 0.0094, 0.0076]] as const) {
+    heatify(parts.glow, boredX(kit, group, { radius, radiusEnd: end, bore, length: X(to) - X(from), material: M.metal, x: (X(from) + X(to)) / 2, segments: 22 }))
+  }
+  if (cut > 0) {
+    buildParaGasBlock(build)
+    buildParaHandle(build)
+  } else buildFrontSight(build)
 
   recordFitting(parts, 'muzzle_default', group, () => {
     const hider = bore + BORE_CLEARANCE
@@ -319,7 +411,8 @@ export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
   buildBelt(build)
   buildCharging(build)
   buildGrip(build)
-  buildHandguard(build)
+  if (isPara) buildParaHandguard(build)
+  else buildHandguard(build)
   buildBarrel(build, muzzle, isPara ? PARA.barrel : 0)
   if (options.bipod) recordFitting(parts, 'bipod', group, () => buildBipod(build))
   parts.mag = null
@@ -336,7 +429,7 @@ export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverEnd: X(958),
     receiverHeight: S(145),
     receiverWidth: RECEIVER * 2,
-    handguardEnd: X(1209),
+    handguardEnd: X(isPara ? 1371 : 1209),
     magazineX: X(FEED),
     gripX: X(640),
     hasRail: true,
