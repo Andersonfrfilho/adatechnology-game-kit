@@ -13,7 +13,7 @@ import { standing } from './smg-mp5'
 import type { BuiltModel, ModelOptions, ModelParts } from './types'
 
 // The RPK, traced from "Soviet RPK.JPEG", public domain, https://commons.wikimedia.org/wiki/File:Soviet_RPK.JPEG (its left side), turned 11.9 degrees. The right side (the port, the
-// handle, the lever of the selector), the widths and the leaf of the sight laid down are by eye: that photo does not show them.
+// handle, the lever of the selector), the widths and the rear sight laid down are by eye: that photo does not show them.
 // The outlines are in the units of the trace: x from the muzzle to the butt, y down. The bore falls a little to the muzzle in it, so a height is taken from the bore at its own x.
 // Metres in the model: x from the butt, y up from the bore, z right.
 
@@ -105,7 +105,7 @@ function buildReceiver({ kit, group }: Build): void {
   sidePlate(kit, group, [[X(888), -0.009], [front, -0.009], [front, 0.0072], [X(888), 0.0072]], RECEIVER - 0.0004, RECEIVER + 0.0022, M.metal)
 }
 
-/** The block of the rear sight on the trunnion, the leaf laid on it and the notch at its rear end. */
+/** The block of the rear sight on the trunnion, its ramp laid on it and the notch at its rear end. */
 function buildRearSight({ kit, group }: Build): void {
   const { M, box, cylinderZ } = kit
   sidePlate(kit, group, gun([[794, 432], [796, 404], [800, 393], [816, 394], [882, 402], [884, 440], [856, 452], [796, 446]]), -0.0118, 0.0118, M.metal)
