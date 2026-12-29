@@ -22,13 +22,14 @@ export const KIT_CATEGORY_BUS: Readonly<Record<string, BusId>> = {
 }
 
 /** Voice sounds go on the voices bus whatever folder they are in. */
-const VOICE_IDS = /^(player_(hurt|death|effort|breath)|scream|zombie_|groan|runner_groan|undead_)/
+const VOICE_IDS = /^(player_(hurt|death|effort|breath)|scream|person_|zombie_|groan|runner_groan|undead_)/
 
-/** The voices the dead share, by what they are for (`voice-groups.json`), whether recorded or made. */
-const UNDEAD_VOICES: readonly (readonly [ids: RegExp, group: string, gain?: number])[] = [
+/** The voices that share a limit, those of the dead and of the living, by what they are for (`voice-groups.json`), whether recorded or made. */
+const GROUPED_VOICES: readonly (readonly [ids: RegExp, group: string, gain?: number])[] = [
   [/^(groan|runner_groan)/, 'undead_voice'],
   [/^undead_(notice|chase|hurt|attack)/, 'undead_call'],
   [/^undead_breath/, 'undead_breath', 0.7],
+  [/^person_/, 'person_voice'],
 ]
 
 /**
@@ -97,8 +98,8 @@ export function kitSampleDefaults(sound: { readonly id: string; readonly categor
   if (dropped && sound.category === 'armas') return dropped
   const bus = VOICE_IDS.test(sound.id) ? 'voices' : KIT_CATEGORY_BUS[sound.category]
   if (!bus) return undefined
-  const undead = UNDEAD_VOICES.find(([ids]) => ids.test(sound.id))
-  if (undead) return { bus, pitch: 0.07, group: undead[1], silentWhileLoading: true, ...(undead[2] === undefined ? {} : { gain: undead[2] }) }
+  const voice = GROUPED_VOICES.find(([ids]) => ids.test(sound.id))
+  if (voice) return { bus, pitch: 0.07, group: voice[1], silentWhileLoading: true, ...(voice[2] === undefined ? {} : { gain: voice[2] }) }
   return { bus, pitch: sound.category === 'ambiente' || /_loop/.test(sound.id) ? 0 : 0.04 }
 }
 

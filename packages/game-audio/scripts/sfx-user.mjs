@@ -22,7 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const packageDir = resolve(here, '..')
 const root = resolve(packageDir, '../..')
 
-/** @typedef {{ id: string, role: 'primary' | 'fallback', category: string, label: string, pack: string, files: string[], score: number, loop?: boolean, cuts?: Record<string, [from: number, to: number][]>, author?: string, license?: string }} Pick */
+/** @typedef {{ id: string, role: 'primary' | 'fallback', category: string, label: string, pack: string, files: string[], score: number, loop?: boolean, tail?: number, cuts?: Record<string, [from: number, to: number][]>, author?: string, license?: string }} Pick */
 /** @typedef {{ version: 1, author: string, license: string, picks: Pick[] }} Picks */
 
 /** @param {string} name */
@@ -78,11 +78,12 @@ const FADE = { in: 0.02, out: 0.14 }
  * @param {string} input
  * @param {[number, number]} span
  * @param {string} temp
+ * @param {number} [tail] seconds it dies away in
  */
-const cutOf = (input, [start, end], temp) => {
+const cutOf = (input, [start, end], temp, tail = FADE.out) => {
   const output = join(temp, `${Math.random().toString(36).slice(2)}.wav`)
   const length = end - start
-  const fade = Math.min(FADE.out, length / 3)
+  const fade = Math.min(tail, length / 3)
   execFileSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-ss', String(start), '-t', String(length), '-i', input, '-af', `afade=t=in:d=${FADE.in},afade=t=out:st=${(length - fade).toFixed(3)}:d=${fade.toFixed(3)}`, output])
   return output
 }
@@ -126,7 +127,7 @@ function main() {
         return
       }
       const whole = join(dir, found)
-      for (const input of pick.cuts?.[wanted]?.map((span) => cutOf(whole, span, temp)) ?? [whole]) {
+      for (const input of pick.cuts?.[wanted]?.map((span) => cutOf(whole, span, temp, pick.tail)) ?? [whole]) {
       const name = `${pick.id}${pick.loop && !/_loop$/.test(pick.id) ? '_loop' : ''}_${String(takes.length + 1).padStart(2, '0')}`
       const file = `${pick.category}/${name}.ogg`
       const facts = convert(pick.loop ? input : trimTail(input, temp), join(out, file))

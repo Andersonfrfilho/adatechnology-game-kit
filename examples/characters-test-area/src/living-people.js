@@ -36,6 +36,9 @@ const NEVER = 1e9
 const CALLS_EVERY = [3.5, 7]
 const HEARD = { scream: 24, voices: 17 }
 const TALKS_EVERY = 5
+/** Seconds before the same one screams again. */
+const BREATH = 2.4
+const VOICES = ['call', 'scream'].flatMap((moment) => ['male', 'female'].map((sex) => `person_${moment}_${sex}`))
 /** m/s it runs from. */
 const RUNS_FROM = 2.2
 
@@ -75,8 +78,17 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
   const rowOf = (identity) => crowd.store.identity.subarray(0, crowd.store.n).indexOf(identity)
   const isBusy = (identity) => isTaken(identity) || isTheirs(identity)
   const isTheirs = (identity) => [...fates.values()].some(({ hold, pack, feast }) => hold?.identity === identity || pack?.has(identity) || feast?.has(identity))
-  /** The dead hear it; nobody else does yet: the kit has no voice of a frightened person (its `scream` is one of the dead). */
-  const scream = (n) => crowd.emitNoise(n.x, n.z, HEARD.scream)
+  // the first of them to scream is heard: a take not loaded yet is silent
+  host.audio?.preload?.(VOICES)
+  let seconds = 0
+  const lastScream = new Map()
+  /** It cries out, `call` as it runs or `scream` with teeth in it, in its own voice (men and women take turns, `bodiesOf`); one breath at a time. The dead come for it. */
+  const scream = (n, moment = 'scream') => {
+    crowd.emitNoise(n.x, n.z, HEARD.scream)
+    if (seconds - (lastScream.get(n) ?? -Infinity) < BREATH) return
+    lastScream.set(n, seconds)
+    host.audio?.play({ sound: `person_${moment}_${n.k % 2 ? 'female' : 'male'}`, position: [n.x, 1.6, n.z], volume: 0.9 })
+  }
 
   const letGo = (n, fate, isShoved) => {
     const { hold } = fate
@@ -303,7 +315,8 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       held.isTorn = true
       mark(BITE_SOAKS)
       gore.torn(at, away.map((value) => -value), part === 'neck')
-      scream(n)
+      // a throat torn out does not scream
+      if (part !== 'neck') scream(n)
       if (part === 'neck') return fallDead(n, fate, { away: [away[0], away[2]], by: held.identity, isThroat: true })
     }
     if (held.since < BITE_SECONDS.tear) return
@@ -360,6 +373,7 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
       if (fates.size === 0) return
       people.update(delta)
       sinceTalk += delta
+      seconds += delta
       for (const [n, fate] of fates) {
         if (fate.pack) packHolds(n, fate, delta)
         else if (fate.hold) hold(n, fate, delta)
@@ -375,7 +389,7 @@ export function createLivingPeople({ THREE, scene, host, crowd, hordeOf, gore, a
         }
         if (Math.hypot(n.vx, n.vz) > RUNS_FROM && (fate.callsIn -= delta) <= 0) {
           fate.callsIn = between(CALLS_EVERY)
-          scream(n)
+          scream(n, 'call')
         }
         // their voices carry: it is them the dead come for
         if (sinceTalk > TALKS_EVERY) crowd.emitNoise(n.x, n.z, HEARD.voices)

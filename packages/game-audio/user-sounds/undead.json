@@ -393,6 +393,118 @@
     ]
    },
    "score": 10
+  },
+  {
+   "id": "person_call_male",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Homem foge gritando",
+   "pack": "Desktop",
+   "files": [
+    "🔊 Homem Gritando Alto - Efeitos sonoros [bz24ePBxsqU].mp3"
+   ],
+   "cuts": {
+    "🔊 Homem Gritando Alto - Efeitos sonoros [bz24ePBxsqU].mp3": [
+     [
+      0.15,
+      1.25
+     ],
+     [
+      1.9,
+      2.8
+     ]
+    ]
+   },
+   "tail": 0.4,
+   "score": 10
+  },
+  {
+   "id": "person_scream_male",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Homem mordido",
+   "pack": "Desktop",
+   "files": [
+    "🔊 Homem Gritando Alto - Efeitos sonoros [bz24ePBxsqU].mp3"
+   ],
+   "cuts": {
+    "🔊 Homem Gritando Alto - Efeitos sonoros [bz24ePBxsqU].mp3": [
+     [
+      0.15,
+      2.2
+     ]
+    ]
+   },
+   "tail": 0.7,
+   "score": 10
+  },
+  {
+   "id": "person_call_female",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Mulher foge gritando",
+   "pack": "Desktop",
+   "files": [
+    "Efeitos sonoros - Mulher Gritando #4 (2023) [HLKh2XN3les].mp3"
+   ],
+   "cuts": {
+    "Efeitos sonoros - Mulher Gritando #4 (2023) [HLKh2XN3les].mp3": [
+     [
+      4.2,
+      5.3
+     ],
+     [
+      5.4,
+      6.3
+     ]
+    ]
+   },
+   "tail": 0.4,
+   "score": 10
+  },
+  {
+   "id": "person_scream_female",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Mulher mordida",
+   "pack": "Desktop",
+   "files": [
+    "Efeitos sonoros - Mulher Gritando #4 (2023) [HLKh2XN3les].mp3"
+   ],
+   "cuts": {
+    "Efeitos sonoros - Mulher Gritando #4 (2023) [HLKh2XN3les].mp3": [
+     [
+      4.2,
+      6.9
+     ]
+    ]
+   },
+   "tail": 0.7,
+   "score": 10
+  },
+  {
+   "id": "person_scream_child",
+   "role": "primary",
+   "category": "personagem",
+   "label": "Criança assustada",
+   "pack": "Desktop",
+   "files": [
+    "😲 Grito de Criança Assustada_ _ Som Surpreendente_ [JmFumqWTozU].mp3"
+   ],
+   "cuts": {
+    "😲 Grito de Criança Assustada_ _ Som Surpreendente_ [JmFumqWTozU].mp3": [
+     [
+      0.68,
+      2.2
+     ],
+     [
+      2.2,
+      4.4
+     ]
+    ]
+   },
+   "tail": 0.4,
+   "score": 10
   }
  ]
 }

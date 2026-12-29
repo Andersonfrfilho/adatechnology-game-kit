@@ -40,6 +40,14 @@
       "sdk: one of them breathes; the second voice is its next breath, or another's as the first goes out"
     ]
   },
+  "person_voice": {
+    "maxConcurrent": 3,
+    "cooldown": 0.4,
+    "maxDistance": 40,
+    "sources": [
+      "sdk: the living scream over the groans, three at a time: more of them is one noise and hides a gunshot"
+    ]
+  },
   "round_flesh": {
     "maxConcurrent": 2,
     "cooldown": 0.06,
