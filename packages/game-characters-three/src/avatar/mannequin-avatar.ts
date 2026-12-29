@@ -524,6 +524,9 @@ export type MannequinAvatar = {
    * Answers true: this body has a guard.
    */
   guard(on: boolean): boolean
+  /** A body out on its feet (`setLimp`): it throws no blow and raises no guard, and what it was throwing is dropped. */
+  readonly limp: boolean
+  setLimp(on: boolean): void
   /**
    * The level of the guard (owner, 2026-12-19: "guarda baixa"): held while the view looks lower than `LOW_LOOK` degrees it drops to the trunk (`lowGuardPoseOf`: the elbows on the flanks, the
    * forearms in front of the stomach), else it is the high guard; and how much of the low guard shows (0 to 1, eased over a block's move, `duelMoveOf`).
@@ -867,6 +870,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let source: AvatarActionSource | null = null
   let downSource: AvatarPostureSource | null = null
   let proneNow: ProneView | null = null
+  let limp = false
   const pelvis = skeleton.index.get('pelvis')!
   let stumbleSource: AvatarStumbleSource | null = null
   let held: AvatarHeld | null = null
@@ -2267,6 +2271,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return isDown
     },
     strike(clipId, limb) {
+      if (limp) return null
       const asked = fightMoveOf(clipId, limb, leadOf())
       const id = asked === null ? null : strikeChoice ? strikeChoice(asked) : asked
       const toContact = id === null ? null : fight.press(id)
@@ -2369,8 +2374,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       heldYaw = yaw
     },
     guard(on) {
+      if (limp && on) return false
       fight.guard(on)
       return true
+    },
+    get limp() {
+      return limp
+    },
+    setLimp(on) {
+      limp = on
+      if (on) fight.drop()
     },
     onHit(listener) {
       hitListener = listener
