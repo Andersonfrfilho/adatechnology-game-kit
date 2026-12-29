@@ -10,6 +10,8 @@ O tiro acerta o corpo caído onde ele é desenhado. A multidão tratava quem cai
 
 Quem cai na multidão cai onde cabe: o lado que o golpe pede, se o corpo deitado não entra em parede, carro ou porta fechada (`grid.blocked`); senão outro lado em que cabe; sem nenhum, o que menos entra. Vale para quem é derrubado, quem morre em pé e quem voa com a explosão. Longe de obstáculo o lado é o mesmo de antes.
 
+Quem ainda está caindo só entra na pilha de corpos com o que já desceu (`lyingShareOf`): contava como um corpo inteiro deitado desde o primeiro instante, e quem voava com a explosão pousava no ar, em cima de alguém ainda em pé. As duas somas de `state-hash.test.ts` foram regravadas por isso (`a2c6201f` para `273d17bc`, `267a83d6` para `348670f6`).
+
 Quem morre correndo na horda sai da pose da corrida logo no começo da queda (as pernas da corrida o seguravam em pé 0,13 s), e o tranco do tiro para cada braço por si quando ele toca o chão: a mão que ainda estava no ar pulava 25 cm num quadro junto com a outra.
 
 `FallMotion.landed` diz quando a bacia chega ao chão (na rasteira para a esquerda, antes de `duration`). O ritmo de cada queda é lido assim que as chaves do clipe chegam, um clipe por quadro (`giveGroundKeys`), e não no quadro do golpe (8 a 19 ms).

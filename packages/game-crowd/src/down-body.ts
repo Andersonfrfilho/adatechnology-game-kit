@@ -185,12 +185,39 @@ const placed = (atX: number, atZ: number, yaw: number, x: number, z: number, out
 
 /**
  * Where part `n` (`LIE_PARTS`) of agent `i`, knocked down, lies, into `out`. The whole time it is down, the fall and the rise included: while it falls the three parts are over one another, and
- * a heap of bodies is not three bodies high under one that is still coming down.
+ * a heap of bodies is not three bodies high under one that is still coming down (how much of it is there yet: `lyingShareOf`).
  */
 export const agentLiesAt = (store: CrowdStore, i: number, lies: readonly Lie[], n: number, out: Place): void => {
   const lie = (lies[store.fallSide[i]!] ?? lies[0])!
   const scale = store.height[i] || 1
   placed(store.x[i]!, store.z[i]!, store.renderYaw[i]!, lie[n * 2]! * scale, lie[n * 2 + 1]! * scale, out)
+}
+
+const falling = new Float64Array(DOWN_BODY_SIZE)
+const pelvisAt = (body: skeleton.KnockoutBody, seconds: number): number => {
+  skeleton.bodyTrackAt(body.fall, seconds, falling)
+  return falling[AT.pelvis + 1]!
+}
+/** A fall as the heap reads it: the pelvis' height as it starts and as the body lies (m), and the second it is first down there. */
+export type Descent = { readonly standing: number; readonly lying: number; readonly down: number }
+/** The descent of each side (`FALL_SIDES`). */
+export const descentsOf = (bodies: DownBodies): readonly Descent[] =>
+  FALL_SIDES.map((side) => {
+    const body = bodies[side]
+    const lying = pelvisAt(body, LATEST)
+    // from there on the body only settles on the floor
+    const down = body.fall.find(([seconds]) => pelvisAt(body, seconds!) <= lying + LANDED)![0]!
+    return { standing: pelvisAt(body, 0), lying, down }
+  })
+/** The pelvis is on the floor within this of where it comes to lie (m). */
+const LANDED = 0.02
+/** How much of its thickness agent `i`, knocked down, lies with (0 to 1): what its pelvis has come down of its way to the floor. All of it once it is down, until it is on its feet again. */
+export const lyingShareOf = (store: CrowdStore, i: number, bodies: DownBodies, descents: readonly Descent[]): number => {
+  if (store.balance[i] !== BALANCE.FALLEN || store.landed[i]) return 1
+  const side = store.fallSide[i]!
+  const { standing, lying, down } = (descents[side] ?? descents[0])!
+  const seconds = store.balanceTimer[i]!
+  return seconds >= down ? 1 : Math.min(1, Math.max(0, (standing - pelvisAt(bodies[FALL_SIDES[side] ?? 'back'], seconds)) / (standing - lying)))
 }
 
 /** Spacing of the parts of a body the host's engine laid (`Corpse.isMoved`), along its yaw (m). */

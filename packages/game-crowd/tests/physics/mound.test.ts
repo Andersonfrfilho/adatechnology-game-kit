@@ -10,7 +10,7 @@ const BODY_THICKNESS = 0.28
 const newCrowd = (physics = physicsOptions({ personality: false })): Crowd =>
   createCrowd({ pack: packWithBalance(), seed: 3, grid: createNavGrid({ size: 128 }), capacity: 200, flow: { cellsPerStep: 20000, clock: () => 0 }, physics })
 
-/** An agent that stays where it is (stunned for a long time), standing or lying. */
+/** An agent that stays where it is (stunned for a long time), standing or lying (down already, not on its way there). */
 const place = (crowd: Crowd, x: number, z: number, y: number, balance: number, yaw = 0): number => {
   const i = crowd.spawn(x, z, 0)
   const { store } = crowd
@@ -18,6 +18,7 @@ const place = (crowd: Crowd, x: number, z: number, y: number, balance: number, y
   store.state[i] = STATE.STUNNED
   store.stateTimer[i] = 1000
   store.balance[i] = balance
+  store.landed[i] = balance === BALANCE.FALLEN ? 1 : 0
   store.y[i] = y
   store.band[i] = 0
   store.height[i] = 1
@@ -47,6 +48,24 @@ describe('the mound does not depend on the order of the agents', () => {
     const backward = moundOf(true)
     expect(Math.max(...forward)).toBeGreaterThanOrEqual(3 * Math.round(BODY_THICKNESS * 1000))
     expect(Array.from(backward)).toEqual(Array.from(forward))
+  })
+})
+
+describe('a body on its way down', () => {
+  it('adds to the heap where it will lie only what it has come down of its way, and all of it once it is there', () => {
+    const crowd = newCrowd()
+    const i = place(crowd, 0.25, 0.25, 0, BALANCE.FALLEN)
+    crowd.store.landed[i] = 0
+    const heights: number[] = []
+    for (let step = 0; step < 60; step++) {
+      update(crowd, 1)
+      heights.push(Math.max(...crowd.mound))
+      // alone on the floor it lies on the floor, however much of it is there
+      expect(crowd.store.y[i]).toBe(0)
+    }
+    expect(heights[0]!).toBeLessThan(0.1 * BODY_THICKNESS * 1000)
+    for (let step = 1; step < heights.length; step++) expect(heights[step]!).toBeGreaterThanOrEqual(heights[step - 1]!)
+    expect(heights[59]).toBe(Math.round(BODY_THICKNESS * 1000))
   })
 })
 

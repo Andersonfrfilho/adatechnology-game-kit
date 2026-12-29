@@ -24,7 +24,8 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // (`SHOT`); with both left out of the hash this scene is 2cc4eda7 again
     // a2c6201f: a lying body, alive or dead, makes its heap where the knockout leaves it (`down-body.ts`), no longer half a metre each way along its yaw from where it stood; with that layout
     // back it is aa766af3 again (`corpseLandingSeconds` at 0.24 s or at the 0.3 of before)
-    expect(hashCrowdState(scene.crowd)).toBe('a2c6201f')
+    // 273d17bc: a body on its way down adds to the heap only what it has come down of its way (`lyingShareOf`); a whole body from the first instant, it is a2c6201f again
+    expect(hashCrowdState(scene.crowd)).toBe('273d17bc')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -43,6 +44,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // 54be18a: the reaction to a round in the store and the seventh cause of fall (above); left out of the hash it is d7079746 again
     // 4b7bdd5: the place of a lying body (above); with the old layout it is 54be18a again
     // 267a83d6: a body beside the wall goes down to a side where it has room (`roomySideOf`); left on the side it is thrown to, it is 4b7bdd5 again
-    expect(hashCrowdState(crowd)).toBe('267a83d6')
+    // 348670f6: what a falling body adds to the heap (above); a whole body from the first instant, it is 267a83d6 again
+    expect(hashCrowdState(crowd)).toBe('348670f6')
   })
 })

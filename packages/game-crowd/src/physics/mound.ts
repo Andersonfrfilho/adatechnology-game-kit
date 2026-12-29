@@ -1,4 +1,4 @@
-import { LIE_PARTS, LIE_PELVIS, agentLiesAt, corpseLiesAt, liesOf } from '../down-body'
+import { LIE_PARTS, LIE_PELVIS, agentLiesAt, corpseLiesAt, descentsOf, liesOf, lyingShareOf } from '../down-body'
 import { mix32 } from '../identity'
 import { BALANCE, STATE } from '../types'
 import type { Corpse } from '../types'
@@ -50,6 +50,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
 
   const { bodies } = balance
   const lies = liesOf(bodies)
+  const descents = descentsOf(bodies)
   const place = { x: 0, z: 0 }
 
   const agentCell = (i: number, part: number): number => {
@@ -57,6 +58,8 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
     return grid.cellOf(place.x, place.z)
   }
   const trunkCellOf = (i: number): number => agentCell(i, LIE_PELVIS)
+  /** What lying agent `i` adds to the heap (mm): a body still coming down is not a whole body on the floor yet. */
+  const thicknessOf = (i: number): number => Math.round(options.bodyThickness * store.build[i]! * 1000 * lyingShareOf(store, i, bodies, descents))
   const cellsOfAgent = (i: number): void => {
     for (let part = 0; part < CELLS_PER_BODY; part++) cells[part] = agentCell(i, part)
   }
@@ -89,7 +92,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       const state = store.balance[i]
       if (store.band[i] !== 0 || (state !== BALANCE.FALLEN && state !== BALANCE.GETTING_UP)) continue
       cellsOfAgent(i)
-      addBody(Math.round(options.bodyThickness * store.build[i]! * 1000), store.identity[i]!, i)
+      addBody(thicknessOf(i), store.identity[i]!, i)
     }
     const reach = options.corpseRadius * options.corpseRadius
     for (const { data, sink } of ctx.corpseList()) {
@@ -199,7 +202,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       const state = store.balance[i]
       if (store.band[i] !== 0 || (state !== BALANCE.FALLEN && state !== BALANCE.GETTING_UP)) continue
       const cell = trunkCellOf(i)
-      if (cell >= 0) store.y[i] = Math.max(0, height[cell]! / 1000 - options.bodyThickness * store.build[i]!)
+      if (cell >= 0) store.y[i] = Math.max(0, (height[cell]! - thicknessOf(i)) / 1000)
     }
   }
 
