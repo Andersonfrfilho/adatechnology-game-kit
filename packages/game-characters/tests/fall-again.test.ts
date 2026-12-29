@@ -26,6 +26,8 @@ const LEAST = 0.08
 const RISES = ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_forward', 'get_up'] as const
 const WAYS = { back: [0, -1], ahead: [0, 1], left: [1, 0], right: [-1, 0] } as const
 
+const cm = (metres: number): string => (metres * 100).toFixed(1)
+
 describe('a body struck as it gets up', () => {
   it.each(RISES)('%s: goes back down with no jump, whatever struck it', (id) => {
     const rising = clipOf(id)
@@ -138,41 +140,91 @@ describe('a body struck as it gets up', () => {
     expect(wrong).toEqual([])
   }, 120000)
 
-  // Blended by its angles, a leg unfolded while it still pointed down: the hips went up by as much as 47 cm on the way to the floor. What is left is the smoothing of the fold.
-  it.each(['shove_get_up_forward', 'knockout_get_up_back', 'knockout_get_up_left'])('%s: the hips are not pulled up on the way down', (id) => {
-    const rising = clipOf(id)
-    const rise = pure.createRiseMotion(MAN, rising.compiled, rising.animation)
-    const pose = pure.createPose(MAN), shown = pure.createPose(MAN)
-    const posed = pure.createPosedSkeleton(MAN)
-    const wrong: string[] = []
-    let looked = 0
-    for (let share = 0.04; share < 1; share += 0.08) {
-      const t = rise.sample(share * rise.duration, pose)
-      pure.poseSkeleton(MAN, pose, posed, false)
-      pure.ground.placeGroundFrame(volume, rising.animation, t, posed)
-      if (pure.hipsShareOf(MAN, posed) >= pure.FALL_AGAIN.stands) continue
-      const height = posed.position[PELVIS + 1]!
-      for (const [name, way] of Object.entries(WAYS)) {
-        const plan = pure.fallOf(MAN, { ...pure.fallAgainBy(MAN, posed, 'shove', way), energy: 1 }, 0.5, 'complete')!
-        const down = clipOf(plan.down)
-        const again = pure.fallAgainOf(MAN, { plan, ...down, seed: 0.5 }, pose, height, LEAST)
-        let low = height
-        let climb = 0
-        for (let s = again.at; s < again.motion.settle; s += 1 / 60) {
-          const at = again.motion.sample(s, shown)
-          pure.poseSkeleton(MAN, shown, posed, false)
-          pure.ground.placeGroundFrame(volume, down.animation, at, posed)
-          again.keep(s, posed)
-          low = Math.min(low, posed.position[PELVIS + 1]!)
-          climb = Math.max(climb, posed.position[PELVIS + 1]! - low)
-        }
-        looked++
-        if (climb > 0.15) wrong.push(`${id} at ${share.toFixed(2)}, ${name}: ${plan.down}, up ${(climb * 100).toFixed(0)} cm`)
+  const WOMAN = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.58, sex: 'female', age: 72, build: 1.25, muscularity: 'weak' }))
+  /** The least distance between the bones `a` to `b` and `c` to `d`, looked at in tenths. */
+  const apart = (p: Float64Array, a: number, b: number, c: number, d: number): number => {
+    let least = Infinity
+    for (let i = 0; i <= 10; i++) {
+      for (let j = 0; j <= 10; j++) {
+        let square = 0
+        for (let k = 0; k < 3; k++) square += ((p[a * 3 + k]! * (10 - i) + p[b * 3 + k]! * i - p[c * 3 + k]! * (10 - j) - p[d * 3 + k]! * j) / 10) ** 2
+        least = Math.min(least, square)
       }
     }
-    expect(looked).toBeGreaterThan(5)
+    return Math.sqrt(least)
+  }
+  // Blended by its angles, a leg unfolded while it still pointed down: the hips went up by as much as 49 cm on the way to the floor (13 in the mean). `stands`: struck there it is on its feet, but a shove that takes it down
+  // with its legs still bent goes the same way (`stillBent`, `mannequin-hit-rising.ts`).
+  const STANDS = pure.FALL_AGAIN.stands
+  it.each([['a man', MAN, 0, STANDS, 60], ['a man at 30 frames a second', MAN, 0, STANDS, 30], ['a heavy old woman', WOMAN, 0, STANDS, 60], ['a man nearly up', MAN, STANDS, 0.97, 60], ['a heavy old woman nearly up', WOMAN, STANDS, 0.97, 60]] as const)('%s is not pulled up by the hips on the way down', (_, body, from, to, fps) => {
+    const floor = pure.ground.groundOf(body).volume
+    const shell = pure.interaction.bodyShellOf(body)
+    const at = (name: string): number => body.index.get(name)!
+    const clips = new Map(pure.ground.groundAnimationsOf(body).map((animation) => [animation.id, animation] as const))
+    const compiled = new Map<string, pure.CompiledSequence>()
+    const read = (id: string) => {
+      const animation = clips.get(id)!
+      const sequence = compiled.get(id) ?? pure.compileSequence(body, animation)
+      compiled.set(id, sequence)
+      return { animation, compiled: sequence }
+    }
+    const [hipL, kneeL, ankleL, hipR, kneeR, ankleR, pelvis] = ['hipL', 'kneeL', 'ankleL', 'hipR', 'kneeR', 'ankleR', 'pelvis'].map(at) as [number, number, number, number, number, number, number]
+    const y = pelvis * 3 + 1
+    const hands = ['wristL', 'middleMCPL', 'middleDIPL', 'wristR', 'middleMCPR', 'middleDIPR'].map(at)
+    const pose = pure.createPose(body), shown = pure.createPose(body)
+    const posed = pure.createPosedSkeleton(body)
+    const wrong: string[] = []
+    let looked = 0
+    let climbs = 0
+    let crossed = 0
+    for (const id of ['knockout_get_up_back', 'knockout_get_up_back_tired_r', 'knockout_get_up_left', 'shove_get_up_forward', 'get_up']) {
+      const rising = read(id)
+      const rise = pure.createRiseMotion(body, rising.compiled, rising.animation)
+      for (let share = 0.04; share < 1; share += 0.08) {
+        const t = rise.sample(share * rise.duration, pose)
+        pure.poseSkeleton(body, pose, posed, false)
+        pure.ground.placeGroundFrame(floor, rising.animation, t, posed)
+        const up = pure.hipsShareOf(body, posed)
+        if (up < from || up >= to) continue
+        const height = posed.position[y]!
+        for (const cause of ['shove', 'sweep', 'knockout'] as const) {
+          for (const [name, way] of Object.entries({ back: WAYS.back, ahead: WAYS.ahead, left: WAYS.left })) {
+            pure.poseSkeleton(body, pose, posed, false)
+            pure.ground.placeGroundFrame(floor, rising.animation, t, posed)
+            const plan = pure.fallOf(body, { ...pure.fallAgainBy(body, posed, cause, way), energy: 1 }, 0.5, 'complete')!
+            const down = read(plan.down)
+            const again = pure.fallAgainOf(body, { plan, ...down, seed: 0.5 }, pose, height, LEAST)
+            let [low, climb, last, step, cross, hand] = [height, 0, height, 0, 0, 0]
+            for (let s = again.at; s < again.motion.settle; s += 1 / fps) {
+              const clip = again.motion.sample(s, shown)
+              pure.poseSkeleton(body, shown, posed, false)
+              pure.ground.placeGroundFrame(floor, down.animation, clip, posed)
+              again.keep(s, posed)
+              const { position } = posed
+              const now = position[y]!
+              low = Math.min(low, now)
+              climb = Math.max(climb, now - low)
+              step = Math.max(step, now - last)
+              last = now
+              // the shins 9 cm through, the thighs 13
+              cross = Math.max(cross, 0.09 - apart(position, kneeL, ankleL, kneeR, ankleR), 0.11 - Math.min(apart(position, kneeL, ankleL, hipR, kneeR), apart(position, hipL, kneeL, kneeR, ankleR)))
+              for (const j of hands) hand = Math.max(hand, pure.interaction.depthIn(shell, posed, position[j * 3]!, position[j * 3 + 1]!, position[j * 3 + 2]!, { torso: true, head: true, arms: false }, 0))
+            }
+            looked++
+            climbs += climb
+            crossed += cross
+            if (climb > (cause === 'shove' ? 0.15 : 0.155) || step > 0.07 * (60 / fps) || again.left > 0.165 || cross > 0.105 || hand > 0.03) {
+              wrong.push(`${id} at ${share.toFixed(2)}, ${cause} ${name}: ${plan.down}, up ${cm(climb)} cm, ${cm(step)} in a frame, a leg ${cm(again.left)} short, legs ${cm(cross)} and a hand ${cm(hand)} in`)
+            }
+          }
+        }
+      }
+    }
+    expect(looked).toBeGreaterThan(20)
     expect(wrong).toEqual([])
-  }, 60000)
+    expect(climbs / looked).toBeLessThan(0.04)
+    expect(crossed / looked).toBeLessThan(0.02)
+  }, 120000)
 
   // A sweep kept behind another kick went for the hips where the fall was foreseen to have them and met nothing: held up on the way, they were as much as half a metre higher.
   it.each(['shove_get_up_forward', 'knockout_get_up_back', 'get_up'])('%s: it is foreseen where it will be', (id) => {
