@@ -453,8 +453,23 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
         // the farther of the four about it: a strap bridges what is between
         return Math.max(front[r * columns + c]!, front[r * columns + c + 1]!, front[(r + 1) * columns + c]!, front[(r + 1) * columns + c + 1]!)
       }
+      // the band goes with the skin under it, so do its ends: what hangs from them is read there as it is now
+      const ride = wear.root.userData.ride as WornRide
+      const riding = (fitted: SlingEnd): SlingEnd => {
+        const at = new THREE.Vector3(), across = new THREE.Vector3()
+        return {
+          get at() {
+            ride(at.copy(fitted.at))
+            return at
+          },
+          get across() {
+            ride(across.copy(fitted.at).addScaledVector(fitted.across, SLING.half))
+            return across.sub(this.at).normalize()
+          },
+        }
+      }
       // +x is the body's left
-      return { ...wear, joint, frontAt, ends: { L: endOf(0), R: endOf(angles.length - 1) } }
+      return { ...wear, joint, frontAt, ends: { L: riding(endOf(0)), R: riding(endOf(angles.length - 1)) } }
     },
     strap(joint, below) {
       const at = root.worldToLocal(nodes.get(joint)!.getWorldPosition(new THREE.Vector3()))

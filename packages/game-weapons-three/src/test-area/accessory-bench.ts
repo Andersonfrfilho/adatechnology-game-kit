@@ -57,6 +57,8 @@ export interface AccessoryBenchOptions {
   readonly unsighted?: () => boolean
   /** The gun is off its sights though the right button holds (a body working its action, the gun put away): an optic shows nothing. */
   readonly offSight?: () => boolean
+  /** The gun is drawn on the first-person layer, not by the world's camera (`OpticViewState.onLayer`). */
+  readonly onLayer?: () => boolean
 }
 
 export interface AccessoryBench {
@@ -260,7 +262,7 @@ export function createAccessoryBench(options: AccessoryBenchOptions): AccessoryB
     const crosshair = host.player().cameraMode === 'first' && !options.unsighted?.() ? 1 - Math.min(1, aimProgress / CROSSHAIR_OUT) : 1
     if (crosshair !== crosshairNow) host.setCrosshair?.((crosshairNow = crosshair))
     const sighting = host.player().cameraMode === 'first' && !options.unsighted?.() && !options.offSight?.() && !tool.reloading && !tool.stowed && !host.playerHeld?.()
-    opticView.update({ weapon: tool.weapon, parts: tool.attachments ?? [], aim: aimProgress, sighting })
+    opticView.update({ weapon: tool.weapon, parts: tool.attachments ?? [], aim: aimProgress, sighting, onLayer: options.onLayer?.() ?? false })
     const zoom = 1 + (zoomOf(tool) - 1) * aimProgress
     if (Math.abs(zoom - appliedZoom) < 1e-4) return
     if (appliedZoom === 1) baseFov = camera.fov

@@ -12,7 +12,10 @@ const catalogue = arsenal.attachments
 /** What counts as touching, metres. */
 const TOUCH = 0.0002
 
-const MOUNTS: readonly MountKind[] = ['barrel', 'muzzle', 'rail_top', 'rail_bottom', 'rail_left', 'rail_right', 'underbarrel', 'magazine', 'sling']
+/** Every place some accessory of the catalogue takes: a mount listed by hand left the stock swaps of the 870 unchecked. */
+const MOUNTS: readonly MountKind[] = [...new Set([...catalogue.values()].flatMap((def) => def.mounts))]
+/** How many accessory and mount pairs each gun takes: the pumps take the forend with a grip too, and the 870 its four stocks. */
+const TAKES: Readonly<Record<string, number>> = { remington_870: 18, mossberg_500: 14, mossberg_590: 14, cbc_pump_military_3_0: 13 }
 const fitsOf = (weapon: string) => [...catalogue.keys()].flatMap((id) => MOUNTS.filter((mount) => arsenal.canFit(weapon, id, { fitted: [], mount }).ok).map((mount) => [id, mount] as const))
 
 /** The solid meshes drawn under `from`: a laser's beam and dot are light, not parts. */
@@ -48,7 +51,7 @@ const told = (boxes: THREE.Box3[]): string[] => boxes.map((box) => [box.min, box
 describe.each(Object.keys(LONG_GUNS))('the accessories of the %s touch it (no part in the air)', (weapon) => {
   const fits = fitsOf(weapon)
   it('covers every accessory the gun takes', () => {
-    expect(fits).toHaveLength(13)
+    expect(fits).toHaveLength(TAKES[weapon]!)
   })
 
   it.each(fits)('%s on %s', (id, mount) => {

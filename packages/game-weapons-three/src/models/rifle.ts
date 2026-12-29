@@ -20,6 +20,15 @@ import type { BuiltModel, ModelFamily, ModelOptions, ModelParts } from './types'
 /** How far over the receiver's top the screwed-on rail of a sight sits, metres. */
 const RAIL_PROUD = 0.003
 
+/** The top of the chassis under a round receiver, a share of the receiver's height: inside the round action and under the ejection port. */
+const CHASSIS_TOP = -0.04
+
+/** The chassis a round action is bedded in when no wooden stock runs under it: the trigger, its guard, the grip and the magazine come out of its underside. */
+function buildChassis({ kit, group, furniture, receiverStart, receiverLength, receiverHeight, receiverWidth }: RifleContext): void {
+  const height = receiverHeight * (0.5 + CHASSIS_TOP)
+  kit.box(group, receiverLength, height, receiverWidth, furniture, receiverStart + receiverLength / 2, (height - receiverHeight) / 2, 0)
+}
+
 /** Receiver by kind (round, AR, plain), the AK and G3 extras, the ejection port, the bolt and its charging handle. */
 function buildReceiver(context: RifleContext): void {
   const { kit, group, parts, options: o, length: L, receiverStart: x0, receiverEnd: x1, receiverHeight: hR, receiverWidth: wR, receiverLength: RL, barrelY: by } = context
@@ -31,6 +40,7 @@ function buildReceiver(context: RifleContext): void {
   else if (o.round) {
     cylinderX(group, hR * 0.36, RL, M.steel, middle, by, 0, 20)
     cylinderX(group, hR * 0.32, 0.05, M.steel, x0 - 0.01, by, 0, 18)
+    if (!context.isTraditional) buildChassis(context)
   } else if (o.ar) {
     box(group, RL, hR * 0.5, wR, receiverMaterial, middle, hR * 0.25, 0)
     box(group, RL * 0.92, hR * 0.52, wR * 0.96, receiverMaterial, middle - RL * 0.02, -hR * 0.24, 0)
