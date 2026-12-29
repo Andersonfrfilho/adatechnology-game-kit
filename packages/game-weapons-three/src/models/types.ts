@@ -128,6 +128,8 @@ export interface ModelFrames {
   receiverHeight: number
   receiverWidth: number
   handguardEnd: number
+  /** Where along the gun its support hand takes it, where that is not the middle of the handguard: as far ahead of the grip as an arm reaches, clear of the belt. */
+  handguardHold?: number
   /** The underside of the handguard where the support hand holds it, when it is lower than the height of the receiver tells (the machine guns'). */
   handguardUnder?: number
   magazineX: number

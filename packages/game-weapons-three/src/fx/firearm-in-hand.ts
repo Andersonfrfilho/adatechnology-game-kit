@@ -10,7 +10,7 @@ import type * as THREE_NS from 'three'
 import type { HandTargets, HoldFrame, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { AttachmentDef, FittedAttachment, MountKind, PistolWhip } from '@adatechnology/game-weapons'
-import { ONE_HAND_KICK, WEAPONS, handgunOf, handlingOf, hasHandleNotch, longGunOf, magazineGunOf, whipOf } from '@adatechnology/game-weapons'
+import { ONE_HAND_KICK, WEAPONS, automaticGunOf, handgunOf, handlingOf, hasHandleNotch, longGunOf, magazineGunOf, whipOf } from '@adatechnology/game-weapons'
 
 import { PUMP_TRAVEL } from '../animation/context'
 import { buildWeaponModelById } from '../models'
@@ -516,10 +516,10 @@ const anchorOn = (THREE: Three, model: WeaponModel, anchor: HandAnchor | null | 
 
 /** Where the support hand of a gun fed by magazines takes it: round its own front grip, or under the middle of its handguard. */
 const supportOf = (THREE: Three, model: WeaponModel, { slideLeft }: Hold, part: THREE_NS.Object3D): HeldUnder | null => {
-  const on = { THREE, root: model.root, part }, { foreGrip, frames, mag, boltHandle } = model.parts
+  const on = { THREE, root: model.root, part }, { foreGrip, frames, mag, belt, boltHandle } = model.parts
   if (foreGrip) return roundPost(on, foreGrip)
   if (!slideLeft || !frames) return null
-  return underHandguard(on, (slideLeft.from.x + slideLeft.to.x) / 2 - FED_HAND_BACK, frames.barrelY, [mag, boltHandle].filter((piece) => piece != null))
+  return underHandguard(on, frames.handguardHold ?? (slideLeft.from.x + slideLeft.to.x) / 2 - FED_HAND_BACK, frames.barrelY, [mag, belt, boltHandle].filter((piece) => piece != null))
 }
 
 /** How far under the trigger the grip is measured, metres (under the guard, over the magazine's floor plate of the shortest). */
@@ -665,7 +665,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const under = handgun && options.supportGrip === 'under' && options.hands !== 1
   const butt = under ? buttOf(THREE, built.root) : null
   const roundLeft = handgun && flatLeft ? (under ? underGrip(THREE, roundGrip(THREE, flatLeft, -1, { ...G.support, turn: UNDER_GRIP.turn, under: G.support.under + UNDER_GRIP.lower, cant: UNDER_GRIP.cant }, bars, trigger)) : roundGrip(THREE, flatLeft, -1, G.support, bars, trigger)) : null
-  const fedLeft = fed ? supportOf(THREE, built, base, proxy) : null
+  // a gun fed by a belt is held the same way, its hands not worked by `fed`
+  const fedLeft = fed || (!handgun && !long && options.hands !== 1 && automaticGunOf(options.weapon)) ? supportOf(THREE, built, base, proxy) : null
   /** The support hand is closed round a grip that hangs: there is nothing to slide along. */
   const onPost = fed !== null && built.parts.foreGrip !== undefined
   /** The grip fitted under the handguard, the support hand on it: the hold with that one in the place of its own. */

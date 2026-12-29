@@ -391,7 +391,7 @@ function buildBipod({ kit, group }: Build): void {
 function startAt({ group, parts }: Build, rear: number): void {
   for (const child of group.children) child.position.x -= rear
   const { frames, places } = parts
-  if (frames) parts.frames = { ...frames, receiverStart: frames.receiverStart - rear, receiverEnd: frames.receiverEnd - rear, handguardEnd: frames.handguardEnd - rear, magazineX: frames.magazineX - rear, gripX: frames.gripX - rear }
+  if (frames) parts.frames = { ...frames, receiverStart: frames.receiverStart - rear, receiverEnd: frames.receiverEnd - rear, handguardEnd: frames.handguardEnd - rear, ...(frames.handguardHold !== undefined && { handguardHold: frames.handguardHold - rear }), magazineX: frames.magazineX - rear, gripX: frames.gripX - rear }
   const sling = places?.sling
   if (sling?.secondary) parts.places = { ...places, sling: { ...sling, position: [sling.position[0] - rear, sling.position[1], sling.position[2]], secondary: [sling.secondary[0] - rear, sling.secondary[1], sling.secondary[2]] } }
 }
@@ -431,6 +431,7 @@ export function buildM249(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(145),
     receiverWidth: RECEIVER * 2,
     handguardEnd: X(isPara ? 1371 : 1209),
+    handguardHold: isPara ? 0.688 : 0.618,
     handguardUnder: -0.08,
     magazineX: X(FEED),
     gripX: X(640),

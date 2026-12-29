@@ -428,6 +428,7 @@ export function buildMg42(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverHeight: S(131),
     receiverWidth: RECEIVER * 2,
     handguardEnd: X(2500),
+    handguardHold: 0.643,
     magazineX: X(FEED),
     gripX: X(960),
     hasRail: false,

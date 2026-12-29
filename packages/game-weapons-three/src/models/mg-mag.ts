@@ -341,6 +341,7 @@ export function buildMag(kit: ModelKit, options: ModelOptions): BuiltModel {
     receiverWidth: RECEIVER * 2,
     // the bare gun is held under the front of the receiver, short of the folded legs
     handguardEnd: X(m240 ? 560 : 827),
+    handguardHold: 0.495,
     handguardUnder: m240 ? -0.063 : -0.072,
     magazineX: X(FEED),
     gripX: X(1512),
