@@ -3653,6 +3653,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const me = avatar
     if (!me || me.limp) return
     me.setLimp(true)
+    endAction()
+    pending = null
     playerShove = pressedShove = shoveLock = null
     shoveLanding = false
     // the room walks a body by `prone()` at its speed: none, with the eye where it is
@@ -4492,6 +4494,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (id && gridBody(id)) bodyId = id
     active = true
     clock = 0
+    // the marks of the last time open are on its clock
+    crippledAt = fightAt = -Infinity
+    counterAt = -10
     hud = createVitalsHud(locale)
     if (options.aimReadout) cleanups.push(options.aimReadout.hide)
     buildAvatar()
@@ -4635,7 +4640,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const hintOf = (): string => `${keyName}1-${FIGHT_STRIKES.length} ${text.air} · ${keyName}${FIGHT_STRIKES.length + 1}-8 ${text.ahead} · ${keyName}9 ${theyAct ? text.theyAct : text.iAct} · ${text.low} · ${text.kicks}`
   const playerBody = (): [MannequinBody, pure.Skeleton] | null => (avatar ? [gridBody(bodyId) ?? options.grid[0]!, avatar.skeleton] : null)
   const begin = (action: AssistedAction, other: Other, onMe: boolean, staged: Staged): void => {
-    if (!avatar) return
+    // (one asked before a knockout may come after it)
+    if (!avatar || playerVitals.state.knockedOut) return
     const playerRole = onMe ? 1 : 0
     const otherRole = 1 - playerRole
     const feet = { x: avatar.root.position.x, z: avatar.root.position.z }
@@ -5674,6 +5680,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       status = active && !facing ? hintOf() : status
       return false
     }
+    if (playerVitals.state.knockedOut) return false
     // one action at a time: a press while one plays is let go
     if (running && running.at.phase !== 'done') return false
     const onMe = actOptions.theyAct ?? theyAct
@@ -6008,7 +6015,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const { npc } = other
       if (!npc) continue
       npc.limp.step(dt, npc.down ? other.posed : null)
-      if (npc.limp.wounds.isCrawling && !npc.down) fellCrippled(other)
+      // (one knocked out and waiting to fall takes no second fall)
+      if (npc.limp.wounds.isCrawling && !npc.down && !npc.knockedWay) fellCrippled(other)
       if (isStrolling(other)) strolls = other
       else standHurt(other, npc)
     }

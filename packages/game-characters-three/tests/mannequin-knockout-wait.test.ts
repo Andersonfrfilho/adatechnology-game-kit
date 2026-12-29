@@ -4,6 +4,7 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { ASSISTED_ACTIONS } from '../src/avatar/assisted'
 import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
 import { MANNEQUIN_AREA_ID, clearMannequinSkeletons, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
@@ -23,23 +24,24 @@ const isRise = (clip: string): boolean => /_tired_/.test(clip)
 const never = (_clip: string): boolean => false
 
 /** A coordinator that fails the clips of `fail` (solved, never seeded), keeps those of `hold` until `release`, and leaves the rest to the area's own fallback. */
-const clips = { fail: never as (clip: string) => boolean, hold: never as (clip: string) => boolean, held: [] as (() => void)[] }
+const clips = { fail: never as (clip: string) => boolean, hold: never as (clip: string) => boolean, holdStagings: false, held: [] as (() => void)[] }
 const release = (): void => {
   clips.hold = never
+  clips.holdStagings = false
   for (const free of clips.held.splice(0)) free()
 }
 const workers = {
   run: (_kind: unknown, input: unknown): Promise<unknown> => {
     const clip = (input as { clip?: string }).clip ?? ''
     if (clips.fail(clip)) return Promise.resolve({ clip: `failed:${clip}`, keys: [] })
-    if (clips.hold(clip)) return new Promise((_, reject) => void clips.held.push(() => reject(new Error('released'))))
+    if (clips.hold(clip) || (clips.holdStagings && 'interaction' in (input as object))) return new Promise((_, reject) => void clips.held.push(() => reject(new Error('released'))))
     return Promise.reject(new Error('no worker'))
   },
 }
 
 /** The room in the play mode, on skeletons with no key solved. `awaited` false: the mode's solves are not waited for (some are held). */
 const open = async ({ fail = never, hold = never, awaited = true } = {}) => {
-  Object.assign(clips, { fail, hold, held: [] })
+  Object.assign(clips, { fail, hold, holdStagings: false, held: [] })
   clearMannequinSkeletons()
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
@@ -247,5 +249,66 @@ describe('a knockout waiting for its clips', () => {
     await until(() => avatar().down)
     expect(avatar().limp).toBe(false)
     expect(avatar().prone()).toBeNull()
+  }, 600_000)
+
+  it('the player knocked out plays no assisted action, asked before the knockout or after it', async () => {
+    const run = await open({ fail: isFirm })
+    const { play, frames, until, standAt } = run
+    expect(play.cast(ID, 'fighter', 'block')).toBe(true)
+    const action = ASSISTED_ACTIONS[ASSISTED_ACTIONS.length - 1]!.id
+    standAt(play.strikeReach('jab') - 0.1)
+    frames(2)
+    // asked while it has its life, its staging still on the way
+    clips.holdStagings = true
+    expect(play.act(action)).toBe(true)
+    expect(play.action).toBeNull()
+    let waited = 0
+    await until(() => {
+      if (play.fightVitals('player')!.state.knockedOut) return true
+      if (waited-- <= 0) {
+        play.fightVitals('player')!.state.health = 0.1
+        if (play.blowFrom(ID, 'jab')) waited = 240
+      }
+      return false
+    })
+    release()
+    for (let i = 0; i < 120; i++) {
+      frames(1)
+      expect(play.action).toBeNull()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    expect(play.act(action)).toBe(false)
+    expect(play.action).toBeNull()
+  }, 600_000)
+
+  it('left and entered again, the player knocked out still has a failed clip asked again, and falls', async () => {
+    const run = await open({ fail: isFirm, awaited: false })
+    const { play, frames, until, avatar } = run
+    const knock = async (): Promise<void> => {
+      expect(play.cast(ID, 'fighter', 'block')).toBe(true)
+      run.standAt(play.strikeReach('jab') - 0.1)
+      let waited = 0
+      await until(() => {
+        if (play.fightVitals('player')!.state.knockedOut) return true
+        if (waited-- <= 0) {
+          play.fightVitals('player')!.state.health = 0.1
+          if (play.blowFrom(ID, 'jab')) waited = 240
+        }
+        return false
+      })
+    }
+    // a minute open before the first knockout: the last ask of the clips is that far on the mode's clock
+    frames(3600)
+    await knock()
+    frames(2)
+    play.exit()
+    play.enter()
+    frames(40)
+    await knock()
+    frames(60)
+    expect(avatar().down).toBe(false)
+    clips.fail = never
+    const fell = await until(() => avatar().down)
+    expect(fell.frames / 60).toBeLessThan(30)
   }, 600_000)
 })
