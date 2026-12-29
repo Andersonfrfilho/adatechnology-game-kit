@@ -44,6 +44,11 @@ export const HEAD_CLEAR = { fromPocket: [-0.175, 0.305, -0.01], radius: 0.19 } a
 /** The most of a tool's half-thickness counted around its length: an axe's bit or a cleaver's blade reach out on one side only. */
 const TOOL_RADIUS_MAX = 0.07
 
+export interface BoxFxOptions extends WeaponFxOptions {
+  /** The tool as a body holds it, when one draws it: the prop is then not drawn a second time (`WeaponFxHands.bodyGun`). */
+  bodyGun?: (weapon: string) => { readonly model: THREE_NS.Object3D } | null
+}
+
 export interface WeaponFxOptions {
   /** The item models of game-items-three (`itemModels` there) that draw the weapons the gallery did not model; default `itemModels` there (deprecated: pass it). */
   items?: ItemModels
@@ -222,7 +227,7 @@ const farQuarterOf = (THREE: typeof THREE_NS, model: THREE_NS.Object3D, fromX: n
   return box
 }
 
-export function createBoxFx(options: WeaponFxOptions): BoxFx {
+export function createBoxFx(options: BoxFxOptions): BoxFx {
   const { THREE, scene, camera, arsenal, groundAt } = options
   const audio = options.audio ?? null
   // the SDK's fire on a lit rag in the hand (a molotov's), from the rag's catching to the throw
@@ -235,6 +240,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   })
   const random = createRng(options.seed ?? 1)
   const layers = options.layers ?? createLayers()
+  const onBody = (): { readonly model: THREE_NS.Object3D } | null => (inHand ? (options.bodyGun?.(inHand) ?? null) : null)
   const bodies: Body[] = []
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.8, roughness: 0.35 })
   const shell = new THREE.MeshStandardMaterial({ color: 0xa8322b, roughness: 0.6 })
@@ -923,7 +929,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     heldObject: () => (model ? hand : null),
     handTargets() {
       const held = heldHold()
-      if (!model || !held) return null
+      if (!model || !held || onBody()) return null
       hand.updateMatrixWorld(true)
       const targets = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
       // through a family blow the body commits to it and the arms are thrown out for it (`HandTargets.strike`)
@@ -949,7 +955,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       const held = heldHold()
       const got = reached[side]
       // through a family blow the tool is where the marched arm holds it (§13.4): the seat finds nothing to turn
-      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
+      if (!model || !def || !held || !got || onBody() || !RIGID_IN_HAND.has(def.action.kind)) return false
       hand.updateMatrixWorld(true)
       const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
       if (!asked) return false
@@ -1014,7 +1020,16 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       // the spin about a side handle is taken again this frame, after the placement
       if (model && sideHandled) model.quaternion.copy(baseTurn)
       spinNow = 0
-      if (inHand && model && options.firstPerson?.()) {
+      const body = onBody()
+      hand.visible = !body
+      if (!body) hand.scale.set(1, 1, 1)
+      if (body) {
+        if (inLens) setLens(false)
+        // the tool's place is still asked for (its ends, a flame on it): it is where the body has it
+        body.model.updateWorldMatrix(true, false)
+        body.model.matrixWorld.decompose(hand.position, hand.quaternion, hand.scale)
+        hand.updateMatrixWorld(true)
+      } else if (inHand && model && options.firstPerson?.()) {
         setLens(true)
         const held = heldHold()
         // a gun held in one hand beside another is held out like one; a blade stays carried point up
@@ -1095,7 +1110,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         if (rigid && !marched) clearOfHead(body)
         if (motion && !marched && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
-      stow(dt)
+      if (!body) stow(dt)
       lastBlow.since += dt
       prepareNext()
       for (const body of [...bodies]) {

@@ -1,7 +1,7 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
 import type { THREE_NS, Three } from '../../three'
-import type { AnatomyAsset, AnatomyLayer, V3 } from './asset-types'
+import type { AnatomyAsset, AnatomyLayer, AnatomyPiece, V3 } from './asset-types'
 import { createNeckBend, neckSharesOf } from './neck-base'
 import type { NeckBaseMesh } from './neck-base'
 import { placeInto, registerGroups } from './register'
@@ -93,6 +93,24 @@ const partBones = (placed: readonly { readonly bucket: Bucket; readonly base: nu
   for (const { bucket, base, vertices } of placed) for (let i = base * 3; i < (base + vertices) * 3; i++, k++) bucket.positions[i] = bucket.positions[i]! + (parted[k]! - positions[k]!)
 }
 
+export function placeBone(data: Uint8Array, piece: AnatomyPiece, map: GroupMap) {
+  const placed = new Float32Array(3)
+  const q = new Uint16Array(data.buffer, data.byteOffset + piece.offset, piece.vertices * 3)
+  const triangles = new Uint16Array(data.buffer, data.byteOffset + piece.offset + piece.vertices * 6, piece.triangles * 3)
+  const world = new Float32Array(piece.vertices * 3)
+  const span: V3 = [piece.max[0] - piece.min[0], piece.max[1] - piece.min[1], piece.max[2] - piece.min[2]]
+  for (let v = 0; v < piece.vertices; v++) {
+    const a = piece.min[0] + (q[v * 3]! / QUANT) * span[0]
+    const t = piece.min[1] + (q[v * 3 + 1]! / QUANT) * span[1]
+    const f = piece.min[2] + (q[v * 3 + 2]! / QUANT) * span[2]
+    placeInto(map, a, t, f, placed, 0)
+    world[v * 3] = placed[0]!
+    world[v * 3 + 1] = placed[1]!
+    world[v * 3 + 2] = placed[2]!
+  }
+  return { world, triangles }
+}
+
 /**
  * Builds the pieces of `layers` on a body: each piece of the asset placed by its group's map (register.ts) in the body's rest pose, its sided pieces mirrored to the right, and the
  * pieces of one joint and layer merged into one mesh under the joint's node (one draw call per joint and layer, not one per bone). Built once; `dispose` of the mannequin frees it.
@@ -149,24 +167,11 @@ export const buildAnatomy = (THREE: Three, skeleton: pure.Skeleton, nodes: Reado
     }
     return found
   }
-  const placed = new Float32Array(3)
   for (const piece of asset.pieces) {
     if (!layers.includes(piece.layer)) continue
     const map: GroupMap | undefined = maps[piece.group]
     if (!map) throw new Error(`anatomy: no map for group "${piece.group}"`)
-    const q = new Uint16Array(data.buffer, data.byteOffset + piece.offset, piece.vertices * 3)
-    const triangles = new Uint16Array(data.buffer, data.byteOffset + piece.offset + piece.vertices * 6, piece.triangles * 3)
-    const world = new Float32Array(piece.vertices * 3)
-    const span: V3 = [piece.max[0] - piece.min[0], piece.max[1] - piece.min[1], piece.max[2] - piece.min[2]]
-    for (let v = 0; v < piece.vertices; v++) {
-      const a = piece.min[0] + (q[v * 3]! / QUANT) * span[0]
-      const t = piece.min[1] + (q[v * 3 + 1]! / QUANT) * span[1]
-      const f = piece.min[2] + (q[v * 3 + 2]! / QUANT) * span[2]
-      placeInto(map, a, t, f, placed, 0)
-      world[v * 3] = placed[0]!
-      world[v * 3 + 1] = placed[1]!
-      world[v * 3 + 2] = placed[2]!
-    }
+    const { world, triangles } = placeBone(data, piece, map)
     const sides: readonly ('L' | 'R')[] = piece.sided ? ['L', 'R'] : ['L']
     for (const side of sides) {
       const mirror = side === 'R' ? -1 : 1

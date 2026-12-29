@@ -1,9 +1,10 @@
 import { skeleton } from '@adatechnology/game-characters'
 
 import type { Crowd } from '../../src'
+import { TORN_SIZE } from '../../src/store'
 
 /** The numbers per agent of the fields that hold more than one. */
-const PER_AGENT: Readonly<Record<string, number>> = { armHp: 2, legHp: 2, flinch: skeleton.FLINCH_SIZE }
+const PER_AGENT: Readonly<Record<string, number>> = { armHp: 2, legHp: 2, torn: TORN_SIZE, flinch: skeleton.FLINCH_SIZE }
 
 /** FNV-1a over the bytes of every per-agent array of the store (the first `n` agents) and over the physics counters. */
 export const hashCrowdState = (crowd: Crowd): string => {

@@ -29,10 +29,11 @@ import type { MannequinStruck } from '../mannequin/destructible'
 import type { MannequinTarget } from './mannequin-target'
 import { aimLookOf } from './mannequin-punch-aim'
 import { MANNEQUIN_WHIP as WHIP, createWhipAim } from './mannequin-whip-aim'
-import type { WhipLock } from './mannequin-whip-aim'
+import type { WhipLock, WhipTarget } from './mannequin-whip-aim'
 import { readRangeKept, restoreParts, writeRangeKept } from './range-kept'
 import { createOffFrame } from '../runtime/off-frame'
 import { sharedSolve } from '../runtime/player-mannequin'
+import type { PlayerLook } from '../runtime/player-mannequin'
 import { createFluidsBridge } from '../wounds/fluids-bridge'
 import type { BloodSink, FilmSink } from '../wounds/fluids-bridge'
 
@@ -112,6 +113,8 @@ const TEXT_FIELDS: ReadonlySet<string> = new Set(['INPUT', 'TEXTAREA', 'SELECT']
 
 export type MannequinRangeOptions = {
   readonly locale?: string
+  /** `false`: no standing targets, only the player's body (a host that brings bodies of its own). */
+  readonly targets?: boolean
   /** Puts a target in the host's destruction world, so its rounds meet it; answers what takes it out. */
   /** What stops a target pushed along `way` from `at`: false, something of the world is there. */
   readonly hasRoom?: (at: Vec3, way: Vec3) => boolean
@@ -127,6 +130,8 @@ export type MannequinRangeOptions = {
   /** The player as a mannequin with the guns of the weapons package in its hands. Absent: the room's own body and hands. */
   readonly player?: {
     readonly guns: GunnerGuns
+    /** The colours of its skin, its hair and the clothes painted on it. Absent: the plain mannequin. */
+    readonly look?: PlayerLook
     /** The rule of a gun taken from the player's hands, and what a round fired back does to the player. Absent: nobody comes for it. */
     readonly disarm?: DisarmRules & { readonly struck?: (shot: { readonly weapon: string; readonly direction: Vec3 }) => void }
     /** Carries the player with a step of the body's own. Absent: it takes no step. */
@@ -137,6 +142,8 @@ export type MannequinRangeOptions = {
     readonly shields?: (addObject: ModuleHost['addObject']) => GunnerShields
     /** A blow of the shield at what is before it other than the targets. */
     readonly strike?: (blow: ShieldBlow) => void
+    /** Who else a blow with the butt can land on, besides the targets (a crowd's bodies near the player). */
+    readonly inReach?: () => readonly WhipTarget[]
     /** Puts the body in the room (null: the one it had), and a tool in the player's hands by id. */
     readonly wear: (avatar: MannequinAvatar | null) => void
     /** `keepOff`: the other hand keeps its own. */
@@ -153,7 +160,7 @@ export type MannequinRangeOptions = {
 }
 
 /** Mannequins standing as targets at 3, 7 and 9.5 m: the host's own guns shoot them and leave the holes on the skin. */
-export function createMannequinRangeModule(options: MannequinRangeOptions): TestableModule & { /** Resolves once the targets standing now are ready to take a round. */ ready(): Promise<void>; /** The gun that was in hand before the page loaded again, for the page to take; null: none. */ readonly keptWeapon: string | null } {
+export function createMannequinRangeModule(options: MannequinRangeOptions): TestableModule & { /** Resolves once the targets standing now are ready to take a round. */ ready(): Promise<void>; /** Puts the shield on the player's other hand, or takes it off. */ carryShield(on: boolean): void; /** The shield is up before the player. */ readonly isGuarding: boolean; /** The gun that was in hand before the page loaded again, for the page to take; null: none. */ readonly keptWeapon: string | null } {
   const text = options.locale === 'en' ? TEXT.en : TEXT['pt-BR']
   const handguns = options.player?.guns.handguns?.() ?? []
   const guns = options.player ? createGunsAhead(options.player.guns) : null
@@ -175,7 +182,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   let gunner: MannequinGunner | null = null
   /** The wounds of the player's body (`woundControls`). */
   let ownWounds: BodyWounds | null = null
-  const settings: GunnerSettings = { sex: 'male', holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} }
+  const settings: GunnerSettings = { sex: 'male', holster: 'waist', pouch: 'waist', vest: options.player?.look?.carry?.vest !== undefined, supportGrip: 'wrap', finishes: {} }
   /** The guns on the body: the first is the one picked in the catalogue; empty: none. */
   const carried: Record<CarriedSlot, string> = { main: '', second: '', third: '' }
   const kept = readRangeKept(options.handedness?.kept)
@@ -214,7 +221,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (!host || targets.length > 0) return
     const THREE = host.THREE as Three
     const scene = host.scene as THREE_NS.Object3D
-    targets = TARGETS.map((place, index) => {
+    targets = (options.targets === false ? [] : TARGETS).map((place, index) => {
       const target = createMannequinTarget({
         THREE,
         id: `${MANNEQUIN_RANGE_ID}_${index + 1}`,
@@ -406,10 +413,11 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   /** Every gun made again as it is now (one picked, a colour, another holster): those the room has in hand are in the hands. */
   const wearGuns = (): boolean => {
-    const main = gunIn('main')
-    if (!gunner || !main) return false
-    const second = gunIn('second'), third = gunIn('third')
-    const isMade = gunner.carry({ main, ...(second ? { second } : {}), ...(third ? { third } : {}) })
+    if (!gunner) return false
+    // with no gun of its own the hand weapon is still the hand's, or gone from it
+    const main = gunIn('main'), hasTool = main !== undefined || gunner.wielded !== ''
+    const second = hasTool ? gunIn('second') : undefined, third = hasTool ? gunIn('third') : undefined
+    const isMade = gunner.carry({ ...(main ? { main } : {}), ...(second ? { second } : {}), ...(third ? { third } : {}) })
     if (missing !== '') gunner.lose(true)
     for (const off of [false, true]) {
       const tool = handToolOf(slotOf(off))
@@ -418,7 +426,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       gunner.fitted(partsOf(tool, off), off, true)
     }
     const { bench } = host!
-    bench?.patch('pair', { value: Boolean(second?.inHand && second.weapon === main.weapon) })
+    bench?.patch('pair', { value: Boolean(second?.inHand && second.weapon === main?.weapon) })
     bench?.patch('shield', { value: gunner.shield !== null })
     bench?.patch('second_pistol', { value: carried.second || NO_GUN })
     bench?.patch('third_pistol', { value: carried.third || NO_GUN })
@@ -427,6 +435,8 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   /** A gun picked for the firing hand; the third one picked changes places with the first. */
   const pick = (weapon: string): void => {
+    // a hand weapon: the guns go where they are carried and the hand has it
+    if (gunner?.wield(weapon)) return void wearGuns()
     const { ...before } = carried
     // another gun in the hand: the one that is gone is given up
     if (missing !== '') {
@@ -538,8 +548,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const whipShoulder = new Float64Array(3), whipLook = new Float64Array(3)
   let whipOff = false
   /** A step toward who is struck by what `by` makes of how far they are from the working shoulder, metres: away from them when negative. */
-  const stepBy = ({ avatar }: MannequinTarget, by: (far: number) => number, seconds: number): void => {
-    const { x, z } = avatar.root.position
+  const stepBy = (target: WhipTarget, by: (far: number) => number, seconds: number): void => {
+    const frame = target.aimBody()?.frame
+    if (!frame) return
+    const { x, z } = frame
     const dx = x - whipShoulder[0]!, dz = z - whipShoulder[2]!, far = Math.hypot(dx, dz)
     const distance = by(far)
     if (!far) return
@@ -562,7 +574,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     body.shoulder(spot, off).toArray(whipShoulder)
     const canStep = options.player?.step !== undefined && body.avatar.kneeling === null
     // who stands behind a shield takes it on the shield
-    const open = targets.filter((_, i) => !(bearer && i === 0)).map(({ target }) => target)
+    const open: WhipTarget[] = [...targets.filter((_, i) => !(bearer && i === 0)).map(({ target }) => target), ...(options.player?.inReach?.() ?? [])]
     const tool = (off ? body.offGun : body.gun)?.tool, lunges = tool?.lunges ?? null
     const lock = whipAim.lock(open, { eye, look: whipLook, shoulder: whipShoulder, yaw: yaw + Math.PI, reach: lunges?.reach ?? WHIP.reach, step: canStep ? (lunges?.step ?? WHIP.step) : 0 })
     const follow = lock && ((point: THREE_NS.Vector3) => whipAim.follow(lock, body.shoulder(spot, off).toArray(whipShoulder), point))
@@ -588,8 +600,9 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const onWhip = (blow: ShieldBlow): void => {
     const lock = whipLock
     whipLock = null
-    if (!lock) return options.player?.strike?.(blow)
-    const { x, z } = lock.target.avatar.root.position
+    const frame = lock?.target.aimBody()?.frame
+    if (!lock || !frame) return options.player?.strike?.(blow)
+    const { x, z } = frame
     const way = blow.direction.set(x - blow.from.x, 0, z - blow.from.z).normalize()
     whipAim.follow(lock, blow.from.toArray(), whipSpot!)
     lock.target.struck({ at: whipSpot!.toArray() as [number, number, number], direction: [way.x, way.y, way.z], energy: blow.energy, region: lock.region, onFace: whipAim.onFace(lock, blow.from.toArray()) })
@@ -604,7 +617,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (!host || !options.player) return
     const before = gunner
     const { weapon } = host.tool()
-    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow, onShieldDropped, onShieldTaken } : {}), onWhip, onRacked, onHeld, chambered, nearest: standsNearest, guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}), ...(options.player.turnView ? { turnView: options.player.turnView } : {}) })
+    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow, onShieldDropped, onShieldTaken } : {}), onWhip, onRacked, onHeld, chambered, nearest: standsNearest, ...(options.player.look ? { look: options.player.look } : {}), guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}), ...(options.player.turnView ? { turnView: options.player.turnView } : {}) })
     unready.clear()
     for (const { target } of targets) unready.add(target.avatar)
     unready.add(gunner.avatar)
@@ -620,7 +633,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     isSecondLost = false
     dropLoose()
     before?.dispose()
-    if (!carried.main && !BARE_HANDS.has(weapon)) carried.main = weapon
+    if (!BARE_HANDS.has(weapon) && !gunner.wield(weapon) && !carried.main) carried.main = weapon
     wearGuns()
   }
   /** Its own safety does not let it be done, and the player is told why. */
@@ -840,9 +853,14 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (event.type === 'tool') {
       // its own hands' tools are the ones the room has already
       const isKnown = gunner.carried.some(({ slot, weapon, inHand }) => slot !== 'second' && inHand && weapon === event.weapon)
-      if (!isKnown && !BARE_HANDS.has(event.weapon)) pick(event.weapon)
+      // bare hands have let go of whatever they held
+      if (BARE_HANDS.has(event.weapon) && (gunner.wielded || !gunner.gun?.works)) {
+        gunner.wield('')
+        wearGuns()
+      } else if (!isKnown && !BARE_HANDS.has(event.weapon)) pick(event.weapon)
       else if (isKnown && isLeftGone && carried.second) pick(event.weapon)
-    } else if (event.weapon !== gunner.weapon) return
+    } else if (event.type === 'motion' && event.weapon === gunner.wielded) gunner.swing(event.motion)
+    else if (event.weapon !== gunner.weapon) return
     else if (event.type === 'shot') gunner.fired(event.rounds ?? 1, host!.tool().ammo === 0)
     else if (event.type === 'reload' && event.phase === 'start') reloads(gunner, event, false)
     else if (event.type === 'reload') {
@@ -1057,6 +1075,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     name: text.name,
     group: text.name,
     items: () => [],
+    carryShield: (on) => onChange({ kind: 'control', id: 'shield', value: on } as BenchChange),
+    get isGuarding() {
+      return Boolean(gunner?.shield && !gunner.shield.hung)
+    },
     ready: async () => {
       await Promise.all(targets.map(({ target }) => target.ready))
       // a clip at a time, the page breathing between them

@@ -686,6 +686,8 @@ export interface ModuleHost {
    * ones taken later start that way. A host applies the ids it knows and ignores the rest. The test room knows `condition` (how worn the tools are) and `ammo_quality` (how good what they load is).
    */
   configureTool?(settings: Readonly<Record<string, string>>): void
+  /** A paving the module laid on the ground (a sidewalk's slabs): its height at (x, z), 0 where none stands. The scorch and dirt marks lie on it. Returns how to take it away. */
+  addPaving?(height: (x: number, z: number) => number): () => void
   /**
    * Adds a place the walking player cannot enter: `blocked(x, z, radius)` answers for a disc of the player's `radius` centred on the world point (x, z). A module with walls of its own (a house) uses it so the
    * player stops at them; the function is asked on every step, so it may follow a door that opens. Returns the function that takes it away. A host without a walking player leaves it out.

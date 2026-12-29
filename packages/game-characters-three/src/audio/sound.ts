@@ -33,7 +33,18 @@ const DATA = voicesData as unknown as VoicesData
 export const UNDEAD_VOICES: Readonly<Record<string, UndeadVoice>> = DATA.types
 export const UNDEAD_VOICE_SOURCES: readonly string[] = DATA.sources
 
-export type VoiceMoment = 'idle' | 'alert' | 'special'
+export type VoiceMoment = 'idle' | 'alert' | 'special' | 'notice' | 'chase' | 'hurt' | 'attack' | 'breath' | 'bite' | 'feed'
+
+/** What every one of them sounds like at close quarters, whatever its type. */
+const CLOSE: Partial<Readonly<Record<VoiceMoment, readonly VoiceStep[]>>> = {
+  notice: [{ sound: 'undead_notice' }],
+  chase: [{ sound: 'undead_chase' }],
+  hurt: [{ sound: 'undead_hurt' }],
+  attack: [{ sound: 'undead_attack' }],
+  breath: [{ sound: 'undead_breath' }],
+  bite: [{ sound: 'undead_bite' }],
+  feed: [{ sound: 'undead_feed' }],
+}
 
 export type CharacterSoundStyle = 'art_scene' | 'game'
 
@@ -59,6 +70,10 @@ export const PLAYER_SOUNDS = { grab: 'grab', bite: 'bite', hurt: 'hurt' } as con
 /** The part of the host's sound a body needs: `play`, and `register` to put the banks in its engine (`createAudioSink(...)` has both). */
 export type CharacterSoundSink = {
   play(request: SoundRequest): unknown
+  /** Cuts a sound that `play` gave short, going out in `fade` seconds. */
+  stop?(handle: never, fade?: number): void
+  /** Fetches the recordings of these sounds before their first play. */
+  preload?(sounds: readonly string[]): void
   register?(bank: unknown): void
 }
 
@@ -73,11 +88,19 @@ export type CharacterSoundOptions = {
   readonly fallbackType?: string
 }
 
+/** A voice in the air. */
+export type SpokenVoice = { stop(): void }
+
+/** Seconds a voice cut short takes to go out: at once, with no click. */
+const CUT_FADE = 0.06
+
 export type CharacterSound = {
   /** The steps a type plays at a moment. */
   stepsOf(typeId: string, moment: VoiceMoment): readonly VoiceStep[]
   /** Plays the voice of a type at a moment where the body is. Returns how many sounds were started or queued. */
   voice(typeId: string, moment: VoiceMoment, position: Vec3, volume?: number): number
+  /** As `voice`, one that can be cut short: the body dies, or says something else. Null when nothing sounded. */
+  say(typeId: string, moment: VoiceMoment, position: Vec3, volume?: number): SpokenVoice | null
   /** Reads a `body` event of a body at `position`: a wound is flesh, a cut is `sever`, a burst or a split is `gore`. Other events are ignored. Returns true when a sound was asked for. */
   body(event: DestructionEvent, position: Vec3, volume?: number): boolean
   /** The player is grabbed, bitten or hurt (heard at the listener). */
@@ -99,6 +122,7 @@ const HEAD_PARTS = new Set(['head', 'jaw'])
 export function createCharacterSound(sink: CharacterSoundSink, options: CharacterSoundOptions = {}): CharacterSound {
   sink.register?.(CHARACTER_SOUND_BANK)
   sink.register?.(GAME_SFX_BANK)
+  sink.preload?.([...new Set(Object.values(CLOSE).flatMap((steps) => steps.map(({ sound }) => sound)))])
   const style = options.style ?? 'art_scene'
   const voices: Record<string, UndeadVoice | null | undefined> = { ...UNDEAD_VOICES, ...options.voices }
   const rules: Record<string, BodySoundRule | null | undefined> = { ...BODY_SOUNDS.art_scene, ...(style === 'game' ? BODY_SOUNDS.game : {}), ...options.body }
@@ -113,6 +137,8 @@ export function createCharacterSound(sink: CharacterSoundSink, options: Characte
   const stepsOf = (typeId: string, moment: VoiceMoment): readonly VoiceStep[] => {
     const voice = voiceOf(typeId)
     if (!voice) return []
+    const close = CLOSE[moment]
+    if (close) return close
     const groan = style === 'game' ? voice.gameGroan : voice.groan
     if (moment === 'special') return (style === 'game' ? (voice.gameSpecial ?? voice.special) : voice.special) ?? []
     // the game's `voz('corredor')` answers every body that notices the player (jogo L67275, L67328)
@@ -131,6 +157,11 @@ export function createCharacterSound(sink: CharacterSoundSink, options: Characte
         else start(step.sound, position, volume)
       }
       return steps.length
+    },
+    say(typeId, moment, position, volume = 1) {
+      const step = stepsOf(typeId, moment)[0]
+      const handle = step ? sink.play({ sound: step.sound, position, volume }) : null
+      return handle ? { stop: () => sink.stop?.(handle as never, CUT_FADE) } : null
     },
     body(event, position, volume = 1) {
       if (event.type !== 'body') return false

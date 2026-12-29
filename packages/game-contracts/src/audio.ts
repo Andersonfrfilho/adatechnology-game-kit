@@ -42,7 +42,8 @@ export interface AudioListener {
  */
 export interface AudioSink {
   play(request: SoundRequest): SoundHandle | null
-  stop(handle: SoundHandle): void
+  /** Cuts a sound short; `fade`: seconds it takes to go out, for a host that can (default: at once). */
+  stop(handle: SoundHandle, fade?: number): void
   /** Starts a looping sound; a host without loops leaves it out. */
   loop?(sound: string, options?: { readonly position?: Vec3 }): LoopHandle
   setListener?(listener: AudioListener): void

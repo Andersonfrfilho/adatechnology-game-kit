@@ -137,6 +137,10 @@ export const createDisarmer = (options: {
       }
       hold.rig.apply(pose, posed, motion, share)
     },
+    slack(pose: Float64Array): void {
+      his?.rig.slack(pose)
+      hold?.rig.slack(pose)
+    },
   }
   const letGo = (): void => {
     hold?.rig.dispose()

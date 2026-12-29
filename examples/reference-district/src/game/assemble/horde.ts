@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 import { createCorpseView } from './corpse-view'
 import { createMannequinHorde, createOffFrame } from '@adatechnology/game-characters-three'
 import type { MannequinHorde } from '@adatechnology/game-characters-three'
-import { UNDEAD_MANNEQUIN_LOOKS, undeadCrowdPack } from '@adatechnology/game-characters-undead'
+import { drawUndeadLooks, undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import type { NavObstacleSource } from '@adatechnology/game-contracts'
 import { CELL, CROWD_PHYSICS_DEFAULTS, bindNavObstacles, createCivilians, createCrowd, createNavGrid } from '@adatechnology/game-crowd'
 import type { Civilians, Crowd, NavGrid } from '@adatechnology/game-crowd'
@@ -77,12 +77,12 @@ const isInside = (rects: readonly PlanRect[], x: number, z: number): boolean => 
 
 /**
  * The horde of the district: the crowd of `game-crowd` with the undead pack of `game-characters-undead` on the district's grid, hunting the player wherever it is and running at it
- * (`hunt`), its bodies the mannequin of `game-characters-three` drawn on the GPU in a few draw calls (`createMannequinHorde`, the undead look `UNDEAD_MANNEQUIN_LOOKS`). Each zone of the site
+ * (`hunt`), its bodies the mannequin of `game-characters-three` drawn on the GPU in a few draw calls (`createMannequinHorde`, the undead look `drawUndeadLooks`). Each zone of the site
  * gets its share of the zombies, from the crowd's own seeded stream: same seed, same horde.
  */
 export function createHorde({ THREE, world, site, zombies, zones, grid, obstacles, keepOut, target, reserve = 0, runSpeed = HORDE_RUN_SPEED, civilians: civilianParams }: HordeParams): Horde {
   const crowd = createCrowd({
-    pack: undeadCrowdPack(),
+    pack: undeadCrowdPack({ limbCombat: true }),
     seed: site.seed,
     grid,
     capacity: zombies + reserve + CROWD_CAPACITY_MARGIN,
@@ -104,7 +104,8 @@ export function createHorde({ THREE, world, site, zombies, zones, grid, obstacle
     scene: world.view.scene,
     crowd,
     solve: offFrame.solve,
-    looks: UNDEAD_MANNEQUIN_LOOKS,
+    looks: drawUndeadLooks(site.seed),
+    lookByIdentity: true,
     groundAt: (x, z) => world.ground.at(x, z),
     ...(civilians ? { civilians: () => civilians.list } : {}),
   })

@@ -60,8 +60,8 @@ export const hitStrengthOf = (joules: number, grams: number = DEFAULT_GRAMS): nu
   return Math.sqrt((joules / REFERENCE_JOULES) * (momentum / REFERENCE_MOMENTUM))
 }
 
-/** What a hit asks of the balance: nothing, a stagger or a fall (with how far past its threshold it is). */
-export type HitOutcome = { readonly kind: 'none' | 'stagger' | 'fall'; readonly score: number }
+/** What a hit asks of the body: nothing, to lose the blow it was throwing, a stagger or a fall (with how far past its threshold it is). */
+export type HitOutcome = { readonly kind: 'none' | 'check' | 'stagger' | 'fall'; readonly score: number }
 const NOTHING: HitOutcome = { kind: 'none', score: 0 }
 
 /** Whether the last hit of agent `i` landed since the last step (`store.hitLeft` full). */
@@ -73,7 +73,7 @@ export const hitSecondsOf = (store: CrowdStore, i: number): number => skeleton.F
 export type HitReactionParams = { readonly store: CrowdStore; readonly agent: number; readonly region: Region; readonly impact: CrowdImpact; readonly type: CrowdType; readonly radius: number; readonly step: number; readonly rules: HitReactionRules; /** Seconds the crowd's rise lasts (`CrowdBalanceOptions.getUpSeconds`). */ readonly riseSeconds: number }
 
 /** The way to the floor in the frame of a body that lies as each side (`FALL_SIDE`) leaves it: on its back, on its left, on its right (the end of each knockout clip); on its hands; in the air, none. */
-const DOWN = { [FALL_SIDE.back]: { x: 0, z: -1 }, [FALL_SIDE.left]: { x: 1, z: 0 }, [FALL_SIDE.right]: { x: -1, z: 0 } } as Readonly<Record<number, { readonly x: number; readonly z: number }>>
+const DOWN = { [FALL_SIDE.back]: { x: 0, z: -1 }, [FALL_SIDE.left]: { x: 1, z: 0 }, [FALL_SIDE.right]: { x: -1, z: 0 }, [FALL_SIDE.front]: { x: 0, z: 1 } } as Readonly<Record<number, { readonly x: number; readonly z: number }>>
 const PRONE = { x: 0, z: 1 }
 const NOWHERE = { x: 0, z: 0 }
 /** Shares of the rise: the body has rolled over from the side it lay on; its trunk is up. */
@@ -87,6 +87,13 @@ const downOf = (store: CrowdStore, i: number, riseSeconds: number): { readonly x
   const risen = balance === BALANCE.GETTING_UP ? store.balanceTimer[i]! / riseSeconds : 0
   if ((balance !== BALANCE.FALLEN && balance !== BALANCE.GETTING_UP) || risen > TRUNK_UP) return undefined
   return risen > ROLLED ? PRONE : (DOWN[store.fallSide[i]!] ?? DOWN[FALL_SIDE.back]!)
+}
+
+/** How many times what fells it the round that kills agent `i` is, with the rest of its load (`CrowdImpact.volley`) and the shock it already had: the rest goes in all round it, as in a trunk. */
+export const deathBlowOf = (store: CrowdStore, i: number, impact: CrowdImpact, type: CrowdType, rules: HitReactionRules): number => {
+  const others = ((impact.volley ?? 1) - 1) * Math.max(0, impact.strength) * (REFERENCE_MASS / (store.mass[i]! || REFERENCE_MASS))
+  const firmness = (type.balance?.stability ?? 1) * store.stability[i]!
+  return (store.hitShock[i]! + (others * (type.hitReaction?.shock ?? 1)) / Math.max(1e-6, firmness)) / rules.fall
 }
 
 /** Writes the hit into the store (its flinch, its shock, the way it tips the body) and answers what it asks of the balance. */
@@ -124,6 +131,7 @@ export const reactToHit = ({ store, agent: i, region, impact, type, radius, step
     twist: clamp((offZ * dx - offX * dz) / radius),
     side,
     share: clamp(size),
+    ...(type.hitReaction?.numb ? { isNumb: true } : {}),
     ...(down ? { down, isBraced: down === PRONE } : {}),
   })
 
@@ -138,11 +146,28 @@ export const reactToHit = ({ store, agent: i, region, impact, type, radius, step
   store.hitLeft[i] = skeleton.FLINCH_SECONDS
   if (store.balance[i] !== BALANCE.STANDING && store.balance[i] !== BALANCE.STAGGERING) return NOTHING
   const fall = isLeg ? rules.legFall : rules.fall
-  if (shock >= fall) return { kind: 'fall', score: shock / fall }
+  // a leg that feels no pain carries the body until it breaks (the crowd fells it then)
+  if (shock >= fall && !(isLeg && type.hitReaction?.numb)) return { kind: 'fall', score: shock / fall }
+  // without pain nothing short of a fall makes it stagger
   if (shock < rules.stagger) return NOTHING
+  if (type.hitReaction?.numb) return { kind: 'check', score: shock / rules.stagger }
   // the knee of that side gives under it
   if (!isLeg) skeleton.buckleFlinch(flinch, at, side > 0 ? 'L' : 'R', rules.buckle * (type.hitReaction?.flinch ?? 1))
   return { kind: 'stagger', score: shock / rules.stagger }
+}
+
+/** The jerk of agent `i` bumped by another body, `share` 0 to 1, the way its push goes: the trunk is carried off and the head is left behind, turned by `twist` (-1 to 1: the shoulder that was met goes back). It wounds nothing and asks nothing of the balance. */
+export const jerkOfShove = (store: CrowdStore, i: number, share: number, twist = 0): void => {
+  const speed = Math.hypot(store.pushX[i]!, store.pushZ[i]!)
+  if (speed < 1e-6 || share <= 0) return
+  const at = i * skeleton.FLINCH_SIZE
+  skeleton.settleFlinch(store.flinch, at, hitSecondsOf(store, i), store.flinch, at)
+  const c = Math.cos(store.renderYaw[i]!)
+  const s = Math.sin(store.renderYaw[i]!)
+  const [dx, dz] = [store.pushX[i]! / speed, store.pushZ[i]! / speed]
+  const x = c * dx - s * dz
+  skeleton.hitFlinch(store.flinch, at, { region: 1, x, z: s * dx + c * dz, twist, side: x >= 0 ? 1 : -1, share: Math.min(1, share) })
+  store.hitLeft[i] = skeleton.FLINCH_SECONDS
 }
 
 /** The flinch of agent `i` as it is now, for the body that leaves the store (a corpse), or undefined when nothing hit it lately. */

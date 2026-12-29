@@ -118,11 +118,14 @@ describe('the jaw stands over the neck', () => {
       const pose = createPose(skeleton)
       const neckI = skeleton.index.get('neck')!
       const neckFlexion = skeleton.slot[neckI]! + skeleton.defs[neckI]!.axes.findIndex((axis) => axis.name === 'flexion')
+      // the line is that of a mouth that is shut: the skin under the chin goes down with a jaw that opens, and the jaw with it
+      const jaw = skeleton.slot[skeleton.index.get('jaw')!]! + skeleton.defs[skeleton.index.get('jaw')!]!.axes.findIndex((axis) => axis.name === 'opening')
       for (const source of MOVES_HEAD) {
         const compiled = compileSequence(skeleton, source)
         let worst = { depth: 0, piece: '', t: 0 }
         for (let f = 0; f <= Math.ceil(source.duration * RATE); f++) {
           sampleSequence(compiled, f / RATE, pose)
+          pose[jaw] = 0
           poseSkeleton(skeleton, pose, posed)
           mannequin.apply(posed)
           const here = besideTheJaw(mannequin, line, pose[neckFlexion]! > 0 ? ['skin:neck'] : undefined)

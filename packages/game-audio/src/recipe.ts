@@ -278,6 +278,12 @@ export type SampleTier = {
   readonly far?: readonly SampleRef[]
 }
 
+/**
+ * What a sound does to the others while it rings: the buses it names dip by `depth` (0 to 1, the share of their level it takes away at full level; a
+ * quieter play takes less) at once, stay there for `hold` seconds and come back in `release`. A gunshot is heard over a horde because the horde gives way.
+ */
+export type SampleDuck = { readonly buses: readonly BusId[]; readonly depth: number; readonly hold: number; readonly release: number }
+
 export type SampleSound = {
   readonly id: string
   readonly bus: BusId
@@ -320,6 +326,9 @@ export type SampleSound = {
   readonly baseFrequency?: number
   /** A recipe id the engine plays while the files are not loaded yet (or failed): the synthesized sound stays as the fallback. */
   readonly fallback?: string
+  /** Nothing plays while the files load, in place of the recipe: for a sound whose recipe is so unlike the recording that the change is heard. */
+  readonly silentWhileLoading?: boolean
+  readonly ducks?: SampleDuck
   /** Where each file came from: `"freesound:123456 autor CC0"`, or `"sdk"` for files the kit made. */
   readonly sources: readonly string[]
   /** The licence of the files when one is declared (a local pack's entry); the sound panel lists those that are not CC0 / CC-BY. */

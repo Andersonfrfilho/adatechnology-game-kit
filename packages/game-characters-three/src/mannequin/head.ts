@@ -3,6 +3,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import type { THREE_NS, Three } from '../three'
 import type { MannequinKit, V3 } from './kit'
 import { loftGeometry, monotone, ringPoint, smooth } from './loft'
+import { drawMouthInside } from './teeth'
 import type { Ring } from './loft'
 
 /** Where a hair strand roots on the head, in the head joint's frame: the simulated chain of the hair comes later and hangs from these. */
@@ -44,8 +45,12 @@ const POGONION_OF_CHIN = 0.45
 const GNATHION_BEHIND = 0.004
 /** A lip's half depth (front to back) in its vermilion's heights (a drawing ratio: the lip is a roll about as deep as it is high, half of it inside the face). */
 const LIP_DEPTH = 0.64
-/** The lips' width, a share of the mouth's (cheilion to cheilion: the corners are skin, `CORNER_SHARE`); the lower lip is a little narrower (drawing ratios). */
-const LIP_WIDTH = { upper: 0.8, lower: 0.7 } as const
+/** The lips' width, a share of the mouth's (cheilion to cheilion): they thin out to nothing at its corners; the lower lip is a little narrower (drawing ratios). */
+const LIP_WIDTH = { upper: 0.96, lower: 0.92 } as const
+/** How a lip thins out to its corner (`full`: how far out it keeps its height; `ends`: how sharp the corner is) and the dip of the upper one's bow, a share of its height, and its half breadth (drawing ratios). */
+const LIP_SHAPE = { full: 1.9, ends: 1.1, bow: 0.2, bowHalf: 0.14 } as const
+/** The lip's mesh: `inside` how deep it goes into the mouth, in its own depths; `corner`: the last column stops this near the corner. */
+const LIP_MESH = { columns: 23, rows: 8, inside: 0.5, corner: 0.985, clear: 0.0025 } as const
 const FACE_SQUARENESS = 0.72
 /** The share of the hinge-to-mouth drop below the jaw line over which the cheek's skin goes from staying with the skull to following the jaw (a drawing ratio). */
 const CHEEK_STRETCH = 0.75
@@ -68,6 +73,8 @@ const LIP_WHOLE = 0.5
 const CORNER_SHARE = 0.75
 /** How far round the corners of the mouth the skin is pulled with them, in the mouth's half widths. */
 const CORNER_REACH = 3
+/** How far in from its corner the upper lip goes down with it, in mouth half widths. */
+const CORNER_IN = 0.9
 /**
  * The fairing of the face's sides (`fairSides`): it starts at this share of the row's half breadth (the nose's wings and the lips' corners are inside it) and is whole `FAIR_OVER`
  * further out; `FAIR_PASSES` pairs of Taubin's steps, λ and μ his values for a low-pass filter that keeps the surface's size (k_PB 0.1). Drawing choices.
@@ -82,6 +89,10 @@ const TAUBIN = { lambda: 0.5, mu: -0.53 } as const
 const CAVITY_HIGH = 0.2
 /** The cavity reaches this share of the mouth's half width to each side, past the corners (they part too, `CORNER_SHARE`). */
 const CAVITY_WIDE = 1.3
+/** Behind the lips the cavity's front is drawn in this far, in the mouth's half widths, inside this share of that width and of its own half height: the teeth stand in it. */
+const CAVITY_OPEN = 1.1
+/** Never as deep as the neck's skin, which goes up inside the head some 30 mm behind the lips. */
+const CAVITY_IN = 0.6
 /** The cavity's back stands this share of the hinge-to-mouth depth behind the hinge's plane. */
 const CAVITY_BACK = 0.25
 /** The mouth's cavity stands this far inside the face's surface: CLAUDE.md §13 (two surfaces nearer than 2 mm fight in the depth buffer). */
@@ -440,8 +451,8 @@ export const createFace = (input: FaceInput) => {
     if (u <= mouthHalf) return 1 - (1 - CORNER_SHARE) * smooth((u - LIP_WHOLE * mouthHalf) / ((1 - LIP_WHOLE) * mouthHalf))
     return CORNER_SHARE * (1 - smooth((u - mouthHalf) / (CORNER_REACH * mouthHalf)))
   }
-  /** Above the lips' parting: only round the corners, the share of the corner fading out up and out over `CORNER_REACH` mouth half widths, in to the middle over one (the upper lip's middle stays with the skull). */
-  const aroundCorner = (x: number, y: number): number => CORNER_SHARE * (1 - smooth(Math.hypot(Math.abs(x) >= mouthHalf ? (Math.abs(x) - mouthHalf) / (CORNER_REACH * mouthHalf) : (mouthHalf - Math.abs(x)) / mouthHalf, (y - yMouth) / (CORNER_REACH * mouthHalf))))
+  /** Above the lips' parting: only round the corners, the share of the corner fading out up and out over `CORNER_REACH` mouth half widths, in to the middle over `CORNER_IN` (the upper lip's middle stays with the skull: the mouth opens round, not as a tent). */
+  const aroundCorner = (x: number, y: number): number => CORNER_SHARE * (1 - smooth(Math.hypot(Math.abs(x) >= mouthHalf ? (Math.abs(x) - mouthHalf) / (CORNER_REACH * mouthHalf) : (mouthHalf - Math.abs(x)) / (CORNER_IN * mouthHalf), (y - yMouth) / (CORNER_REACH * mouthHalf))))
   /**
    * How much a point of the skin follows the jaw, 0 (stays with the skull) to 1 (moves with the jaw whole), from its place in the head's frame at rest. One surface carries the
    * whole head, the jaw's skin included; only the lips part (the mouth's slit, `surface`). Below the mouth the part that follows whole fans out from the corners of the mouth
@@ -529,6 +540,7 @@ export const createFace = (input: FaceInput) => {
     skin.userData.follow = skin.geometry.userData.follow
     skin.userData.landmarks = landmarks
     drawCavity(THREE, kit, node, skin.geometry.userData.slit)
+    drawMouthInside(THREE, kit, node, { y: yMouth, half: mouthHalf, front: frontAt(yMouth, 0), high: CAVITY_HIGH * drop })
     const lids: THREE_NS.Group[] = []
     for (const side of eyeSides) {
       const browY = eye.y + 1.9 * R
@@ -548,19 +560,47 @@ export const createFace = (input: FaceInput) => {
       const sign = side.x >= 0 ? 1 : -1
       kit.ellipsoid(node, [sign * (halfBreadth(0) + 0.2 * earSemi[0]), 0, -0.07 * height], earSemi, 'body', 'ear')
     }
-    // the lips: each a roll of its vermilion's height (K16S), its front at the profile's labrale, half inside the face
-    weigh(THREE, kit.ellipsoid(node, [0, yLs, zLs - lips.upper], [LIP_WIDTH.upper * mouthHalf, F.upperVermilion / 2, lips.upper], 'lid', 'lip-upper'), (q) => follow(q.x, yMouth, mouthZ))
-    // each lip goes as the skin's edge it lies on, at its own place across the mouth (its weight from x alone)
-    // the lower lip is on the head's surface too, and parts from the upper one as the skin under it does (`follow`): it never leaves the chin's skin
-    weigh(THREE, kit.ellipsoid(node, [0, yLi, zLi - lips.lower], [LIP_WIDTH.lower * mouthHalf, F.lowerVermilion / 2, lips.lower], 'lid', 'lip-lower'), (q) => follow(q.x, yMouth - 1e-5, mouthZ))
+    // the lips: each of its vermilion's height (K16S), its front at the profile's labrale. They meet along one line from corner to corner, thin out to nothing there and go round the face with its
+    // skin; the upper one has its bow. Each goes as the skin's edge it lies on, at its own place across the mouth (its weight from x alone), and parts from the other as the skin under it does.
+    const drawLip = (name: 'upper' | 'lower', y: number, z: number, height: number): void => {
+      const up = name === 'upper' ? 1 : -1, depth = lips[name], wide = LIP_WIDTH[name] * mouthHalf
+      const { columns, rows } = LIP_MESH, points: number[] = [], index: number[] = []
+      // from inside the mouth (the first row), over the line they meet on (0), to the vermilion's border (1)
+      for (let row = 0; row < rows; row++) {
+        const share = Math.max(0, row - 1) / (rows - 2), out = row === 0 ? -LIP_MESH.inside : Math.sqrt(1 - (2 * share - 1) ** 2)
+        for (let k = 0; k < columns; k++) {
+          const u = LIP_MESH.corner * Math.sin(((k / (columns - 1)) * 2 - 1) * (Math.PI / 2)), x = u * wide
+          const tapers = (1 - Math.abs(u) ** LIP_SHAPE.full) ** LIP_SHAPE.ends
+          const bow = up > 0 ? 1 - LIP_SHAPE.bow * Math.exp(-((u / LIP_SHAPE.bowHalf) ** 2)) : 1
+          const rise = up * share * height * tapers * bow
+          // inside the mouth it goes behind the cavity's wall, which runs straight back from the line they meet on, and off it
+          const off = row === 0 ? up * LIP_MESH.clear * tapers : 0
+          // on the skin at its border, wherever that lies there
+          points.push(x, rise + off, frontAt(yMouth + rise, x) - frontAt(y, 0) + out * depth * tapers)
+        }
+      }
+      for (let row = 0; row + 1 < rows; row++) for (let k = 0; k + 1 < columns; k++) {
+        const a = row * columns + k, b = a + columns
+        if (up > 0) index.push(a, a + 1, b, a + 1, b + 1, b)
+        else index.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+      const geometry = new THREE.BufferGeometry()
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+      geometry.setIndex(index)
+      geometry.computeVertexNormals()
+      const mesh = kit.mesh(node, geometry, 'lip', [0, yMouth, z - depth], `lip-${name}`)
+      weigh(THREE, mesh, (q) => follow(q.x, name === 'upper' ? yMouth : yMouth - 1e-5, mouthZ))
+    }
+    drawLip('upper', yLs, zLs, F.upperVermilion)
+    drawLip('lower', yLi, zLi, F.lowerVermilion)
     return lids
   }
   /** Each vertex's share of the jaw's motion (`userData.follow`) from its place in the head's frame at rest (the mesh hangs from the head node). */
-  const weigh = (THREE: Three, mesh: THREE_NS.Mesh, share: (q: THREE_NS.Vector3) => number): THREE_NS.Mesh => {
+  const weigh = (THREE: Three, mesh: THREE_NS.Mesh, share: (q: THREE_NS.Vector3, v: number) => number): THREE_NS.Mesh => {
     mesh.updateMatrix()
     const position = mesh.geometry.getAttribute('position')
     const q = new THREE.Vector3()
-    mesh.userData.follow = Float32Array.from({ length: position.count }, (_, v) => share(q.fromBufferAttribute(position, v).applyMatrix4(mesh.matrix)))
+    mesh.userData.follow = Float32Array.from({ length: position.count }, (_, v) => share(q.fromBufferAttribute(position, v).applyMatrix4(mesh.matrix), v))
     return mesh
   }
   /**
@@ -601,6 +641,15 @@ export const createFace = (input: FaceInput) => {
       const reach = z > 0 ? reachIn(y, x, z, (2 * semiL) / z) : 0
       position.setXYZ(v, x, y, hinge[2] + (z > 0 ? reach * z : CAVITY_BACK * depth * z))
     }
+    // behind the lips its front is drawn in, past the teeth: the dark they stand before. It goes with the jaw as it did where it stood (`stood`): drawn in, it would stay
+    // behind and stand up before the lower teeth
+    const stood = Array.from({ length: position.count }, (_, v) => position.getZ(v))
+    for (let v = 0; v < position.count; v++) {
+      const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)]
+      if (z < hinge[2] + depth / 3) continue
+      const rim = Math.max(Math.abs(x) / (CAVITY_OPEN * mouthHalf), Math.abs(y - yMouth) / (CAVITY_OPEN * high))
+      if (rim < 1) position.setZ(v, Math.max(hinge[2], z - CAVITY_IN * mouthHalf * smooth((1 - rim) * 6)))
+    }
     const points = Array.from(position.array as ArrayLike<number>)
     const index = Array.from(sphere.getIndex()!.array as ArrayLike<number>)
     sphere.dispose()
@@ -629,7 +678,7 @@ export const createFace = (input: FaceInput) => {
     const cavity = kit.mesh(node, geometry, 'dark', [0, 0, 0], 'mouth')
     // its lower half goes as the lower lip's edge, its upper half as the upper's, at the same place across the mouth (it spans the parted lips everywhere); its back
     // stays (the jaw turning about the hinge folded the back of the cavity over)
-    weigh(THREE, cavity, (q) => smooth((q.z - hinge[2] + CAVITY_BACK * depth) / depth) * (q.y < yMouth - 1e-6 ? lowerLip(q.x) : aroundCorner(q.x, yMouth)))
+    weigh(THREE, cavity, (q, v) => smooth(((stood[v] ?? q.z) - hinge[2] + CAVITY_BACK * depth) / depth) * (q.y < yMouth - 1e-6 ? lowerLip(q.x) : aroundCorner(q.x, yMouth)))
     ;(cavity.userData.follow as Float32Array).set(mouthSides, first)
     return cavity
   }

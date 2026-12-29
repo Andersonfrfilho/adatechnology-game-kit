@@ -9,6 +9,10 @@ export const TARGET_FALLS = ['knockout', 'sweep'] as const
 export const targetFallClips = (): readonly string[] => fallRiseClipIdsOf(TARGET_FALLS, 'right')
 
 type Packed = { readonly $array: string; readonly values: readonly number[] }
+/** Solved answers by their key as text (`readRangeFalls` reads it back). */
+export const packSolved = (solved: Readonly<Record<string, unknown>>): string =>
+  JSON.stringify(solved, (_key, value: unknown) => (ArrayBuffer.isView(value) ? { $array: value.constructor.name, values: [...(value as Float64Array)] } satisfies Packed : value))
+
 const ARRAYS = { Float64Array, Float32Array, Int32Array, Int16Array, Int8Array, Uint32Array, Uint16Array, Uint8Array } as const
 
 /**
@@ -20,7 +24,7 @@ export const solveRangeFalls = (sex: 'male' | 'female'): string => {
   const animationOf = animationsFor(skeleton)
   const solved: Record<string, unknown> = {}
   for (const clip of new Set([...GROUND_AHEAD, ...targetFallClips(), ...armedGroundClips('R'), ...armedGroundClips('L')])) solved[solveKeyOf(pure.groundKeysKind, { measures: skeleton.measures, clip })] = { clip, keys: (animationOf(clip) as pure.ground.GroundAnimation).keys }
-  return JSON.stringify(solved, (_key, value: unknown) => (ArrayBuffer.isView(value) ? { $array: value.constructor.name, values: [...(value as Float64Array)] } satisfies Packed : value))
+  return packSolved(solved)
 }
 
 /** The legs of the clips a body of the range walks and crouches with, solved ahead (`MannequinRangeOptions.clips`): a quarter of a second for each of the sideways ones. */

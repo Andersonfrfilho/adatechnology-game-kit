@@ -74,7 +74,8 @@ const isWholeHouse = params.get('area') === 'house_complete'
 const isConnections = params.get('area') === 'house_connections'
 const isHouseTables = params.get('area') === 'house_tables' || isWholeHouse
 // the mannequin area (characters) shows bodies against a height scale: the room's own scenery (the wall, the tables, the shelf, the tub) would be in every print, and `clear` keeps it on purpose
-const isMannequin = params.get('area') === 'mannequin_area'
+// `?scenery=none` is the same bare floor, for a page that lays its own set
+const isMannequin = params.get('area') === 'mannequin_area' || params.get('scenery') === 'none'
 const arena = Number(params.get('arena')) || (isFloorplan || isWholeHouse || isConnections ? 40 : isHouseTables ? 24 : 0)
 const quality = /** @type {import('@adatechnology/game-test-room').TestRoomOptions['quality']} */ (['low', 'medium', 'high'].includes(/** @type {string} */ (params.get('quality'))) ? params.get('quality') : 'medium')
 const items = params.get('items')
@@ -127,6 +128,8 @@ const room = explainingBootErrors(locale, () => createTestRoom({
   ...(params.get('pushForce') ? { push: { forceN: Number(params.get('pushForce')) } } : {}),
   // ?lights=8,2: point and spot slots of the room's light budget
   ...(params.get('lights') ? { lightSizes: { point: Number(/** @type {string} */ (params.get('lights')).split(',')[0]), spot: Number(/** @type {string} */ (params.get('lights')).split(',')[1]) } } : {}),
+    // the hotbar, by arsenal id (`?tools=hand,beretta_92fs`), for a page that offers only some of the weapons
+    ...(params.get('tools') ? { loadout: String(params.get('tools')).split(',') } : {}),
   ...(params.get('framesInFlight') ? { framesInFlight: Number(params.get('framesInFlight')) } : {}),
   // ?blastDebris=1: the blast debris policy of the owner's D4 (wake queue by step cost); off by default
   // ?tilesUnderParts=1: the engine's ground under each part of a loose piece, not under the box of the whole piece (T3.8v); off by default
