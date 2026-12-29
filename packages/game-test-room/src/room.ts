@@ -27,6 +27,7 @@ import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { KICK_MASS, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
+import { createBodyPlace } from './body-place'
 import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong, type WaterEntry } from './water-entry'
 import { setDownRotation } from './set-down'
@@ -135,7 +136,7 @@ import { ammoText, numberFormat } from './hud-format'
 import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
-import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED, MARK_EVENTS } from './room-constants'
+import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MARK_EVENTS } from './room-constants'
 import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, RoomPlayerKnock, RoomPlayerShove, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
@@ -629,7 +630,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // the first person only: seen from the shoulder, a body on the floor keeps the player's own look
     fallingOf: () => !thirdActive() && avatar?.falling?.() === true,
     atEyesOf: () => !thirdActive(),
-    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
+    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), onDrawn: () => bodyPlace.draw(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
       const at = player.position
@@ -1581,7 +1582,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     else action('player_stunned', t('act.player_stunned', values), { data })
   }
   const avatarState: RoomAvatarState = { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 }
-  let feetPrev: [number, number] | null = null
   /** `armed` forced by a module (the bench); null follows the tool in hand. */
   let armedForced: boolean | null = null
   let camDistance = Infinity
@@ -1659,7 +1659,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar?.root.removeFromParent()
     avatar = next
     player.setPitchRange(next?.pitchRange?.() ?? null)
-    feetPrev = null
+    bodyPlace.forget()
     wornOutfit.redress()
     if (!avatar) syncAvatarVisible()
     if (avatar) {
@@ -1763,19 +1763,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     blackout = wanted > blackout ? Math.min(wanted, blackout + rate * dt) : Math.max(wanted, blackout - rate * dt)
     ui?.blackout(blackout)
   }
+  const bodyPlace = createBodyPlace({ player, avatar: () => avatar, isClimbing: () => Boolean(climbing.step), isHeld: () => Boolean(climbing.step || seating.seat || push.isBent) })
   const stepAvatar = (dt: number): void => {
     stepKnockout(dt)
     if (!avatar) return
-    const x = player.drawnX
-    const z = player.drawnZ
-    if (dt > 0 && feetPrev) {
-      // a jump of position faster than the player can run is a teleport (`look`, an area opening), not a stride
-      const raw = Math.hypot(x - feetPrev[0], z - feetPrev[1]) / dt
-      avatarState.speed = raw > MAX_STRIDE_SPEED ? 0 : avatarState.speed + (raw - avatarState.speed) * (1 - Math.exp(-dt * 15))
-      if (avatarState.speed < 0.02) avatarState.speed = 0
-    }
-    feetPrev = [x, z]
-    avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
+    avatarState.speed = bodyPlace.speed(dt, crouchForced || player.crouching)
+    avatarState.tight = bodyPlace.isTight; avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
     avatarState.airborne = !player.grounded && !player.flying && !climbing.step
     avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise; avatarState.pitchPaced = handWork.nodding
     avatarState.down = downForced || Boolean(player.knocked?.down || (player.knocked?.lying ?? 0) > 0.5)
@@ -1797,12 +1790,13 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     Object.assign(avatarState, climbing.avatarPose())
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
-    else avatar.root.position.set(x, player.drawnFeet, z)
+    else avatar.root.position.set(player.drawnX, player.drawnFeet, player.drawnZ)
     avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw((cameraMode === 'third' ? bodyHeading?.()?.yaw : undefined) ?? player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
+    bodyPlace.settle()
     placeEye(true, dt)
     avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0

@@ -1,5 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
-import type { EffectSink, ModuleHost, Vec3 } from '@adatechnology/game-contracts'
+import type { EffectSink, ModuleHost, MuzzlePose, Vec3 } from '@adatechnology/game-contracts'
 
 import { createCarrySockets, gearBlock, gearStretches, offChest } from '../mannequin/carry-slots'
 import type { CarrySlot } from '../mannequin/carry-slots'
@@ -66,6 +66,9 @@ export type GunnerGun = {
     /** What is on it, as the rule has it, and the hands putting a piece on, taking it off or turning it on. */
     fitted(parts: readonly GunPart[]): void
     accessory(work: AccessoryWork): boolean
+    /** Where its support hand has it, in its frame, and that hand coming from there to the grip of the same gun made again. Absent: it is there at once. */
+    readonly supportNow?: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion } | null
+    takesOver?(from: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }): void
     /** Puts its levers at once where the rule has them. */
     lay(state: { readonly safe: boolean; readonly burst: boolean }): void
     /** How far it is from the aim in a guard, 0..1. */
@@ -113,6 +116,8 @@ export type GunnerGun = {
     readonly single: number
     /** The front end of its barrel, in its model's frame. */
     readonly muzzle: { readonly x: number; readonly y: number }
+    /** Where a round leaves as the gun is drawn now, and the way it goes (world, unit); null: none does. */
+    mouth?(): Pick<MuzzlePose, 'position' | 'direction'> | null
     /** Where someone else pulls it from where the hands have it: metres of the body's space, and a turn about the grip. Null: nobody does. */
     strain: Strain | null
     /** The hands let it go: it is not drawn any more, nor in its holster. `atOnce`: they had. */
@@ -135,7 +140,7 @@ export type Strain = { readonly by: THREE_NS.Vector3; readonly turn: THREE_NS.Qu
 export type GunPart = { readonly id: string; readonly mount: string; readonly on?: boolean; readonly integral?: boolean }
 export type AccessoryWork = { readonly action: 'fit' | 'remove' | 'press'; readonly id: string; readonly mount: string; readonly on?: boolean; readonly seconds?: number }
 export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
-  create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; /** The stock on a gun made with more than one, by its accessory's id. */ readonly stock?: string; readonly sights?: 'fiber'; readonly empty?: boolean; readonly counted?: boolean; /** The thigh's holster hangs lower, under one on the hip. */ readonly low?: boolean }): TGun | null
+  create(request: { readonly THREE: Three; readonly weapon: string; readonly side: 'R' | 'L'; readonly hands: 1 | 2; readonly holster: HolsterChoice; readonly pouch: PouchChoice; readonly supportGrip?: SupportGripChoice; readonly finish?: string; /** The stock on a gun made with more than one, by its accessory's id. */ readonly stock?: string; /** What is in the place of its own forend. */ readonly forend?: GunPart; readonly sights?: 'fiber'; readonly empty?: boolean; readonly counted?: boolean; /** The thigh's holster hangs lower, under one on the hip. */ readonly low?: boolean }): TGun | null
   /** What is heard and seen of a gun that someone else fires, from this far. Absent: nothing. */
   report?(weapon: string, distance: number, seen?: { readonly origin: Vec3; readonly direction: Vec3; readonly effects: EffectSink | undefined }): void
   /** What the bodies round a gun sound like. Absent: nothing is heard. */
@@ -144,6 +149,8 @@ export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
   finishesOf(weapon: string): readonly string[]
   /** The hand holds the gun another way with this stock than with the one before it (absent: its own): it has to be made again. Absent: it never does. */
   regrips?(weapon: string, stock: string, before: string | undefined): boolean
+  /** The part among those on a gun that is in the place of its own forend: the support hand holds it another way, and the gun has to be made again. Absent: none ever is. */
+  forendOf?(parts: readonly GunPart[]): GunPart | undefined
   /** The handguns that can be carried too, by name. */
   handguns?(): readonly { readonly id: string; readonly name: string; /** It goes on the ankle too. */ readonly ankle?: boolean }[]
   aim(): number
@@ -656,14 +663,16 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   }
   /** The stock last seen on each gun that has more than one. */
   const stocks = new Map<string, string>()
-  const requestOf = (slot: CarriedSlot, of: NonNullable<Loadout[CarriedSlot]>, place: NonNullable<CarryPlan['places'][CarriedSlot]>): GunRequest => ({ THREE, weapon: of.weapon, side: slots[slot].side, hands: 2, holster: place.holster, ...(place.low ? { low: true } : {}), pouch: place.pouch, supportGrip: settings.supportGrip, ...(settings.sights === 'fiber' ? { sights: 'fiber' as const } : {}), ...(settings.finishes[of.weapon] ? { finish: settings.finishes[of.weapon]! } : {}), ...(stocks.has(of.weapon) ? { stock: stocks.get(of.weapon)! } : {}), ...(settings.counted ? { counted: true } : {}), empty: of.empty ?? false })
+  /** What was last seen in the place of the forend of each gun. */
+  const forends = new Map<string, GunPart>()
+  const requestOf = (slot: CarriedSlot, of: NonNullable<Loadout[CarriedSlot]>, place: NonNullable<CarryPlan['places'][CarriedSlot]>): GunRequest => ({ THREE, weapon: of.weapon, side: slots[slot].side, hands: 2, holster: place.holster, ...(place.low ? { low: true } : {}), pouch: place.pouch, supportGrip: settings.supportGrip, ...(settings.sights === 'fiber' ? { sights: 'fiber' as const } : {}), ...(settings.finishes[of.weapon] ? { finish: settings.finishes[of.weapon]! } : {}), ...(stocks.has(of.weapon) ? { stock: stocks.get(of.weapon)! } : {}), ...(forends.has(of.weapon) ? { forend: forends.get(of.weapon)! } : {}), ...(settings.counted ? { counted: true } : {}), empty: of.empty ?? false })
   /** Makes every gun again, each with its gear, and lays them on the body. */
   const dress = (loadout: Loadout): boolean => {
     avatar.setHeld(null)
     guns.show(null, false)
     guns.show(null, true)
     /** A hand that has the same gun out before and after keeps its arm where it is. */
-    const held = new Map(all.map((hand) => [hand, isOut(hand) && !isMoving(hand) && !hand.reaching ? { weapon: hand.weapon, hold: hand.rig?.hold ?? null } : null]))
+    const held = new Map(all.map((hand) => [hand, isOut(hand) && !isMoving(hand) && !hand.reaching ? { weapon: hand.weapon, hold: hand.rig?.hold ?? null, support: hand.gun?.tool.supportNow ?? null, supportHold: hand.rig?.supportHold ?? null } : null]))
     const wasHung = startsHung || shield?.made.tool.hung === true
     startsHung = false
     for (const hand of all) put(hand)
@@ -721,7 +730,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (!hand.gun) continue
       const before = hand.armed ? held.get(hand) : null, { tool } = hand.gun
       const outward = easedOutward(offWorn.outward, () => tool.elapsed)
-      hand.rig = createHeldRig(skeleton, mannequin, hand.gun.tool, { sockets, gear, outward: (side, posed, isHanging) => outward(side, posed, isHanging && isIdle()), isResting: () => isIdle() && !lying, isPlated: vest !== null, bulk, hold: before?.weapon === hand.weapon ? before.hold : null, aside: slot === 'main' && hand.gun.tool.slung ? { [hand.side]: ASIDE } : {} })
+      hand.rig = createHeldRig(skeleton, mannequin, hand.gun.tool, { sockets, gear, outward: (side, posed, isHanging) => outward(side, posed, isHanging && isIdle()), isResting: () => isIdle() && !lying, isPlated: vest !== null, bulk, hold: before?.weapon === hand.weapon ? before.hold : null, supportHold: before?.weapon === hand.weapon && before.support ? before.supportHold : null, aside: slot === 'main' && hand.gun.tool.slung ? { [hand.side]: ASIDE } : {} })
+      if (before?.weapon === hand.weapon && before.support) tool.takesOver?.(before.support)
     }
     guns.show(main.gun, false)
     guns.show(second.gun, true)
@@ -1205,9 +1215,13 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       if (before === parts || !hand.gun) return
       hand.parts = parts
       const stock = parts.find(({ mount }) => mount === 'stock')?.id
-      if (stock && stock !== stocks.get(hand.weapon)) {
-        const isHeldAnew = guns.regrips?.(hand.weapon, stock, stocks.get(hand.weapon)) ?? false
-        stocks.set(hand.weapon, stock)
+      const forend = guns.forendOf?.(parts)
+      const hasStock = stock !== undefined && stock !== stocks.get(hand.weapon), hasForend = forend?.id !== forends.get(hand.weapon)?.id
+      if (hasStock || hasForend) {
+        const isHeldAnew = hasForend || (hasStock && (guns.regrips?.(hand.weapon, stock, stocks.get(hand.weapon)) ?? false))
+        if (hasStock) stocks.set(hand.weapon, stock)
+        if (forend) forends.set(hand.weapon, forend)
+        else forends.delete(hand.weapon)
         if (isHeldAnew) {
           const carried = Object.fromEntries(CARRIED.flatMap((slot) => (slots[slot].gun ? [[slot, { weapon: slots[slot].weapon, empty: slots[slot].emptied, inHand: slots[slot].armed }]] : [])))
           dress(carried as Loadout)

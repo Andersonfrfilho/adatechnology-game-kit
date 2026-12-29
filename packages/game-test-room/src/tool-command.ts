@@ -1,10 +1,10 @@
 import type { ToolCommand, ToolCommandResult, ToolHand } from '@adatechnology/game-contracts'
 import type { MountKind, WeaponState } from '@adatechnology/game-weapons'
 
-/** The tool of each hand, for what is asked of one of them. */
+/** The tools by the hand that holds them, for the requests that name one. */
 export interface ToolHands {
   stateOf(hand: ToolHand): WeaponState | null
-  /** The hand lets go of its tool; false: no reload was under way in it. */
+  /** The hand lets go of its tool; false: it had nothing under way. */
   letGo(hand: ToolHand): boolean
 }
 
@@ -25,8 +25,7 @@ export const runToolCommand = (tool: WeaponState, request: ToolCommand, hands: T
     case 'stance': {
       const state = hands.stateOf(request.hand ?? 'R')
       if (!state) return { ok: false, reason: 'no_tool' }
-      const { unsteadyDeg, aiming, supported, oneHanded } = request
-      state.setStance({ ...(unsteadyDeg === undefined ? {} : { unsteadyDeg }), ...(aiming === undefined ? {} : { aiming }), ...(supported === undefined ? {} : { supported }), ...(oneHanded === undefined ? {} : { oneHanded }) })
+      state.setStance({ ...(request.unsteadyDeg === undefined ? {} : { unsteadyDeg: request.unsteadyDeg }), ...(request.aiming === undefined ? {} : { aiming: request.aiming }), ...(request.supported === undefined ? {} : { supported: request.supported }), ...(request.oneHanded === undefined ? {} : { oneHanded: request.oneHanded }) })
       return { ok: true }
     }
     case 'let_go':

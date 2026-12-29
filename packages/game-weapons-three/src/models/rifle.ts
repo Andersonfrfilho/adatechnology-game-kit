@@ -2,7 +2,7 @@ import type { ModelKit } from './kit'
 import { buildBarrel, swappableBarrel } from './rifle-barrel'
 import { captured } from './capture'
 import { rail } from './details'
-import { TUBE_DROP, TUBE_RADIUS, buildFittings, forendOf } from './rifle-fittings'
+import { CLAMP_AHEAD, SLING_AHEAD, TUBE_DROP, TUBE_RADIUS, buildFittings, forendOf } from './rifle-fittings'
 import { buildForend, buildFrontSight, handguardLengthOf } from './rifle-forend'
 import { buildG36Lower, buildG36Receiver, buildG36Top, fillG36Magazine } from './rifle-g36'
 import { buildGrip, buildMagazine } from './rifle-controls'
@@ -71,9 +71,6 @@ function buildReceiver(context: RifleContext): void {
   if (o.rail && !o.g36) rail(kit, group, x0 - 0.005, RL + (o.hg === 'rail' ? 0.005 : 0.07), hR / 2 + (o.ar ? 0 : 0.003), 0, wR * 0.68)
 }
 
-/** How far ahead of a pump's forend (or back from a tube's cap) the front sling swivel is, metres. */
-const SLING_AHEAD = 0.02
-
 /** A forend light: how far behind the front of the forend its middle is, and how far over the forend's underside its place is (its body hangs 4 mm under its place: sunk 2 mm in the ribs), metres. On a short forend it goes farther ahead, at least `ofRear` from the rear edge the hand holds by: its switch is at the thumb. */
 const FOREND_LIGHT = { back: 0.047, ofRear: 0.123, seat: 0.006 } as const
 
@@ -90,7 +87,7 @@ function tubePlaces(context: RifleContext): ModelParts['places'] {
   return {
     ...(o.stock === 'fixed' || o.stock === 'wood' || pumpStockOf(o) ? { sling: { position: [slingX, tubeY - TUBE_RADIUS - 0.006, 0] as [number, number, number], secondary: rearSwivel(context) } } : {}),
     ...(o.rail ? {} : { rail_top: { position: [(x0 + x1) / 2 + 0.03, hR / 2 + RAIL_PROUD, 0] } }),
-    rail_right: { position: [o.pump ? front + 0.005 : front, tubeY, TUBE_RADIUS + 0.006], clamp: { radius: TUBE_RADIUS + 0.0018 } },
+    rail_right: { position: [o.pump ? front + CLAMP_AHEAD : front, tubeY, TUBE_RADIUS + 0.006], clamp: { radius: TUBE_RADIUS + 0.0018 } },
     ...(o.pump ? { rail_bottom: { position: [front - Math.min(FOREND_LIGHT.back, forend.length - FOREND_LIGHT.ofRear), by - forend.ribsDrop + FOREND_LIGHT.seat, 0], on: 'pump' as const } } : {}),
   }
 }

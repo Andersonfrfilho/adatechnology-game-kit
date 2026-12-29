@@ -4,6 +4,7 @@ import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
 import type { FeedSource } from './feed-source'
+import { handleHold } from './forend-handle'
 
 /**
  * How the hands take a tool, in metres of the model. Constants of the grip (the thickness of a palm against the thing it holds), not of any weapon: the models say where their grip is.
@@ -63,6 +64,8 @@ export interface Hold {
   /** Where the hand on `right` closes while the tool is carried at rest, when that is farther up the haft (`WeaponGrips.rest`): the carry blends the hand there (`restedHold`). */
   rightRest?: HandAnchor | null
   left: HandAnchor | null
+  /** What the hand on `left` closes on, where the model says it (a handle under a forend): how far along the fingers and out of the palm its axis is, and half its thickness, metres. */
+  leftHaft?: { readonly along: number; readonly depth: number; readonly half: number }
   leftMagazine: HandAnchor | null
   scale: number
   grip: number
@@ -252,6 +255,20 @@ const gripFrame = (THREE: Three, up: THREE_NS.Vector3, side: 1 | -1): THREE_NS.Q
 /** The palm under a forend (palm up, back of the hand down), the fingers going to the right and closing up its right side, the thumb forward along its left. `tilt` raises the fingers, so the wrist is below and to the left: the forearm comes from under the gun. */
 const forendFrame = (THREE: Three, tilt = 0): THREE_NS.Quaternion => handFrame(THREE, V(THREE, 0, Math.sin(tilt), Math.cos(tilt)), V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)))
 
+/** How far behind the rear of the forend the middle of a hand under the receiver is, metres: a palm's half width clear of the forend. */
+const BEHIND_FOREND = 0.05
+/** How far round it, toward the other side, radians: where the wrist gets to its turn in a blow with the butt. */
+const UNDER_ROLL = -0.5
+
+/** The left hand under the receiver of a pump gun, behind its forend, the fingers slanted toward the muzzle by `slant` (radians); in the frame of `part`, which stands as the model's root. */
+export const receiverHold = (THREE: Three, model: WeaponModel, slant: number, part: THREE_NS.Object3D): HandAnchor | null => {
+  const { forend, frames } = model.parts
+  if (!forend || !frames) return null
+  const { x } = model.root.worldToLocal(model.inner.localToWorld(V(THREE, forend.rear, 0, 0)))
+  const rolled = new THREE.Quaternion().setFromAxisAngle(V(THREE, 1, 0, 0), UNDER_ROLL)
+  return { part, offset: V(THREE, x - BEHIND_FOREND, -frames.receiverHeight / 2 - HAND_HOLD.palm, 0).applyQuaternion(rolled), quaternion: rolled.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(THREE, 0, 1, 0), slant)).multiply(forendFrame(THREE)) }
+}
+
 /** How far each side of a drawn grip stands off the gun's middle plane (m, in the frame of `root`): never less than the usual grip's half width. */
 function gripHalfWidthOf(THREE: Three, root: THREE_NS.Object3D, grip: THREE_NS.Object3D): { right: number; left: number } {
   const toRoot = root.matrixWorld.clone().invert()
@@ -298,6 +315,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
   }
 
   let left: HandAnchor | null = null
+  let leftHaft: Hold['leftHaft']
   let leftMagazine: HandAnchor | null = null
   let slideLeft: Hold['slideLeft'] = null
   if (handgun) {
@@ -307,6 +325,11 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     const foreUp = V(THREE, 0, 1, 0).applyQuaternion(parts.foreGrip.quaternion)
     const foreAt = toRoot(parts.foreGrip.position.x, parts.foreGrip.position.y, parts.foreGrip.position.z)
     left = { part: root, offset: foreAt.addScaledVector(foreUp, HAND_HOLD.gripUp).add(V(THREE, 0, 0, -side)), quaternion: gripFrame(THREE, foreUp, -1) }
+  } else if (parts.forendGrip) {
+    // the handle under a forend: the hand closes round it, and moves with the forend it hangs from
+    const handle = handleHold(THREE, parts.forendGrip, gripFrame(THREE, V(THREE, 0, 1, 0), -1), fistRound)
+    left = handle.anchor
+    leftHaft = handle.haft
   } else if (parts.pump) {
     const box = new THREE.Box3().setFromObject(parts.pump)
     const center = box.getCenter(new THREE.Vector3())
@@ -337,8 +360,9 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     // the hands at the tool's scale: a tool drawn smaller than the hands looks like a toy in them
     scale: holderScale,
     grip: HAND_HOLD.closed,
-    gripLeft: HAND_HOLD.forend,
+    gripLeft: parts.forendGrip ? HAND_HOLD.closed : HAND_HOLD.forend,
     slideLeft,
+    ...(leftHaft ? { leftHaft } : {}),
   }
 }
 

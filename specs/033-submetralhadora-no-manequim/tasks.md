@@ -43,9 +43,16 @@ O gerador `tools/weapons-catalog` está defasado desde a 032: mudar `decisions.j
 - Juntar `feat/fuzis-metralhadoras` (traz `MountDef.capacities` e `automaticGunOf`) quando o desenho terminar, e preencher `capacities` das submetralhadoras.
 - Decisão do dono (2026-12-28): terminar a MP5A3 primeiro; depois das atuais entram PM12, INA M953, Sten Mk II, M3 e Sterling L2A3.
 - 2026-12-28, troca de carregador (`fx/magazine-gun-actions.ts`): feita em 3ª pessoa para MP5A3, SD3 e K, destro e canhoto; vazia, a alavanca vai ao entalhe e solta com o tapa. Entra sozinha toda arma com contrato
-  (`magazineGunOf`), carregador e alavanca como peças (`worksByMagazine`). Falta: 1ª pessoa conferida por print, seletor, coronha recolhendo com a mão, ver a câmara, inspecionar, coronhada, bandoleira, dedos no
+  (`magazineGunOf`), carregador e alavanca como peças (`worksByMagazine`). Falta: seletor, coronha recolhendo com a mão, ver a câmara, coronhada, bandoleira, dedos no
   gatilho (`longGunFingers` só atende `LONG_GUNS`), tampa traseira e alto do punho do modelo.
-- Na sala de tiro, parado em 1ª pessoa, nem a 870 aparece na tela (vem da 032); a tecla V dobra a coronha da MP5 em vez de trocar a câmera.
+- 2026-12-28, inspeção: as duas mãos na arma do começo ao fim, medidas na malha (`tests/support/hand-on-gun.ts`), em 1ª e 3ª pessoa, destro e canhoto; poses próprias de quem segura por punho de pistola (`GRIP_LOOKS`), e a mão
+  de apoio medida no desenho (`fx/support-on-gun.ts`).
+- 2026-12-28, seletor: a alavanca fica no ângulo do modo e da trava (`selectorAngle`), também ao empunhar, e a mão do punho a leva (`magazine-gun-selector.ts`): o polegar do destro atravessa por trás do punho, o indicador do
+  canhoto já está do lado dela. Destro: a mão gira 28 graus em volta do punho e a arma abre 17 graus, senão falta punho e o cotovelo passa do ombro. `selectorAngle` põe o automático na ponta: arma de ordem segura, automático, semi
+  (AK) precisa de outra convenção. Teste: `tests/magazine-gun-selector.test.ts`.
+- 2026-12-28, punho frontal: a mão de apoio vai ao punho encaixado (o dado diz que é `grip`, a forma diz como se segura: `onFittedGrip` em `support-on-gun.ts`, punho que pende ou rampa) e volta ao guarda-mão sem ele. Medido na
+  M4A1 com os três punhos, à altura do ombro e na inspeção; as MP5 não aceitam punho no catálogo. A mão troca de lugar de uma vez, sem o caminho entre as duas pegadas. Teste: `tests/magazine-gun-front-grip.test.ts`.
+- Na sala de tiro, parado em 1ª pessoa, nem a 870 aparece na tela: a vista de abertura fica numa altura fixa, e com a cabeça baixa na coronha o olho do corpo difere mais de 4 cm dela, então `inBody` (`game-test-room/src/eye-placement.ts`) esconde o corpo com a arma até o jogador andar ou virar. Não corrigido aqui; a tecla V dobra a coronha da MP5 em vez de trocar a câmera.
 
 ## Carregadores (depois do merge de feat/fuzis-metralhadoras)
 

@@ -645,7 +645,7 @@ export interface DestructionOptions {
     /**
      * Joules per kilogram of a unit (`PartSpec.units`: a brick, a block) that knock it out of its wall: shots and blows wear the unit they land on and
      * a little the ones around it, and a unit that took this much comes out (`chip` event). Default 200 (a 4 kg brick: two 9 mm rounds, one
-     * rifle round); 0 turns it off.
+     * rifle round), for a material with no value of its own (`hits.*.unitJoules`, which brick has for shots); 0 turns it off.
      */
     chipEnergy?: number
   }

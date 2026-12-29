@@ -28,7 +28,7 @@ export const LUNGE_POSES: Record<'drawn' | 'high' | 'level' | 'low', LongGunPose
   low: { across: 0.091, up: -0.215, ahead: -0.296, yaw: 2.662, pitch: 0.492, roll: 0.148 },
 }
 /** The butt's way off the shoulder before the gun turns, for this blow (`LONG_GUN_WHIP_CLEAR` is the other's). */
-export const LUNGE_CLEAR = { across: -0.099, up: 0.145, ahead: 0.054, yaw: 0.178, pitch: 0.483, roll: 0.077, straight: 0.95, hold: 0.203 }
+export const LUNGE_CLEAR = { across: -0.099, up: 0.145, ahead: 0.11, yaw: 0.178, pitch: 0.483, roll: 0.077, straight: 0.95, hold: 0.203 }
 /** How high from the pocket the butt lands for each, metres. */
 export const LUNGE_HEIGHTS = { high: 0.2, level: 0.04, low: -0.22 }
 

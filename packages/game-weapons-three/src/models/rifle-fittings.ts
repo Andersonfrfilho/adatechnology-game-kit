@@ -10,6 +10,9 @@ const BOLT_HANDLE = { fromRear: 0.045, overTrigger: 0.05 } as const
 /** The radius of the magazine tube and how far under the barrel's line its axis is, metres. */
 export const TUBE_RADIUS = 0.0105
 export const TUBE_DROP = 0.023
+/** How far ahead of a pump's forend (or back from a tube's cap) the front swivel is, and ahead of the forend the tube clamp of a light, metres. */
+export const SLING_AHEAD = 0.02
+export const CLAMP_AHEAD = 0.005
 /** The pump's forend: its length, height and how far ahead of the receiver its middle is, metres. */
 /** `ribsDrop`: how far under the barrel the underside of the forend's ribs is. */
 export const PUMP = { length: 0.17, height: 0.042, ahead: 0.14, ribsDrop: 0.044 } as const
@@ -58,6 +61,7 @@ export function buildFittings(context: RifleContext, gripX: number): THREE_NS.Ob
     parts.pump = pump
     box(pump, forend.length, PUMP.height, 0.046, furn, x1 + forend.ahead, by - 0.022, 0)
     for (let i = 0; i < forend.ribs; i++) box(pump, 0.006, 0.044, 0.048, M.dark, x1 + forend.rib + i * 0.02, by - 0.022, 0)
+    parts.forend = { meshes: [...pump.children], rear: x1 + forend.ahead - forend.length / 2, receiverEnd: x1, barrelY: by, tube: { y: by - TUBE_DROP, radius: TUBE_RADIUS }, swivelAhead: SLING_AHEAD, clampAhead: CLAMP_AHEAD }
   }
   return [...tube, ...captured(group, () => buildBarrelTrim(context))]
 }

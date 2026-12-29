@@ -375,7 +375,7 @@ describe('wallPiece', () => {
     grenade(world, 3)
     expect(blown(events).length).toBeGreaterThan(first * 1.5)
     const chipped = world.part(id, 'wall_0_0')!.chipped!.length
-    for (let i = 0; i < 4; i++) world.shoot([0, 2, 5], [0, 0, -1], 3500, 7.62, 'test')
+    for (let i = 0; i < 20; i++) world.shoot([0, 2, 5], [0, 0, -1], 3500, 7.62, 'test')
     expect(world.part(id, 'wall_0_0')!.chipped!.length).toBeGreaterThan(chipped)
     expect(world.part(id, 'wall_0_0')!.status).toBe('damaged')
   })
@@ -395,7 +395,7 @@ describe('wallPiece', () => {
     const events: DestructionEvent[] = []
     world.on('*', (e) => events.push(e))
     // rifle rounds knock bricks out first: those are gone before the wall comes down
-    for (let i = 0; i < 6; i++) world.shoot([-2 + i * 0.3, 1.6, -5], [0, 0, -1], 2100, 7.62, 'test')
+    for (let i = 0; i < 120; i++) world.shoot([-2 + (i % 6) * 0.3, 1.6, -5], [0, 0, -1], 2100, 7.62, 'test')
     follower.update()
     const shotOut = world.part(id, 'wall_0_0')!.chipped!.length
     expect(shotOut).toBeGreaterThan(0)

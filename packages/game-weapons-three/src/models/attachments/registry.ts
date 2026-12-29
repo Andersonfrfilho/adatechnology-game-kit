@@ -2,6 +2,7 @@ import { buildAmmoBackpack } from './ammo-backpack'
 import { buildBarrel } from './barrel'
 import { buildBipodModel } from './bipod'
 import { buildForegrip } from './foregrip'
+import { buildForendGripShells } from './forend-grip-shells'
 import { buildHandgunDot, buildHandgunLaser, buildHandgunLight, buildHandgunSuppressor } from './handgun-parts'
 import { buildAimingLaser, buildAngledGrip, buildGripBipod, buildSwitchableScope } from './carbine-parts'
 import { buildLaser } from './laser'
@@ -37,6 +38,7 @@ export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   grip_bipod: buildGripBipod,
   switchable_scope_1_4x: buildSwitchableScope,
   aiming_laser: buildAimingLaser,
+  forend_grip_shells: buildForendGripShells,
   weapon_light: buildLight,
   laser_sight: buildLaser,
   pistol_light: buildHandgunLight,

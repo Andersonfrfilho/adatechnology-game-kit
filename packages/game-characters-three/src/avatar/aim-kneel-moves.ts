@@ -20,9 +20,12 @@ export const kneelAtOf = (clip: string): KneelAt | null => (clip === CRAWL ? CRA
 export const kneelClipOf = (move: KneelMove, side: pure.Side): string => (move === 'crawl' ? CRAWL : NAMED[move](side === 'R' ? 'r' : 'l'))
 /** On its belly, or on its way there or back. */
 export const isProneMove = (move: KneelMove): boolean => move === 'crawl' || move in AIM_PRONE
+/** The moves with the knee and both feet on the floor where the kneel put them, and the trunk upright over them. */
+const ON_KNEE: ReadonlySet<KneelMove> = new Set(['held', 'sit', 'seated', 'unsit'])
+export const isOnKnee = (move: KneelMove): boolean => ON_KNEE.has(move)
 
 /** Seconds of the fades that carry no move of their own: to and from the crouched walk, and from one knee to the other. */
-const SHIFT = 0.4
+export const SHIFT = 0.4
 const JOIN = 0.2
 /** The move that undoes another: turned round halfway, the body goes back from where it is. */
 const BACK: Partial<Record<KneelMove, KneelMove>> = { down: 'up', up: 'down', sit: 'unsit', unsit: 'sit', bow: 'unbow', unbow: 'bow', stoop: 'unstoop', unstoop: 'stoop' }

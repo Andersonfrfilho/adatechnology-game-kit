@@ -9,7 +9,7 @@ export function swappableStock870(context: RifleContext, factory: StockStyle, me
   const refinish = (finish: StockStyle['finish']): (() => void) => {
     const { body, groove } = finishMaterials870(kit, finish)
     // the forend's own block first, then its grooves (`buildFittings`)
-    const pieces = (parts.pump?.children ?? []) as THREE_NS.Mesh[]
+    const pieces = (parts.forend?.meshes ?? []) as THREE_NS.Mesh[]
     const before = pieces.map((mesh) => mesh.material)
     pieces.forEach((mesh, i) => (mesh.material = i === 0 ? body : groove))
     return () => pieces.forEach((mesh, i) => (mesh.material = before[i]!))
