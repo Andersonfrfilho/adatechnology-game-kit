@@ -2,7 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { ASSISTED_ACTIONS } from '../src/avatar/assisted'
 import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
@@ -24,6 +24,10 @@ const isRise = (clip: string): boolean => /_tired_/.test(clip)
 const never = (_clip: string): boolean => false
 
 /** A coordinator that fails the clips of `fail` (solved, never seeded), keeps those of `hold` until `release`, and leaves the rest to the area's own fallback. */
+/** Every ground clip the coordinator was asked for: whose body (its measures), at what priority. */
+const asked: { readonly body: string; readonly clip: string; readonly priority: number }[] = []
+/** `workers` > 0: the coordinator says it has workers, and answers each ground clip at once with keys of its own (nothing is solved here). */
+const pool = { workers: 0 }
 const clips = { fail: never as (clip: string) => boolean, hold: never as (clip: string) => boolean, holdStagings: false, held: [] as (() => void)[] }
 const release = (): void => {
   clips.hold = never
@@ -31,8 +35,11 @@ const release = (): void => {
   for (const free of clips.held.splice(0)) free()
 }
 const workers = {
-  run: (_kind: unknown, input: unknown): Promise<unknown> => {
+  stats: () => ({ workers: pool.workers, lanes: { sim: 0, build: pool.workers, background: 0 } }),
+  run: (kind: unknown, input: unknown): Promise<unknown> => {
     const clip = (input as { clip?: string }).clip ?? ''
+    const { id, priority } = kind as { id: string; priority: number }
+    if (id === pure.groundKeysKind.id) asked.push({ body: JSON.stringify((input as { measures: unknown }).measures), clip, priority })
     if (clips.fail(clip)) return Promise.resolve({ clip: `failed:${clip}`, keys: [] })
     if (clips.hold(clip) || (clips.holdStagings && 'interaction' in (input as object))) return new Promise((_, reject) => void clips.held.push(() => reject(new Error('released'))))
     return Promise.reject(new Error('no worker'))
@@ -43,6 +50,7 @@ const workers = {
 const open = async ({ fail = never, hold = never, awaited = true } = {}) => {
   Object.assign(clips, { fail, hold, holdStagings: false, held: [] })
   clearMannequinSkeletons()
+  asked.length = 0
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
   const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false, workers: workers as never })
@@ -112,6 +120,55 @@ const knockOut = async ({ play, until, standAt }: Opened, when: () => boolean = 
 const isDown = ({ play }: Opened): boolean => play.npcOf(ID)!.kick.down !== null
 
 describe('a knockout waiting for its clips', () => {
+  afterEach(() => void (pool.workers = 0))
+
+  it('the knockout clips of every body about are asked before any blow, a worker left free, once each; a blow asks the rest of its falls first', async () => {
+    pool.workers = 4
+    // held: the coordinator answers none of them
+    const run = await open({ hold: () => true, awaited: false })
+    const { play, frames } = run
+    const knockout = pure.fallClipIdsOf('knockout')
+    const bodies = play.others.filter((other) => !other.pair)
+    const ahead = (): typeof asked => asked.filter((ask) => ask.priority === pure.groundKeysKind.priority + 1)
+    frames(120)
+    // the player's knockout first, and of the bodies about no more in flight than leaves a worker free
+    expect(ahead().length).toBe(knockout.length + 3)
+    // each answer lets the next one be asked, until every body about has its knockout's asked
+    for (let i = 0; i < 200; i++) {
+      for (const free of clips.held.splice(0)) free()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      frames(1)
+    }
+    for (const other of bodies) {
+      const { skeleton } = play.npcOf(other.id)!
+      const body = JSON.stringify(skeleton.measures)
+      expect(asked.filter((ask) => ask.body === body && knockout.includes(ask.clip)).map((ask) => ask.clip).sort(), other.id).toEqual([...knockout].sort())
+    }
+  }, 600_000)
+
+  it('a body struck has its clips asked ahead of the kind, none of those on their way asked twice', async () => {
+    pool.workers = 4
+    const run = await open({ hold: () => true, awaited: false })
+    const { play, frames, standAt } = run
+    expect(play.cast(ID, 'untrained')).toBe(true)
+    frames(120)
+    const body = JSON.stringify(play.npcOf(ID)!.skeleton.measures)
+    const struck = (): typeof asked => asked.filter((ask) => ask.body === body && ask.priority === pure.groundKeysKind.priority + 2)
+    expect(struck()).toEqual([])
+    // a jab every so often until one lands
+    for (let i = 0; i < 600 && struck().length === 0; i++) {
+      if (i % 60 === 0) {
+        standAt(0.4)
+        play.act('jab')
+      }
+      frames(1)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    expect(struck().length).toBeGreaterThan(0)
+    const keys = asked.filter((ask) => ask.body === body).map((ask) => ask.clip)
+    expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([])
+  }, 600_000)
+
   it('a body falls as soon as the fall has its own clips, its one-leg rises never there, and gets up firm', async () => {
     const run = await open()
     clips.hold = isRise
