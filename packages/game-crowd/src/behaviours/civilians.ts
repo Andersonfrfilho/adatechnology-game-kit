@@ -2,7 +2,7 @@ import { skeleton } from '@adatechnology/game-characters'
 
 import type { Crowd } from '../crowd'
 import { SALT, unit } from '../identity'
-import { BLINDED } from '../limb-damage'
+import { BLINDED, EYELESS } from '../limb-damage'
 import { BALANCE, STATE } from '../types'
 
 /** A building the civilians walk between: its rectangle, whether it is a house (it has a gate), and the side its front faces (-1: toward -z). */
@@ -365,6 +365,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
   }
 
   // ----- the agents against the civilians (G 70042 npcZombies) -----
+  const isBlinded = (i: number): boolean => (Z.missing[i]! & BLINDED) === BLINDED
   const agentsAgainst = (dt: number): void => {
     const t = target()
     if (open) {
@@ -374,7 +375,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
     }
     for (let i = 0; i < Z.n; i++) {
       if (Z.band[i]! > 1) continue
-      if (open && Z.state[i]! <= 1 && (Z.missing[i]! & BLINDED) !== BLINDED) {
+      if (open && Z.state[i]! <= 1 && !isBlinded(i)) {
         // with nobody to go for it looks all the time; to change its mind, each at its own moment
         const own = glances + unit(Z.identity[i]!, 0, SALT.PREY)
         if ((Z.hunts[i]! < 0 && Z.state[i] === STATE.WANDER) || Math.floor(own) !== Math.floor(own - dt / PREY.looksEvery)) choose(i)
@@ -389,7 +390,8 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
         const dx = n.x - Z.x[i]!
         const dz = n.z - Z.z[i]!
         const d = Math.hypot(dx, dz)
-        if (d > N.leaveDistance) {
+        // one that lost its eyes has only its nose for who keeps quiet
+        if (d > (isBlinded(i) ? EYELESS.smells : N.leaveDistance)) {
           Z.hunts[i] = -1
           continue
         }
@@ -416,7 +418,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
             if (n.hp <= 0) die(n)
           }
         }
-      } else if (!open && Z.state[i]! <= 1) {
+      } else if (!open && Z.state[i]! <= 1 && !isBlinded(i)) {
         for (const n of list) {
           if (!exposed(n) || n.state === 'home') continue
           const dx = n.x - Z.x[i]!

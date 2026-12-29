@@ -4,6 +4,15 @@ Proposta de integração e direção de animação · 26/12/2026 · base `8944f9
 
 **Primeira cena de aceite.** Um Lento estende a mão direita. O jogador corta esse braço durante a preparação. O corpo gira com o impacto, a mão solta o alvo e o ataque falha. Na tentativa seguinte ele avança com a esquerda. Ao perder o apoio da perna, cai e tenta alcançar o tornozelo. Repetir com a 12, inclusive errando pelo espaço deixado pelo braço. Essa cena prova se desenho, colisão e decisão concordam.
 
+## O Lento na sala de teste (revisto em 2026-12-29)
+
+- **Velocidade.** Vaga a 0,42 m/s e persegue a 0,66 m/s; nunca corre. Acima disso o passo curto e desigual parecia brinquedo de corda ou escorregava.
+- **Morte.** Só a cabeça acaba com ele. Tiro no peito, corte, atropelo e quem pisa nele gastam o corpo, sem matar.
+- **Bote.** De perto e de frente, com o caminho livre e ao menos um braço que serve, ele às vezes se joga. Numa horda um de cada vez se joga em cada presa, com um intervalo entre dois, e nunca através de quem está na frente. Errou, cai e levanta.
+- **Olhos.** Sem os dois, ele não escolhe presa pela vista: vai pelo som e pelo cheiro. Quem fica quieto fora do alcance do cheiro não é notado.
+- **Braços.** Cortado o braço que segura, a presa é solta na hora, também no meio da mordida. Sem os dois, chega até onde a boca alcança e morde; sem a mandíbula também, não faz mal a ninguém.
+- **Queda.** Cair cancela o golpe que ele dava; ao levantar, começa outro.
+
 ## Primeira implementação do Lento
 
 O [distrito](../../examples/reference-district/src/game/assemble/horde.ts) ativa `undeadCrowdPack({ limbCombat: true })`. A opção vale só para o Lento. A [batalha](../../examples/reference-district/src/test/battle.ts) em `?cena=batalha` fornece a pose do manequim ao tiro do jogador e dos sobreviventes. Sem a opção, o pacote preserva o comportamento original de referência.
@@ -33,7 +42,7 @@ Peso relativo de sorteio, vida base, velocidades em m/s, dano base, fator de ten
 
 | Tipo | Peso | Vida | Vaga / persegue | Dano | Agarra | V/A/O | N | Estab. | Olhos |
 |---|---:|---:|---:|---:|---:|---|---:|---:|---|
-| walker | 48 | 100 | 0.6 / 1.4 | 10 | 15 | 15/40/10 | 250 | 1 | #e3c341 |
+| walker | 48 | 100 | 0.42 / 0.66 | 10 | 15 | 15/40/10 | 250 | 1 | #e3c341 |
 | runner | 14 | 70 | 1.2 / 5.5 | 8 | 25 | 30/50/0 | 320 | 0.8 | #e5392b |
 | crawler | 9 | 60 | 0.4 / 0.4 | 6 | 35 | 5/20/0 | 150 | no chão | #a9d14a |
 | brute | 5 | 220 | 0.8 / 2 | 30 | 10 | 20/30/0 | 600 | 2.5 | #ef8a2a |

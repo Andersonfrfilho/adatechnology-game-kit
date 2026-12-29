@@ -120,6 +120,13 @@ export const hitChestSide = (store: CrowdStore, i: number, piece: LimbSegment, h
   return true
 }
 
+/** Takes `amount` of the health of agent `i`: true when it is dead of it. One that only its head ends (`headOnly`, the `limbCombat` trait) is worn down and no more, whatever the harm comes from. */
+export const wearDown = (store: CrowdStore, i: number, amount: number, headOnly: boolean): boolean => {
+  store.hp[i]! -= amount
+  if (headOnly) store.hp[i] = Math.max(1, store.hp[i]!)
+  return store.hp[i]! <= 0
+}
+
 /** Both eyes: a body without them only hears. */
 export const BLINDED = MISSING.EYE_L | MISSING.EYE_R
 /** `eyes` as `CrowdHit` has them, as bits of `missing`. */
@@ -129,7 +136,6 @@ export const eyeBitsOf = (eyes: number): number => (eyes & 1 ? MISSING.EYE_L : 0
  * straight ahead it still sees on that side (cosine).
  */
 export const EYELESS = { seeks: { arrive: 1, loseChase: 1.5, hitRadius2: 0 }, smells: 1.5, oneEyedCone: 0.94 } as const
-/** Under these joules a round stops in the eye, and an edge opens the face and not the skull. */
 /** Of the bodies whose age has already dimmed their sight, how many have lost an eye by now, and both (design values). */
 const ROTTED_EYES = { one: 0.5, both: 0.08 } as const
 /** The eyes a body comes without, from a draw of its own: the rotten ones lack one, seldom both. */
@@ -138,4 +144,5 @@ export const rottedEyes = (draw: number): number => {
   if (draw >= ROTTED_EYES.both + ROTTED_EYES.one) return 0
   return draw < ROTTED_EYES.both + ROTTED_EYES.one / 2 ? MISSING.EYE_L : MISSING.EYE_R
 }
+/** Under these joules a round stops in the eye, and an edge opens the face and not the skull. */
 export const SKULL_HOLDS = { round: 90, edge: 100 } as const

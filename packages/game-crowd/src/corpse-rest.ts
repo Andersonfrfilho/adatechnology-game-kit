@@ -5,8 +5,11 @@ import type { Corpse } from './types'
 /** Design value, no source: the friction of a clothed body sliding on a street. */
 const SLIDE_FRICTION = 0.6
 const GRAVITY = 9.81
-/** How fast (1/s) a rolling body is spun round to the way it is thrown (design value). */
-export const ROLL_SPIN = 6
+/** How fast the head of a rolling body goes round as it is turned to the way it is thrown, m/s (design value), and how far it is from the middle it turns about: half a body, m. */
+const ROLL_TIP_SPEED = 5.1
+const HALF_BODY = 0.85
+/** What is left of that turn goes at this rate, 1/s. */
+export const ROLL_SPIN = ROLL_TIP_SPEED / HALF_BODY
 /** How often a body's way is looked at for something in it (m): a fifth of the grid's cell, so the body stops within that of the obstacle. */
 const WAY_PROBE = 0.1
 

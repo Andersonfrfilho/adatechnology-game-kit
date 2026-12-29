@@ -10,6 +10,9 @@ import type { CrowdBalanceOptions } from './options'
 
 const GRAVITY_FORCE = 9.8
 const GROUND_MASS_FACTOR = 3
+/** How long a blow that a fall ended takes to be tried again, seconds (design value; the same as one stopped by a hit). */
+const CHECKED_SECONDS = 0.65
+
 /** Speed above which entering a cell with a body can trip (m/s), and the speed the trip chance is given for. */
 const TRIP_MIN_SPEED = 0.5
 const TRIP_REFERENCE_SPEED = 1.4
@@ -217,6 +220,11 @@ export function createBalance(ctx: PhysicsContext): Balance {
     ctx.stats.falls[CAUSE_ORDER.indexOf(cause as (typeof CAUSE_ORDER)[number])]!++
     if (countsAsChainFall(i, cause)) ctx.stats.fallsBeyondBlast++
     if (store.state[i] === STATE.PILE_STEP) ctx.releasePileStep(i)
+    // what its hands were at ends there: it does not finish a blow as it gets up
+    if (ctx.typeOf(i).traits?.limbCombat && (store.state[i] === STATE.SWING || store.state[i] === STATE.GRAB)) {
+      store.state[i] = STATE.CHASE
+      store.attackTimer[i] = Math.max(store.attackTimer[i]!, CHECKED_SECONDS)
+    }
     store.balance[i] = BALANCE.FALLEN
     store.balanceTimer[i] = 0
     store.fallCause[i] = cause

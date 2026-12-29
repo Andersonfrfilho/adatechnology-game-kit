@@ -22,7 +22,7 @@ import type { CrowdPhysicsOptions } from './physics/options'
 import { createPhysicsStats } from './physics/context'
 import type { PhysicsStats } from './physics/context'
 import type { ThrownPool } from './physics/thrown'
-import { BLINDED, EYELESS, eyeBitsOf, hitChestSide, hitLimb, rottedEyes } from './limb-damage'
+import { BLINDED, EYELESS, eyeBitsOf, hitChestSide, hitLimb, rottedEyes, wearDown } from './limb-damage'
 import { createRng } from './rng'
 import { AGENT_FIELDS, createStore, TORN_SIZE } from './store'
 import { createMovableContacts, shoveStep } from './movables'
@@ -218,6 +218,11 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** Design values: the body `hitReaction.push` is given for, kg, and how long a blow stopped by a hit takes to be tried again, seconds. */
   const PUSH_MASS = 75
   const CHECKED_SECONDS = 0.65
+  /** Design values: from how near a mouth bites (m), and the room left between two bodies pressed together. */
+  const MOUTH_REACH = 0.4
+  const MOUTH_ROOM = 0.12
+  /** Nearer than this (m) the way to the target is looked along at every step. */
+  const LOOKED_ALONG = 3
   const ATTACK_LEAVE = 4.84
   const HC = N.hashCell
   const HN = Math.floor(grid.size / HC)
@@ -675,10 +680,42 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** Agent `i` may throw itself at what is `d` metres off in the direction `(ux, uz)`: true once it does. */
   /** When each prey was last thrown at (the crowd's clock; -1: the target). */
   const thrownAt = new Map<number, number>()
+  /**
+   * Everybody by square metre, whatever their distance to the target: laid out at the first question of a step, not at all when nobody asks.
+   * The hash of the separation will not do: it leaves out the ones far from the target, and the ones who only came near it in this step.
+   */
+  const cellHead = new Int32Array(HN * HN)
+  const cellNext = new Int32Array(Z.capacity)
+  let areCellsLaid = false
+  const cellAlong = (v: number): number => Math.min(HN - 1, Math.max(0, Math.floor(v + HALF)))
+  const layCells = (): void => {
+    cellHead.fill(-1)
+    for (let j = 0; j < Z.n; j++) {
+      const cell = cellAlong(Z.z[j]!) * HN + cellAlong(Z.x[j]!)
+      cellNext[j] = cellHead[cell]!
+      cellHead[cell] = j
+    }
+    areCellsLaid = true
+  }
+  /** Who is within `reach` metres of agent `i`, more or less, into `near`: how many. */
+  const near = new Int32Array(Z.capacity)
+  const nearTo = (i: number, reach: number): number => {
+    if (!areCellsLaid) layCells()
+    let count = 0
+    // half a metre more: they have moved since the cells were laid
+    const around = reach + 0.5
+    const lastX = cellAlong(Z.x[i]! + around)
+    const lastZ = cellAlong(Z.z[i]! + around)
+    for (let qz = cellAlong(Z.z[i]! - around); qz <= lastZ; qz++)
+      for (let qx = cellAlong(Z.x[i]! - around); qx <= lastX; qx++)
+        for (let j = cellHead[qz * HN + qx]!; j !== -1; j = cellNext[j]!) if (j !== i && j < Z.n) near[count++] = j
+    return count
+  }
   /** Another of them stands between `i` and what is `d` metres on along (ux, uz). */
   const isBehindAnother = (i: number, ux: number, uz: number, d: number): boolean => {
-    for (let j = 0; j < Z.n; j++) {
-      if (j === i || Z.floor[j] !== Z.floor[i]) continue
+    for (let k = nearTo(i, d + LUNGE_WIDE) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.floor[j] !== Z.floor[i]) continue
       const [rx, rz] = [Z.x[j]! - Z.x[i]!, Z.z[j]! - Z.z[i]!]
       const on = rx * ux + rz * uz
       if (on > 0 && on < d && Math.abs(rx * uz - rz * ux) < LUNGE_WIDE) return true
@@ -687,7 +724,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
   const tryLunge = (i: number, ux: number, uz: number, d: number, tdt: number): boolean => {
     const rules = traits(i).lunge
-    if (!rules || Z.cooldown[i]! > 0 || d < rules.from || d > rules.to || Z.crawl[i] || Z.limp[i] || Z.balance[i] !== BALANCE.STANDING || (Z.missing[i]! & (MISSING.ARM_L | MISSING.ARM_R)) === (MISSING.ARM_L | MISSING.ARM_R)) return false
+    if (!rules || Z.cooldown[i]! > 0 || d < rules.from || d > rules.to || Z.crawl[i] || Z.limp[i] || Z.balance[i] !== BALANCE.STANDING || !(usableArm(i, 0) || usableArm(i, 1))) return false
     // once a second it thinks of it, each at its own moment
     const at = moanClock + unit(Z.identity[i]!, 0, SALT.LUNGE)
     const second = Math.floor(at)
@@ -832,12 +869,17 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const usableArm = (i: number, side: number): boolean =>
     Z.armHp[i * 2 + side]! > 0 && !(Z.missing[i]! & (side === 0 ? MISSING.ARM_L | MISSING.ARM_L_BROKEN : MISSING.ARM_R | MISSING.ARM_R_BROKEN))
 
+  /** How near agent `i` has to be to do its target harm: an arm's length, or with no arm left as near as the two bodies stand, for its mouth. */
+  const reachOf = (i: number): number =>
+    !traits(i).limbCombat || usableArm(i, 0) || usableArm(i, 1) ? N.attackRange : Math.min(N.attackRange, Math.max(MOUTH_REACH, N.separation * Z.build[i]! + N.targetBody + MOUTH_ROOM))
+
   // a body between an attacker and its prey: a pack that fights by limbs cannot reach through it, so the one behind waits
   const isScreened = (i: number, d: number): boolean => {
     const ux = (target!.state.x - Z.x[i]!) / (d || 1)
     const uz = (target!.state.z - Z.z[i]!) / (d || 1)
-    for (let j = 0; j < Z.n; j++) {
-      if (j === i || Z.state[j] === STATE.DORMANT || Z.crawl[j] || Z.balance[j] === BALANCE.FALLEN) continue
+    for (let k = nearTo(i, d) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.state[j] === STATE.DORMANT || Z.crawl[j] || Z.balance[j] === BALANCE.FALLEN) continue
       const ex = Z.x[j]! - Z.x[i]!
       const ez = Z.z[j]! - Z.z[i]!
       const along = ex * ux + ez * uz
@@ -854,8 +896,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const room = 2 * (physics.contact?.radius ?? N.separation) + QUEUE_GAP
     let nearest = room
     let side = 0
-    for (let j = 0; j < Z.n; j++) {
-      if (j === i || Z.state[j] === STATE.DORMANT || Z.crawl[j] || Z.balance[j] === BALANCE.FALLEN) continue
+    for (let k = nearTo(i, room) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.state[j] === STATE.DORMANT || Z.crawl[j] || Z.balance[j] === BALANCE.FALLEN) continue
       const ex = Z.x[j]! - Z.x[i]!
       const ez = Z.z[j]! - Z.z[i]!
       const along = ex * ux + ez * uz
@@ -876,6 +919,21 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const isWayClear = (i: number, ux: number, uz: number, d: number): boolean => {
     for (let ahead = GC / 2; ahead < d; ahead += GC / 2) if (blockedAt(i, Z.x[i]! + ux * ahead, Z.z[i]! + uz * ahead)) return false
     return true
+  }
+  /** What `isWayClear` last said of each agent, whom it was said of and in which fifth of a second of its own: a long way is looked along again only then. */
+  const clearWas = new Uint8Array(Z.capacity)
+  const clearOf = new Int32Array(Z.capacity).fill(-1)
+  const clearAt = new Float64Array(Z.capacity)
+  const isLongWayClear = (i: number, ux: number, uz: number, d: number): boolean => {
+    if (d < LOOKED_ALONG) return isWayClear(i, ux, uz, d)
+    const identity = Z.identity[i]!
+    const at = Math.floor(moanClock * 5 + ownShare(identity))
+    if (clearOf[i] !== identity || clearAt[i] !== at) {
+      clearOf[i] = identity
+      clearAt[i] = at
+      clearWas[i] = isWayClear(i, ux, uz, d) ? 1 : 0
+    }
+    return clearWas[i] === 1
   }
   const way = new Float64Array(3)
   const own = new Float64Array(2)
@@ -973,7 +1031,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
         // A hand cut during its reach cancels that attempt; the next one can select the other hand.
         Z.state[i] = STATE.CHASE
         Z.attackTimer[i] = Math.max(Z.attackTimer[i]!, 0.65)
-      } else if (Z.armHp[i * 2 + side]! <= points && target?.state.grabbedBy === i && Z.grabArm[i] === side) {
+      }
+      // (it bites with the arm that holds: the blow it was at and the hold end by themselves)
+      if (Z.armHp[i * 2 + side]! <= points && target?.state.grabbedBy === i && Z.grabArm[i] === side) {
         target.release()
         Z.grabArm[i] = 2
         if (Z.state[i] === STATE.GRAB) Z.state[i] = STATE.CHASE
@@ -1058,8 +1118,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       }
     }
     if (limbCombat) {
-      // nothing but its head ends it: the trunk and the limbs only wear it down
-      Z.hp[i] = Math.max(1, Z.hp[i]!)
+      wearDown(Z, i, 0, true)
       if (regiao === 0 && Z.headHp[i]! <= 0) morreu = headshot = true
     } else if (Z.hp[i]! <= 0) morreu = true
     // a round that is known bleeds where it went in; a hit that only has a region, at that region's height
@@ -1221,7 +1280,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
           const hasArm = side < 2 && usableArm(i, side)
           const handCanGrab = hasArm && Z.armHp[i * 2 + side]! > pack.segments.arm * 0.5
           const noJaw = (Z.missing[i]! & MISSING.JAW) !== 0
-          if (!hasArm && (noJaw || d > 0.4)) return true
+          if (!hasArm && (noJaw || d > reachOf(i))) return true
           if (P.state.grabbedBy < 0 && handCanGrab && !Z.crawl[i] && R() < C.bite * (P.state.crouch ? N.crouchBite : 1) * Z.aggression[i]!) {
             P.grab(i, noJaw)
             Z.grabArm[i] = side
@@ -1279,7 +1338,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     if (st === STATE.SEEKING_SOUND) {
       const ss = seeksSound(i, tr) ?? { arrive: 1, loseChase: 3, hitRadius2: 1.1 }
-      if (alive && d < 2.5) {
+      if (alive && d < (tr.soundSeeker ? 2.5 : EYELESS.smells)) {
         Z.state[i] = STATE.CHASE
         return false
       }
@@ -1412,9 +1471,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** The shared stream with the physics off (the game's order); a counter-based draw of the agent with it on. */
   const physicsDraw = (i: number, salt: number): (() => number) => (engine.active ? () => unit(Z.identity[i]!, engine.ctx.step, salt) : R)
   const hurtOther = (j: number, amount: number): void => {
-    Z.hp[j]! -= amount
+    const isDead = wearDown(Z, j, amount, traits(j).limbCombat === true)
     blood(Z.x[j]!, Z.height[j]! * 1.2, Z.z[j]!, Z.age[j]!, 30, false, j)
-    if (Z.hp[j]! <= 0) deferKill(j)
+    if (isDead) deferKill(j)
   }
   const deferKill = (j: number): void => {
     if (!killQ.includes(j)) killQ.push(j)
@@ -1508,6 +1567,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       flow.cell = pc
     }
     flowStep(N.flowBudgetMs, flowCells)
+    areCellsLaid = false
     // spatial hash for R0
     if (engine.active) {
       for (let k = 0; k < hashTouchedN; k++) hHead[hashTouched[k]!] = -1
@@ -1697,7 +1757,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
             if (!alive) sp = Z.wanderSpeed[i]!
             else if (tr.approach && Z.state[i] === STATE.CHASE && !isAtWall(i, tx, tz)) {
               // the field only knows eight ways and brings whoever leaves it back onto the same line: with the ground clear to them, it is off the real way to them that each strays
-              const isClear = alive && sameL && isWayClear(i, -dx / (d || 1), -dz / (d || 1), d)
+              const isClear = alive && sameL && isLongWayClear(i, -dx / (d || 1), -dz / (d || 1), d)
               if (isClear) comeAt(i, -dx / (d || 1), -dz / (d || 1), d, tr.approach, tx, tz)
               else {
                 // round things it keeps to the way that leads round them, at its own pace
@@ -1710,7 +1770,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
               tz = way[1]!
               sp *= way[2]!
             }
-            if (tr.limbCombat && alive && d < QUEUE_WITHIN && d >= N.attackRange) {
+            const reach = reachOf(i)
+            if (tr.limbCombat && alive && d < QUEUE_WITHIN && d >= reach) {
               const side = waySide(i, tx, tz)
               if (side !== 0) {
                 const ahead = tx
@@ -1719,7 +1780,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
                 sp *= SIDE_STEP
               }
             }
-            if (d < N.attackRange && alive && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) {
+            if (d < reach && alive && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) {
               sp = 0
               if (!isRecoiling(i) && !(tr.limbCombat && isScreened(i, d)) && slots < N.attackSlots - (Z.aggression[i]! < 1 ? RESERVED_SLOTS : 0)) {
                 slots++

@@ -18,9 +18,9 @@ const UNDEAD_JERK = 1.8
 /** Design values: a dead body is easily unbalanced (a full 00 buck load fells it, a 9 mm only stops its blow) and each 9 mm sets it back by about 10 cm. */
 const UNDEAD_SHOCK = 3
 const UNDEAD_PUSH = 0.6
-/** Design values: from the knee up to just over the hips of a grown body. */
 /** Design values (s): alone it is heard every few seconds; ten of them never leave it quiet. */
 const MOANS = [5, 11] as const
+/** Design values: from the knee up to just over the hips of a grown body. */
 const FOLDS_OVER = { minHeight: 0.45, maxHeight: 1.15 }
 /** Design values (m/s): it never runs, and past this its short uneven stride would hurry like a wound-up toy or slide. */
 const UNDEAD_SPEED = { wander: 0.42, chase: 0.66 }

@@ -1,3 +1,4 @@
+import { wearDown } from '../limb-damage'
 import { mix32 } from '../identity'
 import { BALANCE, STATE } from '../types'
 import type { PhysicsContext } from './context'
@@ -216,8 +217,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       if (store.band[i] !== 0 || (state !== BALANCE.FALLEN && state !== BALANCE.GETTING_UP)) continue
       const mass = weightOn(i)
       if (!mass) continue
-      store.hp[i]! -= balance.trampleDps * (mass / NEUTRAL_MASS) * ctx.h
-      if (store.hp[i]! <= 0) ctx.deferKill(i)
+      if (wearDown(store, i, balance.trampleDps * (mass / NEUTRAL_MASS) * ctx.h, ctx.typeOf(i).traits?.limbCombat === true)) ctx.deferKill(i)
     }
   }
 
