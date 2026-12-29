@@ -82,6 +82,8 @@ export interface BodyGuns {
   regrips(weapon: string, stock: string, before: string | undefined): boolean
   /** What is in the place of a gun's own forend among what is on it, which the support hand holds another way; undefined: nothing. */
   forendOf(parts: readonly { readonly id: string; readonly mount: string }[]): FittedAttachment | undefined
+  /** What a menu calls a weapon, and whether it is fed round by round (a tube), with no magazine to spare. */
+  called(weapon: string): { readonly name: string; readonly loose: boolean }
   /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
   handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
   /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
@@ -190,6 +192,7 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
         },
       }
     },
+    called: (weapon) => ({ name: WEAPONS.find(({ id }) => id === weapon)?.name ?? weapon, loose: longGunOf(weapon)?.feed === 'tube' }),
     handguns: () => WEAPONS.filter((def) => def.id in HANDGUNS && Boolean(def.archetype) && !def.offMenu).map(({ id, name = id }) => ({ id, name, ankle: HANDGUNS[id]!.size === 'compact' })),
     report(weapon, distance, seen) {
       const def = WEAPONS.find(({ id }) => id === weapon)
