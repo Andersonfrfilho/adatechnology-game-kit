@@ -21,7 +21,7 @@ describe('the player stays right against a body in the fight', { timeout: 170_00
     button('mousedown', 2)
     frames(40)
     play.act('jab')
-    let grabs = 0, hops = 0, run = 0, longest = 0, was = ''
+    let grabs = 0, hops = 0, run = 0, longest = 0, was = '', isHeld = false
     for (let i = 0; i < SECONDS * 60; i++) {
       const body = bodyOf(id)
       const [x, , z] = room.playerPosition
@@ -33,7 +33,8 @@ describe('the player stays right against a body in the fight', { timeout: 170_00
       }
       if (what === 'strikes at it' && i % 75 === 0) play.act(i % 150 === 0 ? 'punch_right' : 'jab')
       frames(1)
-      const { hopping, kick } = play.npcOf(id)!
+      const { hopping, kick, clinch } = play.npcOf(id)!
+      isHeld ||= clinch?.phase === 'hold'
       const now = clinching(id) ? 'grab' : hopping ? 'hop' : ''
       if (now !== was && now === 'grab') grabs++
       if (now !== was && now === 'hop') hops++
@@ -43,6 +44,7 @@ describe('the player stays right against a body in the fight', { timeout: 170_00
     }
     console.log(`player close: ${what}, ${id}: ${grabs} grabs, ${hops} hops, against it ${longest.toFixed(2)} s at most`)
     expect(grabs).toBeGreaterThan(0)
+    expect(isHeld).toBe(true)
     expect(hops).toBeGreaterThan(0)
     expect(hops).toBeLessThanOrEqual(3)
     expect(longest).toBeLessThan(LONGEST)

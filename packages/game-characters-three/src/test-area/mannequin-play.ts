@@ -17,8 +17,8 @@ import type { AvatarDownSource, AvatarHit, FacedBody, MannequinAvatar, StrikeAim
 import { closeMoveOf, createFighterHop, freeBehindOf } from './mannequin-back-hop'
 import type { FighterHop } from './mannequin-back-hop'
 import { createMannequinBout } from './mannequin-bout'
-import { hasHands } from './mannequin-clinch'
-import type { ClinchBody } from './mannequin-clinch'
+import { hasHands, readClinch } from './mannequin-clinch'
+import type { ClinchBody, ClinchRead } from './mannequin-clinch'
 import { HELD_FRONT, createPlayerClinch } from './mannequin-player-clinch'
 import type { PlayerClinch } from './mannequin-player-clinch'
 import { ARMS_NEAR, createArmsAround, solidOf } from './mannequin-near'
@@ -211,6 +211,8 @@ export type MannequinNpcState = {
   readonly backing: boolean
   /** It has the player in its arms (`mannequin-player-clinch.ts`). */
   readonly clinching: boolean
+  /** Where that clinch is, and how it ends. */
+  readonly clinch: ClinchRead | null
   /** Hopping back out of a clinch with the player. */
   readonly hopping: boolean
   /** Steps taken (two to a turn, one to a step back). */
@@ -3223,13 +3225,25 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const isItsOwn = (me: MannequinAvatar): boolean =>
     !playerDown && !playerKnockedWay && !playerShoveFall && !playerStumble && !me.stumbling && !me.down && prone?.stance.active !== true && !running && !playerVitals.state.knockedOut
       && (options.host()?.seating?.current ?? null) === null && options.host()?.playerHeld?.() !== true
-  /** And its hands free and whole: with a gun drawn or a hand gone it holds nobody. */
-  const canBeHeld = (me: MannequinAvatar): boolean => isItsOwn(me) && options.slot.view?.armed !== true && (!playerWounds || hasHands(playerWounds.capabilities))
-  const canGrabPlayer = (other: Other, npc: Npc): boolean => {
+  /** And standing on both feet, its hands free and whole: with a gun drawn or a hand gone it holds nobody. */
+  const canBeHeld = (me: MannequinAvatar): boolean => isItsOwn(me) && me.kneeling === null && !me.crouched && me.air === null && options.slot.view?.armed !== true && (!playerWounds || hasHands(playerWounds.capabilities))
+  /** The two, when `other` may take the player in its arms where they are; or null. */
+  const grabbedBy = (other: Other, npc: Npc): [ClinchBody, ClinchBody] | null => {
     const me = avatar
-    if (options.clinch === false || !me || clinched.other || !canBeHeld(me) || !options.slot.view?.moveBy || !hasHands(npc.limp.wounds.capabilities) || Math.abs(yawDelta(me.root.rotation.y, bearingTo(playerPlace(), other.place))) > HELD_FRONT) return false
-    const [body, player] = pairOf(other, me)
-    return clinched.ready(body, player)
+    if (options.clinch === false || !me || clinched.other || !canBeHeld(me) || !options.slot.view?.moveBy || !hasHands(npc.limp.wounds.capabilities) || Math.abs(yawDelta(me.root.rotation.y, bearingTo(playerPlace(), other.place))) > HELD_FRONT) return null
+    return pairOf(other, me)
+  }
+  const canGrabPlayer = (other: Other, npc: Npc): boolean => {
+    const pair = grabbedBy(other, npc)
+    return pair !== null && clinched.ready(...pair)
+  }
+  /** The clock of the last part of a posture solved: one a frame, whoever is near the player. */
+  let solvedAt = -Infinity
+  const solveGrab = (other: Other, npc: Npc): void => {
+    const pair = solvedAt === clock ? null : grabbedBy(other, npc)
+    if (!pair || clinched.ready(...pair)) return
+    solvedAt = clock
+    clinched.solve(...pair)
   }
   const grabPlayer = (other: Other, npc: Npc, me: MannequinAvatar): void => {
     pulledAt = clock
@@ -3277,7 +3291,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
     npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
-    // (asked every frame they are against each other, busy or not: each call solves a part of the posture, and one not solved yet is no grab)
+    // (every frame they are against each other, busy or not: a posture not solved yet is no grab)
+    solveGrab(other, npc)
     const canGrab = canGrabPlayer(other, npc)
     const pressed = isPressed(npc)
     // a blow of its own on its way, a step or its wits gone: it stays; under a blow of the player, in a defence or a reaction too, unless it is pressed
@@ -3815,18 +3830,20 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     me.riseInto(INTO_FEET)
     options.slot.stood?.()
   }
+  /** A fall's way in the frame the body falls in: taken out of a clinch it still turns back to the room's way as it goes down, and falls along `away` (world) all the same. */
+  const fallWayOf = (way: readonly [number, number], away: readonly [number, number], yaw: number): readonly [number, number] => (clinched.turned === 0 ? way : wayInFrame(away, yaw - clinched.turned))
   /** The player knocked out falls (once its clips are there): its body plays the knockout's clips (`setDown`), the room lays the first-person view on the floor and darkens the screen. */
   const fellPlayer = (): boolean => {
     const me = avatar
     const way = playerKnockedWay
     if (!me || !way || !pure.fallReady(me.skeleton, 'knockout', undefined, playerHandOf())) return false
-    const request: pure.FallRequest = { direction: way, cause: 'knockout', energy: 1 }
-    const seed = seedOf('player', request)
-    const plan = playerRise.planOf(me.skeleton, request, seed)
-    if (!plan) return false
     // the way in the world (the room's view falls along it): the body's frame turned by its yaw
     const yaw = me.root.rotation.y
     const away = [way[0] * Math.cos(yaw) + way[1] * Math.sin(yaw), -way[0] * Math.sin(yaw) + way[1] * Math.cos(yaw)] as const
+    const request: pure.FallRequest = { direction: fallWayOf(way, away, yaw), cause: 'knockout', energy: 1 }
+    const seed = seedOf('player', request)
+    const plan = playerRise.planOf(me.skeleton, request, seed)
+    if (!plan) return false
     playerKnockedWay = null
     prone?.reset()
     playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: null }
@@ -4009,20 +4026,20 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const me = avatar
     const shoved = playerShoveFall
     if (!me || !shoved) return false
-    const side = pure.shoveSideOf(shoved.way)
-    const ready = fallReadinessOf(me.skeleton, 'shove', side, playerHandOf())
+    const yaw = me.root.rotation.y
+    const away = [shoved.way[0] * Math.cos(yaw) + shoved.way[1] * Math.sin(yaw), -shoved.way[0] * Math.sin(yaw) + shoved.way[1] * Math.cos(yaw)] as const
+    const way = fallWayOf(shoved.way, away, yaw)
+    const ready = fallReadinessOf(me.skeleton, 'shove', pure.shoveSideOf(way), playerHandOf())
     if (!ready) {
       // its clips never came (failed): it stumbles instead of standing as if nothing had happened
       if (clock - shoved.at > 2) playerShoveFall = null
       return false
     }
-    const request: pure.FallRequest = { direction: shoved.way, cause: 'shove', energy: shoved.energy, balance: shoved.balance }
+    const request: pure.FallRequest = { direction: way, cause: 'shove', energy: shoved.energy, balance: shoved.balance }
     const seed = seedOf('player', request, shoved.want)
     const plan = playerRise.planOf(me.skeleton, request, seed, ready === 'firm')
     playerShoveFall = null
     if (!plan) return false
-    const yaw = me.root.rotation.y
-    const away = [shoved.way[0] * Math.cos(yaw) + shoved.way[1] * Math.sin(yaw), -shoved.way[0] * Math.sin(yaw) + shoved.way[1] * Math.cos(yaw)] as const
     // a fall that ends face down (or on the hands and knees) is the player's from there: it crawls or gets up under its keys (`ProneDriver`), the view goes down by the body's own eye
     const ends = prone?.ready() ? pure.fallEndsProne(plan) : null
     playerDown = { phase: 'fall', t: 0, plan, from: pure.createPose(me.skeleton), seed, begun: false, handoff: ends, ...pendingOf(request, ready) }
@@ -4510,7 +4527,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName ?? ''))) return
     if (WALK_KEYS.has(event.code)) held.add(event.code)
     // in somebody's arms, walking back or jumping pulls free (it neither jumps nor crouches)
-    if (clinched.other) {
+    if (clinched.holds) {
       if (!event.repeat && (event.code === 'KeyS' || event.code === 'ArrowDown' || event.code === 'Space')) pullFree()
       if (event.code === 'Space' || event.code === 'KeyC') {
         event.preventDefault()
@@ -6209,6 +6226,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         pivoting: npc.turn?.pivot === true,
         backing: npc.back !== null,
         clinching: clinched.other === other,
+        clinch: clinched.other === other ? readClinch(clinched.move) : null,
         hopping: npc.hop.active,
         steps: npc.steps,
         armed: npc.armed,
@@ -6262,7 +6280,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (request.cause === 'sweep') {
         const ready = hookReadinessOf(fallReadinessOf(me.skeleton, 'sweep', undefined, playerHandOf()), request)
         if (!ready) return false
-        const sweep: pure.FallRequest = { direction: request.direction, cause: 'sweep', energy: request.energy ?? 1 }
+        const sweep: pure.FallRequest = { direction: fallWayOf(request.direction, away, yaw), cause: 'sweep', energy: request.energy ?? 1 }
         const seed = seedOf('player', sweep, request.outcome)
         const plan = playerRise.planOf(me.skeleton, sweep, seed, ready === 'firm')
         if (!plan) return false

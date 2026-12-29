@@ -269,6 +269,10 @@ export type AvatarStumbleSource = (pose: Float64Array, dt: number) => { readonly
 
 /** Another body has this one in its arms (`MannequinAvatar.setClinch`): the whole pose, where it stands, and what a strike asked for meanwhile does instead. */
 export type AvatarClinchSource = {
+  /** Whether it has the body now. Let go, the body walks and strikes again while it still turns back (`turn`). */
+  readonly holds: boolean
+  /** How far the body is still turned from the way the room has it facing once let go, or fallen out of it (`isDown`), `dt` seconds on, radians. */
+  turn(dt: number, isDown: boolean): number
   /** Writes the pose over `pose` (what the body would be in without it); answers where the body stands (world; `at` is where the room has it), or null to leave the frame alone. */
   lay(pose: Float64Array, at: { readonly x: number; readonly z: number; readonly yaw: number }, dt: number): { readonly x: number; readonly z: number; readonly yaw: number } | null
   strike(clipId: string): void
@@ -424,6 +428,8 @@ export type MannequinAvatar = {
   setKneel(kneel: AimKneel | null): void
   /** What it does on one knee, null when it is not: `held`, `seated` and `bowed` once it is there, the others on the way. */
   readonly kneeling: KneelMove | null
+  /** Bent in the squat or its gaits, or on its way into or out of it. */
+  readonly crouched: boolean
   /** Seconds left of that move. */
   readonly kneelLeft: number
   /**
@@ -1571,7 +1577,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       clock += dt
       landedAt.has = false
       // the step of a blow (or of a clinch) is the feet's own: no gait goes with the speed it gives the body
-      const asked = stride.quiet || intoFeet > 0 || clinchSource ? { ...told, speed: 0 } : told
+      const asked = stride.quiet || intoFeet > 0 || clinchSource?.holds ? { ...told, speed: 0 } : told
       if (wounds && (woundGait || isHurting(wounds))) (woundGait ??= pure.createWoundGait(skeleton)).step(dt, wounds)
       const limps = woundGait?.isActive ? woundGait : null
       const state = limps && asked.running && !limps.canRun && gaitsNow().run < gaitsNow().walk * STILL_RUNS ? { ...asked, running: false } : asked
@@ -1579,6 +1585,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const wasDown = isDown
       const laid = downSource?.(pose, dt) ?? null
       isDown = laid !== null
+      if (clinchSource) mannequin.root.rotation.y += clinchSource.turn(dt, isDown)
       if (isDown !== wasDown) downView.set(isDown, view.mode, view.camera)
       if (laid) {
         clearance.reset()
@@ -1934,7 +1941,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       pure.poseSkeleton(skeleton, pose, posed, clinched ? true : stand)
       clinchHips = clinched ? { x: posed.position[pelvis * 3]!, z: posed.position[pelvis * 3 + 2]!, t: 0 } : null
       if (!fights) clearance.reset(pose, posed)
-      if (isOnBody) {
+      // (held by another, the clinch says how high it is)
+      if (isOnBody && !clinched) {
         const { volume } = pure.ground.groundOf(skeleton)
         // a move played once holds its last frame: its time does not come round to the first
         if ((isLying || isKneeling) && playing.compiled) pure.ground.placeGroundFrame(volume, playing.compiled.sequence as pure.ground.GroundAnimation, timeOf(playing), posed)
@@ -2097,6 +2105,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     get kneeling() {
       return kneelAtOf(playing.id)?.move ?? null
     },
+    get crouched() {
+      return choice.id.startsWith('crouch') || playing.id.startsWith('crouch') || move !== null
+    },
     get kneelLeft() {
       return playing.compiled ? playing.compiled.sequence.duration - playing.time : 0
     },
@@ -2116,7 +2127,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       return isDown
     },
     strike(clipId, limb) {
-      if (clinchSource) {
+      if (clinchSource?.holds) {
         clinchSource.strike(clipId)
         return null
       }
@@ -2223,7 +2234,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     guard(on) {
       guardAsked = on
-      if (on || !clinchSource) fight.guard(on)
+      if (on || !clinchSource?.holds) fight.guard(on)
       return true
     },
     onHit(listener) {

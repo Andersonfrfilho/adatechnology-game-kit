@@ -61,7 +61,7 @@ const animationOf: MannequinBoutOptions['animationOf'] = (skeleton, id) => {
   return all.find((animation) => animation.id === id)
 }
 /** Two bodies of a bout in their guards, then put `apart` metres from each other with no floor behind either: one grabs. */
-const clinchOf = (ids: readonly [string, string], options: Partial<MannequinBoutOptions> = {}, apart = 0.5) => {
+const clinchOf = async (ids: readonly [string, string], options: Partial<MannequinBoutOptions> = {}, apart = 0.5) => {
   const bodies = [bodyOf(ids[0], { x: -0.7, z: 0, yaw: Math.PI / 2 }), bodyOf(ids[1], { x: 0.7, z: 0, yaw: -Math.PI / 2 })] as const
   const bout = createMannequinBout({
     animationOf,
@@ -77,11 +77,15 @@ const clinchOf = (ids: readonly [string, string], options: Partial<MannequinBout
   bout.start(bodies, { x: 0, z: 0 })
   const step = (): void => bout.step(1 / 60)
   const fighters = () => bout.view!.fighters
-  for (let i = 0; i < 1500 && !fighters().every(({ phase }) => phase === 'guard'); i++) step()
+  for (let i = 0; i < 1500 && !fighters().every(({ phase }) => phase === 'guard'); i++) {
+    await breathe(i)
+    step()
+  }
   expect(fighters().map(({ phase }) => phase)).toEqual(['guard', 'guard'])
   const press = (): void => fighters().forEach(({ place }, i) => Object.assign(place, { x: (i ? 0.5 : -0.5) * apart, z: 0 }))
-  const untilHeld = (most = 600): boolean => {
+  const untilHeld = async (most = 600): Promise<boolean> => {
     for (let i = 0; i < most && !fighters()[0].clinching; i++) {
+      await breathe(i)
       if (fighters().every(({ phase }) => phase === 'guard' || phase === 'block')) press()
       step()
     }
@@ -89,17 +93,22 @@ const clinchOf = (ids: readonly [string, string], options: Partial<MannequinBout
   }
   return { bout, bodies, step, fighters, press, untilHeld, reader: createClinchReader([bodies[0].mannequin.root, bodies[1].mannequin.root], [ids[0], ids[1]]) }
 }
+/** The run gives way to vitest now and then: minutes with no turn of the loop break its messages. */
+const breathe = async (frame: number): Promise<void> => {
+  if (frame % 60 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
+}
 const mm = (metres: number): string => (metres * 1000).toFixed(0)
 
 describe('two bodies of a bout too close to each other, no floor behind', { timeout: 170_000 }, () => {
-  it.each(PAIRS)('%s and %s: one grabs the other, hands on it, nobody in anybody, no jump, and they part and fight on', (a, b) => {
-    const { bout, bodies, step, fighters, untilHeld, reader } = clinchOf([a, b])
+  it.each(PAIRS)('%s and %s: one grabs the other, hands on it, nobody in anybody, no jump, and they part and fight on', async (a, b) => {
+    const { bout, bodies, step, fighters, untilHeld, reader } = await clinchOf([a, b])
     const ids = [...bodies[0].skeleton.index.keys()].filter((id) => bodies[0].mannequin.root.getObjectByName(id))
-    expect(untilHeld()).toBe(true)
+    expect(await untilHeld()).toBe(true)
     let before = [reader.joints(0, ids), reader.joints(1, ids)]
     const first = reader.deepest()
     let deep = { depth: 0, what: '-' }, passing = 0, locked = 0, fingers = 0, off = 0, way = 0, where = '', held = 0, frames = 0
     for (; frames < 60 * 6 && fighters()[0].clinching; frames++) {
+      await breathe(frames)
       step()
       const after = [reader.joints(0, ids), reader.joints(1, ids)]
       after.forEach((joints, i) => joints.forEach((joint, j) => {
@@ -139,19 +148,24 @@ describe('two bodies of a bout too close to each other, no floor behind', { time
     // and the fight goes on
     const thrown = (): number => fighters().reduce((sum, { count }) => sum + count.thrown, 0)
     const had = thrown()
-    for (let i = 0; i < 60 * 8 && bout.view!.stage === 'fighting' && thrown() === had; i++) step()
+    for (let i = 0; i < 60 * 8 && bout.view!.stage === 'fighting' && thrown() === had; i++) {
+      await breathe(i)
+      step()
+    }
     expect(thrown() > had || bout.view!.stage === 'over').toBe(true)
   })
 })
 
 describe('a clinch of a bout cut short', { timeout: 170_000 }, () => {
-  it('a hand wounded in the middle of it: they let go, nobody stays held', () => {
+  it('a hand wounded in the middle of it: they let go, nobody stays held', async () => {
     let whole = true
-    const { step, fighters, untilHeld } = clinchOf(PAIRS[0], { hands: () => whole })
-    expect(untilHeld()).toBe(true)
+    const { step, fighters, untilHeld } = await clinchOf(PAIRS[0], { hands: () => whole })
+    expect(await untilHeld()).toBe(true)
     for (let i = 0; i < 45; i++) step()
     expect(fighters()[0].clinching).not.toBeNull()
     whole = false
+    step()
+    expect(fighters()[0].clinch?.ending).toBe('release')
     let n = 0
     for (; n < 108 && fighters()[0].clinching; n++) step()
     expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
@@ -159,12 +173,13 @@ describe('a clinch of a bout cut short', { timeout: 170_000 }, () => {
     expect(fighters().map(({ clinching }) => clinching)).toEqual([null, null])
   })
 
-  it('knocked out by the knee: the one down falls and the one left is let go', () => {
+  it('knocked out by the knee: the one down falls and the one left is let go', async () => {
     // (how a clinch ends is the seed's: the first that ends in a knee)
     for (let seed = 1; seed <= 12; seed++) {
+      await breathe(0)
       vitalsMade.length = 0
-      const { bout, step, fighters, untilHeld } = clinchOf(PAIRS[0], { seed })
-      expect(untilHeld()).toBe(true)
+      const { bout, step, fighters, untilHeld } = await clinchOf(PAIRS[0], { seed })
+      expect(await untilHeld()).toBe(true)
       for (const vitals of vitalsMade) vitals.state.health = 1
       for (let i = 0; i < 300 && fighters()[0].clinching; i++) step()
       if (bout.view!.winner === null) continue

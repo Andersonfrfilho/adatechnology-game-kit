@@ -26,11 +26,13 @@ describe('the player held lets itself out', { timeout: 170_000 }, () => {
       key('KeyS', 'keyup')
       if (name === 'kick') expect(play.fightVitals(id)!.state.health).toBeLessThan(health)
       expect(distance(id), name).toBeGreaterThan(0.85)
+      // its own at once: it strikes though it still turns back to the way it looks
+      expect(play.act('jab'), name).toBe(true)
       play.fightVitals(id)!.reset()
       frames(60)
     }
     console.log(mode, 'seconds to be free', took)
-    for (const seconds of Object.values(took)) expect(seconds).toBeLessThan(2.1)
+    for (const seconds of Object.values(took)) expect(seconds).toBeLessThan(1.8)
     // and throws again
     expect(play.act('jab')).toBe(true)
   })

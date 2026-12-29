@@ -27,8 +27,10 @@ export type FighterClinch = {
   readonly move: pure.ClinchMove | null
   /** Which of the two bodies it was begun with is the holder (0 or 1). */
   readonly holder: number
-  /** Whether the two may grab each other now: grown, and the posture of `holder` on the other solved. Asked while they are against each other: each call solves a part of it. */
+  /** Whether the two may grab each other now: grown, and the posture of `holder` on the other solved (`solve`). */
   ready(bodies: readonly [ClinchBody, ClinchBody], holder: number): boolean
+  /** Solves the next part of that posture: called once a frame while they are against each other. */
+  solve(bodies: readonly [ClinchBody, ClinchBody], holder: number): void
   /** Begins: `shown` the pose each is drawn in (its legs and hips those it stands in), `rolls` the caller's luck (four numbers from 0 to 1), `by` who grabbed (default the holder) and ends it, unless the other breaks out first (`breaks` false: only when told to). */
   begin(params: { readonly bodies: readonly [ClinchBody, ClinchBody]; readonly holder: number; readonly by?: number; readonly breaks?: boolean; readonly shown: readonly [Float64Array, Float64Array]; readonly tiredness: readonly [number, number]; readonly rolls: readonly [number, number, number, number] }): pure.ClinchMove
   /** Where body `i` (as it was begun) stands now. */
@@ -42,6 +44,10 @@ export type FighterClinch = {
   /** Over at once: the bodies are drawn by something else from here. */
   cancel(): void
 }
+
+/** A clinch as the bench and the tests read it. */
+export type ClinchRead = { readonly phase: pure.Clinch['phase']; readonly ending: pure.ClinchEnding }
+export const readClinch = (move: pure.ClinchMove | null): ClinchRead | null => move && { phase: move.clinch.phase, ending: move.clinch.ending }
 
 /** Whether its wounds leave a body both its hands to hold with. */
 export const hasHands = (body: BodyCapabilities | null): boolean => body === null || (['L', 'R'] as const).every((side) => body.hands[side].canHold && body.arms[side].canRaise)
@@ -64,6 +70,12 @@ const poseFor = (holder: pure.Skeleton, held: pure.Skeleton): pure.ClinchPose =>
   return pose
 }
 
+/** The posture of `holder` on the other, or null: one of them is not grown. */
+const postureOf = (bodies: readonly [ClinchBody, ClinchBody], holder: number): pure.ClinchPose | null => {
+  const [a, b] = [bodies[holder]!.skeleton, bodies[1 - holder]!.skeleton]
+  return a.measures.age < GROWN || b.measures.age < GROWN ? null : poseFor(a, b)
+}
+
 export const createFighterClinch = (): FighterClinch => {
   let move: pure.ClinchMove | null = null
   let holder = 0
@@ -84,12 +96,8 @@ export const createFighterClinch = (): FighterClinch => {
     get holder() {
       return holder
     },
-    ready(bodies, by) {
-      const [a, b] = [bodies[by]!, bodies[1 - by]!]
-      if (a.skeleton.measures.age < GROWN || b.skeleton.measures.age < GROWN) return false
-      const pose = poseFor(a.skeleton, b.skeleton)
-      return pose.ready || !pose.work()
-    },
+    ready: (bodies, by) => postureOf(bodies, by)?.ready ?? false,
+    solve: (bodies, by) => void postureOf(bodies, by)?.work(),
     begin({ bodies, holder: by, by: grabs = by, breaks = true, shown, tiredness, rolls }) {
       holder = by
       const [a, b] = [bodies[by]!, bodies[1 - by]!]

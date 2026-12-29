@@ -30,8 +30,14 @@ export type PlayerClinch<Other extends object> = {
   /** Who has the player, until both stand apart again; or null. */
   readonly other: Other | null
   readonly move: pure.ClinchMove | null
-  /** Whether `other` may grab the player now: both grown and the posture solved (each call solves a part of it). */
+  /** Whether the player is still in its arms: false once something else took the player out of them, or it is over. */
+  readonly holds: boolean
+  /** How far the player is still turned from the way the room has it facing, radians (`yaw` of the body less the room's). */
+  readonly turned: number
+  /** Whether `other` may grab the player now: both grown and the posture solved. */
   ready(other: ClinchBody, player: ClinchBody): boolean
+  /** Solves a part of that posture. */
+  solve(other: ClinchBody, player: ClinchBody): void
   begin(params: {
     readonly other: Other
     readonly bodies: readonly [ClinchBody, ClinchBody]
@@ -40,7 +46,7 @@ export type PlayerClinch<Other extends object> = {
     readonly tiredness: readonly [number, number]
     readonly rolls: readonly [number, number, number, number]
   }): void
-  /** The player asks for a knee or a shove (true when it is in a clinch: the key does nothing else). */
+  /** The player asks for a knee or a shove (true while it is held: the key does nothing else). */
   press(how: 'knee' | 'shove'): boolean
   /** The player walks back, once a press. */
   pull(tiredness: number): boolean
@@ -48,7 +54,7 @@ export type PlayerClinch<Other extends object> = {
   lose(who: 'other' | 'player'): void
   /** Both let go now and part. */
   letGo(): void
-  /** What the player's body draws; null once it is its own again. */
+  /** What the player's body draws; null once it is its own again and faces the way the room has it. */
   readonly source: AvatarClinchSource | null
   /** Ends the frame the player's body did or did not draw (`dt`): what happened in it (1 the knee of the player, 0 the other's). */
   settle(dt: number): { readonly knees: readonly (0 | 1)[]; readonly over: boolean }
@@ -86,6 +92,7 @@ export const createPlayerClinch = <Other extends object>(options: {
   let knees: (0 | 1)[] = []
   /** How far the body still is from the way the room has it facing, once let go. */
   let turned = 0
+  const holds = (): boolean => clinch.move !== null && !lost[PLAYER]
   const roleOf = (i: number): pure.ClinchRole => (i === clinch.holder ? 0 : 1)
   const step = (dt: number): void => {
     stepped = true
@@ -105,12 +112,16 @@ export const createPlayerClinch = <Other extends object>(options: {
     clinch.cancel()
   }
   const made: AvatarClinchSource = {
+    get holds() {
+      return holds()
+    },
+    turn(dt, isDown) {
+      if (holds() && !isDown) return 0
+      turned = Math.sign(turned) * Math.max(0, Math.abs(turned) - BACK_TURN * dt)
+      return turned
+    },
     lay(pose, at, dt) {
-      if (!clinch.move || !bases || !drawn) {
-        turned = Math.sign(turned) * Math.max(0, Math.abs(turned) - BACK_TURN * dt)
-        if (turned === 0) source = null
-        return { ...at, yaw: at.yaw + turned }
-      }
+      if (!clinch.move || !bases || !drawn) return null
       if (lost[PLAYER]) {
         leave(PLAYER, pose)
         return null
@@ -139,10 +150,17 @@ export const createPlayerClinch = <Other extends object>(options: {
     get move() {
       return clinch.move
     },
+    get holds() {
+      return holds()
+    },
+    get turned() {
+      return turned
+    },
     get source() {
       return source
     },
     ready: (body, player) => clinch.ready([body, player], overOf([body, player], NPC)),
+    solve: (body, player) => clinch.solve([body, player], overOf([body, player], NPC)),
     begin({ other: by, bodies, shown, tiredness, rolls }) {
       other = by
       lost.fill(false)
@@ -155,12 +173,12 @@ export const createPlayerClinch = <Other extends object>(options: {
       source = made
     },
     press(how) {
-      if (!clinch.move) return false
+      if (!clinch.move || !holds()) return false
       clinch.move.clinch.breakBy(how, roleOf(PLAYER))
       return true
     },
     pull(tiredness) {
-      if (!clinch.move) return false
+      if (!clinch.move || !holds()) return false
       clinch.move.clinch.pull(tiredness, roleOf(PLAYER))
       return true
     },
@@ -177,11 +195,9 @@ export const createPlayerClinch = <Other extends object>(options: {
       stepped = false
       const out = { knees, over: clinch.move !== null && (clinch.move.over || (lost[NPC]! && lost[PLAYER]!)) }
       knees = []
-      if (lost[PLAYER] && lostFor[PLAYER]! >= TAKEN) source = null
-      if (out.over) {
-        release()
-        if (lost[PLAYER]) source = null
-      }
+      if (out.over) release()
+      // the body its own again, the source stays until it faces the room's way and its pose is all its own
+      if (!holds() && turned === 0 && (!bases || lostFor[PLAYER]! >= TAKEN)) source = null
       return out
     },
     place: () => clinch.placeOf(NPC),
