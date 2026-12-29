@@ -110,6 +110,8 @@ export const buildAimingLaser: AttachmentModelBuilder = ({ kit, attachment, fram
   if (isUnder) body.rotation.x = Math.PI / 2
   const foot = 0.008, deep = height - foot, middle = out * (foot + deep / 2), face = out * height
   box(body, 0.05, 0.026, foot + 0.002, M.dark, -0.006, 0, (out * (foot + 0.002)) / 2 - out * 0.001)
+  // a forend with no rail of its own: the foot goes on to the wood, as the one of the plain laser does
+  if (!frame.hasRail && !isUnder) box(body, 0.03, 0.012, 0.014, M.dark, -0.006, 0, -out * 0.006)
   box(body, length * 0.76, width, deep, M.poly, -length * 0.06, 0, middle)
   // the caps of the battery and of the lasers go past the box, one at each end
   cylinderX(body, 0.0125, length * 0.13, M.dark, -length * 0.435, width * 0.26, middle, 20)

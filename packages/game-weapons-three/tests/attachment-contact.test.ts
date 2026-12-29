@@ -48,7 +48,8 @@ const told = (boxes: THREE.Box3[]): string[] => boxes.map((box) => [box.min, box
 describe.each(Object.keys(LONG_GUNS))('the accessories of the %s touch it (no part in the air)', (weapon) => {
   const fits = fitsOf(weapon)
   it('covers every accessory the gun takes', () => {
-    expect(fits).toHaveLength(13)
+    // the Remington and the Mossbergs also take the forend with a grip; no such piece is known for the CBC
+    expect(fits).toHaveLength(weapon === 'cbc_pump_military_3_0' ? 15 : 16)
   })
 
   it.each(fits)('%s on %s', (id, mount) => {
