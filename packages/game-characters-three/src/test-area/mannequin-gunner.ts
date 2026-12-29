@@ -127,6 +127,8 @@ export type GunnerGun = {
     regain(from: { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }, seconds: number): boolean
   }
   readonly works: boolean
+  /** It takes both hands (the rule of the gun): no hurt hand or arm uses it, and it is never held or fired with one by choice. */
+  readonly bothHands?: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   /** The bandoliers on the chest of who carries a long gun. */
@@ -467,9 +469,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   const slots: Readonly<Record<CarriedSlot, Hand>> = { main: handOf(side, false), second: handOf(other, true), third: handOf(side, false) }
   const { second } = slots
   let hands: HandsUse | null = null
-  // (a long gun is no business of a hurt hand yet)
   const helps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.works(hand.side === 'R' ? 'L' : 'R')
-  const keeps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.keeps(hand.side)
+  const keeps = (hand: Hand): boolean => !hands || !hand.gun?.works || hands.keeps(hand.side, hand.gun.bothHands)
   /** The arm that let the shield fall, on its way back. */
   const shieldArm = createArmEase(skeleton)
   /** A gun put away for the other one's magazine does not come back to a hand that cannot have it. */
@@ -1073,7 +1074,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     bash: () => shield?.made.tool.act('bash') ?? false,
     whip(at, isOff = false) {
       const { gun } = isOff ? second : main
-      if (!gun?.tool.whip || gun.tool.holstered || prone > 0 || lying || stoop || (hands && gun.works && !hands.works(gun.tool.side))) return false
+      if (!gun?.tool.whip || gun.tool.holstered || prone > 0 || lying || stoop || (hands && gun.works && !(gun.bothHands ? hands.both : hands.works(gun.tool.side)))) return false
       // (nobody has hold of it: what is left of the shake of a hurt arm goes on into the blow)
       if (!pulled) gun.tool.strain = null
       if (!gun.tool.act('whip')) return false
@@ -1183,6 +1184,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     pair: (next, empty = false) => (main.weapon ? dress({ main: inHandFrom(main.weapon, main.emptied), ...(next ? { second: inHandFrom(next, empty) } : {}) }) : false),
     act(action, seconds, off = false) {
       const hand = off ? second : main
+      if (hand.gun?.bothHands && !keeps(hand)) return false
       // the other gun is in its holster: its hand is free for this one's magazine
       if (hand.gun && !shield && !settings.oneHanded && helps(hand) && action.startsWith('reload')) hand.gun.tool.alone = false
       comesBack(hand, action)
@@ -1236,6 +1238,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     },
     accessory(work, off = false) {
       const hand = off ? second : main
+      if (hand.gun?.bothHands && !keeps(hand)) return false
       comesBack(hand, work.action)
       return hand.gun !== null && (hand.gun.tool.accessory(work) || withFreeHand(hand, () => hand.gun!.tool.accessory(work)))
     },
@@ -1312,7 +1315,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
           else gun.tool.act(stowed.on ? 'holster' : 'draw', undefined, Math.max(QUICKEST_STOW, stowed.seconds))
         }
         const isSwinging = isRunning && !isCrowded && !(gun.tool.action && gun.tool.takesBothHands(gun.tool.action))
-        if (!shield) gun.tool.alone = isBusyElsewhere(hand) || isPropped() || isSwinging || (Boolean(settings.oneHanded) && hand !== helped)
+        if (!shield) gun.tool.alone = isBusyElsewhere(hand) || isPropped() || isSwinging || (Boolean(settings.oneHanded) && !hand.gun!.bothHands && hand !== helped)
         if (hand === helped && gun.tool.action === null) helped = null
         gun.tool.footed = avatar.kneeling === null
         gun.tool.lead = aboutFace?.lead ?? null

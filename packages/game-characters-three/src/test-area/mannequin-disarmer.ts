@@ -313,7 +313,7 @@ export const createDisarmer = (options: {
       parted()
       chosen(next)
       const made = holds(weapon, 'R')
-      if (!made || (made.works && !hands!.keeps('R'))) {
+      if (!made || (made.works && !hands!.keeps('R', made.bothHands))) {
         his?.rig.dispose()
         his?.gun.dispose()
         his = null
@@ -371,7 +371,7 @@ export const createDisarmer = (options: {
         return
       }
       // a hurt hand opens: the gun falls from it
-      if (his?.gun.works && !hands!.keeps(his.gun.tool.side)) {
+      if (his?.gun.works && !hands!.keeps(his.gun.tool.side, his.gun.bothHands)) {
         const { velocity, spin } = letFall(THREE, his.weapon, his.gun.tool.model)
         dropHis(velocity, spin)
         return leave()

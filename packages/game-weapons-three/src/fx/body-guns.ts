@@ -49,6 +49,8 @@ export interface BodyGun {
   readonly tool: FirearmInHand
   /** The hands change its magazine, rack, holster and draw it (`tool.act`); false: it is only held and fired. */
   readonly works: boolean
+  /** Its contract takes both hands (`LONG_GUNS.hands`). */
+  readonly bothHands: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   /** The bandoliers of shells on the chest of a long gun's bearer. */
@@ -162,6 +164,7 @@ export const createBodyGuns = (): BodyGuns => {
       return {
         tool,
         works,
+        bothHands: longGunOf(weapon)?.hands === 2,
         holster: holster ? { socket: holsterSocket, root: holster.root } : null,
         pouch: pouch ? { socket: pouchSocket, root: pouch.root } : carrier ? { socket: pouchSocket, root: carrier.root } : null,
         kit: kit ? { socket: kitSocket, root: kit.root } : null,
