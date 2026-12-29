@@ -70,6 +70,8 @@ export interface ModelOptions {
   g3?: number
   /** The Heckler & Koch G36 family: its polymer receiver, skeletal stock (`stock: 'g36'`), handguard, and on top the carry handle with optics (`carry`) or the long rail. */
   g36?: number
+  /** Which of the MP5 family `smg-mp5.ts` draws: the A3 (default), the suppressed SD3 or the short K. */
+  mp5?: 'a3' | 'sd' | 'k'
   /** The SVD Dragunov's chunky slotted wooden handguard (with `stock: 'svd'`, its thumbhole stock). */
   svd?: number
   /** The Kalashnikov's stamped receiver (dust cover, rear sight block, selector lever) and, with `mag: 'curved'`, its smooth banana magazine. */
@@ -130,6 +132,10 @@ export interface ModelFrames {
   receiverHeight: number
   receiverWidth: number
   handguardEnd: number
+  /** Where along the gun its support hand takes it, where that is not the middle of the handguard: as far ahead of the grip as an arm reaches, clear of the belt. */
+  handguardHold?: number
+  /** The underside of the handguard where the support hand holds it, when it is lower than the height of the receiver tells (the machine guns'). */
+  handguardUnder?: number
   magazineX: number
   gripX: number
   /** The top rail is drawn (an optic sits on it without an adapter). */
@@ -183,6 +189,8 @@ export interface ForendGrip {
 export type ModelFamily = 'pistol' | 'revolver' | 'rifle' | 'semiint' | 'semi12' | 'p90' | 'belt' | 'pump' | 'lever' | 'bolt' | 'boltmag' | 'break' | 'rocket' | 'flame' | 'cylinder' | 'bow'
 
 /** The named parts a model exposes to the animation: pivots and marks inside the model, never copies. */
+export type SelectorPosition = 'safe' | 'semi' | 'burst' | 'auto'
+
 export interface ModelParts {
   family: ModelFamily
   /** Where the right hand takes a gun that names it (a rotary gun's rear spade grip, a horizontal handle along z): the top of the handle. */
@@ -214,9 +222,18 @@ export interface ModelParts {
   bolt?: THREE_NS.Object3D
   boltHandle?: THREE_NS.Object3D
   boltHandleRest?: number
+  /** A cocking handle that stays still in the shot: pulled `travel` metres back (-x), then turned `turn` radians about +x up into its rear notch. */
+  boltHandlePull?: { readonly travel: number; readonly turn: number }
+  /** What holds the bolt back on an empty magazine, a pivot of its own on the left (`bolt-catch`): turned about x with its paddle pressed in (+z), the bolt goes home. */
+  boltCatch?: THREE_NS.Object3D
+  /** The cover of the ejection port, a pivot on its rod, shut at rest (`port-cover`): the bolt throws it open and it stays so. `portCoverOpen` is its turn about x then. */
+  portCover?: THREE_NS.Object3D
+  portCoverOpen?: number
   mag?: THREE_NS.Object3D | null
   /** What frees a box magazine, its own pivot (`mag-release`). */
   magRelease?: THREE_NS.Object3D
+  /** A second release, a button on the right of the well: pushed 2 mm in (-z). A paddle `magRelease` beside it turns +0.35 rad about z (pushed ahead). */
+  magReleaseButton?: THREE_NS.Object3D
   /** How far a magazine drops, and `1` for one that goes up. */
   magDrop?: number
   magDir?: number
@@ -263,10 +280,16 @@ export interface ModelParts {
   /** The lever or button that lowers the hammer (or the striker) without a shot, and the one that chooses single shots or bursts. */
   decocker?: THREE_NS.Object3D
   selector?: THREE_NS.Object3D
+  /** A selector that stops at each of its positions: radians about +z from one to the next in the order of `selectorPositions`; it is drawn at semi. */
+  selectorStep?: number
+  /** The positions of that selector in their real order, from the contract of the gun (`selector.positions`); without them safe, semi, automatic. */
+  selectorPositions?: readonly SelectorPosition[]
   /** The front and rear sight blocks that stand on the weapon's top: each rests on the surface of the part it is a child of (the slide's, the barrel's, the frame's). */
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */
   aperture?: THREE_NS.Object3D
+  /** What stands round the line of the sights and the eye looks through besides the `aperture`: a rear drum, the ring round a front post. The line rests on the post's top, never on their crowns. */
+  sightRings?: THREE_NS.Object3D[]
   /** The radius of the hole of the barrel, metres: what a muzzle piece leaves open. */
   bore?: number
   muzzle?: THREE_NS.Object3D

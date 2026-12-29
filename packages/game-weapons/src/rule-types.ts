@@ -1,5 +1,6 @@
 import type { AttachmentId, AttachmentInstall, MountKind, StatModifier, StockDef, StockState } from './attachment-types'
 import type { ExplosiveTripwire } from './explosive-types'
+import type { Magazine } from './magazine-belt'
 import type { AmmoCore, AmmoJacket, CaseType, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
 /** The steps of cooking a throwable (`cook` events). */
@@ -215,6 +216,8 @@ export type WeaponEvent =
   | { type: 'reload'; phase: 'start' | 'end'; kind: ReloadKind; at: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number }
   | { type: 'reload_stage'; stage: ReloadStageId; at: number }
   | { type: 'feed'; at: number }
+  /** With its magazines counted (`carry`): the old one is on the belt again or on the ground, with its number and the rounds left in it. */
+  | { type: 'magazine_out'; magazine: Magazine; to: 'belt' | 'ground'; at: number }
   | { type: 'empty'; at: number }
   | { type: 'mode'; mode: FireMode; at: number }
   | { type: 'fault'; fault: FaultId; at: number }

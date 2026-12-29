@@ -1,0 +1,1681 @@
+{
+ "colt_m4a1": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/M4_carbine",
+   "quote": "action = Gas-operated, Closed rotating bolt"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "BOLT CATCH holds bolt to rear after firing last round."
+  },
+  "charging": {
+   "value": {
+    "side": "rear",
+    "reciprocates": false
+   },
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "handle latch locks the charging handle assembly in the forward position during sustained fire"
+  },
+  "selector": {
+   "value": {
+    "place": "left side of lower receiver (standard AR-15 layout, inferred)",
+    "positions": [
+     "safe",
+     "semi",
+     "auto"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "SAFE-SEMI-AUTO (M4A1)",
+   "placeSource": {
+    "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+    "quote": "operation of the safety from the right side (as an ambidextrous add-on)"
+   }
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "right side of receiver at magazine well",
+    "hand": null
+   },
+   "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+   "quote": "releases ... allowing release of the magazine from the left side"
+  },
+  "seating": {
+   "value": "straight",
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "Push upward until magazine catch engages and holds magazine."
+  },
+  "boltRelease": {
+   "value": "press upper portion of bolt catch",
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "allow bolt to go forward by pressing upper portion of bolt catch"
+  },
+  "stock": {
+   "value": "retract",
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "4 positions: closed, 1/2 open, 3/4 open, fully open"
+  },
+  "rpm": {
+   "value": [
+    700,
+    970
+   ],
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "Cyclic Rate of Fire 700-970 rpm"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "MAGAZINE. 30 cartridge capacity."
+  },
+  "emptyMassKg": {
+   "value": 2.91,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Carbine, M4/M4A1 without magazine and sling ... 2.91 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.838,
+    "collapsed": 0.756
+   },
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "buttstock extended 83.82 cm; buttstock closed 75.57 cm"
+  },
+  "barrelM": {
+   "value": 0.368,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Barrel (Carbine) 14.5 in 36.83 cm"
+  },
+  "muzzleSpeed": {
+   "value": 906,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Muzzle velocity (Carbine) 905.85 mps"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+   "quote": "Most rifles eject spent cartridges from the right side of the receiver"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "compensator screwed on 1/2-28 muzzle thread",
+    "source": "https://en.wikipedia.org/wiki/M16_rifle",
+    "quote": "Most M16 rifles have a barrel threaded in 1/2-28 threads"
+   },
+   "topRail": {
+    "value": "detachable carry handle on upper rail",
+    "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+    "quote": "carrying handle assembly ... can be removed for mounting various optics"
+   },
+   "sideBottomRails": {
+    "value": "rail adapter system",
+    "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+    "quote": "Remove the lower adapter rail to mount the M203"
+   },
+   "bipod": {
+    "value": "bipod accepted",
+    "source": "https://en.wikipedia.org/wiki/M4_carbine",
+    "quote": "can be fitted with many accessories ... bipods"
+   },
+   "grenadeLauncher": {
+    "value": "M203",
+    "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+    "quote": "mount the M203 Grenade Launcher in its standard location"
+   },
+   "bayonet": {
+    "value": "M7 / M9",
+    "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+    "quote": "the M7 and M9 bayonets"
+   }
+  }
+ },
+ "colt_m16a2": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/M4_carbine",
+   "quote": "action = Gas-operated, Closed rotating bolt"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "BOLT CATCH holds bolt to rear after firing last round."
+  },
+  "charging": {
+   "value": {
+    "side": "rear",
+    "reciprocates": false
+   },
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "handle latch locks the charging handle assembly in the forward position during sustained fire"
+  },
+  "selector": {
+   "value": {
+    "place": "left side of lower receiver (standard AR-15 layout, inferred)",
+    "positions": [
+     "safe",
+     "semi",
+     "burst"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "SAFE-SEMI-BURST (M16A2)",
+   "placeSource": {
+    "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+    "quote": "operation of the safety from the right side (as an ambidextrous add-on)"
+   }
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "right side of receiver at magazine well",
+    "hand": null
+   },
+   "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+   "quote": "releases ... allowing release of the magazine from the left side"
+  },
+  "seating": {
+   "value": "straight",
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "Push upward until magazine catch engages and holds magazine."
+  },
+  "boltRelease": {
+   "value": "press upper portion of bolt catch",
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "allow bolt to go forward by pressing upper portion of bolt catch"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "LOWER RECEIVER AND BUTTSTOCK ... M16A2 ONLY provides storage for basic cleaning materials"
+  },
+  "rpm": {
+   "value": [
+    700,
+    900
+   ],
+   "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+   "quote": "Cyclic Rate of Fire 700-900 rpm"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "MAGAZINE. 30 cartridge capacity."
+  },
+  "emptyMassKg": {
+   "value": 3.4,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Rifle, M16A2 without magazine and sling 3.40 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 1.007,
+    "collapsed": null
+   },
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Rifle with compensator 39.63 in 100.66 cm"
+  },
+  "barrelM": {
+   "value": 0.508,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Barrel (Rifle) 20 in 50.8 cm"
+  },
+  "muzzleSpeed": {
+   "value": 945,
+   "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+   "quote": "Muzzle velocity (Rifle) 945.5 mps"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+   "quote": "Most rifles eject spent cartridges from the right side of the receiver"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "compensator screwed on 1/2-28 muzzle thread",
+    "source": "https://en.wikipedia.org/wiki/M16_rifle",
+    "quote": "Most M16 rifles have a barrel threaded in 1/2-28 threads"
+   },
+   "topRail": {
+    "value": "fixed carrying handle, no rail",
+    "source": "https://ryanmcbeth.substack.com/api/v1/file/1abf9b0e-c565-4956-9fec-d5ec082273fd.pdf",
+    "quote": "M16A4 ... except the carrying handle, rear sight assembly"
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "M203",
+    "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+    "quote": "40mm Grenade Launcher M203 (M16A2 ONLY)"
+   },
+   "bayonet": {
+    "value": "M7 / M9",
+    "source": "https://archive.org/download/a2-m4-m4a1-technical/Army%20M16A2%20and%20M4%20manual.pdf",
+    "quote": "Bayonet-Knife M7"
+   }
+  }
+ },
+ "hk416": {
+  "bolt": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "retains all M16-style controls, including last round bolt hold-open device"
+  },
+  "charging": {
+   "value": {
+    "side": "rear",
+    "reciprocates": null
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "rear-based charging handle"
+  },
+  "selector": {
+   "value": {
+    "place": "left side of lower receiver (standard AR-15 layout, inferred)",
+    "positions": [
+     "safe",
+     "semi",
+     "auto"
+    ],
+    "ambidextrous": null
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "safety / fire selector allows for single shots and full automatic mode",
+   "placeSource": {
+    "source": "https://en.wikipedia.org/wiki/AR-15%E2%80%93style_rifle",
+    "quote": "operation of the safety from the right side (as an ambidextrous add-on)"
+   }
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "right side of magazine well",
+    "hand": null
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "magazine release button on the right side of the magazine well"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "stock": {
+   "value": "retract",
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "Buttstock is of typical M4 design, multi-position telescoped."
+  },
+  "rpm": {
+   "value": 850,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/HK416",
+   "quote": "Rate of Fire 850 Rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/HK416",
+   "quote": "Magazine capacity 30 cartridges"
+  },
+  "emptyMassKg": {
+   "value": 3.5,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "3.5 kg w 14.5\" barrel"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.886,
+    "collapsed": 0.787
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "886 w 14.5\" barrel ... 787 w 14.5\" barrel"
+  },
+  "barrelM": {
+   "value": 0.368,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+   "quote": "14.5\"/368 mm"
+  },
+  "muzzleSpeed": {
+   "value": 790,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/HK416",
+   "quote": "Muzzle Velocity -v5- 790 m/s"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/HK416",
+   "quote": "Cartridge Case Ejection: Right"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "topRail": {
+    "value": "full-length STANAG 4694 Picatinny rail",
+    "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/HK416",
+    "quote": "full-length NATO STANAG 4694 Picatinny rail"
+   },
+   "sideBottomRails": {
+    "value": "handguard rails (four Picatinny)",
+    "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+    "quote": "fitted with four Picatinny rails as standard"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "HK AG36 / AG-C",
+    "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-416-eng/",
+    "quote": "modified HK AG36/AG-C 40 mm. grenade launcher"
+   },
+   "bayonet": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   }
+  }
+ },
+ "taurus_t4": {
+  "bolt": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "The bolt will stays open after the last shot"
+  },
+  "charging": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "selector": {
+   "value": {
+    "place": null,
+    "positions": [
+     "safe",
+     "semi",
+     "auto"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://www.taurusexport.com/assets/files/content/downloads/spec_sheet_t4_5.56x45_75pol_.pdf",
+   "quote": "Fire Selector Safe – Semi – Auto"
+  },
+  "release": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "stock": {
+   "value": "retract",
+   "source": "https://www.taurusexport.com/assets/files/content/downloads/spec_sheet_t4_5.56x45_75pol_.pdf",
+   "quote": "Buttstock Mil-Spec 6 Positions"
+  },
+  "rpm": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "CAPACITY 30"
+  },
+  "emptyMassKg": {
+   "value": 2.9,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "2,900kg - without mag."
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.875,
+    "collapsed": 0.79
+   },
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "790 - retracted buttstock 875 - extended buttstock"
+  },
+  "barrelM": {
+   "value": 0.368,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "14,5\" - 368,3mm"
+  },
+  "muzzleSpeed": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://www.taurusexport.com/assets/files/content/downloads/spec_sheet_t4_5.56x45_75pol_.pdf",
+   "quote": "Left Ejection Port Optional"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "flash hider (STANAG)",
+    "source": "https://www.taurusexport.com/assets/files/content/products/t4_a3_eng_14.5_quadrail_.pdf",
+    "quote": "STANAG flash hide supresor"
+   },
+   "topRail": {
+    "value": "Picatinny rail integral to upper; detachable carry handle on A3 sheet",
+    "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+    "quote": "Accessory rail build in upper receiver (Picatinny/MIL-STD-1913)"
+   },
+   "sideBottomRails": {
+    "value": "quadrail or M-LOK handguard by version",
+    "source": "https://www.taurusexport.com/assets/files/content/products/t4_a3_eng_14.5_quadrail_.pdf",
+    "quote": "QUADRAIL handguard with 4 Picatinny rails"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bayonet": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   }
+  }
+ },
+ "taurus_t4_civil": {
+  "bolt": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "The bolt will stays open after the last shot"
+  },
+  "charging": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "selector": {
+   "value": {
+    "place": null,
+    "positions": [
+     "safe",
+     "semi"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "SAFE: Safe SEMI: Semi-auto"
+  },
+  "release": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "stock": {
+   "value": "retract",
+   "source": "https://www.taurusexport.com/assets/files/content/downloads/spec_sheet_t4_5.56x45_75pol_.pdf",
+   "quote": "Buttstock Mil-Spec 6 Positions"
+  },
+  "rpm": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "CAPACITY 30"
+  },
+  "emptyMassKg": {
+   "value": 2.9,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "2,900kg - without mag."
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.875,
+    "collapsed": 0.79
+   },
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "790 - retracted buttstock 875 - extended buttstock"
+  },
+  "barrelM": {
+   "value": 0.368,
+   "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+   "quote": "14,5\" - 368,3mm"
+  },
+  "muzzleSpeed": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://www.taurusexport.com/assets/files/content/downloads/spec_sheet_t4_5.56x45_75pol_.pdf",
+   "quote": "Left Ejection Port Optional"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "flash hider (STANAG)",
+    "source": "https://www.taurusexport.com/assets/files/content/products/t4_a3_eng_14.5_quadrail_.pdf",
+    "quote": "STANAG flash hide supresor"
+   },
+   "topRail": {
+    "value": "Picatinny rail integral to upper; detachable carry handle on A3 sheet",
+    "source": "https://www.taurusexport.com/assets/files/content/products/t4_a23_14,5_eng_mlok.pdf",
+    "quote": "Accessory rail build in upper receiver (Picatinny/MIL-STD-1913)"
+   },
+   "sideBottomRails": {
+    "value": "quadrail or M-LOK handguard by version",
+    "source": "https://www.taurusexport.com/assets/files/content/products/t4_a3_eng_14.5_quadrail_.pdf",
+    "quote": "QUADRAIL handguard with 4 Picatinny rails"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bayonet": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   }
+  }
+ },
+ "imbel_ia2": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "impede a liberação do martelo enquanto não houver o completo trancamento"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "Esvaziado o carregador, o ferrolho é mantido a retaguarda"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": false
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/brazil-assault-rifles/imbel-ia2-5-56-eng/",
+   "quote": "Cocking handle is located on the left side ... does not move when gun is fired."
+  },
+  "selector": {
+   "value": {
+    "place": "left side of trigger assembly, 180 degree lever",
+    "positions": [
+     "S",
+     "I (semi)",
+     "A (auto)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://en.wikipedia.org/wiki/IMBEL_IA2",
+   "quote": "fire mode selector ... positioned on the left side of the trigger assembly"
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "button on right side of lower, plus paddle between magazine and trigger guard",
+    "hand": null
+   },
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "retém do carregador, situado na face direita ... ou ... alavanca do retém"
+  },
+  "seating": {
+   "value": "straight",
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "carregadores ... tipo cofre com movimento vertical de baixo para cima"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "stock": {
+   "value": "fold (side not stated)",
+   "source": "https://en.wikipedia.org/wiki/IMBEL_IA2",
+   "quote": "The stock can be folded without pressing any button"
+  },
+  "rpm": {
+   "value": [
+    730,
+    890
+   ],
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "Cadência 730 a 890 tpm"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "capacidade para 30 cartuchos"
+  },
+  "emptyMassKg": {
+   "value": 3.38,
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "Peso sem carregador e sem acessórios 3,38kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.85,
+    "collapsed": 0.6
+   },
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "Comp. coronha aberta 0,85m; coronha rebatida 0,60m"
+  },
+  "barrelM": {
+   "value": 0.35,
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "Comp. Cano 0,35m"
+  },
+  "muzzleSpeed": {
+   "value": 780,
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "Velocidade de boca (Vo) 780 m/s (SS109)"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+   "quote": "o estojo tende a girar para cima e para direita"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "flash hider, left-hand thread; takes rifle grenades",
+    "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+    "quote": "desatarraxar (rosca à esquerda) o quebra-chamas do cano"
+   },
+   "topRail": {
+    "value": "railed dust cover",
+    "source": "https://en.wikipedia.org/wiki/IMBEL_IA2",
+    "quote": "The railed dust cover has been reported ... to not be properly fixed"
+   },
+   "sideBottomRails": {
+    "value": "integrated Picatinny rails",
+    "source": "https://en.wikipedia.org/wiki/IMBEL_IA2",
+    "quote": "Due to integrated Picatinny rails"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "muzzle (rifle) grenades M23A1/M24A1",
+    "source": "https://web.archive.org/web/2024id_/https://www.imbel.gov.br/phocadownload/produtos/manuais/fz-ca/manual-fuzil-imbel-556-IA2.pdf",
+    "quote": "somente admite o uso de granadas de bocal"
+   },
+   "bayonet": {
+    "value": "IMBEL IA2 knife-bayonet",
+    "source": "https://en.wikipedia.org/wiki/IMBEL_IA2",
+    "quote": "can be equipped with an IA2 or AMZ bayonet"
+   }
+  }
+ },
+ "hk_g36": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "fires from a closed bolt"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "The bolt locks back after the last round is spent"
+  },
+  "charging": {
+   "value": {
+    "side": "both",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "can be rotated to the left or to the right ... reciprocates with the bolt group"
+  },
+  "selector": {
+   "value": {
+    "place": "both sides of receiver above pistol grip",
+    "positions": [
+     "S",
+     "E (semi)",
+     "F (auto)"
+    ],
+    "ambidextrous": true
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "ambidextrous and has controls on both sides of the receiver"
+  },
+  "release": {
+   "value": {
+    "kind": "paddle",
+    "place": "behind magazine well, ambidextrous",
+    "hand": null
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "Behind the magazine well lies an ambidextrous paddle-style magazine release"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": "bolt catch button at front of trigger guard",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "bolt catch button on front end of the trigger guard"
+  },
+  "stock": {
+   "value": "fold_right",
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "side-folding skeletonized buttstock ... folds to the right side"
+  },
+  "rpm": {
+   "value": 750,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Rate of Fire 750 Rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Magazine capacity 30 rounds"
+  },
+  "emptyMassKg": {
+   "value": 3.6,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "G36 - 3.6; G36K - 3.3; G36C - 2.8"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.998,
+    "collapsed": 0.758
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "Overall 998/860/720; folded 758/615/500"
+  },
+  "barrelM": {
+   "value": 0.48,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "G36 - 480, G36K - 320, G36C - 228"
+  },
+  "muzzleSpeed": {
+   "value": 920,
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "velocity = 920 m/s"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Cartridge Case Ejection: Right"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "topRail": {
+    "value": "carry handle with integrated optics; Picatinny on later/export",
+    "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+    "quote": "Both sights are built into the plastic carrying handle."
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "HK AG36",
+    "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+    "quote": "can be fitted with the HK AG36 40-mm underbarrel grenade launcher"
+   },
+   "bayonet": {
+    "value": "AK-74-type (ex-NVA) bayonet",
+    "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+    "quote": "G36 uses an AK-74-type bayonets"
+   }
+  }
+ },
+ "hk_g36k": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "fires from a closed bolt"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "The bolt locks back after the last round is spent"
+  },
+  "charging": {
+   "value": {
+    "side": "both",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "can be rotated to the left or to the right ... reciprocates with the bolt group"
+  },
+  "selector": {
+   "value": {
+    "place": "both sides of receiver above pistol grip",
+    "positions": [
+     "S",
+     "E (semi)",
+     "F (auto)"
+    ],
+    "ambidextrous": true
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "ambidextrous and has controls on both sides of the receiver"
+  },
+  "release": {
+   "value": {
+    "kind": "paddle",
+    "place": "behind magazine well, ambidextrous",
+    "hand": null
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "Behind the magazine well lies an ambidextrous paddle-style magazine release"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": "bolt catch button at front of trigger guard",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "bolt catch button on front end of the trigger guard"
+  },
+  "stock": {
+   "value": "fold_right",
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "side-folding skeletonized buttstock ... folds to the right side"
+  },
+  "rpm": {
+   "value": 750,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Rate of Fire 750 Rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Magazine capacity 30 rounds"
+  },
+  "emptyMassKg": {
+   "value": 3.3,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "G36 - 3.6; G36K - 3.3; G36C - 2.8"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.86,
+    "collapsed": 0.615
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "Overall 998/860/720; folded 758/615/500"
+  },
+  "barrelM": {
+   "value": 0.32,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "G36 - 480, G36K - 320, G36C - 228"
+  },
+  "muzzleSpeed": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Cartridge Case Ejection: Right"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "topRail": {
+    "value": "carry handle with integrated optics; Picatinny on later/export",
+    "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+    "quote": "Both sights are built into the plastic carrying handle."
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "HK AG36",
+    "source": "https://old.weaponsystems.net/weaponsystem/AA04%20-%20G36.html",
+    "quote": "The G36K and G36 can be fitted with the AG36"
+   },
+   "bayonet": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   }
+  }
+ },
+ "hk_g36c": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "fires from a closed bolt"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "The bolt locks back after the last round is spent"
+  },
+  "charging": {
+   "value": {
+    "side": "both",
+    "reciprocates": true
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "can be rotated to the left or to the right ... reciprocates with the bolt group"
+  },
+  "selector": {
+   "value": {
+    "place": "both sides of receiver above pistol grip",
+    "positions": [
+     "S",
+     "E (semi)",
+     "F (auto)"
+    ],
+    "ambidextrous": true
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "ambidextrous and has controls on both sides of the receiver"
+  },
+  "release": {
+   "value": {
+    "kind": "paddle",
+    "place": "behind magazine well, ambidextrous",
+    "hand": null
+   },
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "Behind the magazine well lies an ambidextrous paddle-style magazine release"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": "bolt catch button at front of trigger guard",
+   "source": "https://en.wikipedia.org/wiki/Heckler_%26_Koch_G36",
+   "quote": "bolt catch button on front end of the trigger guard"
+  },
+  "stock": {
+   "value": "fold_right",
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "side-folding skeletonized buttstock ... folds to the right side"
+  },
+  "rpm": {
+   "value": 750,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Rate of Fire 750 Rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Magazine capacity 30 rounds"
+  },
+  "emptyMassKg": {
+   "value": 2.8,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "G36 - 3.6; G36K - 3.3; G36C - 2.8"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.72,
+    "collapsed": 0.5
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "Overall 998/860/720; folded 758/615/500"
+  },
+  "barrelM": {
+   "value": 0.228,
+   "source": "https://modernfirearms.net/en/assault-rifles/germany-assault-rifles/hk-g36-eng/",
+   "quote": "G36 - 480, G36K - 320, G36C - 228"
+  },
+  "muzzleSpeed": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://www.heckler-koch.com/en/Products/Military%20and%20Law%20Enforcement/Assault%20rifles/G36",
+   "quote": "Cartridge Case Ejection: Right"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "topRail": {
+    "value": "Picatinny rail with iron sights, or dual-sight carry handle",
+    "source": "https://old.weaponsystems.net/weaponsystem/AA04%20-%20G36.html",
+    "quote": "G36C is available with a Picatinny rail with iron sights"
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "none",
+    "source": "https://old.weaponsystems.net/weaponsystem/AA04%20-%20G36.html",
+    "quote": "G36C cannot be fitted with a bayonet or AG36"
+   },
+   "bayonet": {
+    "value": "none",
+    "source": "https://old.weaponsystems.net/weaponsystem/AA04%20-%20G36.html",
+    "quote": "G36C cannot be fitted with a bayonet or AG36"
+   }
+  }
+ },
+ "steyr_aug_a1": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "action that fires from a closed bolt"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "A bolt hold-open device locks the bolt carrier back after the last round"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": false
+   },
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "non-reciprocating plastic cocking handle works in a slot on the left side"
+  },
+  "selector": {
+   "value": {
+    "place": "trigger is the selector (half pull semi, full pull auto); cross-bolt safety above grip",
+    "positions": [
+     "safe (pushed right)",
+     "fire (pushed left)"
+    ],
+    "trigger": [
+     "semi (half)",
+     "auto (full)"
+    ],
+    "ambidextrous": true
+   },
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "safety mechanism (cross-bolt, button type) located immediately above the hand grip"
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "behind magazine, underside of stock, ambidextrous",
+    "hand": null
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/austria-assault-rifles/steyr-aug-eng/",
+   "quote": "magazine release button is located behind the magazine port ... completely ambidextrous"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": "pull charging handle back and release (A1 has no button)",
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "all AUGs and the USR required the user to rack the charging handle"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://modernfirearms.net/en/assault-rifles/austria-assault-rifles/steyr-aug-eng/",
+   "quote": "The rubber-coated buttplate is detachable"
+  },
+  "rpm": {
+   "value": [
+    680,
+    750
+   ],
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "rate = 680-750 rounds/min"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "10-, 30- and 42-round proprietary detachable box magazines"
+  },
+  "emptyMassKg": {
+   "value": 3.6,
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "3.6 kg (20 in barrel)"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.79,
+    "collapsed": null
+   },
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "790 mm (20 in barrel)"
+  },
+  "barrelM": {
+   "value": 0.508,
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "508 mm standard rifle-length"
+  },
+  "muzzleSpeed": {
+   "value": 970,
+   "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+   "quote": "velocity = 970 m/s (20 in barrel)"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://modernfirearms.net/en/assault-rifles/austria-assault-rifles/steyr-aug-eng/",
+   "quote": "Standard bolt has its extractor on the right side, to facilitate right-side ejection"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "screwed three-prong flash suppressor, takes 22 mm grenades",
+    "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+    "quote": "The flash suppressors are screwed to the muzzle"
+   },
+   "topRail": {
+    "value": "integral 1.5x optic/carry handle (A1), no rail",
+    "source": "https://modernfirearms.net/en/assault-rifles/austria-assault-rifles/steyr-aug-eng/",
+    "quote": "sight housing, which is integral to the receiver on the AUG A1"
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "M203 or AG-C",
+    "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+    "quote": "fitted with either an M203 or AG-C grenade launcher"
+   },
+   "bayonet": {
+    "value": "M7 or KCB-77 M1",
+    "source": "https://en.wikipedia.org/wiki/Steyr_AUG",
+    "quote": "either an American M7 or German KCB-77 M1 bayonet"
+   }
+  }
+ },
+ "famas": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://modernfirearms.net/en/assault-rifles/france-assault-rifles/famas-eng/",
+   "quote": "Gun is fired from the closed bolt"
+  },
+  "holdsOpen": {
+   "value": false,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Since the rifle does not have a breech stop"
+  },
+  "charging": {
+   "value": {
+    "side": "top",
+    "reciprocates": null
+   },
+   "source": "https://www.shootingillustrated.com/articles/2018/9/13/classic-guns-french-famas-bullpup-rifle",
+   "quote": "mounting the FAMAS' charging handle on top of the receiver promoted ambidextrous use"
+  },
+  "selector": {
+   "value": {
+    "place": "inside trigger guard ahead of trigger; separate 3-round/auto limiter underneath behind magazine",
+    "positions": [
+     "S (centre)",
+     "1 (semi)",
+     "R (auto/burst)"
+    ],
+    "limiter": [
+     "0",
+     "3"
+    ],
+    "ambidextrous": null
+   },
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "firing selector, located at trigger level ... 3-shot limited burst selector"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "magazine hook (catch); exact position not stated",
+    "hand": null
+   },
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Press the magazine hook and pull the magazine downwards"
+  },
+  "seating": {
+   "value": "rock_in",
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Insert the magazine at an angle ... rear part ... first, and tip ... towards the front"
+  },
+  "boltRelease": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "The stock is fitted on to the breech casing by crimping"
+  },
+  "rpm": {
+   "value": 1000,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Rate of fire : 1000 shots/ min."
+  },
+  "capacity": {
+   "value": 25,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "magazine fitted with 25 cartridges"
+  },
+  "emptyMassKg": {
+   "value": 3.61,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "without magazine or sling or bipod 3.610 kg"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.757,
+    "collapsed": null
+   },
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Overall length without bayonet 757 mm"
+  },
+  "barrelM": {
+   "value": 0.488,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Barrel and branch length 488 mm"
+  },
+  "muzzleSpeed": {
+   "value": 960,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Muzzle velocity ... 960 m/s"
+  },
+  "ejects": {
+   "value": null,
+   "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+   "quote": "Empty cases are ejected to the right or to the left, according to the firer"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "22 mm flash hider, launches rifle grenades",
+    "source": "https://modernfirearms.net/en/assault-rifles/france-assault-rifles/famas-eng/",
+    "quote": "NATO-standard 22mm diameter flash hider"
+   },
+   "topRail": {
+    "value": "carry handle; rail bases optional",
+    "source": "https://modernfirearms.net/en/assault-rifles/france-assault-rifles/famas-eng/",
+    "quote": "carrying handle has the provisions for mounting a Weaver or Picatinny-style sight bases"
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": "integral two-leg bipod",
+    "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+    "quote": "The bipod comprises two independent branches"
+   },
+   "grenadeLauncher": {
+    "value": "500 g 22 mm muzzle grenades",
+    "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+    "quote": "can fire all types of 500 g grenades with a fin diameter of 22 mm"
+   },
+   "bayonet": {
+    "value": "bayonet with sheath",
+    "source": "https://www.forgottenweapons.com/wp-content/uploads/manuals/FAMAS%20F1%20manual%20English.pdf",
+    "quote": "Apart from the additional equipment supplied : bipod, bayonet"
+   }
+  }
+ },
+ "iwi_tavor": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+   "quote": "Closed rotating bolt, long gas stroke"
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+   "quote": "the bolt carrier will lock in the rear position"
+  },
+  "charging": {
+   "value": {
+    "side": "left",
+    "reciprocates": false
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/israel-assault-rifles/tavor-tar-21-eng/",
+   "quote": "charging handle is located at the front left side ... does not reciprocate"
+  },
+  "selector": {
+   "value": {
+    "place": "above pistol grip, ambidextrous",
+    "positions": [
+     "safe",
+     "semi",
+     "auto"
+    ],
+    "ambidextrous": true
+   },
+   "source": "https://en.wikipedia.org/wiki/IWI_Tavor",
+   "quote": "ambidextrous fire mode selector above the pistol grip"
+  },
+  "release": {
+   "value": {
+    "kind": "lever",
+    "place": "ahead of magazine well",
+    "hand": null
+   },
+   "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+   "quote": "Press the magazine release lever and pull the magazine down"
+  },
+  "seating": {
+   "value": "straight",
+   "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+   "quote": "Insert the magazine in the magazine well; once seated, push up"
+  },
+  "boltRelease": {
+   "value": "push up bolt carrier stop on underside behind magazine",
+   "source": "https://www.shootingillustrated.com/articles/2014/9/15/iwi-us-tavor-sar",
+   "quote": "Located on the underside of the rifle, the large bolt release"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+   "quote": "Reinforced polymer bullpup configuration"
+  },
+  "rpm": {
+   "value": [
+    750,
+    900
+   ],
+   "source": "https://modernfirearms.net/en/assault-rifles/israel-assault-rifles/tavor-tar-21-eng/",
+   "quote": "750 - 900 rounds per minute"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/IWI_Tavor",
+   "quote": "30-round detachable box STANAG magazine"
+  },
+  "emptyMassKg": {
+   "value": 3.27,
+   "source": "https://modernfirearms.net/en/assault-rifles/israel-assault-rifles/tavor-tar-21-eng/",
+   "quote": "3,27 kg empty"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.72,
+    "collapsed": null
+   },
+   "source": "https://modernfirearms.net/en/assault-rifles/israel-assault-rifles/tavor-tar-21-eng/",
+   "quote": "720 mm"
+  },
+  "barrelM": {
+   "value": 0.46,
+   "source": "https://modernfirearms.net/en/assault-rifles/israel-assault-rifles/tavor-tar-21-eng/",
+   "quote": "460 mm (18.1 in) barrel"
+  },
+  "muzzleSpeed": {
+   "value": 910,
+   "source": "https://en.wikipedia.org/wiki/IWI_Tavor",
+   "quote": "velocity = 910 m/s"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+   "quote": "Firing the standard TAVOR SAR from the left shoulder ... cases striking the shooter in the face"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "topRail": {
+    "value": "integrated Picatinny rails",
+    "source": "https://en.wikipedia.org/wiki/IWI_Tavor",
+    "quote": "Backup iron sights and integrated Picatinny rails"
+   },
+   "sideBottomRails": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": ""
+   },
+   "grenadeLauncher": {
+    "value": "M203 (GTAR-21, notched barrel)",
+    "source": "https://en.wikipedia.org/wiki/IWI_Tavor",
+    "quote": "GTAR-21 has a notched barrel, to accept an M203"
+   },
+   "bayonet": {
+    "value": "bayonet lug",
+    "source": "https://iwi.us/wp-content/uploads/2024/01/IWI-Tavor-SAR-manual.pdf",
+    "quote": "Bayonet Lug"
+   }
+  }
+ },
+ "l85a2": {
+  "bolt": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "holdsOpen": {
+   "value": true,
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "the bolt and bolt carrier assembly lock to the rear"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": true
+   },
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "cocking handle (which reciprocates during firing) are on the right side"
+  },
+  "selector": {
+   "value": {
+    "place": "cross-bolt safety above trigger; separate change lever left side behind magazine",
+    "positions": [
+     "safety S",
+     "safety F"
+    ],
+    "changeLever": [
+     "R (semi)",
+     "A (auto)"
+    ],
+    "ambidextrous": false
+   },
+   "source": "https://cartalana.com/006-01.php",
+   "quote": "Set the change lever to 'R' and the safety catch to 'F'"
+  },
+  "release": {
+   "value": {
+    "kind": "button",
+    "place": "above magazine housing, left side",
+    "hand": null
+   },
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "magazine release button is placed above the magazine housing, on the left side"
+  },
+  "seating": {
+   "value": null,
+   "source": null,
+   "quote": ""
+  },
+  "boltRelease": {
+   "value": "press bolt release button on left side near selector",
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "press a black button on the left side of the rifle, near the fire selector"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://modernfirearms.net/en/assault-rifles/u-k-assault-rifles/sa80-l85-eng/",
+   "quote": "trigger / hammer assembly ... is located in the buttstock"
+  },
+  "rpm": {
+   "value": [
+    610,
+    775
+   ],
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "rate = 610-775 rpm"
+  },
+  "capacity": {
+   "value": 30,
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "30-round detachable STANAG magazine"
+  },
+  "emptyMassKg": {
+   "value": 4.13,
+   "source": "https://modernfirearms.net/en/assault-rifles/u-k-assault-rifles/sa80-l85-eng/",
+   "quote": "4.13 (with SUSAT optical sight and no magazine)"
+  },
+  "lengthM": {
+   "value": {
+    "extended": 0.785,
+    "collapsed": null
+   },
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "length = 785 mm (L85A2)"
+  },
+  "barrelM": {
+   "value": 0.518,
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "518 mm (L85A2)"
+  },
+  "muzzleSpeed": {
+   "value": [
+    930,
+    940
+   ],
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "velocity = 930-940 m/s"
+  },
+  "ejects": {
+   "value": "right",
+   "source": "https://en.wikipedia.org/wiki/SA80",
+   "quote": "ejection port and cocking handle ... are on the right side"
+  },
+  "accessories": {
+   "muzzleThread": {
+    "value": "flash eliminator; BFA, rifle grenades, bayonet mount",
+    "source": "https://en.wikipedia.org/wiki/SA80",
+    "quote": "flash eliminator, which serves as a mounting base"
+   },
+   "topRail": {
+    "value": "SUSAT sight on receiver mount",
+    "source": "https://modernfirearms.net/en/assault-rifles/u-k-assault-rifles/sa80-l85-eng/",
+    "quote": "SUSAT is mounted on a quick-detachable mount at the top of the receiver"
+   },
+   "sideBottomRails": {
+    "value": "Daniel Defense Picatinny handguard (upgrade)",
+    "source": "https://en.wikipedia.org/wiki/SA80",
+    "quote": "Picatinny rail (RIS) handguard for the L85 rifle"
+   },
+   "bipod": {
+    "value": "optional bipod within front grip",
+    "source": "https://en.wikipedia.org/wiki/SA80",
+    "quote": "deployable bipod mounted within an optional front grip"
+   },
+   "grenadeLauncher": {
+    "value": "H&K AG36 (L123A2) UGL",
+    "source": "https://en.wikipedia.org/wiki/SA80",
+    "quote": "L85A2 equipped with an L123A2 Heckler & Koch AG36 grenade launcher"
+   },
+   "bayonet": {
+    "value": "L3A1 socket bayonet",
+    "source": "https://en.wikipedia.org/wiki/SA80",
+    "quote": "issued with the socket-type L3A1 Bayonet"
+   }
+  }
+ }
+}

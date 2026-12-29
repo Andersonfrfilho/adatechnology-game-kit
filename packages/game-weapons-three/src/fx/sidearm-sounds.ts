@@ -27,6 +27,9 @@ export const cuesOf = (at: SidearmMoments, put: HolsterMoments, whip: Pick<Pisto
     clear: [[TAP.hit, 'mag_seat'], ...racked(RACKS.clear)],
     check: racked(RACKS.check),
     inspect: [],
+    // of a gun fed by magazines, whose hands sound them themselves (`createMagazineGunActions`)
+    hold_open: [],
+    let_go: [],
     cock: [[HAMMERS.cock.to - 0.03, 'hammer_cock']],
     decock: [[HAMMERS.decock.to, 'hammer_down']],
     safety_on: [],

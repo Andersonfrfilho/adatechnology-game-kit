@@ -88,7 +88,7 @@ describe('the weapons T1.7.5 added', () => {
 
   it('folds or slides the stock of the weapons that have one, with the length it measures', () => {
     expect(defOf('hk_mp7a1').stock).toEqual({ kind: 'retract' })
-    expect(defOf('hk_g36').stock).toEqual({ kind: 'fold', foldAxis: 'left' })
+    expect(defOf('hk_g36').stock).toEqual({ kind: 'fold', foldAxis: 'right' })
     expect(defOf('vz61').stock).toEqual({ kind: 'fold', foldAxis: 'over' })
     expect(defOf('hk_mp5k').stock).toBeUndefined()
     expect(defOf('hk_g36c').dimensions?.lengthCollapsed).toBe(0.5)
@@ -103,10 +103,10 @@ describe('the weapons T1.7.5 added', () => {
     expect(modesOf('mossberg_500_cruiser')).toEqual(['pump'])
   })
 
-  it('fits the GP-25 on the AK weapons only: not on the SKS and not on the RPK', () => {
+  it('fits the GP-25 on the AK weapons only: not on the AK-47, the SKS nor the RPK', () => {
     const fits = (id: string): boolean => arsenal.canFit(id, 'gp_25').ok
-    for (const id of ['ak_47', 'akm', 'ak_74', 'ak_12']) expect(fits(id), id).toBe(true)
-    for (const id of ['sks', 'rpk', 'hk_g36', 'fn_mag']) expect(fits(id), id).toBe(false)
+    for (const id of ['akm', 'ak_74', 'ak_12']) expect(fits(id), id).toBe(true)
+    for (const id of ['ak_47', 'sks', 'rpk', 'hk_g36', 'fn_mag']) expect(fits(id), id).toBe(false)
   })
 
   it('takes the ammunition backpack on the portable belt-fed guns, 500 rounds by default', () => {
