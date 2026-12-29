@@ -36,6 +36,8 @@ export const LONG_GUN_TIMES = {
 const HOME_EASED = 0.75
 /** How much of the gun's own stroke it takes to throw what was in the chamber. */
 const THROWS_AT = 0.85
+/** The last share of the gun's way home in which the body goes back to the stance with it: 0.3 s whatever the way took, the chest still stood up where the butt was already coming home, 10 mm into a woman's. */
+const BODY_HOME = 0.75
 /** A gesture given up (the trigger, a reload) goes back to the shoulder in this long, seconds. */
 const GIVES_UP = 0.2
 /** How far through the way home a butt stroke is when it passes where it was drawn: the muzzle comes back the way it went, clear of the head. */
@@ -73,6 +75,8 @@ export interface LongGunHandling {
   readonly strike: number
   /** The `update` the butt landed in. */
   readonly landed: boolean
+  /** A blow is over what it met, or given up, and on its way back. */
+  readonly comesBack: boolean
   readonly trunk: { readonly lean: number; readonly turn: number }
   /** The forend has been worked by hand in this frame, once a stroke, with a round in the chamber or not. */
   readonly worked: boolean
@@ -183,7 +187,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   const awayAt = (): number => {
     if (!active || active === 'safety_on' || active === 'safety_off') return 0
     const end = endOf(active)
-    return eased(0, 0.3, time) * (1 - eased(end - 0.3, end, time)) * weight
+    return eased(0, 0.3, time) * (1 - eased(end - (active === 'whip' ? 0.3 : (end - LONG_GUN_TIMES[active].leave) * BODY_HOME), end, time)) * weight
   }
   const cue = (at: number, before: number, id: Parameters<OnSidearmSound>[0]): void => {
     if (before < at && time >= at) sound?.(id, { lead: 0 })
@@ -238,6 +242,9 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     },
     get landed() {
       return landed
+    },
+    get comesBack() {
+      return active === 'whip' && (givenUp || time > def.butt!.off)
     },
     get worked() {
       return worked

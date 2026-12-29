@@ -357,13 +357,13 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       const home = carrier!.homes[index]!
       const belt = sockets[home.socket ?? carrier!.socket]!
       compose(belt, home, shellAt)
+      loop.position.copy(shellAt.position)
+      loop.quaternion.copy(shellAt.quaternion)
       // a shell turned in its loop looks the same
       if (home.socket === undefined) {
         const turned = BELT_TURN + (FLANK_TURN - BELT_TURN) * lain
         shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? turned - Math.PI : -turned))
       } else shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? -CHEST_TURN : CHEST_TURN))
-      loop.position.copy(shellAt.position)
-      loop.quaternion.copy(shellAt.quaternion)
       compose(shellAt, pressed, beltHand)
       const inPort = (push: number): Frame => {
         // the shell along the barrel, into the port under the receiver

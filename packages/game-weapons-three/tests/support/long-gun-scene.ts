@@ -1,10 +1,18 @@
-import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
+import { createMannequinGunner, sharedSolve } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import * as THREE from 'three'
 
 import { createBodyGuns } from '../../src/fx/body-guns'
 
 const FRAME = 1 / 60
+/**
+ * Solved in the frame: left to a worker that is not there, the body told to lie down never does. Once for the bodies of the same measures, as in the range: the crawl of a body takes some 10 s to solve,
+ * and each scene solved it anew.
+ */
+const solve = sharedSolve((_kind, _input, here, _wanted, apply, settled) => {
+  apply(here())
+  settled()
+})
 
 /** A long gun in the hands of the mannequin, shouldered, stepped frame by frame. */
 export const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'third', sex: 'male' | 'female' = 'male', loose?: unknown) => {
@@ -20,11 +28,7 @@ export const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'th
     camera,
     side,
     settings: { sex, holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
-    // solved in the frame: left to a worker that is not there, the body told to lie down never does
-    solve: (_kind, _input, here, _wanted, apply, settled) => {
-      apply(here())
-      settled()
-    },
+    solve,
   })
   gunner.hold(weapon)
   const { root } = gunner.avatar

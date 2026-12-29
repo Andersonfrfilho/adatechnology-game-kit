@@ -28,8 +28,8 @@ const AROUND = 72
 const BELT = { height: 0.044, inner: 0.002, outer: 0.0065, color: 0x17181a } as const
 /** How far a plate carrier stands off the flank it is worn on, metres: only its cummerbund is there (`VEST.girth`). */
 export const VEST_AT_FLANK = 0.0065
-/** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres (no more than `ofTrunk` of the way to the belt: a short trunk takes a smaller plate, or it stands on the thighs of a squat); the plates' half breadth as an angle about the trunk; the layers off the skin. */
-const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0318, half: 0.58 }, color: 0x3a3f33, dark: 0x2b2f27 } as const
+/** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres (no more than `ofTrunk` of the way to the belt: a short trunk takes a smaller plate, or it stands on the thighs of a squat); the plates' half breadth as an angle about the trunk; the layers off the skin; `strapSewn`: over how many of its sections a shoulder strap leaves the plate it is sewn to for the skin. */
+const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, strapSewn: 6, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0318, half: 0.58 }, color: 0x3a3f33, dark: 0x2b2f27 } as const
 /**
  * A sling over the shoulders, metres: half its breadth; its layers off the skin (`overVest` more over a vest's straps); where it leaves the body, radians from straight ahead; how high over the
  * joint of the neck its middle runs `before` the collar bones, at the `side` and `behind`; the heights the skin is read at.
@@ -83,7 +83,18 @@ const hullRadius = (hull: readonly Point[], center: Point, a: number): number =>
 }
 
 /** A band: every section is its four corners in turn (under and over at one edge, over and under at the other). `drawn`: the corner each vertex is, counted along the sections. */
-type Wall = { readonly geometry: THREE_NS.BufferGeometry; readonly sections: readonly (readonly THREE_NS.Vector3[])[]; readonly drawn: readonly number[]; /** Webbing on a stiff piece, which goes with the skin all the same. */ readonly isSoft?: boolean; /** A thin band drawn round the body itself: a hanging arm lies on it as on the flank, the trunk it goes round has its thickness already. */ readonly isOnSkin?: boolean }
+type Wall = { readonly geometry: THREE_NS.BufferGeometry; readonly sections: readonly (readonly THREE_NS.Vector3[])[]; readonly drawn: readonly number[]; /** Webbing on a stiff piece, which goes with the skin all the same. */ readonly isSoft?: boolean; /** The plates its first and its last section are sewn to, and over how many sections from each it leaves the plate for the skin. */ readonly sewn?: { readonly to: readonly [Wall, Wall]; readonly over: number }; /** Its two edges stay as far apart as they were cut: a leather belt goes over a fold of the body, it does not fold up with it. */ readonly keepsBreadth?: boolean; /** A thin band drawn round the body itself: a hanging arm lies on it as on the flank, the trunk it goes round has its thickness already. */ readonly isOnSkin?: boolean }
+
+/** Where something is sewn to a plate: between the two edges of the section of it that is nearest, and where those stood. */
+type Seat = { readonly low: { readonly at: THREE_NS.Vector3; readonly stood: THREE_NS.Vector3 }; readonly high: { readonly at: THREE_NS.Vector3; readonly stood: THREE_NS.Vector3 }; readonly share: number }
+const seatOn = (plate: Wall, point: THREE_NS.Vector3): Seat => {
+  const seats = plate.sections.map((section) => {
+    const low = section[0]!, high = section[3]!, across = high.clone().sub(low)
+    const share = Math.min(1, Math.max(0, point.clone().sub(low).dot(across) / across.lengthSq()))
+    return { low: { at: low, stood: low.clone() }, high: { at: high, stood: high.clone() }, share, far: low.clone().addScaledVector(across, share).distanceTo(point) }
+  })
+  return seats.reduce((nearest, seat) => (seat.far < nearest.far ? seat : nearest))
+}
 
 /** A band from the sections of a wall. Each side is its own strip, so the edges stay sharp. */
 const wallOf = (THREE: Three, sections: readonly (readonly THREE_NS.Vector3[])[], closed: boolean): Wall => {
@@ -160,9 +171,9 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
     }), closed)
   const read = holdReader(THREE)
   /** Lays the walls of a plate out of the lower trunk's skin where that is now, the push easing off about it: a plate does not dent. */
-  const pushedOut = (group: THREE_NS.Group, walls: readonly Wall[], skins: readonly THREE_NS.Mesh[]): (() => void) => {
+  const pushedOut = (group: THREE_NS.Group, walls: readonly Wall[], skins: readonly THREE_NS.Mesh[], stands: number = VEST.girth[0]): (() => void) => {
     const { round, up, eases } = PUSHED
-    const corners = walls.flatMap(({ sections }) => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]! }))))
+    const corners = walls.flatMap(({ sections, sewn }) => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]!, isSewn: sewn !== undefined }))))
     let low = Infinity, high = -Infinity
     for (const { under } of corners) {
       low = Math.min(low, under.y)
@@ -194,7 +205,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
           point.fromBufferAttribute(position, i).applyMatrix4(toGroup)
           if (point.y < low - tall || point.y > high) continue
           const cell = rowOf(point.y) * round + columnOf(point.x, point.z)
-          const push = Math.hypot(point.x, point.z) - wall[cell]! + VEST.girth[0]
+          const push = Math.hypot(point.x, point.z) - wall[cell]! + stands
           if (push <= most[cell]!) continue
           most[cell] = push
           isPushed = true
@@ -206,7 +217,8 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
         const cell = pass ? round * up - 1 - k : k, row = Math.floor(cell / round), column = cell % round
         for (const other of [row * round + ((column + 1) % round), row * round + ((column + round - 1) % round), cell - round, cell + round]) if (other >= 0 && other < round * up) most[cell] = Math.max(most[cell]!, most[other]! - eases)
       }
-      for (const { under, over } of corners) {
+      for (const { under, over, isSewn } of corners) {
+        if (isSewn) continue
         const push = most[rowOf(under.y) * round + columnOf(under.x, under.z)]!, far = Math.hypot(under.x, under.z)
         if (push <= 0 || far < 1e-6) continue
         const x = (under.x / far) * push, z = (under.z / far) * push
@@ -223,7 +235,13 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
     root.traverse((node) => void ((node as THREE_NS.Mesh).isMesh && on.test(node.name) && skins.push(node as THREE_NS.Mesh)))
     group.updateWorldMatrix(true, false)
     // the two edges of each section, from the skin's side out
-    const edges = walls.flatMap(({ sections, isSoft }) => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]!, isFlat: isStiff && !isSoft }))))
+    const edgesOf = ({ sections }: Wall): { readonly under: THREE_NS.Vector3; readonly over: THREE_NS.Vector3 }[] => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]! })))
+    const edges = walls.flatMap((wall) => edgesOf(wall).map((edge, k) => {
+      const { sections, isSoft, sewn } = wall, i = k >> 1, last = sections.length - 1
+      // how much of the skin's way it takes: none where it is sewn to a plate
+      const gives = sewn ? Math.min(1, i / sewn.over, (last - i) / sewn.over) : 1
+      return { ...edge, isFlat: isStiff && !isSoft, gives, seat: sewn && gives < 1 ? seatOn(sewn.to[i < last / 2 ? 0 : 1], edge.under) : null }
+    }))
     const holds = holdsOn(THREE, {
       meshes: skins,
       points: edges.map(({ under }) => root.localToWorld(under.clone())),
@@ -231,9 +249,10 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       isFacing: true,
     })
     for (const { sections } of walls) for (const section of sections) for (const corner of section) corner.applyMatrix4(toJoint)
-    const held = edges.flatMap(({ under, over, isFlat }, i) => (holds[i] ? [{ hold: holds[i], isFlat, under, over, stood: under.clone(), thick: over.clone().sub(under), way: over.clone().sub(under).normalize() }] : []))
-    const drawnOn = [...new Set(held.map(({ hold }) => hold.mesh))].map((mesh) => ({ mesh, version: -1 }))
-    const point = new THREE.Vector3(), out = new THREE.Vector3()
+    const held = edges.flatMap(({ under, over, isFlat, seat, gives }, i) => (holds[i] || seat ? [{ hold: holds[i], isFlat, seat, gives, under, over, stood: under.clone(), thick: over.clone().sub(under), way: over.clone().sub(under).normalize() }] : []))
+    const drawnOn = [...new Set(held.flatMap(({ hold }) => (hold ? [hold.mesh] : [])))].map((mesh) => ({ mesh, version: -1 }))
+    const point = new THREE.Vector3(), out = new THREE.Vector3(), moved = new THREE.Vector3()
+    for (const { seat } of held) if (seat) for (const end of [seat.low, seat.high]) end.stood.copy(end.at)
     const pushed = isStiff ? pushedOut(group, walls, skins.filter(({ name }) => name === LOWER_SKIN)) : null
     const ends = walls.flatMap(({ sections }) => sections.map((section) => {
       const [low, high] = [section[1]!.clone(), section[2]!.clone()]
@@ -253,6 +272,16 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       const share = Math.min(1, Math.max(0, out.subVectors(at, low).dot(across) / across.lengthSq()))
       at.add(out.subVectors(section[1]!, low).multiplyScalar(1 - share)).add(out.subVectors(section[2]!, low).sub(across).multiplyScalar(share))
     }) satisfies WornRide
+    // each side of a belt, its lower corner and the upper one across the band from it, and how far apart along the way they were cut
+    const broad = walls.filter(({ keepsBreadth }) => keepsBreadth).flatMap(({ sections }) => sections.flatMap((section) => [[0, 3], [1, 2]].map(([from, to]) => {
+      const low = section[from!]!, high = section[to!]!
+      const way = high.clone().sub(low)
+      const breadth = way.length()
+      way.divideScalar(breadth)
+      return () => void high.addScaledVector(way, breadth - out.subVectors(high, low).dot(way))
+    })))
+    const belts = walls.filter(({ keepsBreadth }) => keepsBreadth)
+    const pushedOverFold = belts.length ? pushedOut(group, belts, skins, BELT.inner) : null
     followWith(group, () => {
       let isMoved = false
       for (const each of drawnOn) {
@@ -262,13 +291,30 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
         isMoved = true
       }
       if (!isMoved) return
-      for (const { hold, isFlat, under, over, stood, thick, way } of held) {
+      for (const { hold, isFlat, seat, under, over, stood, thick, way } of held) {
+        if (!hold || seat) continue
         read(hold, group, point, out)
         // plates keep their shape: the skin only pushes them out
         under.copy(isFlat ? out.copy(way).multiplyScalar(Math.max(0, point.sub(stood).dot(way))).add(stood) : point)
         over.copy(under).add(thick)
       }
       pushed?.()
+      // what is sewn to a plate goes where the plate went, and the webbing that leaves it for the shoulder little by little with the skin, never into it
+      for (const { hold, seat, gives, under, over, stood, thick, way } of held) {
+        if (!seat) continue
+        const { low, high, share } = seat
+        moved.subVectors(low.at, low.stood).multiplyScalar(1 - share).add(out.subVectors(high.at, high.stood).multiplyScalar(share))
+        if (hold && gives > 0) {
+          read(hold, group, point, out)
+          moved.lerp(point.sub(stood), gives)
+          moved.addScaledVector(way, Math.max(0, point.dot(way) - moved.dot(way)))
+        }
+        under.copy(stood).add(moved)
+        over.copy(under).add(thick)
+      }
+      for (const keepBreadth of broad) keepBreadth()
+      // at its full breadth it bridges the fold, over whatever skin is at that height now
+      pushedOverFold?.()
       for (const { geometry, sections, drawn } of walls) {
         const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
         for (let i = 0; i < drawn.length; i++) {
@@ -321,7 +367,8 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
     belt() {
       const middle = heightOf(root, nodes, 'hipL') + BELT_ABOVE_HIP
       const [low, high] = [middle - BELT.height / 2, middle + BELT.height / 2]
-      return wearOn('pelvis', 'belt', [[ringOf(outlineOf(mannequin, [0, 0], [low, middle, high], TRUNK), [0, 0], all, [BELT.inner, BELT.outer], [low, high], true), cloth(BELT.color)]], TRUNK_SKIN)
+      const band = ringOf(outlineOf(mannequin, [0, 0], [low, middle, high], TRUNK), [0, 0], all, [BELT.inner, BELT.outer], [low, high], true)
+      return wearOn('pelvis', 'belt', [[{ ...band, keepsBreadth: true }, cloth(BELT.color)]], TRUNK_SKIN)
     },
     vest() {
       const { top, bottom } = plateHeights(root, nodes)
@@ -331,10 +378,8 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       const cornerCut = (middle: number) => (a: number): number => Math.max(0, (Math.abs(a - middle) - VEST.corner[0]) / (VEST.half - VEST.corner[0])) * VEST.corner[1]
       const main = cloth(VEST.color), dark = cloth(VEST.dark)
       const girthLow = bottom + 0.02
-      const pieces: (readonly [Wall, THREE_NS.Material])[] = [
-        [ringOf(chest, [0, 0], front, VEST.plate, [bottom, top], false, cornerCut(0)), main],
-        [ringOf(chest, [0, 0], back, VEST.plate, [bottom, top], false, cornerCut(Math.PI)), main],
-      ]
+      const fore = ringOf(chest, [0, 0], front, VEST.plate, [bottom, top], false, cornerCut(0)), rear = ringOf(chest, [0, 0], back, VEST.plate, [bottom, top], false, cornerCut(Math.PI))
+      const pieces: (readonly [Wall, THREE_NS.Material])[] = [[fore, main], [rear, main]]
       // the cummerbund is webbing drawn round the body: it takes the outline of each height, row by row, and not the box the plates stand on
       const levels = span(girthLow, girthLow + VEST.girthTall, VEST.girthRows + 1)
       const outlines = levels.map((y) => outlineOf(mannequin, [0, 0], [y - 0.012, y, y + 0.012], TRUNK))
@@ -343,12 +388,12 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
       for (let row = 0; row < rows; row++) {
         const low = bottom + 0.03 + row * every
         // each starts inside the plate and stands out of it by its own thickness
-        for (const middle of [0, Math.PI]) pieces.push([ringOf(chest, [0, 0], span(middle - half, middle + half, 21), [VEST.plate[1] - 0.004, outer], [low, low + tall], false), dark])
+        for (const [middle, plate] of [[0, fore], [Math.PI, rear]] as const) pieces.push([{ ...ringOf(chest, [0, 0], span(middle - half, middle + half, 21), [VEST.plate[1] - 0.004, outer], [low, low + tall], false), sewn: { to: [plate, plate], over: Infinity } }, dark])
       }
       // the straps go from inside the front plate over the shoulders into the back one
       const down = new THREE.Vector3(0, -1, 0).transformDirection(root.matrixWorld).toArray()
       const pass = stillPass()
-      const plateZ = (sign: 1 | -1): number => sign * (hullRadius(chest, [VEST.strapAt + VEST.strapHalf, 0], sign > 0 ? 0 : Math.PI) + VEST.plate[0] + 0.002)
+      const plateZ = (sign: 1 | -1, x: number = VEST.strapAt + VEST.strapHalf): number => sign * (hullRadius(chest, [x, 0], sign > 0 ? 0 : Math.PI) + VEST.plate[0] + 0.002)
       // it is sewn under the edge of each plate, on the lower side of the cut corner: from the plate's top it ended in the air. The one on the back is narrower than the shoulders' straps are apart: they come together on it
       const sewn = (face: 1 | -1): number => Math.min(VEST.strapAt, Math.sin(VEST.half) * (hullRadius(chest, [0, 0], face > 0 ? VEST.half : Math.PI - VEST.half) + VEST.plate[0]) - VEST.strapHalf - 0.004)
       const foot = Math.min(...([1, -1] as const).map((face) => top - cornerCut(0)(Math.atan2(sewn(face) + VEST.strapHalf, Math.abs(plateZ(face)))))) - 0.02
@@ -370,10 +415,14 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin): { readonly 
         const sections = span(-Math.PI / 2, Math.PI / 2, 33).map((a) => {
           const radius = hullRadius(hull, center, a)
           const middle = VEST.strapAt + (sewn(a > 0 ? 1 : -1) - VEST.strapAt) * Math.sin(a) ** 2
-          const at = (off: number, x: number): THREE_NS.Vector3 => new THREE.Vector3(sign * middle + x, center[1] + Math.cos(a) * (radius + off), Math.sin(a) * (radius + off))
+          // the plate curves back to its edge and the strap goes under it at each of its own: cut straight across, its outer one came through the plate
+          const at = (off: number, x: number): THREE_NS.Vector3 => {
+            const face = a > 0 ? 1 : -1, deep = Math.min(Math.abs(Math.sin(a)) * (radius + off), Math.abs(plateZ(face, sign * middle + x)) + off)
+            return new THREE.Vector3(sign * middle + x, center[1] + Math.cos(a) * (radius + off), face * deep)
+          }
           return [at(VEST.strap[0], VEST.strapHalf), at(VEST.strap[1], VEST.strapHalf), at(VEST.strap[1], -VEST.strapHalf), at(VEST.strap[0], -VEST.strapHalf)]
         })
-        pieces.push([{ ...wallOf(THREE, sections, false), isSoft: true }, dark])
+        pieces.push([{ ...wallOf(THREE, sections, false), isSoft: true, sewn: { to: [rear, fore], over: VEST.strapSewn } }, dark])
       }
       return wearOn('thoracic', 'vest', pieces, TRUNK_SKIN, true)
     },

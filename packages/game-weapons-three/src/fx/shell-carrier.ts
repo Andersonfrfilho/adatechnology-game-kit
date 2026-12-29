@@ -430,12 +430,13 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
       into.turn.setFromRotationMatrix(frame.makeBasis(along, across, edge.crossVectors(along, across)))
     }
     const corners = ACROSS.map(() => new THREE.Vector3()), laid = { middle: new THREE.Vector3(), across: new THREE.Vector3(), normal: new THREE.Vector3(), raise: 0, tilt: 0, low: 0, high: 0 }
+    const room = { spare: new THREE.Vector3(), slope: new THREE.Vector3(), bend: new THREE.Vector3() }
     /** Webbing does not bend across: each corner went with the skin right under it, and where a shoulder came down the one past the edge of a vest hung from the band in a point. */
     const lineUp = (position: THREE_NS.BufferAttribute, normal: THREE_NS.BufferAttribute, row: number, stood: Band['rows'][number], count: number): void => {
       corners.forEach((corner, k) => corner.fromBufferAttribute(position, row * 3 + k))
       laid.across.copy(stood.across).transformDirection(slid)
       laid.normal.copy(stood.normal).transformDirection(slid)
-      straighten(corners, laid, edge)
+      straighten(corners, laid, room)
       const out = faceOf(edge, laid)
       corners.forEach(({ x, y, z }, k) => {
         const i = row * 3 + k, under = count * 3 + i
