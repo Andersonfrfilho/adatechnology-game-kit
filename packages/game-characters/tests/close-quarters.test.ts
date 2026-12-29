@@ -69,6 +69,25 @@ describe('closeActionOf', () => {
     expect(hops({ temperament: 'untrained' })).toBeLessThan(hops({}))
     expect(hops({ canGrab: false })).toBe(100)
   })
+  it('hops once in `hopEvery` with the other always on it, and grabs in between (nothing, with no grab to play)', () => {
+    for (const canGrab of [true, false]) {
+      let state = pure.CLOSE_STATE_START
+      const hopped: number[] = []
+      let grabbed = 0
+      for (let i = 0; i < 60 * 60; i++) {
+        state = pure.closeStateAfter({ state, distance: 0.5, dt: 1 / 60 })
+        const { kind } = pure.closeActionOf(input({ state, distance: 0.5, canGrab }))
+        if (kind === 'none') continue
+        if (kind === 'hop') hopped.push(i / 60)
+        else grabbed++
+        state = pure.closeStateActed(state, kind)
+      }
+      expect(hopped.length).toBeGreaterThan(1)
+      expect(hopped.length).toBeLessThanOrEqual(8)
+      for (let i = 1; i < hopped.length; i++) expect(hopped[i]! - hopped[i - 1]!).toBeGreaterThanOrEqual(RULES.hopEvery - 1e-6)
+      expect(grabbed > 0).toBe(canGrab)
+    }
+  })
   it('goes by the rules it is given', () => {
     expect(pure.closeActionOf(input(), { ...RULES, apart: 0.8 })).toEqual({ kind: 'hop', distance: 0.8 - 0.45 })
   })

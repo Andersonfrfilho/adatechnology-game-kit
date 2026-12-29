@@ -116,7 +116,7 @@ export { TRUNK_KICK, TRUNK_KICK_SECONDS, TRUNK_KICK_TRAINED, createTrunkKickLaye
 export type { StandingFeet, TrunkKick, TrunkKickLayer, TrunkKickWay } from './trunk-kick'
 export { BACK_HOP, GRAVITY, backHopLongestOf, backHopMassAt, backHopPhaseAt, backHopPlanOf, createBackHop } from './back-hop'
 export type { BackHop, BackHopPhase, BackHopPlan, BackHopRules, BackHopTimes } from './back-hop'
-export { CLOSE_QUARTERS, CLOSE_STATE_START, closeActionOf, closeHopOf, closeStateActed, closeStateAfter } from './close-quarters'
+export { CLOSE_QUARTERS, CLOSE_STATE_START, closeActionOf, closeHopOf, closeHopReady, closeStateActed, closeStateAfter } from './close-quarters'
 export type { CloseAction, CloseInput, CloseQuartersRules, CloseState, CloseTemperament } from './close-quarters'
 export { CLINCH, clinchPlanOf, clinchStrengthOf, createClinch } from './clinch'
 export type { Clinch, ClinchEnding, ClinchEvent, ClinchFighter, ClinchPhase, ClinchPlan, ClinchRules } from './clinch'

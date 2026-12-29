@@ -12,6 +12,8 @@ export type CloseQuartersRules = {
   /** Seconds against each other before a body does something about it, and seconds after it did before it does again. */
   readonly dwell: number
   readonly cooldown: number
+  /** Seconds between two hops of a body: with the other on it again sooner, it grabs. */
+  readonly hopEvery: number
   /** How far apart a hop leaves the two, the shortest hop worth making and the longest, and what is left free behind the body once it lands (metres). */
   readonly apart: number
   readonly shortest: number
@@ -27,6 +29,7 @@ export const CLOSE_QUARTERS: CloseQuartersRules = Object.freeze({
   clear: 0.7,
   dwell: 0.25,
   cooldown: 1.5,
+  hopEvery: 8,
   apart: 0.9,
   shortest: 0.25,
   longest: 0.75,
@@ -35,18 +38,18 @@ export const CLOSE_QUARTERS: CloseQuartersRules = Object.freeze({
   spent: 0.85,
 })
 
-/** Whether the two are against each other, for how long, and how long since the body last hopped or grabbed (seconds). */
-export type CloseState = { readonly close: boolean; readonly seconds: number; readonly since: number }
+/** Whether the two are against each other, for how long, how long since the body last hopped or grabbed, and since it last hopped (left out: it never did) (seconds). */
+export type CloseState = { readonly close: boolean; readonly seconds: number; readonly since: number; readonly sinceHop?: number }
 export const CLOSE_STATE_START: CloseState = Object.freeze({ close: false, seconds: 0, since: Infinity })
 
 /** The state `dt` seconds on, the bodies `distance` metres apart: close from `near` on, and until they are past `clear`. */
 export const closeStateAfter = (params: { readonly state: CloseState; readonly distance: number; readonly dt: number; readonly rules?: CloseQuartersRules }): CloseState => {
   const { state, distance, dt, rules = CLOSE_QUARTERS } = params
   const close = distance <= (state.close ? rules.clear : rules.near)
-  return { close, seconds: close && state.close ? state.seconds + dt : 0, since: state.since + dt }
+  return { close, seconds: close && state.close ? state.seconds + dt : 0, since: state.since + dt, sinceHop: (state.sinceHop ?? Infinity) + dt }
 }
-/** The state after the body hopped or grabbed: it does neither again for `cooldown` seconds, and the bodies have to be against each other for `dwell` again. */
-export const closeStateActed = (state: CloseState): CloseState => ({ close: state.close, seconds: 0, since: 0 })
+/** The state after the body hopped or grabbed: it does neither again for `cooldown` seconds, and the bodies have to be against each other for `dwell` again. After a hop (`did`) the next one waits for `hopEvery`. */
+export const closeStateActed = (state: CloseState, did?: 'hop' | 'grab'): CloseState => ({ close: state.close, seconds: 0, since: 0, sinceHop: did === 'hop' ? 0 : (state.sinceHop ?? Infinity) })
 
 export type CloseInput = {
   readonly state: CloseState
@@ -78,12 +81,15 @@ export const closeHopOf = (input: Pick<CloseInput, 'distance' | 'room' | 'longes
   return hop >= rules.shortest ? hop : 0
 }
 
+/** Whether the body has a hop in it: not spent, and `hopEvery` since its last one. */
+export const closeHopReady = (state: CloseState, tiredness: number, rules: CloseQuartersRules = CLOSE_QUARTERS): boolean => tiredness < rules.spent && (state.sinceHop ?? Infinity) >= rules.hopEvery
+
 /** What the body does now. */
 export const closeActionOf = (input: CloseInput, rules: CloseQuartersRules = CLOSE_QUARTERS): CloseAction => {
   const { state, tiredness } = input
   if (input.busy || !state.close || state.seconds < rules.dwell || state.since < rules.cooldown) return NONE
   const canGrab = input.canGrab ?? true
-  const hop = tiredness < rules.spent ? closeHopOf(input, rules) : 0
+  const hop = closeHopReady(state, tiredness, rules) ? closeHopOf(input, rules) : 0
   if (hop > 0 && (!canGrab || input.roll < rules.hopShare[input.temperament] * (1 - tiredness / rules.spent))) return { kind: 'hop', distance: hop }
   return canGrab ? GRAB : NONE
 }

@@ -208,17 +208,17 @@ describe('the hop back out of a clinch', { timeout: 170_000 }, () => {
     opened.guardAt(0.5)
     const starts: number[] = []
     let was = false
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 1500; i++) {
       opened.frames(1)
       const hopping = opened.hopping()
       if (hopping && !was) starts.push(i / 60)
       // the player goes back against it, again and again, sooner than the interval
-      if (!hopping && i % 20 === 0 && opened.distance() > 0.55) opened.standAt(0.5)
+      if (!hopping && !opened.play.npcOf(ID)!.clinching && i % 20 === 0 && opened.distance() > 0.55) opened.standAt(0.5)
       was = hopping
     }
     console.log(`back hop: hops at ${starts.map((t) => t.toFixed(2)).join(', ')} s`)
     expect(starts.length).toBeGreaterThan(1)
-    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(pure.CLOSE_QUARTERS.cooldown)
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(pure.CLOSE_QUARTERS.hopEvery)
   })
 
   it('two bodies of a bout against each other: one hops out of it', async () => {

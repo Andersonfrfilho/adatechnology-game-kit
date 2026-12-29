@@ -688,6 +688,8 @@ const LYING_ENDS = ['head', 'toesL', 'toesR'] as const
 /** The strike clip of the shove (two palms on the chest), and the seconds between the times a body in a fight weighs shoving the player pressed against it (declared: a decision, not a frame). */
 const SHOVE_STRIKE = 'shove_two_hands'
 const SHOVE_EVERY = 0.5
+/** Pressed against for this long, seconds, a body no longer waits for the end of its defence or of a blow it took to hop out or to grab: under blow after blow that end never comes. Chosen. */
+const PRESSED = 0.8
 /** A seeded roll (mulberry32): the defences against kicks and the luck of a sweep, the same run after run. */
 const seededRoll = (seed: number): (() => number) => {
   let a = seed >>> 0
@@ -2952,9 +2954,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // (on its legs alone it has nothing to strike with from there: it goes back no farther than the floor behind it, and with none it stays and goes on to its kick)
       const back = offKick !== null && wanted ? stepWithin(other, wanted) : wanted
       if (back) {
-        // right against the player, with the floor behind it for one, it has a moment to hop out first (`weighHop`); not able to, it steps back
-        const hopFirst = distanceOf(other) <= pure.CLOSE_QUARTERS.near && npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 && npc.close.since >= pure.CLOSE_QUARTERS.cooldown && npc.vitals.tiredness() < pure.CLOSE_QUARTERS.spent
-          && pure.closeHopOf({ distance: distanceOf(other), room: hopRoomOf(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0
+        // right against the player it has a moment to hop out or grab it first (`weighHop`), then steps back; with the player still on it after that it waits for the answer: a step back after the other would never leave it the moment
+        const hopFirst = answersClose(other, npc) && (npc.close.seconds <= pure.CLOSE_QUARTERS.dwell * 2 || isPressed(npc))
         // crowded, it strikes nothing from there: it hops or steps back first (or waits for the step's clip, solved off the frame)
         if (!hopFirst && startRun(other, npc, back, 'advance')) {
           // (with no arm its wait goes on: a player that keeps pressing on it does not put off its kick for good)
@@ -3153,7 +3154,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.wary > 0 && !npc.hurt) npc.wary = Math.max(0, npc.wary - dt)
     if (npc.hurt) {
       npc.hurt.t += dt
-      if (!npc.hurt.backed && npc.hurt.t >= BACK_AT && !npc.turn && !npc.back && startRun(other, npc, `back:${npc.hurt.count}`, 'back')) npc.hurt.backed = true
+      if (!npc.hurt.backed && npc.hurt.t >= BACK_AT && !npc.turn && !npc.back && !(isPressed(npc) && answersClose(other, npc)) && startRun(other, npc, `back:${npc.hurt.count}`, 'back')) npc.hurt.backed = true
       if (npc.hurt.t >= HAND_HELD + HAND_DOWN) {
         npc.hurt = null
         npc.hand.reset()
@@ -3162,7 +3163,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (npc.after && clock >= npc.after.at) {
       const after = npc.after
-      if (after.kind === 'counter' ? counter(other, npc, after.attack) : !npc.turn && !npc.back && !npc.advance && startRun(other, npc, `back:${after.count}`, 'back')) npc.after = null
+      if (after.kind === 'counter' ? counter(other, npc, after.attack) : !npc.turn && !npc.back && !npc.advance && !(isPressed(npc) && answersClose(other, npc)) && startRun(other, npc, `back:${after.count}`, 'back')) npc.after = null
     }
     // the combination: the face blow a beat after the body blow's contact (`COMBO_DELAY`; the fighting layer chains it), let go if it cannot be thrown in time (hurt, turned away)
     if (npc.combo) {
@@ -3264,17 +3265,39 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (clinched.pull(playerVitals.tiredness())) pulledAt = clock
   }
 
+  const isPressed = (npc: Npc): boolean => npc.close.close && npc.close.seconds >= PRESSED
+  /** Whether a body right against the player is to hop out or grab it, now or in a moment (`weighHop`): it begins no step of its own before it. Able to do neither, it steps back. */
+  const answersClose = (other: Other, npc: Npc): boolean => {
+    const { close, vitals } = npc
+    const distance = distanceOf(other)
+    if (distance > pure.CLOSE_QUARTERS.near || close.since < pure.CLOSE_QUARTERS.cooldown / 2) return false
+    return canGrabPlayer(other, npc) || (pure.closeHopReady({ ...close, sinceHop: (close.sinceHop ?? Infinity) + pure.CLOSE_QUARTERS.cooldown / 2 }, vitals.tiredness()) && pure.closeHopOf({ distance, room: hopRoomOf(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0)
+  }
   /** A body in the fight with the player right against it hops back out to its range, or takes it in its arms (`closeActionOf`). */
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
     npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
-    // a blow of either on its way, a defence, a reaction, a step or its wits gone: it stays
-    const busy = npcBusy(other, npc) || npc.back !== null || npc.advance !== null || npc.after !== null || npc.combo !== null || npc.knockedWay !== null || npc.slip !== null || npc.check > 0.05 || npc.low > 0.05 || npc.fight?.state === 'strike' || avatar.fight.state === 'strike' || other.blows.showing > 0 || npc.vitals.state.stun > 0.5
-    const action = closeMoveOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => hopRoomOf(other), canGrab: () => canGrabPlayer(other, npc), roll })
+    // (asked every frame they are against each other, busy or not: each call solves a part of the posture, and one not solved yet is no grab)
+    const canGrab = canGrabPlayer(other, npc)
+    const pressed = isPressed(npc)
+    // a blow of its own on its way, a step or its wits gone: it stays; under a blow of the player, in a defence or a reaction too, unless it is pressed
+    const answering = reactions.has(other) || npc.hurt !== null || npc.after !== null || npc.combo !== null || npc.low > 0.05 || other.blows.showing > 0 || avatar.fight.state === 'strike'
+    const busy = npc.attack !== null || npc.kick !== null || npc.kicked !== null || npc.down !== null || npc.shoved !== null || npc.shoving !== null || npc.turn !== null || npc.hop.active || npc.back !== null || npc.advance !== null || npc.knockedWay !== null
+      || npc.slip !== null || npc.check > 0.05 || npc.fight?.state === 'strike' || npc.vitals.state.stun > 0.5 || (answering && !pressed)
+    const action = closeMoveOf({ state: npc.close, distance: near, tiredness: npc.vitals.tiredness(), temperament: npc.casting.temperament, busy, skeleton: other.skeleton, room: () => hopRoomOf(other), canGrab: () => canGrab, roll })
     if (action.kind === 'none') return
-    npc.close = pure.closeStateActed(npc.close)
+    npc.close = pure.closeStateActed(npc.close, action.kind)
+    if (answering) {
+      npc.after = npc.combo = null
+      other.carry.begin()
+    }
     if (action.kind === 'hop') npc.hop.begin(other.shown, other.place, action.distance)
-    else grabPlayer(other, npc, avatar)
+    else {
+      npc.hurt = null
+      npc.hand.reset()
+      reactions.delete(other)
+      grabPlayer(other, npc, avatar)
+    }
     engage(npc, 0)
   }
 
