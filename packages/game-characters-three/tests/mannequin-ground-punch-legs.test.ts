@@ -33,10 +33,10 @@ const REGIONS = {
  * DEBT, which only goes down: of the 36 punches of each, how many still have the legs more than `IN_BODY` in the body, and the deepest, metres. Before the legs were kept out it was all 36, up to 15.8 cm.
  */
 const OPEN = {
-  'average_f first': { count: 31, worst: 0.13 },
-  'average_f third': { count: 23, worst: 0.079 },
-  'elder_m first': { count: 21, worst: 0.119 },
-  'elder_m third': { count: 22, worst: 0.114 },
+  'average_f first': { count: 21, worst: 0.07 },
+  'average_f third': { count: 21, worst: 0.075 },
+  'elder_m first': { count: 5, worst: 0.08 },
+  'elder_m third': { count: 5, worst: 0.055 },
 } as const
 
 /** DEBT, which only goes down: the punches that land on another region than the one marked on the screen. */

@@ -315,7 +315,7 @@ export interface TriggerResult {
   /** Uses this call (everything else). */
   uses: Use[]
   /** `ok`, or why nothing happened. */
-  status: 'ok' | 'empty' | 'reloading' | 'cooldown' | 'no_fuel' | 'safe' | 'drawing' | 'fault' | 'misfire' | 'clearing' | 'busy'
+  status: 'ok' | 'empty' | 'reloading' | 'cooldown' | 'no_fuel' | 'safe' | 'drawing' | 'fault' | 'misfire' | 'clearing' | 'busy' | 'pulling'
   /** Camera kick to apply, degrees [pitch, yaw]. */
   recoil: [number, number]
   /** Audible radius of what happened, metres (0 when nothing). */
@@ -416,6 +416,18 @@ export interface WeaponState {
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */
   setHammer(cocked: boolean): boolean
+  /**
+   * How far a double-action pull has gone, 0 to 1 at the shot (`DOUBLE_ACTION_SECONDS`); null with none on its way. `trigger` answers `pulling` when it starts one; letting go of the
+   * trigger does not stop it.
+   */
+  readonly pulling: number | null
+  /**
+   * What the pull that ended did (the shots, or `empty` on a dry chamber), once; null otherwise. A host calls it every step, before and after `update`: the first call gives the aim
+   * the shot leaves along.
+   */
+  followPull(origin?: Vec3, direction?: Vec3): TriggerResult | null
+  /** Loses the pull on its way: the gun left the hand (put away, dropped, taken from it). */
+  dropPull(): void
   /** Works the action by hand: the round in the chamber is thrown out unfired (one round less). False with none, or while busy. */
   rackByHand(): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */

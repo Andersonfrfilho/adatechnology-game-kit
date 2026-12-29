@@ -26,4 +26,5 @@ export const hostTool = (id: string, state: WeaponState, charge?: number): HostT
   aimSeconds: state.aimSeconds,
   ...(meleeGripOf(id) ? { hands: state.hands } : {}),
   ...(charge === undefined ? {} : { charge }),
+  ...(state.pulling === null ? {} : { pulling: state.pulling }),
 })

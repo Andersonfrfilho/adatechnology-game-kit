@@ -49,6 +49,9 @@ export interface Session {
   /** A revolver's cylinder as drawn (chambers turned, eased) and whether its hammer has been thumbed back: the cylinder and the hammer keep their place between clips. */
   cylinderStep: number | null
   hammerCocked: boolean
+  /** A double-action pull as last drawn (`HostTool.pulling`), and the chambers the cylinder went round on dry clicks. */
+  pulling: number | undefined
+  dryTurns: number
   /** The accessories drawn on the model, and what was fitted when they were last synced (to see a change). */
   attachments: AttachmentRig | null
   attachmentsSignature: string

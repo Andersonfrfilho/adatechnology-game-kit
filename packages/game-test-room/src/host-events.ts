@@ -25,7 +25,7 @@ export const toHostEvent = (weapon: string, event: WeaponEvent, options: HostEve
     case 'misfire':
       return { type: 'misfire', weapon }
     case 'reload':
-      return { type: 'reload', weapon, phase: event.phase, ...(event.phase === 'start' ? { kind: event.kind, ...durationOf(phase, 'reload') } : {}) }
+      return { type: 'reload', weapon, phase: event.phase, ...(event.phase === 'start' ? { kind: event.kind, ...durationOf(phase, 'reload'), ...(event.rounds ? { rounds: event.rounds } : {}) } : {}) }
     case 'reload_stage':
       return { type: 'stage', weapon, stage: event.stage }
     case 'feed':

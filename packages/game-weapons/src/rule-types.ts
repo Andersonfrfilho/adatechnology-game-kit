@@ -212,7 +212,7 @@ export type WeaponEvent =
   | { type: 'shot'; shots: number; rounds: number; mode: FireMode; at: number; suppressed?: boolean }
   | { type: 'misfire'; at: number }
   | { type: 'cycle'; phase: 'start' | 'end'; at: number }
-  | { type: 'reload'; phase: 'start' | 'end'; kind: ReloadKind; at: number }
+  | { type: 'reload'; phase: 'start' | 'end'; kind: ReloadKind; at: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number }
   | { type: 'reload_stage'; stage: ReloadStageId; at: number }
   | { type: 'feed'; at: number }
   | { type: 'empty'; at: number }

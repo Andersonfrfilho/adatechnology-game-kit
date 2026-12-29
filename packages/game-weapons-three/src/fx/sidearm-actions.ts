@@ -20,7 +20,7 @@ import type { LooseWorld } from './falling'
 import { magazineCollider } from '../engine-loose'
 import type { LooseCollider } from '../engine-loose'
 import { whipDesk, whipShare, whipTrunk } from './sidearm-whip'
-import { CYLINDER_CUES, cuesOf, playCues } from './sidearm-sounds'
+import { cuesOf, playCues } from './sidearm-sounds'
 import type { OnSidearmSound } from './sidearm-sound'
 import type { SidearmAction } from './sidearm-action'
 
@@ -110,12 +110,14 @@ const ROUND_STEPS = [...ROUND_PLACES, 'there'] as const satisfies readonly Round
 export type FlankRoute = (along: number, /** The arm at the belt, degrees, where what is taken there is not a magazine. */ belt?: ArrayLike<number>) => Frame
 export interface SidearmActions {
   /** The support hand's other holds, each in the frame of what it holds: the magazine's own, or the gun's (`rack`). */
-  readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun' | 'piece' | 'gun_open' | 'gun_pushed' | 'loader'; /** The digit laid on a point of the gun, in its frame. */ readonly digit?: DigitAt; /** The working thumb lies across the grip meanwhile, out of the way. */ readonly aside?: boolean; /** The palm alone works it: the fingers stay straight (a slap under a magazine). */ readonly flat?: boolean }>>>
+  readonly holds: Readonly<Partial<Record<SupportHold, { readonly anchor: { readonly offset: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }; readonly over: 'magazine' | 'gun' | 'piece' | 'gun_open' | 'gun_pushed' | 'loader' | 'round'; /** The digit laid on a point of the gun, in its frame. */ readonly digit?: DigitAt; /** The working thumb lies across the grip meanwhile, out of the way. */ readonly aside?: boolean; /** The palm alone works it: the fingers stay straight (a slap under a magazine). */ readonly flat?: boolean }>>>
   readonly active: SidearmAction | null
   /** Seconds into it. */
   readonly time: number
   /** The hand has the slide, or is about to: nothing else moves it. */
   readonly onSlide: boolean
+  /** The cylinder is out for it: a reload of a revolver or its check. */
+  readonly onCylinder: boolean
   /** How far back a thumb has the hammer, 0..1; undefined: no thumb on it. */
   readonly thumbed: number | undefined
   /** How far the index squeezes the trigger in the action itself, 0..1. */
@@ -133,7 +135,9 @@ export interface SidearmActions {
   /** Fills the pouch again. */
   restock(): void
   /** `thrown`: what the port throws out when the slide is racked (the whole round of a loaded chamber on a `rack`, the stuck case on a `clear`, unless said otherwise). */
-  start(action: SidearmAction, thrown?: Thrown, /** How long a magazine change, a holstering, a draw or an accessory takes this time, whole. */ seconds?: number, /** The accessory of `fit`, `remove` and `press`. */ work?: AccessoryWork): boolean
+  start(action: SidearmAction, thrown?: Thrown, /** How long a magazine change, a holstering, a draw or an accessory takes this time, whole. */ seconds?: number, /** The accessory of `fit`, `remove` and `press`. */ work?: AccessoryWork, /** A revolver reloads this many one at a time; absent: all at once. */ rounds?: number): boolean
+  /** The rule stopped a reload round by round: the hands close the cylinder with what is in. */
+  cut(): void
   update(dt: number): void
   /** How far the gun is brought in to the chest and turned for the change, 0..1. */
   readonly workspace: number
@@ -142,7 +146,7 @@ export interface SidearmActions {
   /** How the gun is turned there, radians. */
   readonly tilt: { readonly pitch: number; readonly lean: number }
   /** Where the gun is held for an accessory to be put on or taken off; null: as for a magazine. */
-  desk(seen: boolean): GunDesk | null
+  desk(): GunDesk | null
   /** Where the grip is as the butt lands in a `whip` (`whipLanding`): written by whoever places the gun, every frame until it does. */
   readonly landing: { -readonly [K in keyof GunDesk]: GunDesk[K] }
   /** Where the hand goes first for it (`whipLanding`). */
@@ -157,8 +161,6 @@ export interface SidearmActions {
   readonly racks: number
   /** How far the gun is drawn back along its barrel there, for what lies further ahead than the arm goes, metres. */
   readonly back: number
-  /** `count` rounds have been fired: a revolver's cases come out empty. */
-  fired(count: number): void
   dispose(): void
   /** Moves the placed gun (root space, in place) to where the action has it; `way`: where it is with the arm on its way round the body (`around`). */
   carry(gun: Frame, sockets: Readonly<Record<string, Frame>>, chest: Frame, way?: Frame): void
@@ -309,9 +311,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   /** Where the slide stood when the action began, metres (negative: open), and whether the chamber is looked into as it stands: a gun fired empty has it open already, with nothing to pull. */
   let found = 0
   let stands = false
-  const cues = { ...cuesOf({ ...AT, dropped: droppedAt }, PUT, whip), ...(swap ? { reload: CYLINDER_CUES, reload_empty: CYLINDER_CUES } : {}) }
+  const cues = cuesOf({ ...AT, dropped: droppedAt }, PUT, whip)
   const tilt = { pitch: options.tilt.pitch, lean: options.tilt.lean }
-  const rackOf = (): RackTimes | null => (active === 'reload_empty' && !swap ? { on: AT.rackOn, held: AT.rackHeld, back: AT.rackBack, let: AT.rackLet, home: AT.slideHome, end: AT.backEmpty } : active === 'rack' || active === 'clear' || (active === 'check' && !stands) ? RACKS[active] : null)
+  const rackOf = (): RackTimes | null => (active === 'reload_empty' && !swap ? { on: AT.rackOn, held: AT.rackHeld, back: AT.rackBack, let: AT.rackLet, home: AT.slideHome, end: AT.backEmpty } : active === 'rack' || active === 'clear' || (active === 'check' && !stands && !swap) ? RACKS[active] : null)
   const fingers: SidearmActions['fingers'] = { from: 'grip', to: 'grip', share: 0 }
   const released = { working: 0, support: 0, folded: false }
   /** Where a gun taken up from outside its holster lies. */
@@ -392,10 +394,12 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
   /** Seconds into putting it on; taking it off is the same way back. */
   const fitTime = (): number => (active === 'remove' ? FITS.end - time : time)
   const reloading = (): boolean => active === 'reload' || active === 'reload_empty'
-  const end = (): number => (swap && reloading() ? CYLINDER_SWAP.end : active === 'reload' ? AT.back : active === 'reload_empty' ? AT.backEmpty : active === 'inspect' ? INSPECT_END : active === 'whip' ? whip!.seconds : fitting() ? FITS.end : active === 'press' ? PRESS.end : isLever(active) ? LEVERS.end : thumbing(active) ? HAMMERS[active].end : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active].end : putEnd())
+  /** The action has the cylinder of a revolver out: its reloads and the check, which is what a pistol does with its slide. */
+  const onCylinderNow = (): boolean => swap !== null && (reloading() || active === 'check')
+  const end = (): number => (swap && onCylinderNow() ? swap.end : active === 'reload' ? AT.back : active === 'reload_empty' ? AT.backEmpty : active === 'inspect' ? INSPECT_END : active === 'whip' ? whip!.seconds : fitting() ? FITS.end : active === 'press' ? PRESS.end : isLever(active) ? LEVERS.end : thumbing(active) ? HAMMERS[active].end : active === 'rack' || active === 'clear' || active === 'check' ? RACKS[active].end : putEnd())
   /** How fast its clock goes. */
   const rateOf = (): number => (reloading() ? pace : active === 'holster' || active === 'draw' ? put : fitting() || active === 'press' ? fitPace : 1)
-  const onSlide = (): boolean => active === 'rack' || active === 'clear' || active === 'check'
+  const onSlide = (): boolean => !onCylinderNow() && (active === 'rack' || active === 'clear' || active === 'check')
   const restMagazine = (): void => {
     if (!mag || !magazineHome || !wellInverse) return
     compose(wellBack, magazineHome, E)
@@ -583,11 +587,11 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     thrown?.lay(gunInverse)
     fallen?.lay(gunInverse)
     swap?.lay(gun, gunInverse)
-    if (swap && reloading() && carry.pouch) {
+    if (swap && onCylinderNow() && carry.pouch) {
       const { socket, homes, clear, magazines } = carry.pouch
       const loader = magazines[taken]
-      if (loader) loader.visible = time < CYLINDER_SWAP.take
-      swap.hand({ gun, gunInverse, grip, socket: sockets[socket]!, home: homes[taken]!, clear, time }, target, setFingers)
+      if (loader) loader.visible = swap.rounds !== null || time < CYLINDER_SWAP.take
+      swap.hand({ gun, gunInverse, grip, socket: sockets[socket]!, home: homes[taken] ?? homes[0]!, clear, time }, target, setFingers)
       const { held } = swap
       if (held) holdsIt(held.object, held.frame, held.share, layLoose)
       return target
@@ -738,11 +742,14 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     get onSlide() {
       return active !== null && rackOf() !== null
     },
+    get onCylinder() {
+      return onCylinderNow()
+    },
     get thumbed() {
       return thumbing(active) && time >= HAMMERS[active].on && time < HAMMERS[active].let ? hammerDuring(active, time) : undefined
     },
     get aside() {
-      if (swap && reloading()) return swap.aside(time)
+      if (swap && onCylinderNow()) return swap.aside(time)
       const times = byThumb() ?? (active === 'check' && !stands ? RACKS.check : null)
       if (!times) return 0
       const { on, let: let_, end: home } = times
@@ -794,8 +801,8 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       if (fitting()) return easedShare(0, AT.in, time) * (1 - easedShare(FITS.end - 0.36, FITS.end, time))
       const thumb = byThumb()
       if (thumb) return easedShare(0, AT.in, time) * (1 - easedShare(thumb.let, thumb.end, time))
-      if (!reloading()) return 0
-      const out = swap ? CYLINDER_SWAP.swung : active === 'reload' ? AT.home : AT.rackLet
+      if (!reloading() && !onCylinderNow()) return 0
+      const out = swap ? swap.closedAt : active === 'reload' ? AT.home : AT.rackLet
       return easedShare(0, AT.in, time) * (1 - easedShare(out, end(), time))
     },
     tilt,
@@ -806,9 +813,9 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
     get landed() {
       return landed
     },
-    desk(seen) {
+    desk() {
       if (active === 'whip') return whipDesk(whip!, time, raised, landing, whipped, this.isMet)
-      return swap && reloading() ? swap.desk(time, seen) : reloading() ? RELOAD_DESK : work && fitting() ? DESKS[work.place] : active === 'check' ? (stands ? CHECK_OPEN_DESK : CHECK_DESK) : thumbing(active) ? HAMMER_DESK : isLever(active) && holdOf[LEVER_OF[active]] ? THUMB_DESK : null
+      return swap && onCylinderNow() ? swap.desk(time) : reloading() ? RELOAD_DESK : work && fitting() ? DESKS[work.place] : active === 'check' ? (stands ? CHECK_OPEN_DESK : CHECK_DESK) : thumbing(active) ? HAMMER_DESK : isLever(active) && holdOf[LEVER_OF[active]] ? THUMB_DESK : null
     },
     get racks() {
       return active === 'reload_empty' && !swap ? easedShare(AT.home, AT.rackOn, time) : 0
@@ -823,22 +830,26 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       // on its way to the holster the finger stays off the trigger to the end
       return easedShare(0, 0.12, time) * (active === 'holster' ? 1 : 1 - easedShare(end() - 0.12, end(), time))
     },
-    start(action, what, seconds, accessory) {
+    start(action, what, seconds, accessory, rounds) {
       if (active) return false
       if (action === 'draw' ? !holstered || !carry.holster : holstered) return false
       if (action === 'holster' && !carry.holster) return false
-      if (action.startsWith('reload') && (!carry.pouch || !(mag || swap) || (taken >= carry.pouch.homes.length && !carry.pouch.endless))) return false
-      if (onlySlide(action) && !slide) return false
+      if (action.startsWith('reload') && (!carry.pouch || !(mag || swap) || (taken >= carry.pouch.homes.length && !carry.pouch.endless && !(swap && rounds !== undefined)))) return false
+      if (onlySlide(action) && !slide && !(action === 'check' && swap)) return false
       if (action === 'whip' && (!whip || lain > 0.5)) return false
       if (thumbing(action) && !options.hammer) return false
       if ((action === 'fit' || action === 'remove' || action === 'press') && (!accessory || !holdOf[`${action === 'press' ? 'press' : 'piece'}_${accessory.place}`])) return false
       work = accessory ?? null
       active = action
+      if (reloading()) swap?.start(rounds)
+      else if (action === 'check') swap?.check()
       isRound = lain > 0.5
       if (fitting() || action === 'press') fitPace = seconds ? end() / seconds : 1
+      // a revolver's two reloads differ in length: with no seconds told, its own
       if (reloading() && seconds) pace = end() / seconds
+      else if (reloading() && swap) pace = 1
       if (action === 'holster' || action === 'draw') put = seconds ? end() / seconds : 1 / (options.slower ?? 1)
-      if (reloading() && taken >= carry.pouch!.homes.length) {
+      if (reloading() && taken >= carry.pouch!.homes.length && rounds === undefined) {
         taken = 0
         for (const magazine of carry.pouch!.magazines) magazine.visible = true
       }
@@ -848,9 +859,16 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       seated = action === 'check' && what !== 'nothing' && !stands
       time = 0
       droppedOne = false
-      if (reloading()) swap?.start()
       if (action === 'draw') holstered = false
       return true
+    },
+    cut() {
+      if (!swap || !reloading()) return
+      const at = swap.cut(time)
+      if (at === null) return
+      // still opening, it goes on to close at once; else from the closing on
+      if (at === time) pace = Math.max(pace, (swap.end - time) / CYLINDER_SWAP.end * 2)
+      time = at
     },
     update(dt) {
       landed = false
@@ -859,11 +877,12 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
         time += dt * rate
         // a draw lying starts with the hand's way round the body
         const lateBy = active === 'draw' && isRound ? FLANK.back : 0
-        if (options.sound) playCues(cues[active], before - lateBy, time - lateBy, rate, options.sound)
+        if (options.sound) playCues(swap && onCylinderNow() ? swap.cues : cues[active], before - lateBy, time - lateBy, rate, options.sound)
         if (active === 'whip') landed = before < whip!.lands && time >= whip!.lands
         if (time >= end()) {
           if (active === 'holster') holstered = true
-          if (reloading()) taken += 1
+          // a round at a time takes no loader from the pouch
+          if (reloading() && (swap?.rounds ?? null) === null) taken += 1
           active = null
           time = 0
           restMagazine()
@@ -885,7 +904,7 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
         tilt.pitch = options.tilt.pitch
         tilt.lean = options.tilt.lean
       }
-      swap?.update(dt, reloading() ? time : null)
+      swap?.update(dt, onCylinderNow() ? time : null)
       const down = fallen?.update(dt) ?? 0
       if (down > 0) options.sound?.('magazine_lands', { lead: 0, speed: down })
       const landing = thrown?.update(dt) ?? 0
@@ -895,7 +914,6 @@ export const createSidearmActions = (options: { readonly THREE: Three; readonly 
       released.support = holstered ? 1 : active === 'check' && stands ? easedShare(0, 0.3, time) * (1 - easedShare(RACKS.check.end - 0.4, RACKS.check.end, time)) : active === 'inspect' ? easedShare(0, 0.4, time) * (1 - easedShare(INSPECT_END - 0.5, INSPECT_END, time)) : active === 'whip' ? easedShare(0, whip!.lands, time) * (1 - easedShare(whip!.off + 0.16, whip!.seconds, time)) : easedShare(0, isRound ? FLANK.alone : PUT.by - 0.04, away)
       released.working = holstered ? 1 : isRound ? (away > PUT.open ? 1 - roundAt(away).lifted : 0) : easedShare(PUT.open, PUT.end, away)
     },
-    fired: (count) => swap?.fired(count),
     dispose() {
       thrown?.dispose()
       fallen?.dispose()
