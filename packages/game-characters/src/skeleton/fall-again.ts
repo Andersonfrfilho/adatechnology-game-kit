@@ -4,8 +4,9 @@ import { fallMotionOf } from './falls'
 import type { FallCause, FallPlan } from './falls'
 import { groundOf, placeGroundFrame } from './ground/clips'
 import type { GroundAnimation } from './ground/clips'
-import { shiftBody } from './ground/volume'
-import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
+import { ELEMENT_STRIDE, lowsInto, shiftBody } from './ground/volume'
+import type { GroundVolume } from './ground/volume'
+import { createPose, createPosedSkeleton, poseJoints, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
@@ -88,6 +89,129 @@ const turnPelvis = (skeleton: Skeleton, from: ArrayLike<number>, to: ArrayLike<n
   pose[slot + 2] = (2 * Math.atan2(along * twist, r * twist) * 180) / Math.PI
 }
 
+/** The joints of each limb that keep it off the floor under the hips: the ones that move, then the ones that go with them. */
+const LIMBS = [['hipL', 'kneeL', 'ankleL', 'toesL'], ['hipR', 'kneeR', 'ankleR', 'toesR'], ['shoulderL', 'elbowL', 'forearmL', 'wristL'], ['shoulderR', 'elbowR', 'forearmR', 'wristR']] as const
+/** CHOSEN: how the limbs are folded: the goes at it, the most an angle moves in one (degrees), what the slope is damped by (metres a degree), how deep is left (metres), the step the slopes are read with (degrees). */
+const FOLD = { goes: 24, most: 6, damp: 0.0008, left: 0.002, step: 0.5 } as const
+
+/**
+ * Folds the legs and the arms of a pose until the hips can be as low as asked. Blended by its angles, a leg going from under the body to along the floor unfolds while it still points down, and stood the hips up on it by
+ * 20 to 45 cm: a body falling folds instead.
+ */
+const createLimbFold = (skeleton: Skeleton, volume: GroundVolume): { readonly limbs: readonly (readonly number[])[]; fold(pose: Float64Array, height: number): void; /** How deep in the floor limb `n` of the pose is with its hips at `height`, metres. */ deepOf(n: number, pose: Float64Array, height: number): number } => {
+  const posed = createPosedSkeleton(skeleton)
+  const lows = new Float64Array(volume.count)
+  const pelvis = skeleton.index.get('pelvis')! * 3 + 1
+  const limbs = LIMBS.map((names) => {
+    const joints = Int32Array.from(names, (name) => skeleton.index.get(name)!)
+    const slots = [...joints.subarray(0, 2)].flatMap((j) => Array.from({ length: skeleton.slotCount[j]! }, (_, k) => ({ slot: skeleton.slot[j]! + k, min: skeleton.min[j * 3 + k]!, max: skeleton.max[j * 3 + k]! })))
+    const elements = Int32Array.from(Array.from({ length: volume.count }, (_, e) => e).filter((e) => joints.includes(volume.elements[e * ELEMENT_STRIDE]!)))
+    return { joints, slots, elements, one: elements.slice(0, 1), slopes: new Float64Array(slots.length) }
+  })
+  /** The lowest element of a limb as it is posed. */
+  const lowestIn = (elements: Int32Array): number => {
+    lowsInto(volume, posed, elements, lows)
+    let lowest = elements[0]!
+    for (let k = 1; k < elements.length; k++) if (lows[elements[k]!]! < lows[lowest]!) lowest = elements[k]!
+    return lowest
+  }
+  const floorOf = (pose: Float64Array, height: number): number => {
+    poseSkeleton(skeleton, pose, posed, false)
+    return posed.position[pelvis]! - height
+  }
+  const fold = (pose: Float64Array, height: number): void => {
+    const floor = floorOf(pose, height)
+    for (const { joints, slots, elements, one, slopes } of limbs) {
+      for (let go = 0; go < FOLD.goes; go++) {
+        const lowest = lowestIn(elements)
+        const deep = floor - lows[lowest]!
+        if (deep < FOLD.left) break
+        const was = lows[lowest]!
+        one[0] = lowest
+        let size = FOLD.damp * FOLD.damp
+        for (let n = 0; n < slots.length; n++) {
+          const { slot, min, max } = slots[n]!
+          const angle = pose[slot]!
+          pose[slot] = angle + FOLD.step
+          poseJoints(skeleton, pose, posed, joints, 0, joints.length)
+          lowsInto(volume, posed, one, lows)
+          pose[slot] = angle
+          const slope = (lows[lowest]! - was) / FOLD.step
+          // at the end of its range it goes no farther
+          slopes[n] = (slope > 0 && angle >= max) || (slope < 0 && angle <= min) ? 0 : slope
+          size += slopes[n]! * slopes[n]!
+        }
+        for (let n = 0; n < slots.length; n++) {
+          const { slot, min, max } = slots[n]!
+          const by = Math.max(-FOLD.most, Math.min(FOLD.most, (slopes[n]! * deep) / size))
+          pose[slot] = by > 0 ? Math.max(pose[slot]!, Math.min(max, pose[slot]! + by)) : Math.min(pose[slot]!, Math.max(min, pose[slot]! + by))
+        }
+        poseJoints(skeleton, pose, posed, joints, 0, joints.length)
+      }
+    }
+  }
+  const deepOf = (n: number, pose: Float64Array, height: number): number => {
+    const floor = floorOf(pose, height)
+    return Math.max(0, floor - lows[lowestIn(limbs[n]!.elements)]!)
+  }
+  return { limbs: limbs.map(({ slots }) => slots.map(({ slot }) => slot)), fold, deepOf }
+}
+
+/** CHOSEN: the steps of the blend the folding is worked out at, how many times over (evened, it lets the limbs into the floor again), the share of it kept from a step to the next, over how many steps to each side it is evened, and over how many it comes in and goes. */
+const FOLDS = { steps: 18, passes: 6, keep: 0.8, even: 3, ends: 3 } as const
+/** What the limbs of the blended pose (`poseAt`, which answers how high its hips may be) are folded by, worked out all along the blend from a step to the next and evened, so no limb changes its mind in a frame: adds it to a pose. */
+const foldsOf = (skeleton: Skeleton, volume: GroundVolume, height: number, poseAt: (seconds: number, out: Float64Array) => number): ((seconds: number, pose: Float64Array) => void) => {
+  const { limbs, fold, deepOf } = createLimbFold(skeleton, volume)
+  const step = FALL_AGAIN.blend / FOLDS.steps
+  const plain = Array.from({ length: FOLDS.steps + 1 }, () => createPose(skeleton))
+  const size = plain[0]!.length
+  const most = new Float64Array(FOLDS.steps + 1).fill(height)
+  for (let i = 1; i <= FOLDS.steps; i++) most[i] = Math.min(most[i - 1]!, poseAt(i * step, plain[i]!))
+  const pose = createPose(skeleton)
+  /** The folding worked out from one end of the blend to the other, and evened. */
+  const folded = (first: number, way: 1 | -1): Float64Array => {
+    const by = new Float64Array(size * (FOLDS.steps + 1))
+    const even = new Float64Array(by.length)
+    for (let pass = 0; pass < FOLDS.passes; pass++) {
+      for (let i = first; i > 0 && i < FOLDS.steps; i += way) {
+        for (let k = 0; k < size; k++) pose[k] = plain[i]![k]! + (pass > 0 ? even[i * size + k]! : by[(i - way) * size + k]! * FOLDS.keep)
+        fold(pose, most[i]!)
+        for (let k = 3; k < size; k++) by[i * size + k] = pose[k]! - plain[i]![k]!
+      }
+      for (let i = 1; i < FOLDS.steps; i++) {
+        // as many steps to each side, fewer by the ends: none is folded at them
+        const wide = Math.min(FOLDS.even, i, FOLDS.steps - i)
+        for (let k = 3; k < size; k++) {
+          let sum = 0
+          for (let n = -wide; n <= wide; n++) sum += by[(i + n) * size + k]! * (wide + 1 - Math.abs(n))
+          even[i * size + k] = (sum / (wide + 1) ** 2) * Math.min(1, i / FOLDS.ends, (FOLDS.steps - i) / FOLDS.ends)
+        }
+      }
+    }
+    return even
+  }
+  // a leg folded under the body from one end may be on the wrong side of it at the other: each limb takes the way that keeps it the more off the floor
+  const even = folded(1, 1)
+  const back = folded(FOLDS.steps - 1, -1)
+  const deepIn = (folds: Float64Array, n: number): number => {
+    let deep = 0
+    for (let i = 1; i < FOLDS.steps; i++) {
+      for (let k = 0; k < size; k++) pose[k] = plain[i]![k]! + folds[i * size + k]!
+      deep += deepOf(n, pose, most[i]!)
+    }
+    return deep
+  }
+  limbs.forEach((slots, n) => {
+    if (deepIn(back, n) < deepIn(even, n)) for (let i = 1; i < FOLDS.steps; i++) for (const slot of slots) even[i * size + slot] = back[i * size + slot]!
+  })
+  return (seconds, out) => {
+    const x = seconds / step
+    if (x <= 0 || x >= FOLDS.steps) return
+    const i = Math.floor(x)
+    for (let k = 3; k < size; k++) out[k] = out[k]! + even[i * size + k]! * (1 - x + i) + even[(i + 1) * size + k]! * (x - i)
+  }
+}
+
 /** How far (radians, about the vertical) a ground clip has the body turned in `posed` from its pose alone (`pose`): what a rise that rolled over has turned it by. */
 export const turnedInClipOf = (skeleton: Skeleton, pose: Float64Array, posed: PosedSkeleton): number => {
   const own = createPosedSkeleton(skeleton)
@@ -139,19 +263,34 @@ export const fallAgainOf = (
     const t = Math.max(0, seconds - at)
     return at + (t < FALL_AGAIN.start ? (t * t) / (2 * FALL_AGAIN.start) : t - FALL_AGAIN.start / 2)
   }
+  /** The share of the fall's own pose `seconds` into it. */
+  const shareAt = (seconds: number): number => {
+    const u = Math.min(1, Math.max(0, (seconds - at) / FALL_AGAIN.blend))
+    return u * u * (3 - 2 * u)
+  }
+  /** The pose at `seconds` before its limbs are folded; answers the clip's time. */
+  const blended = (seconds: number, out: Float64Array): number => {
+    const t = inner.sample(clock(seconds), out)
+    const w = shareAt(seconds)
+    if (w < 1) {
+      poseSkeleton(skeleton, out, own, false)
+      for (let k = 3; k < out.length; k++) out[k] = from[k]! + (out[k]! - from[k]!) * w
+      turnPelvis(skeleton, turned, own.orientation, w, out)
+    }
+    return t
+  }
+  const folds = foldsOf(skeleton, volume, height, (seconds, out) => {
+    place(inner.sample(clock(at + seconds), sampled))
+    blended(at + seconds, out)
+    return height + (posed.position[p + 1]! - height) * shareAt(at + seconds)
+  })
   const motion: FallMotion = {
     duration: inner.duration,
     settle: Math.max(inner.settle + FALL_AGAIN.start / 2, at + FALL_AGAIN.blend),
     progress: (seconds, out) => inner.progress(clock(seconds), out),
     sample(seconds, out) {
-      const t = inner.sample(clock(seconds), out)
-      const u = Math.min(1, Math.max(0, (seconds - at) / FALL_AGAIN.blend))
-      const w = u * u * (3 - 2 * u)
-      if (w < 1) {
-        poseSkeleton(skeleton, out, own, false)
-        for (let k = 3; k < out.length; k++) out[k] = from[k]! + (out[k]! - from[k]!) * w
-        turnPelvis(skeleton, turned, own.orientation, w, out)
-      }
+      const t = blended(seconds, out)
+      folds(seconds - at, out)
       return t
     },
   }

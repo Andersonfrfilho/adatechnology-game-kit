@@ -138,6 +138,42 @@ describe('a body struck as it gets up', () => {
     expect(wrong).toEqual([])
   }, 120000)
 
+  // Blended by its angles, a leg unfolded while it still pointed down: the hips went up by as much as 47 cm on the way to the floor. What is left is the smoothing of the fold.
+  it.each(['shove_get_up_forward', 'knockout_get_up_back', 'knockout_get_up_left'])('%s: the hips are not pulled up on the way down', (id) => {
+    const rising = clipOf(id)
+    const rise = pure.createRiseMotion(MAN, rising.compiled, rising.animation)
+    const pose = pure.createPose(MAN), shown = pure.createPose(MAN)
+    const posed = pure.createPosedSkeleton(MAN)
+    const wrong: string[] = []
+    let looked = 0
+    for (let share = 0.04; share < 1; share += 0.08) {
+      const t = rise.sample(share * rise.duration, pose)
+      pure.poseSkeleton(MAN, pose, posed, false)
+      pure.ground.placeGroundFrame(volume, rising.animation, t, posed)
+      if (pure.hipsShareOf(MAN, posed) >= pure.FALL_AGAIN.stands) continue
+      const height = posed.position[PELVIS + 1]!
+      for (const [name, way] of Object.entries(WAYS)) {
+        const plan = pure.fallOf(MAN, { ...pure.fallAgainBy(MAN, posed, 'shove', way), energy: 1 }, 0.5, 'complete')!
+        const down = clipOf(plan.down)
+        const again = pure.fallAgainOf(MAN, { plan, ...down, seed: 0.5 }, pose, height, LEAST)
+        let low = height
+        let climb = 0
+        for (let s = again.at; s < again.motion.settle; s += 1 / 60) {
+          const at = again.motion.sample(s, shown)
+          pure.poseSkeleton(MAN, shown, posed, false)
+          pure.ground.placeGroundFrame(volume, down.animation, at, posed)
+          again.keep(s, posed)
+          low = Math.min(low, posed.position[PELVIS + 1]!)
+          climb = Math.max(climb, posed.position[PELVIS + 1]! - low)
+        }
+        looked++
+        if (climb > 0.15) wrong.push(`${id} at ${share.toFixed(2)}, ${name}: ${plan.down}, up ${(climb * 100).toFixed(0)} cm`)
+      }
+    }
+    expect(looked).toBeGreaterThan(5)
+    expect(wrong).toEqual([])
+  }, 60000)
+
   // A sweep kept behind another kick went for the hips where the fall was foreseen to have them and met nothing: held up on the way, they were as much as half a metre higher.
   it.each(['shove_get_up_forward', 'knockout_get_up_back', 'get_up'])('%s: it is foreseen where it will be', (id) => {
     const AHEAD = 20
