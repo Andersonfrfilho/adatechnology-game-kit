@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
-import { recordFitting } from './capture'
+import { captured, recordFitting } from './capture'
 import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
@@ -245,7 +245,9 @@ function buildBarrel({ kit, group, parts, caliber }: Build, length: number): voi
   cylinderZ(group, S(3), 0.0168, M.steel, X(570), GAS - S(3), 0, 12)
   cylinderX(group, 0.0023, X(160) - X(655), M.steel, (X(160) + X(655)) / 2, ROD, 0, 12)
   // the front sight: the tower open under the ears, with the post between them
-  piercedPlate(kit, group, gun([[158, 492], [159, 446], [161, 434], [179, 434], [183, 446], [193, 462], [198, 467], [198, 485], [190, 498], [166, 498]]), [gun([[163, 446], [180, 446], [187, 458], [186, 462], [163, 462]])], -0.0052, 0.0052, M.metal)
+  // over the barrel and under it: a plate through the middle would close the bore
+  piercedPlate(kit, group, gun([[158, 467], [159, 446], [161, 434], [179, 434], [183, 446], [193, 462], [196, 467]]), [gun([[163, 446], [180, 446], [187, 458], [186, 462], [163, 462]])], -0.0052, 0.0052, M.metal)
+  sidePlate(kit, group, gun([[158, 485], [198, 485], [190, 498], [166, 498], [158, 492]]), -0.0052, 0.0052, M.metal)
   for (const side of [-1, 1]) sidePlate(kit, group, gun([[160, 440], [162, 416], [165, 409], [175, 409], [178, 416], [180, 440]]), Math.min(side * 0.0044, side * 0.0068), Math.max(side * 0.0044, side * 0.0068), M.dark)
   const foot = Y(170, 437)
   parts.sights = [box(group, 0.0024, SIGHT - foot, 0.002, M.dark, X(170), (SIGHT + foot) / 2, 0)]
@@ -278,7 +280,7 @@ export function buildRpk(kit: ModelKit, options: ModelOptions): BuiltModel {
   const length = 1.04
   const parts: ModelParts = { family: 'rifle', glow: [] }
   const build: Build = { kit, group, parts, caliber: options.cal ?? '7,62×39' }
-  buildStock(build)
+  parts.stockMeshes = captured(group, () => buildStock(build))
   buildReceiver(build)
   buildRearSight(build)
   buildBolt(build)

@@ -2865,8 +2865,8 @@
       "materials": 17
     },
     "weapons/rpk": {
-      "draws": 72,
-      "triangles": 14860,
+      "draws": 86,
+      "triangles": 14864,
       "materials": 15
     },
     "weapons/sig_mpx": {

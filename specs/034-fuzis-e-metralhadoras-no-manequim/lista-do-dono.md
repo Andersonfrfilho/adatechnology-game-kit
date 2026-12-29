@@ -91,6 +91,7 @@ A tabela P (P1 a P22) de `specs/033-submetralhadora-no-manequim/lista-do-dono.md
 - [x] MAG (`prints/mag-desenho.png`) e M240B (`prints/m240b-desenho.png`): a mesma arma, a M240B com guarda-mão, escudo do cano e trilhos.
 - [x] PKM (`prints/pkm-desenho.png`): fita pela direita, estojo pela esquerda, caixa de 100, coronha vazada de madeira.
 - [x] M60 (`prints/m60-desenho.png`): guarda-mão com capa fendida, placa da bandoleira, alça de mira erguida.
-- [x] RPK (`prints/rpk-desenho.png`): coronha de pé de porco, carregador de 40, janela com o ferrolho, seletor comprido na direita. Nenhuma metralhadora leve usa mais o desenho genérico.
+- [x] RPK (`prints/rpk-desenho.png`): coronha de pé de porco, janela com o ferrolho, seletor comprido na direita. Nenhuma metralhadora leve usa mais o desenho genérico.
+- [ ] RPK: carregador de 40 tiros. O da foto traçada não é mais comprido que um de 30; falta achar a medida ou uma foto de perfil do de 40.
 - [ ] Browning M2 e M134 continuam no desenho antigo, próprio delas.
 - [ ] Mãos nas metralhadoras: em 1ª pessoa a mão esquerda não pega no guarda-mão da M249 nem na camisa da MG42.
