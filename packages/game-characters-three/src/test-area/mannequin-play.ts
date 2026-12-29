@@ -1132,7 +1132,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     lookTurn: pure.createPose(skeleton),
     legs: legSlotsOf(skeleton),
     guard: null,
-    hand: createHurtHand(skeleton),
+    hand: createHurtHand(skeleton, false),
     fight: null,
     arms: pure.createFightArms(skeleton),
     clearance: pure.createArmClearance(skeleton),
@@ -1376,7 +1376,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (npc.attack) aimOwn(other, npc, npc.attack, dt)
     else if (npc.fight) npc.arms.settle(shown, npc.fight.weight, dt)
     if (npc.kick) aimOwnKick(other, npc, npc.kick)
-    if (npc.hurt && !npc.hurt.behind && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc))
+    if (npc.hurt && !npc.hurt.behind && hurtWeight > 0.001) npc.handError = npc.hand.reach(shown, other.posed, other.rest, npc.hurt.place, hurtWeight, guardPoseOf(other, npc), dt)
     else npc.handError = null
     // the pose it had as a blow came goes into this one before the arms are held out of the player: the clearance keeps its own memory and ceiling of speed, and an arm it lets go in part
     // on the frame of the contact, measured by the carry, jumped the rest of the way on the next one
