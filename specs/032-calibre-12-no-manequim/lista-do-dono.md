@@ -199,3 +199,7 @@ A16 feito para a 870; 11 armas pendentes. A10 funciona (9 bagos, abre com a dist
 ## Escopo (dono, 2026-12-26): "fecha a 870"
 
 As outras 11 espingardas 12 e a tática com escudo (E1–E3) ficam para depois. Fechar a cabeça tombada (R14), conferir, e o dono testa a 870 com os defeitos abertos listados acima.
+
+## Onda 8 (R14, `agentes/onda8-cabeca.md`)
+
+Cabeça ereta (9–15° de inclinação, antes 34–50°), ombro 15°. Abertos: bochecha entra 4–10 mm na coronha; 1ª pessoa com a coronha tampando a mira. `tests/support/gun-in-body.ts` mudou (não contar o que está acima da abertura do pescoço). Aguardando o dono testar a 870.

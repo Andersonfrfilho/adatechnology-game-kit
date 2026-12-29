@@ -281,7 +281,7 @@ const PANEL_EDGE_BEAM = 3
 /** Face area (m²) of plaster per flake it breaks into when the units under it are knocked out, and the most flakes one blow throws. */
 const PLASTER_FLAKE_AREA = 0.25
 const MAX_PLASTER_FLAKES = 24
-/** Joules per kilogram of a masonry unit that knock it out of its wall (a 4 kg brick: two 9 mm rounds, one rifle round). */
+/** Joules per kilogram of a masonry unit that knock it out of its wall, for a material with no value of its own (`hits.*.unitJoules`); there, a 4 kg brick: two 9 mm rounds, one rifle round. */
 const CHIP_ENERGY = 200
 /** Share of a hit's energy the units next to the one hit take, at the edge of the unit hit (falls to 0 at the hit's radius). */
 const CHIP_SPLASH = 0.5

@@ -1,5 +1,117 @@
 # @adatechnology/game-weapons-three
 
+## 0.37.3
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-weapons@0.21.0
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-characters@0.9.1
+  - @adatechnology/game-floorplan-three@15.0.4
+  - @adatechnology/game-audio@0.16.13
+  - @adatechnology/game-items-three@0.14.17
+  - @adatechnology/game-render-three@0.8.2
+  - @adatechnology/game-vfx-three@0.12.5
+
+## 0.37.2
+
+### Patch Changes
+
+- Updated dependencies [38f41a9]
+- Updated dependencies [85de81b]
+  - @adatechnology/game-characters@0.9.0
+
+## 0.37.1
+
+### Patch Changes
+
+- Updated dependencies [f1b2da2]
+  - @adatechnology/game-characters@0.8.0
+
+## 0.37.0
+
+### Minor Changes
+
+- d732b1b: O golpe de duas mãos mantém as duas no cabo e a ferramenta fora do corpo ao mesmo tempo: a subida e a volta são varridas junta a junta, sem trocar o ramo do braço, pelo caminho mais barato entre corpo, mão de apoio e vista (`sweepOver`). A mão de apoio escorrega na linha do cabo (`HandPathSlide.haft` e `aside`), não na linha da pegada ao fio, e não entra na dobra do cotovelo. Em 1ª pessoa o braço alcança com a escápula do corpo, a mão de apoio gira em volta do cabo redondo como a do corpo, e a mão que bate fica na vista, com o olho do momento (`ReachTrial.eye`). Também `armSwivelBetween` e `segmentsApart`.
+
+### Patch Changes
+
+- d1d37a8: O golpe planeja os dois braços inteiros, não só a mão que segura a arma: o antebraço e o braço ficam fora da cabeça num golpe mirado para cima, o ombro não vai além de 60° para trás do corpo, e o braço de apoio é marchado pelo golpe todo com o limite de velocidade do outro, sem atravessar o tronco nem dar a volta na cabeça num quadro.
+
+  Em primeira pessoa, os dois braços e a arma entram no golpe e voltam dele em 0,16 s, em vez de saltar no primeiro e no último quadro.
+
+  `HandStrikeTrack` ganha `support` (`HandStrikeArm`), o braço de apoio do golpe, e `game-characters` ganha `armThread`, `armEasiest` e `armLay`.
+
+- fb023df: O golpe decidido no clique, sem mira segurada, faz de 58% a 70% menos contas e escolhe exatamente o mesmo golpe: a busca do braço guarda os momentos que não mudaram, larga cedo o que já custa mais que o melhor, não recalcula a linha do braço a cada cotovelo tentado nem reposiciona a arma inteira a cada pegada perguntada, e a pose do tronco é tentada sem resolver os braços.
+
+  A vista roteirizada em primeira pessoa chega de volta ao ponto pedido depois de um golpe, em vez de só se aproximar dele: o golpe seguinte não é mais decidido de novo a cada quadro.
+
+- 0446abb: O golpe sai na mira do olho no momento do impacto. Em primeira pessoa o corpo leva o olho durante o golpe e a sala acerta de onde ele está no impacto, mas a arma era desenhada na linha do clique, 22 a 27 cm ao lado do que acertava. Uma vista pedida por roteiro (`room.look`) acompanha os olhos do corpo durante o golpe em primeira pessoa e volta depois (`RoomAvatar.striking`, opcional: sem ele a vista fica parada como antes). O olho previsto olhando para baixo já não sai 4 cm alto, e a subida da arma não dobra mais o cotovelo além de 125 graus.
+- af273df: O golpe foi redesenhado: o tronco fica de frente para o alvo e a face que bate vai à frente. O giro do corpo somava por cima do giro do clipe, desfazia a subida e dobrava depois do impacto (o taco terminava com o peito 180 graus virado e as mãos atrás das costas). Agora ele só cresce na batida, quadril e peito não passam da própria amplitude, e cada ataque diz quanto dele usa (`BodyCommit.turnShare`, obrigatório). A batida e o acompanhamento são uma varredura só das juntas do braço pelo ponto mirado, e o tronco só se curva quando a mira está abaixo do ombro: o taco no nível não passa mais por cima da cabeça. Também `ReachTrial.head` (opcional).
+- 441d77b: Trocar o tipo de carregador (estendido) já mostra o novo na mão durante a animação, e não só no fim dela.
+- Updated dependencies [d1d37a8]
+- Updated dependencies [cd5ee20]
+- Updated dependencies [4cc67e7]
+- Updated dependencies [8247bd4]
+- Updated dependencies [08898ee]
+- Updated dependencies [fb023df]
+- Updated dependencies [04a3905]
+- Updated dependencies [c4244b7]
+- Updated dependencies [a7a2af1]
+- Updated dependencies [694cb53]
+- Updated dependencies [5944b64]
+- Updated dependencies [ed61209]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+- Updated dependencies [68ef5b0]
+- Updated dependencies [5a78df9]
+- Updated dependencies [f5a5a9c]
+- Updated dependencies [d52512f]
+- Updated dependencies [7ef05b4]
+- Updated dependencies [9d80644]
+- Updated dependencies [8ed9efa]
+- Updated dependencies [6e19e11]
+- Updated dependencies [3883793]
+- Updated dependencies [8fd5fc4]
+- Updated dependencies [318ffc6]
+- Updated dependencies [6b95854]
+- Updated dependencies [816c24d]
+- Updated dependencies [b4d9983]
+- Updated dependencies [6a381fe]
+- Updated dependencies [bf00b24]
+- Updated dependencies [fea383e]
+- Updated dependencies [c6ce0af]
+  - @adatechnology/game-characters@0.7.0
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-weapons@0.20.0
+  - @adatechnology/game-audio@0.16.12
+  - @adatechnology/game-floorplan-three@15.0.3
+  - @adatechnology/game-items-three@0.14.16
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-vfx-three@0.12.4
+
+## 0.36.2
+
+### Patch Changes
+
+- de7e9aa: Recarregar, puxar o ferrolho, conferir ou mexer num acessório correndo: a mão de apoio volta à arma e fica nela até a ação acabar (antes a corrida a devolvia ao balanço, e a pistola vazia não tinha o ferrolho puxado). `FirearmInHand` ganha `takesBothHands(action)`.
+
+## 0.36.1
+
+### Patch Changes
+
+- de7bede: Pistola na mão: a mira a duas mãos leva a arma um pouco mais à frente, para os punhos dos corpos largos ficarem na amplitude deles e os dedos não entrarem na arma; o braço chega ao fim do alcance aos poucos, sem o salto do cotovelo na troca de guarda; em primeira pessoa a pistola apontada fica perto do meio da tela e a guarda alta não sai pela borda ao correr. Ao fim de uma ação (sacar, conferir, ferrolho, coronhada) a arma volta ao lugar junto com ela, em vez de parar e andar de novo.
+- 141d075: A meia-volta com uma mão, com duas pistolas ou atrás do escudo volta a manter o cano erguido e a arma à vista em primeira pessoa, e a pistola apanhada do chão sai dele na mão. O golpe em quem volta a cair mira onde o corpo vai estar: a previsão (`FallAgain.foresee`, `createRisenAt`) segue a queda passo a passo e conta a reação ao golpe anterior.
+
+  O braço recolhido para desviar de um corpo que cai é solto no tempo que resta até o contato: o soco guardado parava até 6 cm antes da pele, porque a volta tinha velocidade fixa.
+
+  A meia-volta não aloca mais conforme o V8 embute ou não uma função: `about-face-alloc` ficava vermelho em cerca de metade das execuções.
+
+- Updated dependencies [141d075]
+- Updated dependencies [de7bede]
+  - @adatechnology/game-characters@0.6.1
+
 ## 0.36.0
 
 ### Minor Changes

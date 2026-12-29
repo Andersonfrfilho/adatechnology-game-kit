@@ -49,6 +49,7 @@ const toModel = (made: AttachmentModel | THREE_NS.Object3D): AttachmentModel => 
 
 /** The factory flash hider sits where a muzzle device screws on: it is not drawn under one. */
 const MUZZLE_DEFAULT = 'muzzle_default'
+const STOCK = 'stock'
 /** The band of a tube clamp, and the length an accessory without `dims` is taken to have on one, metres. */
 const CLAMP_BAND = 0.018
 const CLAMPED_LENGTH = 0.08
@@ -108,10 +109,12 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     if (!made) return
     const entry = toModel(made)
     if (spot?.clamp) kit.cylinderX(entry.object, spot.clamp.radius, CLAMP_BAND, kit.M.dark, CLAMP_BAND - half, 0, -frame.position[2])
-    const pump = spot?.on === 'pump' ? parts.pump : undefined
+    const pump = spot?.on === 'pump' && entry.hangsFrom !== 'pump' ? parts.pump : undefined
     // the forend made with the light in it: its housing joins the two, reaching back under the forend and no further than where the hand is
     if (pump) kit.box(entry.object, HOUSING.length, HOUSING.height, HOUSING.width, kit.M.dark, -HOUSING.back, HOUSING.up, 0)
-    const parent = entry.hangsFrom === 'magazine' && parts.mag ? parts.mag : entry.hangsFrom === 'inner' ? inner : pump ?? (own?.on === 'slide' && parts.slide ? parts.slide : root)
+    const forend = entry.hangsFrom === 'pump' ? parts.pump : undefined
+    const parent = entry.hangsFrom === 'magazine' && parts.mag ? parts.mag : entry.hangsFrom === 'inner' ? inner : forend ?? pump ?? (own?.on === 'slide' && parts.slide ? parts.slide : root)
+    if (parent === forend) entry.object.scale.set(1 / inner.scale.x, 1 / inner.scale.y, 1 / inner.scale.z)
     if (parent === root) entry.object.position.set(...frame.position)
     // what rides on the slide is put where it was measured, and is not stretched with the gun
     if (parent === parts.slide) {
@@ -120,7 +123,7 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
       entry.object.scale.set(1 / inner.scale.x, 1 / inner.scale.y, 1 / inner.scale.z)
     }
     // what rides on the pump is put where the builder says, in the model's units (the pivot rests at its origin), and is not stretched with the gun
-    if (spot && parent === pump) {
+    if (spot && pump && parent === pump) {
       entry.object.position.set(...spot.position)
       entry.object.scale.set(1 / inner.scale.x, 1 / inner.scale.y, 1 / inner.scale.z)
     }
@@ -130,6 +133,15 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     if (entry.muzzle) parts.uglMuzzle = entry.muzzle
     drawn.set(attachment.id, { model: entry, mount: part.mount, at: frame.position })
   }
+
+  /** Another stock or forend moves places other accessories hang from (the swivels, the tube clamp). */
+  const isMover = (id: string): boolean => {
+    const attachment = options.catalogue.get(id)
+    return attachment?.replaces === 'forend' || attachment?.stock !== undefined
+  }
+  const movers = (ids: Iterable<string>): string => [...ids].filter(isMover).sort().join()
+  /** The order the movers are put on in; they come off in the reverse one, so each gives back what it found. */
+  const rank = (part: FittedAttachment): number => (part.mount === STOCK ? 0 : isMover(part.id) ? 1 : 2)
 
   const shine = (): void => {
     const isDrawn = options.isDrawn?.() ?? true
@@ -142,6 +154,8 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
 
   const sync = (list: readonly FittedAttachment[]): void => {
     const wanted = new Map(list.map((part) => [part.id, part]))
+    // another stock or forend moves the swivels and the tube clamp: what hangs there is drawn again after it
+    if (movers(drawn.keys()) !== movers(wanted.keys())) for (const [id, entry] of [...drawn].reverse()) if (isMover(id) || entry.mount === 'sling' || entry.mount === 'rail_right') take(id)
     for (const id of [...drawn.keys()]) if (!wanted.has(id) || drawn.get(id)?.mount !== wanted.get(id)?.mount) take(id)
     for (const [id, objects] of Object.entries(parts.fittings ?? {})) {
       if (id === MUZZLE_DEFAULT) continue
@@ -150,7 +164,7 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     for (const object of parts.fittings?.[MUZZLE_DEFAULT] ?? []) object.visible = !list.some((part) => part.mount === 'muzzle')
     // what a drawn accessory hides stays hidden, whatever the lines above showed again
     for (const object of hiddenBy.keys()) object.visible = false
-    for (const part of list) {
+    for (const part of [...list].sort((a, b) => rank(a) - rank(b))) {
       const attachment = options.catalogue.get(part.id)
       if (!attachment || drawn.has(part.id) || parts.fittings?.[part.id]) continue
       if (part.integral === true && attachment.kind === 'optic') continue
@@ -173,7 +187,7 @@ export function fitAttachmentModels(model: WeaponModel, fitted: readonly FittedA
     },
     piece: (id) => drawn.get(id),
     dispose() {
-      for (const id of [...drawn.keys()]) take(id)
+      for (const id of [...drawn.keys()].reverse()) take(id)
     },
   }
 }

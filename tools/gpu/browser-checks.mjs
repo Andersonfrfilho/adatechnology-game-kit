@@ -101,6 +101,10 @@ if (areas.includes('characters-test-area') && process.env.BLOWS_ACCEPTANCE === '
   // the blows of the player, played with the keyboard and the mouse: what goes through a body, what lands where, what answers
   steps.push({ label: 'the blows of the player: the short acceptance round', args: ['examples/characters-test-area/aceite-golpes.mjs'], env: { ACEITE_CHECK: '1' }, needs: 'build characters-test-area' })
 }
+if (areas.includes('characters-test-area')) {
+  // strips to look at, not a gate: the player and a body about unhurt, limping, dragging a leg and bent over the belly
+  steps.push({ label: 'the walk of a wounded body', args: ['examples/characters-test-area/mancar.mjs'], needs: 'build characters-test-area' })
+}
 if (areas.includes('test-room')) {
   // a round into a car: the mark lies on the panel and goes with the door; the chips of a shot pile up and stop at the player
   steps.push({ label: 'bullet holes on the car', args: ['examples/test-room/car-holes-test.mjs'], needs: 'build test-room' })

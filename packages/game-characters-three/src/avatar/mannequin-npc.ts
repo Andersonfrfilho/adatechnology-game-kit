@@ -302,11 +302,13 @@ export type StepClip = { readonly plan: pure.Stepping; readonly compiled: pure.C
  * One asked for later and already being solved gives way to a wanted one and starts over afterwards: a pivot nobody needs yet never holds the one a blow asks for.
  */
 export type StepClips = {
-  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). */
-  want(id: StepPlanId, plan?: pure.Stepping): void
+  /** Asks for the clip `id`: of its plan by name (`planOf`), or of `plan` when one is given (a plan that is not a name: `id` is then only its key). `now`: before every other one waiting (the body steps with a blow it just took). */
+  want(id: StepPlanId, plan?: pure.Stepping, now?: boolean): void
   /** Asks for the clip `id` once nothing else is asked for (`work(true)`): a clip the body may need, not one it needs to start. */
   later(id: StepPlanId): void
   clip(id: StepPlanId): StepClip | null
+  /** Forgets the clip `id`, done or not: its next plan is another one. */
+  forget(id: StepPlanId): void
   /** Solves the next sample of the plan being solved (starting the next plan asked for when none is, and with `later` one asked for later when none is); answers whether it did any work. */
   work(later?: boolean): boolean
   /** The clips asked for that are not done yet (being solved, asked, asked for later). */
@@ -321,16 +323,26 @@ export const createStepClips = (skeleton: pure.Skeleton): StepClips => {
   let job: { readonly id: StepPlanId; readonly plan: pure.Stepping; readonly solver: pure.SteppingSolver; readonly keys: pure.SequenceKey[]; next: number; later: boolean } | null = null
   const asked = (id: StepPlanId): boolean => done.has(id) || job?.id === id || queue.some((entry) => entry.id === id)
   return {
-    want(id, plan) {
+    want(id, plan, now = false) {
       if (job?.id === id) job.later = false
       const waiting = waits.findIndex((entry) => entry.id === id)
       if (waiting >= 0) queue.unshift(...waits.splice(waiting, 1))
       else if (!asked(id)) queue.push({ id, plan })
+      if (now) {
+        const queued = queue.findIndex((entry) => entry.id === id)
+        if (queued > 0) queue.unshift(...queue.splice(queued, 1))
+      }
     },
     later(id) {
       if (!asked(id) && !waits.some((entry) => entry.id === id)) waits.push({ id, plan: undefined })
     },
     clip: (id) => done.get(id) ?? null,
+    forget(id) {
+      done.delete(id)
+      if (job?.id === id) job = null
+      const queued = queue.findIndex((entry) => entry.id === id)
+      if (queued >= 0) queue.splice(queued, 1)
+    },
     get waiting() {
       return queue.length + waits.length + (job ? 1 : 0)
     },
@@ -388,9 +400,10 @@ export type HurtHand = {
   /**
    * Takes the arm of the side of `place` in `pose` (the body as it is drawn, `posed` its posed skeleton, filled here) to the place carried by its joint, eased in by `w`; `rest` is what the arm
    * is held near. Answers the distance of the hand from the place (metres). A solve that stops more than `SEED_ABOVE` short, from a hanging arm that cannot get round the trunk, is made again from `seed` (the
-   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays.
+   * body's guard: the arm raised, which reaches every place), and the nearer of the two stays. With `dt`, the seconds of the frame, an arm that finds another way
+   * round goes over to it in `SWITCH_SECONDS`, not in the frame (the distance answered is of where it goes).
    */
-  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number, seed?: Float64Array | null): number
+  reach(pose: Float64Array, posed: pure.PosedSkeleton, rest: Float64Array, place: HurtPlace, w: number, seed?: Float64Array | null, dt?: number): number
   /** Forgets the last solve (a new blow). */
   reset(): void
 }
@@ -401,6 +414,12 @@ const REPAIR_PASSES = 6
 const REPAIR_WITHIN = 0.0005
 /** A hand that stops this far from the place (metres) tries again from the guard's arm. */
 const SEED_ABOVE = 0.03
+/**
+ * A solve this far from the last one (degrees of any joint in a frame of 1/60 s) went over to another way round (the elbow out instead of in), and the seconds the arm takes to follow: at once, the
+ * shoulder jumped up to 7 cm in a frame, three or four times a blow; in a quarter of a second, the hands were late to the face for the next blow.
+ */
+const SWITCH_OVER = 8
+const SWITCH_SECONDS = 0.1
 
 /** The fingers' joints that keep out of the skin too, after the palm, the elbow and the forearm. */
 const OVER_FACE = ['indexPIP', 'indexDIP', 'middlePIP', 'middleDIP', 'littleDIP', 'thumbIP'] as const
@@ -420,6 +439,12 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
   const points = new Float64Array(POINTS * 3)
   const first = new Float64Array(POINTS * 3)
   let solved: Float64Array | null = null
+  /** The arm as it was laid last, and how far it was from the solve it went over to, `switched` seconds ago. */
+  let laid: Float64Array | null = null
+  let off: Float64Array | null = null
+  let switched = 0
+  /** The arm all of these are of. */
+  let side: 'L' | 'R' | null = null
   const ref = (id: string): [number, number, number] => {
     const j = skeleton.index.get(id)!
     return [skeleton.reference[j * 3]!, skeleton.reference[j * 3 + 1]!, skeleton.reference[j * 3 + 2]!]
@@ -479,8 +504,14 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
     return [c[(4 + o) * 4 + 3]!, c[o * 4 + 3]!, (c[(2 + o) * 4 + 2]! + c[(2 + o) * 4 + 3]!) / 2, (c[(4 + o) * 4 + 2]! + c[(4 + o) * 4 + 3]!) / 2, c[(2 + o) * 4 + 2]! + (c[(2 + o) * 4 + 3]! - c[(2 + o) * 4 + 2]!) * 0.85]
   }
   return {
-    reset: () => void (solved = null),
-    reach(pose, posed, rest, place, w, seed) {
+    reset: () => {
+      solved = laid = off = null
+    },
+    reach(pose, posed, rest, place, w, seed, dt) {
+      if (place.side !== side) {
+        solved = laid = off = null
+        side = place.side
+      }
       let solver = solvers[place.side]
       if (!solver) {
         const side = place.side
@@ -546,7 +577,18 @@ export const createHurtHand = (skeleton: pure.Skeleton, shrugs = true): HurtHand
         if (again < miss) miss = again
         else slots.forEach((slot, i) => (pose[slot] = kept[i]!))
       }
+      if (dt !== undefined && solved && laid && slots.some((slot, i) => Math.abs(pose[slot]! - solved![i]!) > SWITCH_OVER * Math.max(1, dt * 60))) {
+        off = laid.map((angle, i) => angle - pose[slots[i]!]!)
+        switched = 0
+      }
       solved = Float64Array.from(slots.map((slot) => pose[slot]!))
+      switched += dt ?? 0
+      if (off && switched < SWITCH_SECONDS) {
+        const u = switched / SWITCH_SECONDS
+        const left = 1 - u * u * (3 - 2 * u)
+        slots.forEach((slot, i) => (pose[slot] = pose[slot]! + off![i]! * left))
+      } else off = null
+      if (dt !== undefined) laid = Float64Array.from(slots.map((slot) => pose[slot]!))
       return miss
     },
   }
@@ -589,7 +631,11 @@ export const RANGE_STEPS: readonly number[] = [10, 20, 30]
  */
 export const rangeStepOf = (distance: number, range: number): StepPlanId | null => {
   if (!(range > 0) || distance >= CROWDED * range) return null
-  const need = (range - distance) * 100
+  return stepBackBy(range - distance)
+}
+/** The step back of `RANGE_STEPS` nearest to `metres`. */
+export const stepBackBy = (metres: number): StepPlanId => {
+  const need = metres * 100
   let best = RANGE_STEPS[0]!
   for (const cm of RANGE_STEPS) if (Math.abs(cm - need) < Math.abs(best - need)) best = cm
   return `step:${-best}`

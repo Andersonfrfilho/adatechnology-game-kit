@@ -278,6 +278,7 @@ export abstract class WeaponAttachments extends WeaponCommands {
     const supported = stance.supported ?? this.supportedStance
     const dual = stance.dualWield ?? this.dualStance
     const lone = stance.oneHanded ?? this.loneStance
+    this.unsteadyDeg = stance.unsteadyDeg ?? this.unsteadyDeg
     // a weapon in each hand is held out, never to the eye
     const aimed = dual ? false : aiming
     if (aimed === this.aiming && supported === this.supportedStance && dual === this.dualStance && lone === this.loneStance) return

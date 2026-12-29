@@ -1,5 +1,24 @@
 # @adatechnology/game-contracts
 
+## 0.65.0
+
+### Minor Changes
+
+- e66699d: A ferida na mão ou no braço muda o que o corpo segura, no jogador e no boneco, com pistola e revólver. Mão gravemente ferida solta a arma na hora: ela cai da mão até o chão, como objeto, e aquela mão não pega nada até curar; curada, o E pega a arma de volta. Ferida no meio da recarga, a recarga para (`WeaponState.letGo`, comando `let_go` da sala): o que não foi concluído não é dado. Ferida leve na mão só enfraquece a pegada (`DisarmGrip.strength`: a arma agarrada ou golpeada sai mais fácil). Com o braço de apoio ferido a arma fica numa mão só e as teclas de recarregar avisam que faltam as duas mãos; uma recarga já começada vai até o fim. Braço ferido treme a arma em volta do punho, nunca a câmera, e os tiros do jogador abrem com o tremor (`WeaponStance.unsteadyDeg`, em graus). Quem tem escudo decide por mão: a direita solta a pistola, a esquerda o escudo, na hora, e curado pega de volta. O soco e o empurrão nunca saem de um braço que não pode: vai o outro braço, e sem nenhum, um chute (o lutador sem braços acha a distância do seu chute frontal); ferido no meio do golpe, o braço não acerta. O corpo são continua igual. A regra mora em `handsUseOf` (`mannequin-hands.ts`), que também diz numa leitura (`both`) se as duas mãos seguram e os dois braços levantam. O painel ganhou as feridas de mão e braço. Limites: a arma não troca de mão (falta a recarga com uma mão só), e a que caiu da segunda mão se escolhe de novo no painel (a mensagem diz); arma longa ainda não muda com a ferida.
+
+## 0.64.0
+
+### Minor Changes
+
+- d1d37a8: O golpe planeja os dois braços inteiros, não só a mão que segura a arma: o antebraço e o braço ficam fora da cabeça num golpe mirado para cima, o ombro não vai além de 60° para trás do corpo, e o braço de apoio é marchado pelo golpe todo com o limite de velocidade do outro, sem atravessar o tronco nem dar a volta na cabeça num quadro.
+
+  Em primeira pessoa, os dois braços e a arma entram no golpe e voltam dele em 0,16 s, em vez de saltar no primeiro e no último quadro.
+
+  `HandStrikeTrack` ganha `support` (`HandStrikeArm`), o braço de apoio do golpe, e `game-characters` ganha `armThread`, `armEasiest` e `armLay`.
+
+- d732b1b: O golpe de duas mãos mantém as duas no cabo e a ferramenta fora do corpo ao mesmo tempo: a subida e a volta são varridas junta a junta, sem trocar o ramo do braço, pelo caminho mais barato entre corpo, mão de apoio e vista (`sweepOver`). A mão de apoio escorrega na linha do cabo (`HandPathSlide.haft` e `aside`), não na linha da pegada ao fio, e não entra na dobra do cotovelo. Em 1ª pessoa o braço alcança com a escápula do corpo, a mão de apoio gira em volta do cabo redondo como a do corpo, e a mão que bate fica na vista, com o olho do momento (`ReachTrial.eye`). Também `armSwivelBetween` e `segmentsApart`.
+- af273df: O golpe foi redesenhado: o tronco fica de frente para o alvo e a face que bate vai à frente. O giro do corpo somava por cima do giro do clipe, desfazia a subida e dobrava depois do impacto (o taco terminava com o peito 180 graus virado e as mãos atrás das costas). Agora ele só cresce na batida, quadril e peito não passam da própria amplitude, e cada ataque diz quanto dele usa (`BodyCommit.turnShare`, obrigatório). A batida e o acompanhamento são uma varredura só das juntas do braço pelo ponto mirado, e o tronco só se curva quando a mira está abaixo do ombro: o taco no nível não passa mais por cima da cabeça. Também `ReachTrial.head` (opcional).
+
 ## 0.63.0
 
 ### Minor Changes

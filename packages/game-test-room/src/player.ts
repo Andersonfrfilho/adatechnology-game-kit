@@ -57,6 +57,8 @@ export interface PlayerOptions {
    * at the player's own eye, and the room puts the body's eyes back where it wants the camera before anything (the weapon in the hands) is placed against it.
    */
   afterView?: () => void
+  /** The feet are where this frame draws them (`drawnX`): the room puts the body there, with the view. Not called on a frame after a `moveBy`. */
+  onDrawn?: () => void
   /** Half size of the arena. */
   limit: number
   start: Vec3
@@ -206,6 +208,8 @@ export interface Player {
   knock(knock: Knock): void
   /** The knock on now, or null: `lying` 0..1 says how far down the body is. */
   readonly knocked: Readonly<Knock> | null
+  /** The knock is over: the player is on its feet from now on. */
+  standUp(): void
   /** Whether the knock that put the body down pushed it toward its facing (falls face down) rather than from the front (falls on its back). */
   readonly knockedForward: boolean
   /** Seconds of stun left from a blast (the view sways), 0 when clear. */
@@ -371,6 +375,19 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   }
   apply()
   // the view follows the feet as they are drawn between two fixed steps: the scheduler's alpha, which `present` has and the loop's frame does not
+  // ... and so does the body, before the modules read either one: left where the input phase had it, a frame behind the view, it jumps against the view at every frame longer or shorter than the last
+  // moved by somebody else (`moveBy`: a blow's step, a shove) the body posed its feet on the floor from where it stood: it stays there until its next pose
+  let isCarried = false
+  const stopDrawn = o.engine?.scheduler.add(
+    (context) => {
+      if (context.scripted) return
+      locomotion.present?.(context.alpha)
+      if (!isCarried) o.onDrawn?.()
+      isCarried = false
+      applyMoved()
+    },
+    { phase: 'lateSimulate', order: -500, id: 'player.drawn' },
+  )
   const stopPresent = o.engine?.scheduler.add(
     (context) => {
       if (!context.simulated || context.scripted) return
@@ -703,6 +720,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get knocked() {
       return knocked
     },
+    standUp() {
+      if (knocked) Object.assign(knocked, { down: false, lying: 0, lieLeft: 0 })
+    },
     get knockedForward() {
       return knockedForward
     },
@@ -821,6 +841,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       applyMoved()
     },
     moveBy(dx, dz, beyondEdge) {
+      isCarried = true
       locomotion.moveBy(dx, dz, beyondEdge)
       applyMoved()
     },
@@ -831,6 +852,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       applyMoved()
     },
     dispose() {
+      stopDrawn?.()
       stopPresent?.()
       locomotion.dispose()
       if (holdTimer) clearTimeout(holdTimer)

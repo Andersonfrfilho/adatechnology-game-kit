@@ -1,5 +1,7 @@
-import type { MountKind } from '@adatechnology/game-weapons'
+import type { CylinderContract, MountKind } from '@adatechnology/game-weapons'
 import type * as THREE_NS from 'three'
+
+import type { CylinderWay } from './cylinder-turn'
 import type { PortSide } from './eject-port'
 import type { Coat } from './finishes'
 
@@ -34,8 +36,15 @@ export interface ModelOptions {
   /** Rifle layout. */
   stock?: string
   stockLen?: number
-  /** How far the butt of a `wood` stock drops under the usual one, metres (the drop at the heel that puts the butt in the shoulder with the eye on the sights). */
-  stockDrop?: number
+  /** A gun that comes with more than one stock (`stock: 'r870'`): the one it is born with. */
+  cabo?: StockStyle['grip']
+  finish?: StockStyle['finish']
+  /** How much of the rear of the receiver is rounded down to the wrist of the stock, metres. */
+  tail?: number
+  /** The trigger guard in one piece, a round loop or an angular one, instead of two bars. */
+  guard?: 'round' | 'angular'
+  /** The front blade stands upright instead of leaning ahead. */
+  uprightPost?: number
   hg?: string
   hgFrac?: number
   hR?: number
@@ -76,6 +85,16 @@ export interface ModelOptions {
   lever?: number
   tube?: number
   pump?: number
+  /** A cross-bolt safety at the rear of the trigger guard. */
+  crossSafety?: number
+  /** A safety that slides on top of the rounded rear of the receiver (`tail`). */
+  topSafety?: number
+  /** The tab that frees the forend of a cocked pump gun, on the left before the trigger guard or right behind it. */
+  release?: 'front' | 'rear'
+  /** The loading port under a pump's receiver is open. */
+  loadPort?: number
+  /** A pump's forend: its length and how far ahead of the receiver its middle is, metres (absent: `PUMP`). */
+  forend?: { readonly length: number; readonly ahead: number }
   heat?: number
   /** Chambers of the revolver cylinder (default 6): the capacity of the weapon. */
   chambers?: number
@@ -84,13 +103,14 @@ export interface ModelOptions {
   bayo?: number
   rod?: number
   bands?: number
-  shot?: number
   /** The body a bullpup is drawn with when it is not the Steyr AUG (`famas`, `tavor`, `sa80`). */
   look?: string
   /** The Winchester 1887 lever-action shotgun (its own receiver, lever loop and stock). */
   m1887?: number
   /** Launcher type: `rpg`, `m72`, `at4`, `carl`, `flame`, `flameDIY`. */
   lt?: string
+  /** A revolver's cylinder as its contract says: the way it turns, its latch and its ejector. */
+  cylinder?: CylinderContract
   /** A pack the body wears (the tanks of a flamethrower) is built apart from the gun (`ModelParts.worn`) instead of as part of it. */
   separateWorn?: boolean
   /** The bow drawn: `compound`, `recurve` or `crossbow`. */
@@ -114,8 +134,49 @@ export interface ModelFrames {
   gripX: number
   /** The top rail is drawn (an optic sits on it without an adapter). */
   hasRail: boolean
+  /** The measures of the stock on the gun, on a gun whose stock can be swapped (`ModelParts.stockSwap`). */
+  stockHold?: StockHold
   /** Where the gun joins what is under the barrel (x, y), when the model has a place for it that the rule does not derive from the handguard. */
   underbarrel?: readonly [number, number]
+}
+
+/** A stock of a gun that comes with more than one: the shape of its grip (`sporter`: one piece with the stock) and its finish. */
+export interface StockStyle {
+  readonly grip: 'pistol' | 'sporter'
+  readonly finish: 'walnut' | 'hardwood' | 'synthetic'
+}
+
+/** Where the body takes a stock, in the model's units (x, y on the gun's middle plane): the hand's pivot and the tilt of its y axis, the palm, the top of the wrist for the thumb, the comb and the butt plate. */
+export interface StockHold {
+  readonly grip: StockStyle['grip']
+  readonly pivot: readonly [number, number]
+  readonly tilt: number
+  readonly palm: readonly [number, number]
+  readonly thumbTop: readonly [number, number]
+  readonly comb: readonly [number, number]
+  readonly butt: { readonly x: number; readonly top: number; readonly bottom: number }
+}
+
+/** What a builder that can take another stock declares: the one it drew, its meshes and how to draw another. */
+export interface SwappableStock {
+  readonly factory: StockStyle
+  readonly meshes: readonly THREE_NS.Object3D[]
+  draw(parent: THREE_NS.Object3D, style: StockStyle): { grip: THREE_NS.Object3D; hold: StockHold; swivel: [number, number, number] }
+  /** Gives the forend the finish; the returned call puts back what it had. */
+  refinish(finish: StockStyle['finish']): () => void
+}
+
+/** The vertical handle and the shells of a forend that has them. Both ride on the pump, in metres. */
+export interface ForendGrip {
+  /** The top of the handle, on its axis: the axis goes down its local -y, its front is +x. */
+  readonly pivot: THREE_NS.Object3D
+  readonly length: number
+  /** Where the bottom of the forend ends at the front, from the pivot: what hangs under the gun goes below it. */
+  readonly tip: { readonly ahead: number; readonly up: number }
+  /** Cross sections of the handle, `down` from the pivot along the axis: its back and front faces (x from the axis) and its half width (z). The meshes carry them as `userData.solids`. */
+  readonly sections: readonly { readonly down: number; readonly back: number; readonly front: number; readonly halfWidth: number }[]
+  /** Each shell in its sleeve, rear to front: its origin is the rim (brass up, axis down its local +x), hidden on its own with `visible`. */
+  readonly shells: readonly THREE_NS.Object3D[]
 }
 
 /** The moving mechanism of a model, which picks its fire, reload and clear motion. */
@@ -154,6 +215,8 @@ export interface ModelParts {
   boltHandle?: THREE_NS.Object3D
   boltHandleRest?: number
   mag?: THREE_NS.Object3D | null
+  /** What frees a box magazine, its own pivot (`mag-release`). */
+  magRelease?: THREE_NS.Object3D
   /** How far a magazine drops, and `1` for one that goes up. */
   magDrop?: number
   magDir?: number
@@ -172,8 +235,14 @@ export interface ModelParts {
   /** What pushes the cases out of a revolver's cylinder: the rod, the star and the cases, sliding back along the cylinder by `ejectorStroke`, metres. */
   ejector?: THREE_NS.Object3D
   ejectorStroke?: number
+  /** The way a revolver's cylinder turns; its chambers are numbered against it. */
+  cylinderWay?: CylinderWay
   /** The brass of each chamber's round on the ejector, hidden while it is inside the cylinder. */
   cases?: THREE_NS.Object3D[]
+  /** By chamber, the head of a fired case, with the firing pin's mark. */
+  struck?: THREE_NS.Object3D[]
+  /** Chambers the last reload left with no case, counted as the fired ones are. */
+  emptyChambers?: number
   /** The latch that frees the crane. */
   latch?: THREE_NS.Object3D
   /** The way the latch goes to free it: ahead (1) or back (-1). */
@@ -198,11 +267,15 @@ export interface ModelParts {
   sights?: THREE_NS.Object3D[]
   /** The rear sight's hole when it is an aperture (a peep, a pop-up ring): the eye looks through its middle onto the front sight (`sightLineOf`). */
   aperture?: THREE_NS.Object3D
+  /** The radius of the hole of the barrel, metres: what a muzzle piece leaves open. */
+  bore?: number
   muzzle?: THREE_NS.Object3D
   eject?: THREE_NS.Object3D
   /** The side the ejection port faces (default `right`). */
   ejectSide?: PortSide
   loadPort?: THREE_NS.Object3D
+  /** A shotgun's cartridge elevator, seen in the loading port: it turns about z at its rear. */
+  lifter?: THREE_NS.Object3D
   topLoad?: THREE_NS.Object3D
   /** Parts that glow with barrel heat; each owns a clone of its material. */
   glow: THREE_NS.Mesh[]
@@ -216,6 +289,16 @@ export interface ModelParts {
   gauge?: THREE_NS.Object3D
   /** The barrel and what goes along it (the tube under it, the front sight, the heat shield), for a barrel swap to draw again at another length. */
   barrelRun?: SwappableBarrel
+  /** The stocks and finishes this gun takes (a `stock` accessory draws one of them). */
+  stockSwap?: SwappableStock
+  /** A long gun's safety, where it lies to fire and safe in its parent; `top`: a button worked from above, how high its face is over its place (absent: it goes through the guard), metres. */
+  safetyButton?: { readonly part: THREE_NS.Object3D; readonly fire: readonly [number, number, number]; readonly safe: readonly [number, number, number]; readonly top?: number }
+  /** What frees the forend of a cocked pump gun: its height at rest, how far up it is pushed and how far its end is under its place, metres. */
+  actionRelease?: { readonly part: THREE_NS.Object3D; readonly rest: number; readonly up: number; readonly under: number }
+  /** A pump's factory forend, for an accessory that takes its place: its meshes, and where its rear end, the receiver's face and the barrel and tube axes are, in the model's units. */
+  forend?: { readonly meshes: readonly THREE_NS.Object3D[]; readonly rear: number; readonly receiverEnd: number; readonly barrelY: number; readonly tube: { readonly y: number; readonly radius: number }; readonly swivelAhead: number; readonly clampAhead: number }
+  /** Only while a forend with a handle and shells is on: what the supporting hand and the reload need of it. */
+  forendGrip?: ForendGrip
   /** Places of its own for some accessories, where the general frames are not the real place (a pump gun's forend light and its tube clamp). */
   places?: Partial<Record<MountKind, ModelPlace>>
   /** Where the accessories go (see `ModelFrames`). */
@@ -293,6 +376,8 @@ export interface ModelPlace {
   readonly position: readonly [number, number, number]
   /** It hangs from the pump and goes back and forth with it. */
   readonly on?: 'pump'
+  /** The other end of what stretches between two points (the sling's rear swivel). */
+  readonly secondary?: readonly [number, number, number]
   /** A clamp round a tube of this radius, whose axis is at z = 0: `position` is then the rear end of the accessory, and a band is drawn round the tube. */
   readonly clamp?: { readonly radius: number }
 }

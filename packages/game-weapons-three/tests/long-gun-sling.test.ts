@@ -1,17 +1,18 @@
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
-import { LONG_GUNS } from '@adatechnology/game-weapons'
+import { createArsenal, LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import type { FirearmInHand } from '../src/fx/firearm-in-hand'
 import { gunInBody } from './support/gun-in-body'
 
 // Owner, 2026-12-25 (A19, A20): the sling stays on the gun and goes round the body; J puts it on the back, a pistol leaves it hanging in front.
 const FRAME = 1 / 60
 const WEAPON = Object.keys(LONG_GUNS)[0]!
 
-const scene = (side: 'R' | 'L', sex: 'male' | 'female') => {
+const scene = (side: 'R' | 'L', sex: 'male' | 'female', vest = false) => {
   const guns = createBodyGuns()
   const camera = new THREE.PerspectiveCamera()
   const pitch = 0
@@ -22,7 +23,7 @@ const scene = (side: 'R' | 'L', sex: 'male' | 'female') => {
     player: () => ({ pitch, yaw: 0, cameraMode: 'third', running: speed > 3, speed, position: gunner.avatar.root.position.toArray() }) as never,
     camera,
     side,
-    settings: { sex, holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
+    settings: { sex, holster: 'waist', pouch: 'waist', vest, supportGrip: 'wrap', finishes: {} },
   })
   const { root } = gunner.avatar
   const step = (frames = 1): void => {
@@ -66,9 +67,59 @@ const strapOf = (root: THREE.Object3D): { inside: number; lowest: number; ends: 
   return { inside, lowest, ends: swivel[0]!.getWorldPosition(new THREE.Vector3()).distanceTo(first) }
 }
 
+/** The strap at the flank of the support side: how near it comes to the trunk (or the vest on it) there, for it bridges the hollow of the waist, and how far past the middle of that arm it goes, metres. */
+const flankOf = (root: THREE.Object3D, side: 'R' | 'L'): { off: number; past: number } => {
+  const chest = root.getObjectByName('thoracic')!, own = side === 'R' ? 'L' : 'R', out = side === 'R' ? 1 : -1
+  const jointAt = (name: string): THREE.Vector3 => chest.worldToLocal(root.getObjectByName(`${name}${own}`)!.getWorldPosition(new THREE.Vector3()))
+  const [shoulder, elbow, wrist] = [jointAt('shoulder'), jointAt('elbow'), jointAt('wrist')]
+  const trunk: THREE.Mesh[] = []
+  root.traverse((node) => void ((node as THREE.Mesh).isMesh && (/^skin:(pelvis|lumbar|thoracic)/.test(node.name) || node.parent?.name === 'carry:vest') && trunk.push(node as THREE.Mesh)))
+  const materials = [...new Set(trunk.map(({ material }) => material as THREE.Material))], sides = materials.map((material) => material.side)
+  for (const material of materials) material.side = THREE.DoubleSide
+  const strap = root.getObjectByName('long-gun-strap') as THREE.Mesh, position = strap.geometry.getAttribute('position')
+  const ray = new THREE.Raycaster(), inward = new THREE.Vector3(-out, 0, 0).transformDirection(chest.matrixWorld), near = new THREE.Vector3()
+  let off = Infinity, past = -Infinity
+  const STEPS = 8
+  // along each edge of the band, between its rows too
+  for (let i = 0; i < (position.count - 2) * STEPS; i++) {
+    const corner = Math.floor(i / STEPS)
+    const at = strap.localToWorld(new THREE.Vector3().fromBufferAttribute(position, corner).lerp(near.fromBufferAttribute(position, corner + 2), (i % STEPS) / STEPS)), own = chest.worldToLocal(at.clone())
+    if (own.x * out < 0) continue
+    const [from, to] = own.y > elbow.y ? [shoulder, elbow] : [elbow, wrist]
+    if (own.y < shoulder.y - 0.07) past = Math.max(past, (own.x - near.lerpVectors(from, to, (own.y - from.y) / (to.y - from.y)).x) * out)
+    // beside the trunk, not before or behind it
+    if (Math.abs(own.z) > 0.05) continue
+    ray.set(at, inward)
+    off = Math.min(off, ray.intersectObjects(trunk, false)[0]?.distance ?? Infinity)
+  }
+  materials.forEach((material, i) => { material.side = sides[i]! })
+  return { off, past }
+}
+
 const cases = (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).map((sex) => ({ side, sex })))
 
 describe('the sling of a long gun', () => {
+  // Owner, 2026-12-27: the menu's sling item changed nothing, the strap was drawn whether it was on or not.
+  it('is drawn and carries the gun only while the sling accessory is on it; the 870 comes with it', () => {
+    expect(createArsenal().weapons.get(WEAPON)!.fitted).toContainEqual({ id: 'sling', mount: 'sling' })
+    const { gunner, root, step } = scene('R', 'male')
+    gunner.hold(WEAPON)
+    step(30)
+    const tool = gunner.gun!.tool as unknown as FirearmInHand
+    const strap = (): boolean => root.getObjectByName('long-gun-sling')!.visible
+    tool.fitted([])
+    expect(strap()).toBe(false)
+    expect(tool.slung).toBe(false)
+    expect(gunner.toggle('main')).toBe(false)
+    step(90)
+    expect(tool.holstered).toBe(false)
+    tool.fitted([{ id: 'sling', mount: 'sling' }])
+    expect(strap()).toBe(true)
+    expect(tool.slung).toBe(true)
+    expect(gunner.toggle('main')).toBe(true)
+    gunner.dispose()
+  })
+
   it.each(cases)('$side $sex: in the hands the strap is on its swivels, off the floor and out of the body', ({ side, sex }) => {
     const { gunner, root, step } = scene(side, sex)
     gunner.hold(WEAPON)
@@ -119,6 +170,24 @@ describe('the sling of a long gun', () => {
     expect(strap.inside).toBeLessThanOrEqual(4)
     expect(walking.inside).toBeLessThanOrEqual(4)
     for (const hand of ['R', 'L'] as const) expect(gunner.reach![hand].positionError, hand).toBeLessThan(0.012)
+    gunner.dispose()
+  })
+
+  // Owner, 2026-12-27 (D12): on the back, the strap went round the outside of the support arm.
+  it.each(cases.flatMap((each) => [false, true].map((vest) => ({ ...each, vest }))))('$side $sex, vest $vest: on the back the strap goes under the support arm, along the flank', ({ side, sex, vest }) => {
+    const { gunner, root, step, move } = scene(side, sex, vest)
+    gunner.carry({ main: { weapon: WEAPON, inHand: false } })
+    step(90)
+    for (const speed of [0, 1.4]) {
+      move(speed)
+      for (let i = 0; i < 5; i++) {
+        step(13)
+        const { off, past } = flankOf(root, side)
+        const said = `at ${speed} m/s, sample ${i}: ${(off * 1000).toFixed(0)} mm off the flank, ${(past * 1000).toFixed(0)} mm past the arm's middle`
+        expect(past, said).toBeLessThan(0)
+        expect(off, said).toBeLessThan(0.02)
+      }
+    }
     gunner.dispose()
   })
 

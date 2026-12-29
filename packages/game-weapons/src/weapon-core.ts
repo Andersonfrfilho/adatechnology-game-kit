@@ -3,7 +3,7 @@ import { isReloadable } from './reload'
 import { KEEPS_CHAMBERED } from './reload-stages'
 import { defaultMeleeHands } from './melee-grip'
 import { createRng } from './rng'
-import type { AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
+import type { AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, TriggerResult, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
 import { EPS, FAULT_RNG_SALT, FUSE_RNG_SALT, findById } from './weapon-shared'
 import type { Scheduled, WeaponStateInit } from './weapon-shared'
 
@@ -61,6 +61,10 @@ export abstract class WeaponCore {
   protected _clearing = false
   protected _safety: boolean
   protected _hammerCocked = false
+  /** A double-action pull on its way to the shot (`trigger` answered `pulling`), with the aim the shot will leave along and the seconds it takes. */
+  protected pull: { readonly due: number; readonly seconds: number; origin: Vec3; direction: Vec3; readonly source: string | undefined } | null = null
+  /** What that pull did, until the host takes it (`followPull`). */
+  protected pullDone: TriggerResult | null = null
   protected _heat = 0
   protected _condition: ConditionDef
   protected _ammoQuality: AmmoQualityDef
@@ -72,6 +76,8 @@ export abstract class WeaponCore {
   protected events: WeaponEvent[] = []
   protected scheduled: Scheduled[] = []
 
+  /** Degrees an arm that shakes adds to the spread (`WeaponStance`). */
+  protected unsteadyDeg = 0
   /** Bloom degrees at `extraClock`. */
   protected extra = 0
   protected extraClock = 0
@@ -129,6 +135,11 @@ export abstract class WeaponCore {
   get reloading(): boolean {
     return this._reloading
   }
+  /** A round is in the chamber: false with the weapon empty, and with a tube loaded whose stroke is still owed. */
+  get chambered(): boolean {
+    return this._ammo > 0 && !this._unchambered
+  }
+
   get locked(): boolean {
     return this._locked
   }
@@ -153,6 +164,17 @@ export abstract class WeaponCore {
   get hammerCocked(): boolean {
     return this._hammerCocked
   }
+  /** How far a double-action pull has gone, 0 to 1 at the shot; null when the trigger has nothing on its way. */
+  get pulling(): number | null {
+    const pull = this.pull
+    return pull ? Math.min(1, Math.max(0, 1 - (pull.due - this.clock) / pull.seconds)) : null
+  }
+  /** Loses the pull on its way, and what it did that nobody took: the gun left the hand (put away, dropped, taken) or is at other work. */
+  dropPull(): void {
+    this.pull = null
+    this.pullDone = null
+    this.scheduled = this.scheduled.filter((item) => item.tag !== 'pull')
+  }
   /** Kg of steel that heat up with the shots. */
   protected get barrelMass(): number {
     return barrelMassOf(this.def, this.rules.heat)
@@ -174,7 +196,7 @@ export abstract class WeaponCore {
   }
   get spread(): number {
     if (this.action.kind !== 'firearm') return 0
-    return this.action.spreadDeg + this.extraAt(this.clock)
+    return this.action.spreadDeg + this.extraAt(this.clock) + this.unsteadyDeg
   }
 
   protected extraAt(t: number): number {

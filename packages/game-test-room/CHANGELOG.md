@@ -1,5 +1,62 @@
 # @adatechnology/game-test-room
 
+## 1.23.0
+
+### Minor Changes
+
+- e66699d: A ferida na mão ou no braço muda o que o corpo segura, no jogador e no boneco, com pistola e revólver. Mão gravemente ferida solta a arma na hora: ela cai da mão até o chão, como objeto, e aquela mão não pega nada até curar; curada, o E pega a arma de volta. Ferida no meio da recarga, a recarga para (`WeaponState.letGo`, comando `let_go` da sala): o que não foi concluído não é dado. Ferida leve na mão só enfraquece a pegada (`DisarmGrip.strength`: a arma agarrada ou golpeada sai mais fácil). Com o braço de apoio ferido a arma fica numa mão só e as teclas de recarregar avisam que faltam as duas mãos; uma recarga já começada vai até o fim. Braço ferido treme a arma em volta do punho, nunca a câmera, e os tiros do jogador abrem com o tremor (`WeaponStance.unsteadyDeg`, em graus). Quem tem escudo decide por mão: a direita solta a pistola, a esquerda o escudo, na hora, e curado pega de volta. O soco e o empurrão nunca saem de um braço que não pode: vai o outro braço, e sem nenhum, um chute (o lutador sem braços acha a distância do seu chute frontal); ferido no meio do golpe, o braço não acerta. O corpo são continua igual. A regra mora em `handsUseOf` (`mannequin-hands.ts`), que também diz numa leitura (`both`) se as duas mãos seguram e os dois braços levantam. O painel ganhou as feridas de mão e braço. Limites: a arma não troca de mão (falta a recarga com uma mão só), e a que caiu da segunda mão se escolhe de novo no painel (a mensagem diz); arma longa ainda não muda com a ferida.
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-weapons@0.21.0
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-destruction@0.47.2
+  - @adatechnology/game-items@0.11.7
+  - @adatechnology/game-audio@0.16.13
+  - @adatechnology/game-destruction-three@1.13.2
+  - @adatechnology/game-fluids@0.9.4
+  - @adatechnology/game-fluids-three@0.7.4
+  - @adatechnology/game-kit-defaults@1.11.4
+  - @adatechnology/game-player@0.20.2
+  - @adatechnology/game-render-three@0.8.2
+  - @adatechnology/game-runtime@0.3.29
+  - @adatechnology/game-terrain@0.9.31
+  - @adatechnology/game-terrain-three@0.7.13
+
+## 1.22.0
+
+### Minor Changes
+
+- 0446abb: O golpe sai na mira do olho no momento do impacto. Em primeira pessoa o corpo leva o olho durante o golpe e a sala acerta de onde ele está no impacto, mas a arma era desenhada na linha do clique, 22 a 27 cm ao lado do que acertava. Uma vista pedida por roteiro (`room.look`) acompanha os olhos do corpo durante o golpe em primeira pessoa e volta depois (`RoomAvatar.striking`, opcional: sem ele a vista fica parada como antes). O olho previsto olhando para baixo já não sai 4 cm alto, e a subida da arma não dobra mais o cotovelo além de 125 graus.
+- d732b1b: O golpe de duas mãos mantém as duas no cabo e a ferramenta fora do corpo ao mesmo tempo: a subida e a volta são varridas junta a junta, sem trocar o ramo do braço, pelo caminho mais barato entre corpo, mão de apoio e vista (`sweepOver`). A mão de apoio escorrega na linha do cabo (`HandPathSlide.haft` e `aside`), não na linha da pegada ao fio, e não entra na dobra do cotovelo. Em 1ª pessoa o braço alcança com a escápula do corpo, a mão de apoio gira em volta do cabo redondo como a do corpo, e a mão que bate fica na vista, com o olho do momento (`ReachTrial.eye`). Também `armSwivelBetween` e `segmentsApart`.
+- 1d37748: O jogador que se levanta (ou está no chão) leva golpe e empurrão, pelas mesmas regras de quem se levanta entre os NPCs: o golpe acerta o corpo como ele está desenhado, na região, com o som e o dano de quem está de pé. Com o quadril abaixo de 75% da altura de pé ele volta ao chão a partir da pose em que está; acima disso fica de pé onde está e reage (balança, tropeça). Deitado, leva a reação na região sem se levantar por isso. A vista em primeira pessoa segue o olho do corpo o tempo todo. O jogador não fica preso no chão: cada queda tem no máximo uma recaída, e depois dela nenhum NPC começa golpe até ele estar de pé, quando a espera de sempre entre os ataques recomeça. `TestRoom.standPlayer` e `MannequinPlayerSlot.stood` acabam com o nocaute da sala antes da hora; `MannequinPlay.blowFrom` e `playerStruck` são dos testes. Limite conhecido: no começo do levantar (cabeça ainda no chão) o soco dado de pé não alcança e erra; o chute alcança.
+
+### Patch Changes
+
+- fb023df: O golpe decidido no clique, sem mira segurada, faz de 58% a 70% menos contas e escolhe exatamente o mesmo golpe: a busca do braço guarda os momentos que não mudaram, larga cedo o que já custa mais que o melhor, não recalcula a linha do braço a cada cotovelo tentado nem reposiciona a arma inteira a cada pegada perguntada, e a pose do tronco é tentada sem resolver os braços.
+
+  A vista roteirizada em primeira pessoa chega de volta ao ponto pedido depois de um golpe, em vez de só se aproximar dele: o golpe seguinte não é mais decidido de novo a cada quadro.
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [cd5ee20]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-weapons@0.20.0
+  - @adatechnology/game-kit-defaults@1.11.1
+  - @adatechnology/game-audio@0.16.12
+  - @adatechnology/game-destruction@0.47.1
+  - @adatechnology/game-destruction-three@1.13.1
+  - @adatechnology/game-fluids@0.9.3
+  - @adatechnology/game-fluids-three@0.7.3
+  - @adatechnology/game-items@0.11.6
+  - @adatechnology/game-player@0.20.1
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-runtime@0.3.28
+  - @adatechnology/game-terrain@0.9.30
+  - @adatechnology/game-terrain-three@0.7.12
+
 ## 1.21.0
 
 ### Minor Changes

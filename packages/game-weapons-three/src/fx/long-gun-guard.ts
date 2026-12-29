@@ -6,24 +6,24 @@ import { LONG_GUN_POSES } from './long-gun-stance'
 
 export interface LongGunGuardOptions {
   readonly THREE: typeof THREE_NS
-  /** What carries the gun, the gun's frame and the hand on its grip. */
+  /** What carries the gun, the gun's frame and what the gun turns about in the high guard (`posePivot`). */
   readonly hand: THREE_NS.Object3D
   readonly proxy: THREE_NS.Object3D
-  readonly working: HandAnchor
+  readonly pivot: Pick<HandAnchor, 'part' | 'offset'>
   /** Where the butt is along the gun. */
   readonly rear: number
   readonly side: ToolHand
 }
 
-/** A long gun carried out of the aim, by the share of the way to each guard: the low ready turns about the butt, which stays in the shoulder; the high one about the hand on the grip. */
-export const createLongGunGuard = ({ THREE, hand, proxy, working, rear, side }: LongGunGuardOptions): ((body: HoldFrame, shares: { readonly high: number; readonly low: number }) => void) => {
+/** A long gun carried out of the aim, by the share of the way to each guard: the low ready turns about the butt, which stays in the shoulder; the high one about the pivot of the poses. */
+export const createLongGunGuard = ({ THREE, hand, proxy, pivot: about, rear, side }: LongGunGuardOptions): ((body: HoldFrame, shares: { readonly high: number; readonly low: number }) => void) => {
   const mirror = side === 'L' ? -1 : 1
   const turn = new THREE.Quaternion(), before = new THREE.Vector3(), after = new THREE.Vector3(), moved = new THREE.Vector3()
   const xAxis = new THREE.Vector3(1, 0, 0), yAxis = new THREE.Vector3(0, 1, 0), zAxis = new THREE.Vector3(0, 0, 1)
   const apply = (body: HoldFrame, name: 'high' | 'low', share: number): void => {
     if (share <= 0) return
     const pose = LONG_GUN_POSES[name]
-    const pivot = (into: THREE_NS.Vector3): THREE_NS.Vector3 => (name === 'low' ? proxy.localToWorld(into.set(rear, 0, 0)) : working.part.localToWorld(into.copy(working.offset)))
+    const pivot = (into: THREE_NS.Vector3): THREE_NS.Vector3 => (name === 'low' ? proxy.localToWorld(into.set(rear, 0, 0)) : about.part.localToWorld(into.copy(about.offset)))
     pivot(before)
     hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, mirror * pose.yaw * share))
     hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, pose.pitch * share))

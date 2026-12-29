@@ -1,107 +1,9 @@
-import type { BenchChange, HostEvent } from '@adatechnology/game-contracts'
-import { createMannequinRangeModule } from '@adatechnology/game-characters-three/testing'
+import type { HostEvent } from '@adatechnology/game-contracts'
 import { SHIELDS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { createBodyGuns } from '../src/fx/body-guns'
-import { createBodyShields } from '../src/fx/body-shields'
-
-type Held = { weapon: string; ammo: number; capacity: number; reserve: number; reloading: boolean; safety: boolean; mode: string; attachments: [] }
-type Avatar = { readonly root: THREE.Object3D; update(dt: number, state: object): void }
-
-const held = (weapon: string): Held => ({ weapon, ammo: 15, capacity: 15, reserve: 99, reloading: false, safety: false, mode: 'semi', attachments: [] })
-
-/** The module in a room that does only what the module asks of it: tools in two hands, a panel, frames. */
-const room = (/** How far round the shield let go of has turned by the time it lies there. */ fallen = 0, cameraMode = 'third') => {
-  let main = held('beretta_92fs'), off: Held | null = null
-  let yaw = -Math.PI
-  let change: (change: BenchChange) => void = () => undefined
-  let event: (event: HostEvent) => void = () => undefined
-  let avatar: Avatar | null = null
-  let heading: (() => { readonly yaw: number } | null) | null = null
-  const frames: ((dt: number) => void)[] = []
-  const panel: Record<string, unknown> = {}
-  const commands: object[] = []
-  const taken: string[] = []
-  const guns = createBodyGuns()
-  const module = createMannequinRangeModule({
-    THREE,
-    register: () => () => undefined,
-    player: {
-      guns,
-      shields: createBodyShields,
-      step({ away, distance }: { away: readonly number[]; distance: number }) {
-        avatar!.root.position.x += away[0]! * distance
-        avatar!.root.position.z += away[2]! * distance
-      },
-      wear: (body: Avatar | null) => void (avatar = body),
-      heading: (asks: typeof heading) => void (heading = asks),
-      turnView: (by: number) => void (yaw += by),
-      take(id: string) {
-        main = held(id)
-        event({ type: 'tool', weapon: id } as HostEvent)
-      },
-      takeOff(id: string | null) {
-        off = id ? held(id) : null
-        event({ type: 'tool', weapon: id ?? '', hand: 'L' } as HostEvent)
-        return true
-      },
-      reserve: (rounds: number, isOff: boolean) => void ((isOff ? off! : main).reserve = rounds),
-    },
-  } as unknown as Parameters<typeof createMannequinRangeModule>[0])
-  const camera = new THREE.PerspectiveCamera()
-  camera.rotation.y = -Math.PI
-  const scene = new THREE.Scene()
-  const host = {
-    THREE, scene, camera,
-    tool: () => ({ ...main, offHand: off }),
-    player: () => ({ yaw, position: [0, 0, 0], pitch: 0, cameraMode }),
-    groundAt: () => 0,
-    addObject(objectId: string) {
-      const root = new THREE.Group()
-      root.name = objectId
-      scene.add(root)
-      return {
-        objectId, root,
-        // flat on its front, thrown ahead when its top falls away: the room's physics does it
-        letGo: () => void (root.position.set(root.position.x, 0.03, fallen === Math.PI ? 0.97 : root.position.z), root.quaternion.set(-0.5, 0.5, -0.5, 0.5).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fallen))),
-        takeUp: () => void taken.push(objectId),
-        remove: () => void root.removeFromParent(),
-      }
-    },
-    on: (told: typeof event) => ((event = told), () => undefined),
-    onFrame: (frame: (dt: number) => void) => (frames.push(frame), () => undefined),
-    command: (command: object) => (commands.push(command), { ok: true }),
-    bench: {
-      onChange: (told: typeof change) => ((change = told), () => undefined),
-      patch: (id: string, { value }: { value?: unknown }) => void (panel[id] = value),
-      sheet: () => undefined,
-    },
-  }
-  const detach = module.attach!(host as never) as () => void
-  const run = (seconds: number): void => {
-    for (let left = seconds; left > 0; left -= 1 / 60) {
-      for (const frame of frames) frame(1 / 60)
-      avatar!.root.rotation.y = (heading?.()?.yaw ?? yaw) + Math.PI
-      avatar!.update(1 / 60, { speed: 0, running: false, crouch: false, down: false, pitch: 0 })
-    }
-  }
-  const drawn = (name: RegExp): number => {
-    let count = 0
-    avatar!.root.traverse((object) => void (count += name.test(object.name) ? 1 : 0))
-    return count
-  }
-  return {
-    module, scene, panel, commands, taken, run, drawn, detach,
-    set: (id: string, value: unknown) => change({ kind: 'control', id, value } as BenchChange),
-    act: (id: string) => change({ kind: 'action', id } as BenchChange),
-    hands: () => [main.weapon, off?.weapon ?? null],
-    reserve: () => main.reserve,
-    wears: () => avatar,
-    yaw: () => yaw,
-  }
-}
+import { rangeRoom as room } from './support/range-room'
 
 const PARTS = 4
 
@@ -260,5 +162,41 @@ describe('the panel of the pistols', () => {
     } finally {
       detach()
     }
+  })
+})
+
+describe('the reload a body plays is the one the rule plans', () => {
+  const seen = (root: THREE.Object3D): { rounds: number; loaders: number } => {
+    const found = { rounds: 0, loaders: 0 }
+    // only what is on the gun or in the hand with it: the spare loaders wait in the pouch all along
+    root.traverseVisible((gun) => {
+      if (gun.name !== 'firearm-in-hand:sw_686') return
+      gun.traverseVisible((object) => {
+        if (object.name === 'revolver-round') found.rounds++
+        if (object.userData['kitOrigin']?.id === 'speed_loader') found.loaders++
+      })
+    })
+    return found
+  }
+  it.each([
+    { kind: 'one_by_one', rounds: 3, expected: { rounds: true, loaders: false } },
+    { kind: 'tactical', rounds: undefined, expected: { rounds: false, loaders: true } },
+  ])('a $kind reload of a revolver', ({ kind, rounds, expected }) => {
+    const { run, rule, tell, wears, detach } = room()
+    tell({ type: 'tool', weapon: 'sw_686' } as HostEvent)
+    run(1)
+    // taken, it is in its holster: the key draws it
+    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyJ', bubbles: true, cancelable: true }))
+    run(3)
+    rule({ ammo: 4, capacity: 7, reloading: true }, { type: 'reload', weapon: 'sw_686', phase: 'start', kind, duration: rounds ? 5.06 : 3.4, ...(rounds ? { rounds } : {}) } as HostEvent)
+    const most = { rounds: false, loaders: false }
+    for (let i = 0; i < 40; i++) {
+      run(0.08)
+      const found = seen(wears()!.root)
+      most.rounds ||= found.rounds > 0
+      most.loaders ||= found.loaders > 0
+    }
+    expect(most).toEqual(expected)
+    detach()
   })
 })

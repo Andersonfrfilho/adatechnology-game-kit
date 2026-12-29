@@ -1,6 +1,6 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 import { mannequinMeasuresOf, mannequinRowOf } from '@adatechnology/game-characters-three/testing'
-import { HANDGUNS, WEAPONS } from '@adatechnology/game-weapons'
+import { HANDGUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -23,7 +23,7 @@ const WAY_FRAMES = 30
 const ELBOWS = ['elbowR', 'elbowL'] as const
 const FRAME = 1 / 60
 const FRAMES = 60
-const MENU = Object.keys(HANDGUNS).filter((id) => !WEAPONS.find((def) => def.id === id)?.offMenu)
+const HANDGUN_IDS = Object.keys(HANDGUNS)
 const BODIES = mannequinRowOf().map(({ id }) => id)
 
 type Case = { readonly weapon: string; readonly body: string; readonly side: 'R' | 'L'; readonly supportGrip?: 'under' }
@@ -53,7 +53,7 @@ const wrongIn = ({ weapon, body, side, supportGrip }: Case): string[] => {
 }
 
 describe('the hands on a handgun carried in a guard', () => {
-  it.each(MENU)('%s: no finger goes through it and no wrist is past its range', (weapon) => {
+  it.each(HANDGUN_IDS)('%s: no finger goes through it and no wrist is past its range', (weapon) => {
     expect(wrongIn({ weapon, body: 'average_m', side: 'R' })).toEqual([])
   }, 60000)
   it.each(BODIES.flatMap((body) => (['R', 'L'] as const).map((side) => ({ body, side }))))('$body, $side', ({ body, side }) => {

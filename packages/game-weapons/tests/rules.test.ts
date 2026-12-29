@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barrelMassOf, createArsenal, decayHeat } from '../src'
+import { barrelMassOf, createArsenal, decayHeat, DOUBLE_ACTION_SECONDS } from '../src'
 import type { FaultId, Vec3, WeaponEvent, WeaponState } from '../src'
 
 const ORIGIN: Vec3 = [0, 1.5, 0]
@@ -10,7 +10,15 @@ const NO_FAULTS = { faults: false } as const
 const pullFresh = (weapon: WeaponState) => {
   weapon.refill()
   weapon.update(10)
-  return weapon.trigger(ORIGIN, AIM, 0, false)
+  return pullThrough(weapon)
+}
+
+/** The pull, and a double action's followed to its shot. */
+const pullThrough = (weapon: WeaponState) => {
+  const result = weapon.trigger(ORIGIN, AIM, 0, false)
+  if (result.status !== 'pulling') return result
+  weapon.update(DOUBLE_ACTION_SECONDS)
+  return weapon.followPull()!
 }
 
 const faultOf = (result: ReturnType<WeaponState['trigger']>): FaultId | undefined => (result.status === 'misfire' ? 'misfire' : result.fault)
@@ -90,7 +98,7 @@ describe('a fault in play', () => {
 
   it('a misfire in a revolver spends the round without a jam', () => {
     const weapon = jamming().create('sw_686')
-    const result = weapon.trigger(ORIGIN, AIM, 0, false)
+    const result = pullThrough(weapon)
     expect(result).toMatchObject({ status: 'misfire', rounds: 1 })
     expect(result.shots).toHaveLength(0)
     expect(weapon.fault).toBeNull()
@@ -158,7 +166,7 @@ describe('a fault in play', () => {
     for (const id of ['glock_17', 'sig_sauer_p226', 'colt_python']) {
       const weapon = createArsenal().create(id)
       expect(weapon.setSafety(true), id).toBe(false)
-      expect(weapon.trigger(ORIGIN, AIM, 0, false).status, id).toBe('ok')
+      expect(pullThrough(weapon).status, id).toBe('ok')
       expect(weapon.drain().some((event) => event.type === 'safety'), id).toBe(false)
     }
   })

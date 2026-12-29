@@ -47,18 +47,18 @@ export interface GunInBody {
   readonly along: number
 }
 
-/** How deep the drawn mesh of the gun is inside the drawn body, now. */
-export const gunInBody = (body: THREE.Object3D, gun: THREE.Object3D): GunInBody => {
+/** How deep the drawn mesh of the gun is inside the drawn body, now; `within`: in these parts of it only (`<mesh>@<joint>`, `skin:forearm@elbowR`). */
+export const gunInBody = (body: THREE.Object3D, gun: THREE.Object3D, within: RegExp = BODY): GunInBody => {
   const own = new Set<THREE.Object3D>()
   gun.traverse((node) => void own.add(node))
   const flesh: { mesh: THREE.Mesh; box: THREE.Box3; inverse: THREE.Matrix4 }[] = []
   body.traverseVisible((node) => {
     const mesh = node as THREE.Mesh
-    if (!mesh.isMesh || own.has(mesh) || !BODY.test(mesh.name)) return
+    if (!mesh.isMesh || own.has(mesh) || !within.test(`${mesh.name}@${mesh.parent?.name ?? ''}`)) return
     mesh.geometry.computeBoundingBox()
     flesh.push({ mesh, box: mesh.geometry.boundingBox!, inverse: mesh.matrixWorld.clone().invert() })
   })
-  if (flesh.length < 6) throw new Error(`gunInBody: ${flesh.length} parts of the body found`)
+  if (flesh.length < (within === BODY ? 6 : 1)) throw new Error(`gunInBody: ${flesh.length} parts of the body found`)
   const ray = new THREE.Raycaster()
   const at = new THREE.Vector3(), local = new THREE.Vector3(), scale = new THREE.Vector3()
   let worst: GunInBody = { depth: 0, part: '', along: 0 }
@@ -80,10 +80,11 @@ export const gunInBody = (body: THREE.Object3D, gun: THREE.Object3D): GunInBody 
             ray.set(at, way)
             return ray.intersectObject(mesh, false).filter((hit, k, all) => k === 0 || hit.distance - all[k - 1]!.distance > 1e-6)
           }
-          // inside a closed part a ray meets the surface an odd number of times
+          // inside a closed part a ray meets the surface an odd number of times; a point over the open end of one (the chest at the neck) meets it so in one or two ways only
           const first = WAYS.slice(0, 3).map(meets)
-          const inside = first.filter((hits) => hits.length % 2 === 1).length >= 2
-          depth = inside ? Math.min(...[...first, ...WAYS.slice(3).map(meets)].map((hits) => hits[0]?.distance ?? Infinity)) : 0
+          const odd = (hits: THREE.Intersection[]): boolean => hits.length % 2 === 1
+          const all = first.filter(odd).length >= 2 ? [...first, ...WAYS.slice(3).map(meets)] : []
+          depth = all.filter(odd).length >= 4 ? Math.min(...all.map((hits) => hits[0]?.distance ?? Infinity)) : 0
           material.side = side
           cells.set(key, depth)
         }

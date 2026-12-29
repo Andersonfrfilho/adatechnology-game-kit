@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import { REVOLVERS } from './support/revolvers'
 
 /**
  * Owner, 2026-12-26: "conforme eu ando ou corro segurando a pistola a mao treme". Walking, the gun was laid on the eye of the frame before; running, it went up and down with the trunk, thrown by 9 g at every change
@@ -16,7 +17,7 @@ const LIMITS = {
   third: { walking: { thrown: 15, span: 0.05 }, running: { thrown: 36, span: 0.06 } },
 } as const
 
-it.each(['glock_17', 'colt_python'].flatMap((weapon) => (['first', 'third'] as const).flatMap((view) => (['walking', 'running'] as const).map((pace) => ({ weapon, view, pace })))))('$weapon, $view person, $pace: the gun does not shake', ({ weapon, view, pace }) => {
+it.each(['glock_17', ...REVOLVERS].flatMap((weapon) => (['first', 'third'] as const).flatMap((view) => (['walking', 'running'] as const).map((pace) => ({ weapon, view, pace })))))('$weapon, $view person, $pace: the gun does not shake', ({ weapon, view, pace }) => {
   const guns = createBodyGuns()
   const camera = new THREE.PerspectiveCamera()
   const speed = pace === 'running' ? 3.6 : 1.3

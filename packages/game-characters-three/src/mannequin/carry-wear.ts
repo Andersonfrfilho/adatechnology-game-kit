@@ -27,8 +27,10 @@ const SHANK_SKIN = /^skin:shank$/
 const RAY_FROM = 0.7
 const AROUND = 72
 const BELT = { height: 0.044, inner: 0.002, outer: 0.0065, color: 0x17181a } as const
+/** How far a plate carrier stands off the flank it is worn on, metres: only its cummerbund is there (`VEST.girth`). */
+export const VEST_AT_FLANK = 0.0065
 /** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres (no more than `ofTrunk` of the way to the belt: a short trunk takes a smaller plate, or it stands on the thighs of a squat); the plates' half breadth as an angle about the trunk; the layers off the skin. */
-const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.8, plate: [0.008, 0.03], girth: [0.003, 0.0065], girthTall: 0.15, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, corner: [0.34, 0.12], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0318, half: 0.62 }, label: { high: 0.062, tall: 0.05, half: 0.56, outer: 0.0335 }, color: 0x3a3f33, dark: 0x2b2f27 } as const
+const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0318, half: 0.58 }, color: 0x3a3f33, dark: 0x2b2f27, /** The letters across it, metres: how far under its top, how tall, their half breadth (radians) and how far they stand out. */ label: { high: 0.062, tall: 0.05, half: 0.56, outer: 0.0335 } } as const
 /**
  * A sling over the shoulders, metres: half its breadth; its layers off the skin (`overVest` more over a vest's straps); where it leaves the body, radians from straight ahead; how high over the
  * joint of the neck its middle runs `before` the collar bones, at the `side` and `behind`; the heights the skin is read at.
@@ -82,7 +84,7 @@ const hullRadius = (hull: readonly Point[], center: Point, a: number): number =>
 }
 
 /** A band: every section is its four corners in turn (under and over at one edge, over and under at the other). `drawn`: the corner each vertex is, counted along the sections. */
-type Wall = { readonly geometry: THREE_NS.BufferGeometry; readonly sections: readonly (readonly THREE_NS.Vector3[])[]; readonly drawn: readonly number[]; /** Webbing on a stiff piece, which goes with the skin all the same. */ readonly isSoft?: boolean }
+type Wall = { readonly geometry: THREE_NS.BufferGeometry; readonly sections: readonly (readonly THREE_NS.Vector3[])[]; readonly drawn: readonly number[]; /** Webbing on a stiff piece, which goes with the skin all the same. */ readonly isSoft?: boolean; /** A thin band drawn round the body itself: a hanging arm lies on it as on the flank, the trunk it goes round has its thickness already. */ readonly isOnSkin?: boolean }
 
 /** A band from the sections of a wall. Each side is its own strip, so the edges stay sharp. */
 const wallOf = (THREE: Three, sections: readonly (readonly THREE_NS.Vector3[])[], closed: boolean): Wall => {
@@ -153,12 +155,12 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
     materials.push(material)
     return material
   }
-  const ringOf = (hull: readonly Point[], center: Point, angles: readonly number[], [inner, outer]: readonly [number, number], [low, high]: readonly [number, number], closed: boolean, cut: (a: number) => number = () => 0): Wall =>
+  const ringOf = (hull: readonly Point[], center: Point, angles: readonly number[], [inner, outer]: readonly [number, number], [low, high]: readonly [number, number], closed: boolean, cut: (a: number) => number = () => 0, above: readonly Point[] = hull): Wall =>
     wallOf(THREE, angles.map((a) => {
-      const radius = hullRadius(hull, center, a)
-      const at = (off: number, y: number): THREE_NS.Vector3 => new THREE.Vector3(center[0] + Math.sin(a) * (radius + off), y, center[1] + Math.cos(a) * (radius + off))
+      const [radius, upper] = [hullRadius(hull, center, a), hullRadius(above, center, a)]
+      const at = (off: number, y: number, far: number): THREE_NS.Vector3 => new THREE.Vector3(center[0] + Math.sin(a) * (far + off), y, center[1] + Math.cos(a) * (far + off))
       const edge = high - cut(a)
-      return [at(inner, low), at(outer, low), at(outer, edge), at(inner, edge)]
+      return [at(inner, low, radius), at(outer, low, radius), at(outer, edge, upper), at(inner, edge, upper)]
     }), closed)
   const read = holdReader(THREE)
   /** Lays the walls of a plate out of the lower trunk's skin where that is now, the push easing off about it: a plate does not dent. */
@@ -289,8 +291,9 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
     group.name = `carry:${name}`
     const node = nodes.get(joint)!
     const toJoint = node.matrixWorld.clone().invert().multiply(root.matrixWorld)
-    for (const [{ geometry }, material] of pieces) {
+    for (const [{ geometry, isOnSkin }, material] of pieces) {
       const mesh = new THREE.Mesh(geometry.applyMatrix4(toJoint), material)
+      mesh.userData.isOnSkin = isOnSkin
       mesh.castShadow = mesh.receiveShadow = true
       group.add(mesh)
     }
@@ -328,15 +331,18 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
       const { top, bottom } = plateHeights(root, nodes)
       const chest = outlineOf(mannequin, [0, 0], span(bottom, top, 9), TRUNK)
       const front = span(-VEST.half, VEST.half, 25), back = front.map((a) => a + Math.PI)
-      // the upper corners are cut away for the arms
+      // the upper corners are cut away for the arms, and the plates are as wide as a medium ballistic plate (docs/referencias-tecnicas.md)
       const cornerCut = (middle: number) => (a: number): number => Math.max(0, (Math.abs(a - middle) - VEST.corner[0]) / (VEST.half - VEST.corner[0])) * VEST.corner[1]
       const main = cloth(look.vest?.color ?? VEST.color), dark = cloth(look.vest?.dark ?? VEST.dark)
       const girthLow = bottom + 0.02
       const pieces: (readonly [Wall, THREE_NS.Material])[] = [
         [ringOf(chest, [0, 0], front, VEST.plate, [bottom, top], false, cornerCut(0)), main],
         [ringOf(chest, [0, 0], back, VEST.plate, [bottom, top], false, cornerCut(Math.PI)), main],
-        [ringOf(chest, [0, 0], all, VEST.girth, [girthLow, girthLow + VEST.girthTall], true), dark],
       ]
+      // the cummerbund is webbing drawn round the body: it takes the outline of each height, row by row, and not the box the plates stand on
+      const levels = span(girthLow, girthLow + VEST.girthTall, VEST.girthRows + 1)
+      const outlines = levels.map((y) => outlineOf(mannequin, [0, 0], [y - 0.012, y, y + 0.012], TRUNK))
+      for (let row = 0; row < VEST.girthRows; row++) pieces.push([{ ...ringOf(outlines[row]!, [0, 0], all, VEST.girth, [levels[row]!, levels[row + 1]!], true, undefined, outlines[row + 1]!), isSoft: true, isOnSkin: true }, dark])
       const { rows, tall, every, outer, half } = VEST.webbing
       for (let row = 0; row < rows; row++) {
         const low = bottom + 0.03 + row * every
@@ -365,18 +371,28 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
       const down = new THREE.Vector3(0, -1, 0).transformDirection(root.matrixWorld).toArray()
       const pass = stillPass()
       const plateZ = (sign: 1 | -1): number => sign * (hullRadius(chest, [VEST.strapAt + VEST.strapHalf, 0], sign > 0 ? 0 : Math.PI) + VEST.plate[0] + 0.002)
+      // it is sewn under the edge of each plate, on the lower side of the cut corner: from the plate's top it ended in the air. The one on the back is narrower than the shoulders' straps are apart: they come together on it
+      const sewn = (face: 1 | -1): number => Math.min(VEST.strapAt, Math.sin(VEST.half) * (hullRadius(chest, [0, 0], face > 0 ? VEST.half : Math.PI - VEST.half) + VEST.plate[0]) - VEST.strapHalf - 0.004)
+      const foot = Math.min(...([1, -1] as const).map((face) => top - cornerCut(0)(Math.atan2(sewn(face) + VEST.strapHalf, Math.abs(plateZ(face)))))) - 0.02
       for (const sign of [1, -1] as const) {
-        const over: Point[] = [[plateZ(1), top - 0.02], [plateZ(-1), top - 0.02]]
+        const over: Point[] = [[plateZ(1), foot], [plateZ(-1), foot]]
         for (const z of span(plateZ(-1), plateZ(1), 25)) for (const across of [-VEST.strapHalf, 0, VEST.strapHalf]) {
           const origin = root.localToWorld(new THREE.Vector3(sign * VEST.strapAt + across, top + RAY_FROM, z)).toArray()
           const hit = mannequin.shot.ray({ origin, direction: down, maxDistance: RAY_FROM, pass, ignored: (part) => !/thoracic|clavicle|neck/.test(part) })
           if (hit) over.push([z, top + RAY_FROM - hit.distance])
         }
+        // and over the shoulder blade and the chest under it, which a ray from above does not meet: the strap sank in them on its way to the plate
+        for (const face of [1, -1] as const) for (const y of span(foot, top, 9)) for (const across of [sewn(face) - VEST.strapHalf, VEST.strapAt, VEST.strapAt + VEST.strapHalf]) {
+          const origin = root.localToWorld(new THREE.Vector3(sign * across, y, face * RAY_FROM)).toArray()
+          const hit = mannequin.shot.ray({ origin, direction: new THREE.Vector3(0, 0, -face).transformDirection(root.matrixWorld).toArray(), maxDistance: RAY_FROM, pass, ignored: (part) => !/thoracic|clavicle|neck/.test(part) })
+          if (hit) over.push([face * (RAY_FROM - hit.distance), y])
+        }
         const hull = hullOf(over)
-        const center: Point = [0, top - 0.02]
+        const center: Point = [0, foot]
         const sections = span(-Math.PI / 2, Math.PI / 2, 33).map((a) => {
           const radius = hullRadius(hull, center, a)
-          const at = (off: number, x: number): THREE_NS.Vector3 => new THREE.Vector3(sign * VEST.strapAt + x, center[1] + Math.cos(a) * (radius + off), Math.sin(a) * (radius + off))
+          const middle = VEST.strapAt + (sewn(a > 0 ? 1 : -1) - VEST.strapAt) * Math.sin(a) ** 2
+          const at = (off: number, x: number): THREE_NS.Vector3 => new THREE.Vector3(sign * middle + x, center[1] + Math.cos(a) * (radius + off), Math.sin(a) * (radius + off))
           return [at(VEST.strap[0], VEST.strapHalf), at(VEST.strap[1], VEST.strapHalf), at(VEST.strap[1], -VEST.strapHalf), at(VEST.strap[0], -VEST.strapHalf)]
         })
         pieces.push([{ ...wallOf(THREE, sections, false), isSoft: true }, dark])

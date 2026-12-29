@@ -87,3 +87,48 @@ export const ownAlong = (camera: THREE.PerspectiveCamera, meshes: readonly THREE
   for (const [material, side] of sides) material.side = side
   return hit ? { part: partOf(hit.object, hit.face!.a), distance: hit.distance, inside: normal.copy(hit.face!.normal).transformDirection(hit.object.matrixWorld).dot(direction) > 0 } : null
 }
+
+/** The joints of the arms from the elbow down: the forearm, the hand and its fingers. */
+const FOREARM_AND_HAND = /^(elbow|forearm|wrist|hand|thumb|index|middle|ring|little).*[LR]$/
+/** Cells of the central rectangle (half the view's width and height) the coverage is read on. */
+const CELLS = [64, 36] as const
+
+/** The share (0 to 1) of the rectangle in the middle of the view, `half` of its width and height to each side, that the meshes `picked` among `meshes` cover. */
+const coverOf = (camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[], picked: (part: string) => boolean, half: number): number => {
+  const covered = new Uint8Array(CELLS[0] * CELLS[1])
+  for (const mesh of meshes) {
+    if (!picked(mesh.parent!.name)) continue
+    const position = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.index
+    toView.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld)
+    const at: ([number, number] | null)[] = []
+    for (let v = 0; v < position.count; v++) {
+      corner.fromBufferAttribute(position, v).applyMatrix4(toView)
+      const depth = -corner.z
+      corner.applyMatrix4(camera.projectionMatrix)
+      // in cells of the rectangle, whose sides are at -half and half of the view
+      at.push(depth > camera.near ? [((corner.x + half) / (2 * half)) * CELLS[0], ((corner.y + half) / (2 * half)) * CELLS[1]] : null)
+    }
+    for (let t = 0; t < (index ? index.count : position.count); t += 3) {
+      const a = at[index ? index.getX(t) : t], b = at[index ? index.getX(t + 1) : t + 1], c = at[index ? index.getX(t + 2) : t + 2]
+      if (!a || !b || !c) continue
+      const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+      if (area === 0) continue
+      const fromX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), toX = Math.min(CELLS[0] - 1, Math.floor(Math.max(a[0], b[0], c[0])))
+      const fromY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), toY = Math.min(CELLS[1] - 1, Math.floor(Math.max(a[1], b[1], c[1])))
+      for (let y = fromY; y <= toY; y++) for (let x = fromX; x <= toX; x++) {
+        const px = x + 0.5, py = y + 0.5
+        const u = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area
+        const v = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area
+        if (u >= 0 && v >= 0 && u + v <= 1) covered[y * CELLS[0] + x] = 1
+      }
+    }
+  }
+  return covered.reduce((sum, cell) => sum + cell, 0) / covered.length
+}
+
+/** The share (0 to 1) of the central rectangle of the view, half its width and half its height, that the forearms and hands among `meshes` cover. */
+export const armCoverOfCentre = (camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[]): number => coverOf(camera, meshes, (part) => FOREARM_AND_HAND.test(part), 0.5)
+
+/** The share (0 to 1) of the whole view that the own body among `meshes` covers, the forearms and hands apart. */
+export const ownBodyCover = (camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[]): number => coverOf(camera, meshes, (part) => !FOREARM_AND_HAND.test(part), 1)

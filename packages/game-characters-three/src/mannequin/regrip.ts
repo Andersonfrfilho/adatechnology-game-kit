@@ -10,7 +10,7 @@ type Point = readonly [number, number, number]
 type HandPoint = { position: [number, number, number]; quaternion: [number, number, number, number] }
 type Closed = { readonly fist: pure.Closure; readonly digits: readonly pure.Closure[] }
 type Part = NonNullable<NonNullable<HeldDigit['regrips']>[string]>
-type Regrip = { readonly shift: readonly [number, number, number]; readonly turn: HeldAnchor['quaternion']; readonly from: Float64Array; readonly to: Float64Array; readonly gap: number; readonly place: RegripPlace }
+type Regrip = { readonly shift: readonly [number, number, number]; readonly turn: HeldAnchor['quaternion']; readonly from: Float64Array; readonly to: Float64Array; readonly gap: number; readonly place: RegripPlace; readonly slides: boolean }
 
 /** Where the hand is round its grip: turned about its lateral axis and rolled about the tool's length (radians), and moved along the tool, up and out of it (metres). */
 export type RegripPlace = readonly [turn: number, roll: number, ahead: number, up: number, out: number]
@@ -118,7 +118,7 @@ export const createRegrips = (options: {
       ? { digit: own.digit, at: from(point, anchor) }
       : { digit: target.digit, at: from((part.keeps ? target.pressed : target.clear) ?? target.alone ?? target.at, anchor), ...(target.along && !target.clear ? { along: along(target.along, anchor) } : {}) }))
     const [ready, worked] = [part.from, part.to].map((point) => options.closed(anchor, laid(point))) as [Closed, Closed]
-    return { shift: anchor.offset.clone().sub(working.offset).applyQuaternion(working.quaternion.clone().invert()).toArray() as [number, number, number], turn: working.quaternion.clone().invert().multiply(anchor.quaternion), from: anglesOf(ready), to: anglesOf(worked), gap: shortOf(own, part, place).short, place }
+    return { shift: anchor.offset.clone().sub(working.offset).applyQuaternion(working.quaternion.clone().invert()).toArray() as [number, number, number], turn: working.quaternion.clone().invert().multiply(anchor.quaternion), from: anglesOf(ready), to: anglesOf(worked), gap: shortOf(own, part, place).short, place, slides: part.slides ?? false }
   }
   const regripOf = (name: string): Regrip | null => {
     const known = found.get(name)
@@ -155,7 +155,7 @@ export const createRegrips = (options: {
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i]!, there = grip.from[i]! + (grip.to[i]! - grip.from[i]!) * gone, up = lifted[i]!
         const now = pose[slot]! + (there - pose[slot]!) * share
-        pose[slot] = Number.isNaN(up) ? now * (1 - LOOSENED * midway) : now + (up - now) * midway
+        pose[slot] = grip.slides ? now : Number.isNaN(up) ? now * (1 - LOOSENED * midway) : now + (up - now) * midway
       }
     },
     of: regripOf,

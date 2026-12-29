@@ -35,6 +35,14 @@ export type MannequinBulletHoles = {
 export const MAX_BULLET_HOLES = 64
 /** Drawn radius per bullet diameter. Skin stretches and closes back: an entry reads about the calibre across; a handgun exit is torn, about twice as wide (drawing ratios). */
 const RADIUS_PER_CALIBRE = { entry: 0.5, exit: 0.9 } as const
+/** Round an entry there is only a narrow collar of scraped skin and hardly any smear: where the collar fades from and to, and how far the smear reaches, in radii of the hole. */
+export const ENTRY_LOOK = { collarFrom: 1.1, collarTo: 1.5, stainReach: 2 } as const
+
+/**
+ * The depth of a bullet hole, no geometry cut: the skin's normal is bent down a funnel `DENT.depth` radii deep that starts `DENT.lip` radii out (the light then falls on one side of
+ * the wall and not on the other, seen head on), and the black bottom, `DENT.core` radii across, slides under the near lip when seen at an angle.
+ */
+export const DENT = { depth: 0.8, floor: 0.35, lip: 1.45, core: 0.6 } as const
 
 /** How far the blood of a wound runs down the skin, metres (entry, exit), and how long it takes to, seconds: a drop that slows as it dries. */
 const RUN = { entry: 0.13, exit: 0.24, seconds: 7 } as const
@@ -79,6 +87,7 @@ float woundNoise(float angle, float lobes, float seed) {
 const FRAGMENT_COLOR = `
 float woundDeep = 0.0;
 float woundWet = 0.0;
+float woundDent = 0.0;
 {
   // the direction to the eye, its part along the skin carried into the rest frame by the screen derivatives (the depth seen into a hole)
   vec3 q0 = dFdx(-vViewPosition);
@@ -113,8 +122,9 @@ float woundWet = 0.0;
     float exitSide = kind == 1.0 ? 1.0 : 0.0;
     bool isBruise = kind == 2.0;
     bool isSplit = kind == 3.0;
+    bool isEntry = kind == 0.0;
     // the stain of a torn-open wound is not as many times its width as a bullet hole's
-    float reach = min(radius * mix(4.2, 5.2, exitSide), 0.034 + radius * 1.3);
+    float reach = isEntry ? radius * ${ENTRY_LOOK.stainReach.toFixed(2)} : min(radius * 5.2, 0.034 + radius * 1.3);
     if (isSplit) reach = radius * 1.35;
     if (isBruise) { reach = radius; run = 0.0; }
     if (kind == 4.0) { reach = radius * run; run = 0.0; }
@@ -185,20 +195,35 @@ float woundWet = 0.0;
     float seen = smoothstep(0.3, 0.55, turned) * (1.0 - smoothstep(reach * 0.4, reach * 0.6 + 0.004, abs(out_)));
     stain = max(stain, (1.0 - smoothstep(blot * 0.55, blot + woundPixel, far)) * seen);
     rim = max(rim, exitSide * (1.0 - smoothstep(edge * 1.25, edge * 1.7 + woundPixel, far)) * seen);
-    collar = max(collar, 1.0 - smoothstep(edge * 1.35, edge * 1.75 + woundPixel, far));
+    collar = max(collar, 1.0 - smoothstep(edge * (isEntry ? ${ENTRY_LOOK.collarFrom.toFixed(2)} : 1.35), edge * (isEntry ? ${ENTRY_LOOK.collarTo.toFixed(2)} : 1.75) + woundPixel, far));
     float hole = 1.0 - smoothstep(edge - woundPixel, edge + woundPixel, far);
     inside = max(inside, hole);
     if (isSplit) raw = max(raw, hole);
-    else bottom = max(bottom, hole * (1.0 - smoothstep(0.55, 1.15, length(t - eyeAlong * (radius * 1.3 / facing)) / edge)));
+    else {
+      bottom = max(bottom, hole * (1.0 - smoothstep(${DENT.core.toFixed(2)} - 0.2, ${DENT.core.toFixed(2)} + 0.2, length(t - eyeAlong * (radius * ${DENT.depth.toFixed(2)} / facing)) / edge)));
+      woundDent = min(woundDent, -radius * ${DENT.depth.toFixed(2)} * (1.0 - smoothstep(${DENT.floor.toFixed(2)}, ${DENT.lip.toFixed(2)}, far / edge)) * seen);
+    }
   }
   // under the skin: the skin's own colour, less of its green and blue, then less of its red
   diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.8, 0.3, 0.27), vec3(0.3, 0.13, 0.27), bruiseOld), bruise * 0.88);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.003, 0.003), stain * 0.96);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.014, 0.01), collar * 0.75);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.022, 0.014), collar * 0.75);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.016, 0.012), rim);
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.06, 0.002, 0.002), vec3(0.17, 0.006, 0.006), raw), inside);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(vec3(0.24, 0.012, 0.01), vec3(0.008, 0.0, 0.0), bottom), vec3(0.17, 0.006, 0.006), raw), inside);
   woundWet = max(stain, rim) * (1.0 - inside);
-  woundDeep = inside * mix(0.35 + 0.63 * bottom, 0.3, raw);
+  woundDeep = inside * mix(0.1 + 0.88 * bottom, 0.3, raw);
+}
+`
+/** The bent normal of `woundDent` (metres under the skin), by its screen derivatives (the bump mapping of three.js). */
+const FRAGMENT_NORMAL = `
+{
+  vec3 sx = dFdx(-vViewPosition);
+  vec3 sy = dFdy(-vViewPosition);
+  vec3 across = cross(sy, normal);
+  vec3 down = cross(normal, sx);
+  float area = dot(sx, across);
+  vec2 slope = vec2(dFdx(woundDent), dFdy(woundDent));
+  if (area != 0.0) normal = normalize(abs(area) * normal - sign(area) * (slope.x * across + slope.y * down));
 }
 `
 const FRAGMENT_ROUGHNESS = `
@@ -230,6 +255,7 @@ const patch = (THREE: Three, material: THREE_NS.Material, uniforms: ReturnType<t
     shader.vertexShader = inject(VERTEX_DECLARATIONS + shader.vertexShader, 'begin_vertex', VERTEX_BODY)
     let fragment = inject(FRAGMENT_DECLARATIONS + shader.fragmentShader, 'color_fragment', FRAGMENT_COLOR)
     fragment = inject(fragment, 'roughnessmap_fragment', FRAGMENT_ROUGHNESS)
+    fragment = inject(fragment, 'normal_fragment_maps', FRAGMENT_NORMAL)
     shader.fragmentShader = inject(fragment, 'opaque_fragment', FRAGMENT_LIGHT, true)
   }
   material.customProgramCacheKey = () => `${ownKey ? cacheKey.call(material) : compiled}|bullet-holes`

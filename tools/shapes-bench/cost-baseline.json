@@ -43,14 +43,14 @@
     "items/model:katana": 13,
     "weapons/taurus_smt9": 250,
     "weapons/cz_scorpion_evo_3": 250,
-    "weapons/ak_12": 310,
+    "weapons/ak_12": 316,
     "weapons/taurus_t4": 336,
     "weapons/colt_m4a1": 316,
     "weapons/hk416": 362,
     "weapons/m14_ebr": 398,
     "weapons/fn_scar_h": 354,
     "weapons/knights_sr_25_mk11": 470,
-    "weapons/barrett_mrad": 450,
+    "weapons/barrett_mrad": 456,
     "weapons/taurus_t4_civil": 358,
     "weapons/fn_scar_l": 322,
     "animals/horse": 116,
@@ -2477,7 +2477,7 @@
     },
     "weapons/sw_model_29": {
       "draws": 39,
-      "triangles": 5850,
+      "triangles": 6292,
       "materials": 9
     },
     "weapons/hk_mp5a3": {
@@ -2521,24 +2521,24 @@
       "materials": 8
     },
     "weapons/mac_10": {
-      "draws": 48,
-      "triangles": 6444,
+      "draws": 54,
+      "triangles": 7424,
       "materials": 6
     },
     "weapons/remington_870": {
-      "draws": 62,
-      "triangles": 8184,
-      "materials": 7
+      "draws": 56,
+      "triangles": 7640,
+      "materials": 10
     },
     "weapons/mossberg_500": {
-      "draws": 60,
-      "triangles": 7884,
-      "materials": 7
+      "draws": 62,
+      "triangles": 9756,
+      "materials": 10
     },
     "weapons/cbc_pump_military_3_0": {
-      "draws": 128,
-      "triangles": 18084,
-      "materials": 7
+      "draws": 68,
+      "triangles": 9384,
+      "materials": 9
     },
     "weapons/benelli_m4": {
       "draws": 178,
@@ -2586,8 +2586,8 @@
       "materials": 9
     },
     "weapons/ak_12": {
-      "draws": 310,
-      "triangles": 44820,
+      "draws": 316,
+      "triangles": 45896,
       "materials": 10
     },
     "weapons/imbel_ia2": {
@@ -2666,8 +2666,8 @@
       "materials": 10
     },
     "weapons/barrett_mrad": {
-      "draws": 450,
-      "triangles": 64160,
+      "draws": 456,
+      "triangles": 65236,
       "materials": 10
     },
     "weapons/cheytac_m200": {
@@ -2756,19 +2756,19 @@
       "materials": 7
     },
     "weapons/m72_law": {
-      "draws": 32,
-      "triangles": 3436,
-      "materials": 7
+      "draws": 34,
+      "triangles": 3980,
+      "materials": 8
     },
     "weapons/at4": {
-      "draws": 26,
-      "triangles": 3040,
-      "materials": 5
+      "draws": 28,
+      "triangles": 3680,
+      "materials": 6
     },
     "weapons/carl_gustaf_m4": {
-      "draws": 36,
-      "triangles": 4188,
-      "materials": 5
+      "draws": 38,
+      "triangles": 4828,
+      "materials": 6
     },
     "weapons/m2_flamethrower": {
       "draws": 50,
@@ -2812,8 +2812,8 @@
     },
     "weapons/mossberg_500_cruiser": {
       "draws": 52,
-      "triangles": 6840,
-      "materials": 6
+      "triangles": 8024,
+      "materials": 7
     },
     "weapons/hk_mp5k": {
       "draws": 72,
@@ -2892,7 +2892,7 @@
     },
     "weapons/m134": {
       "draws": 94,
-      "triangles": 6160,
+      "triangles": 7312,
       "materials": 9
     },
     "weapons/aks_74u": {
@@ -2916,9 +2916,9 @@
       "materials": 10
     },
     "weapons/mossberg_590": {
-      "draws": 84,
-      "triangles": 11232,
-      "materials": 7
+      "draws": 102,
+      "triangles": 15620,
+      "materials": 9
     },
     "weapons/fn_m240b": {
       "draws": 240,
@@ -3017,7 +3017,7 @@
     },
     "weapons/gp_25": {
       "draws": 28,
-      "triangles": 3572,
+      "triangles": 4132,
       "materials": 4
     },
     "weapons/ag36": {

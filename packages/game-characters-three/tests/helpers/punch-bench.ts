@@ -14,14 +14,15 @@ import { roomPhysics, suiteRoomPhysics } from '../support/room-physics'
 
 export type Vec = readonly [number, number, number]
 
-/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. */
-export const openPunchBench = async ({ perTest = false }: { readonly perTest?: boolean } = {}) => {
+/** `perTest`: a bench opened inside a test, whose physics world is freed when that test ends (a file that opens one a case runs the engine out of memory else); left out, it lasts to the end of the file. `falls`: the room is told of the player's falls and shoves, as by the page. `groinKick`: the area's own rule of who may kick whom there. `still`: the room's walk is not given, so no blow steps. */
+export const openPunchBench = async ({ perTest = false, falls = false, still = false, groinKick }: { readonly perTest?: boolean; readonly falls?: boolean; readonly still?: boolean; readonly groinKick?: pure.GroinKickRule } = {}) => {
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
   const room = createTestRoom({ physics: perTest ? roomPhysics() : suiteRoomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer, ui: false })
   let before: RoomAvatar | null = null
   const module = createMannequinTestModule({
     aimReadout: true,
+    ...(groinKick && { groinKick }),
     child: CHILD_PRESET,
     playerAvatar: {
       set: (avatar) => {
@@ -30,8 +31,9 @@ export const openPunchBench = async ({ perTest = false }: { readonly perTest?: b
       },
       clear: () => room.setAvatar(before),
       struck: (hit) => room.strikePlayer(hit),
+      ...(falls ? { knocked: (knock) => room.knockOutPlayer(knock), stood: () => room.standPlayer(), shoved: (shove) => room.shovePlayer(shove) } : {}),
       // the room's own walk, as the page gives it: the step of a blow (`strideStrikes`) moves the player by it
-      view: room.viewControl,
+      ...(still ? {} : { view: room.viewControl }),
     },
   })
   // the room as a module sees it: what a test puts in the way (`addBlocker`)
@@ -218,5 +220,5 @@ export const openPunchBench = async ({ perTest = false }: { readonly perTest?: b
     }
     throw new Error(`no contact of ${strike}`)
   }
-  return { dom, room, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, pelvisDrawn, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
+  return { dom, room, module, host: host! as ModuleHost, play, frames, avatar, bodyOf, posedOf, pelvisDrawn, placeOf, standAt, rested, punch, knuckleOf, drawnGap, fistGap, fistOn, marked }
 }

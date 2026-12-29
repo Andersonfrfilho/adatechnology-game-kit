@@ -201,7 +201,7 @@ export const createPlayerMannequin = (options: PlayerMannequinOptions): Mannequi
   const solve = options.solve ?? solveHere
   const kneels = (options.kneels ?? []).flatMap(armedGroundClips)
   for (const id of [...kneels, ...GROUND_AHEAD]) askGroundKeys(skeleton, id, animationOf, solve, () => alive)
-  const avatar = createMannequinAvatar({ THREE: options.THREE, skeleton, mannequin, sex: body.sex, animationOf })
+  const avatar = createMannequinAvatar({ THREE: options.THREE, skeleton, mannequin, sex: body.sex, animationOf, steps: true })
   const dispose = avatar.dispose.bind(avatar)
   return Object.assign(avatar, {
     dispose() {

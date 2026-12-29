@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import { REVOLVERS } from './support/revolvers'
 
 // Owner, 2026-12-23, with three photos: "o agachado de quando estamos com arma deve ser diferente": a knee on the floor, the other foot flat ahead.
 const FRAME = 1 / 60
@@ -64,6 +65,7 @@ describe('crouched with a pistol', () => {
     ['beretta_92fs', 'L', 'female', ''],
     ['colt_m1911', 'R', 'female', ''],
     ['glock_17', 'R', 'male', 'beretta_92fs'],
+    ...REVOLVERS.map((id) => [id, 'R', 'male', ''] as const),
   ] as const)('%s, side %s, %s %s: the knee of the gun on the floor, the other foot ahead, the hands on the gun', (weapon, side, sex, second) => {
     const { gunner, view, at, step, hands } = rig(weapon, side, sex, second)
     const front = side === 'R' ? 'L' : 'R'

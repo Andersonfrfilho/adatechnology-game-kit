@@ -23,6 +23,11 @@ export const ACTION_WORK_SECONDS = 0.5
 export const HELD_ROUND_SHARE = 0.4
 /** Seconds the last round of an empty tube takes to be seated (the hand puts it in, leaves the port and is back on the grip) before the action is worked. */
 export const ACTION_DELAY_SECONDS = 0.6
+/** Seconds a revolver loaded round by round takes before the first round can go in (latch, cylinder out, cases out), and after the last one to be closed and gripped again. */
+export const REVOLVER_OPEN_SECONDS = 1.2
+/** Share of the trip of a round at which it is in its chamber: a reload interrupted from then on keeps it. */
+export const REVOLVER_SEATED_SHARE = 0.9
+export const REVOLVER_CLOSE_SECONDS = 0.86
 
 export const isReloadable = (action: WeaponAction): action is ReloadableAction => action.kind === 'firearm' || action.kind === 'launcher'
 
@@ -59,7 +64,9 @@ export const planReload = (action: ReloadableAction, ammo: number, capacity: num
     // action never starts before the last round is in and seated
     const closingAt = works && action.family ? RELOAD_STAGES[action.family].empty.find((entry) => entry.stage !== 'round_in')?.at ?? 0.88 : 0.88
     const tail = works ? Math.max(ACTION_DELAY_SECONDS + (action.timings?.cycle ?? ACTION_WORK_SECONDS), (loading + ACTION_DELAY_SECONDS) / closingAt - loading) : 0
-    return { kind, step: perRound, first: perRound, total: loading + tail, rounds, tail }
+    const opens = revolver ? REVOLVER_OPEN_SECONDS : 0
+    const closes = revolver ? REVOLVER_CLOSE_SECONDS : tail
+    return { kind, step: perRound, first: opens + perRound, total: opens + loading + closes, rounds, tail: closes }
   }
   const seconds = kind === 'empty' ? action.timings?.reloadEmpty ?? baseSeconds(action) : baseSeconds(action)
   return { kind, step: null, first: seconds, total: seconds, rounds: 0, tail: 0 }

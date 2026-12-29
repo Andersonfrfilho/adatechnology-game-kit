@@ -308,6 +308,10 @@ export type ReachTrial = Readonly<Partial<Record<ToolHand, HandPose>>> & {
   readonly shoulders?: Readonly<Partial<Record<ToolHand, Vec3>>>
   /** The chest in that pose, world space (`HoldFrame.chest`): a blow tried at a moment of it (`HandStrike.at`) lends the frame its hands ride then. */
   readonly chest?: HandPose
+  /** Where the first person's eye is in that pose, world space: it goes with a blow's turn and step only in part, so the chest does not say it. Absent, it stays where it is. */
+  readonly eye?: Vec3
+  /** The middle of the head in that pose, world space: the ball of `BodyClearance` a tool keeps out of, which turns and nods on the chest through a blow. Absent, it stays where it is on the chest. */
+  readonly head?: Vec3
   /** Where each elbow went round the line from its shoulder to its wrist in that reach (radians, `HandStrike.swivel`). Absent, arms that do not say. */
   readonly swivel?: Readonly<Partial<Record<ToolHand, number>>>
 }
@@ -335,7 +339,7 @@ export type HostEvent =
   /** The trigger was pulled, the round was spent and nothing left the tool (a dud cartridge): no projectile, no recoil. */
   | { type: 'misfire'; weapon: string; hand?: ToolHand }
   /** `kind` is how the rule reloads (`tactical`, `empty`, `one_by_one`); `duration` the seconds of the whole reload, on `start`. */
-  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; hand?: ToolHand }
+  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number; hand?: ToolHand }
   | { type: 'empty'; weapon: string; hand?: ToolHand }
   | { type: 'mode'; weapon: string; mode: string; hand?: ToolHand }
   | { type: 'fault'; weapon: string; fault: string; hand?: ToolHand }
@@ -411,6 +415,8 @@ export interface HostTool {
   capacity: number
   reserve: number
   reloading: boolean
+  /** A round is in the chamber; false with the tool empty or its stroke still owed. Absent for a tool with no chamber. */
+  chambered?: boolean
   mode?: string
   /** The fault the tool is stuck with, if any. */
   fault?: string
@@ -438,6 +444,8 @@ export interface HostTool {
   hands?: 1 | 2
   /** How far a throw is wound up or a bow drawn while its button is held, 0..1 (hold to charge): the body shows it. Absent when nothing is charging. */
   charge?: number
+  /** How far a double-action pull has gone, 0..1 at the shot (a revolver turns its cylinder and draws its hammer back by it); absent with none on its way. */
+  pulling?: number
   /**
    * The tool in the left hand when the player holds one in each (a pistol in each hand): its own rounds, reload and state. Absent with one tool, which is in the right hand. A tool
    * in each hand is held out, never brought to the eye: the second button pulls the left one's trigger instead.
@@ -461,7 +469,9 @@ export type ToolCommand =
   | { readonly type: 'underbarrel'; readonly on: boolean }
   /** The action was worked by hand: the round in the chamber left the tool. */
   | { readonly type: 'rack' }
-  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean }
+  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean; /** How far off the aim an arm that shakes sends the rounds, degrees. */ readonly unsteadyDeg?: number; /** Whose tool; default the right hand's. */ readonly hand?: ToolHand }
+  /** The hand lets go of its tool: a reload under way stops where it got to. */
+  | { readonly type: 'let_go'; readonly hand?: ToolHand }
 
 /** `ok`, or why nothing happened (the rule's refusal: `no_mount`, `interface`, `occupied`, `busy`...); `seconds` is how long the work takes. */
 export interface ToolCommandResult {

@@ -8,17 +8,18 @@ const PENDING_GUNS = [
   'aa_12',
   'benelli_m4',
   'boito_double_barrel',
-  'cbc_pump_military_3_0',
   'franchi_spas_12',
   'kel_tec_ksg',
-  'mossberg_500',
   'mossberg_500_cruiser',
-  'mossberg_590',
   'saiga_12',
   'winchester_1887',
 ]
 /** Facts of a contract still to be read in a manual or a maker's page. Only shrinks. */
-const PENDING_FACTS: Readonly<Record<string, readonly LongGunFact[]>> = { remington_870: ['capacity', 'dimensions'] }
+const PENDING_FACTS: Readonly<Record<string, readonly LongGunFact[]>> = {
+  remington_870: ['capacity', 'dimensions'],
+  mossberg_500: ['dimensions'],
+  mossberg_590: ['capacity', 'dimensions'],
+}
 const FACTS: readonly LongGunFact[] = ['capacity', 'dimensions', 'feed', 'loading', 'mechanism', 'release', 'safety']
 /** Guns of the arsenal that are no maker's. */
 const GENERIC = /^shotgun_/
@@ -55,5 +56,10 @@ describe('the contract of a long gun', () => {
     expect(gun.check.open).toBeGreaterThan(0.1)
     expect(gun.check.open).toBeLessThan(0.5)
     expect(gun.carry).toEqual({ sling: true, stowed: 'back', ready: 'front' })
+  })
+
+  it.each(Object.entries(LONG_GUNS))('%s: the safety is under the finger that gets to it, and the sling it hangs from comes on it', (id, gun) => {
+    expect(gun.safety.finger).toBe(gun.safety.button === 'top_of_receiver' ? 'thumb' : 'index')
+    expect(gauge12.find((weapon) => weapon.id === id)!.fitted).toContainEqual({ id: 'sling', mount: 'sling' })
   })
 })

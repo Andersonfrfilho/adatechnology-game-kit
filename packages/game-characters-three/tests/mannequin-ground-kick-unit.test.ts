@@ -2,8 +2,8 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createFightVitals } from '@adatechnology/game-player'
 import { describe, expect, it } from 'vitest'
 
-import { GROUND_KICK_AHEAD, groundKickChoiceOf, groundKickResultOf, groundKickTopsOf } from '../src/test-area/mannequin-ground-kick'
-import type { Kicker, LyingBody } from '../src/test-area/mannequin-ground-kick'
+import { GROUND_KICK_AHEAD, groundKickChoiceOf, groundKickResultOf, groundKickTopsOf, leaveLegsOut } from '../src/test-area/mannequin-ground-kick'
+import type { GroundKicked, Kicker, LyingBody } from '../src/test-area/mannequin-ground-kick'
 
 /**
  * The pure side of the kick at a body on the floor (`mannequin-ground-kick.ts`): who is chosen, from where, and what the contact does to the vitals. The room's own run is `mannequin-ground-kick.test.ts`.
@@ -80,5 +80,43 @@ describe('what a ground kick does at its contact', () => {
     const woken = vitals.state.health
     vitals.take({ zone: 'head', force: 1, blocked: false })
     expect(vitals.state.health).toBeLessThan(woken)
+  })
+})
+
+describe('the limbs a blow draws in, stopped on the legs of who struck', () => {
+  const DT = 1 / 60
+  /** What a frame may ask for once the shares are known: each asked is a whole body posed. */
+  const POSES = 15
+  const blow = (): GroundKicked => ({ region: 'hips', t: DT, side: 1, prone: false, way: [0, 1], push: 0, done: 0 })
+  /** One frame with the left arm and the left leg on the player's past these shares, 10 cm deeper by the whole of it; how many poses it took. */
+  const frame = (kicked: GroundKicked, dt: number, armL: number, legL: number): number => {
+    let poses = 0
+    leaveLegsOut(kicked, dt, () => {
+      poses++
+      const { limbs } = kicked
+      return Math.max(0, limbs!.armL - armL, limbs!.legL - legL) / 10
+    })
+    return poses
+  }
+
+  it('finds the share of each again every frame, asking for no pose twice', () => {
+    const kicked = blow()
+    frame(kicked, DT, 0.5, 0.7)
+    for (let i = 0; i < 30; i++) {
+      kicked.t += DT
+      expect(frame(kicked, DT, 0.5, 0.7)).toBeLessThanOrEqual(POSES)
+      // the leg pressed 1.2 cm in the arm or the knee, and no deeper
+      for (const [share, room] of [[kicked.limbs!.armL, 0.62], [kicked.limbs!.legL, 0.82]] as const) {
+        expect(share).toBeLessThanOrEqual(room + 1e-9)
+        expect(share).toBeGreaterThan(room - 0.05)
+      }
+      expect(kicked.limbs).toMatchObject({ armR: 1, legR: 1 })
+    }
+  })
+
+  it('a frame of no time at the very start of a blow leaves the shares numbers', () => {
+    const kicked: GroundKicked = { ...blow(), t: 0, limbs: { armL: 1, armR: 1, legL: 1, legR: 1 } }
+    frame(kicked, 0, 0.5, 0.7)
+    for (const share of Object.values(kicked.limbs!)) expect(share).toBe(1)
   })
 })

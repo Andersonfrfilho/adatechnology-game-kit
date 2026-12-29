@@ -73,27 +73,35 @@ const open = () => {
 const distance = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 
 describe('kicks in the play mode', () => {
-  it('a front kick lands on the trunk of a body that does not meet it: it is pushed back and folds', async () => {
+  // the belly folds over the foot; the chest goes back with it (owner, 2026-12-25: it bowed to who kicked it)
+  it.each([['stomach', 0.6], ['chest', 0.8]] as const)('a front kick lands on the %s of a body that does not meet it: it is pushed back, and folds or is thrown', async (region, height) => {
     const { play, frames, settle, bodyOf, standAt, shownAngle } = open()
     play.enter()
     await settle()
     const id = 'child'
     expect(play.cast(id, 'untrained')).toBe(true)
     frames(30)
-    standAt(id, 0.85, 0.8)
+    standAt(id, 0.85, height)
     frames(10)
     const before = { ...bodyOf(id) }
     const rest = shownAngle(id, 'lumbar', 'flexion')
     expect(play.kick('front')).toBe(true)
     let folded = rest
-    frames(40, () => void (folded = Math.max(folded, shownAngle(id, 'lumbar', 'flexion'))))
+    let thrown = rest
+    frames(40, () => {
+      folded = Math.max(folded, shownAngle(id, 'lumbar', 'flexion'))
+      thrown = Math.min(thrown, shownAngle(id, 'lumbar', 'flexion'))
+      return false
+    })
     const state = play.npcOf(id)!
-    console.log(`kicks: front kick on the child: landed ${play.fight.kicks.landed}, place ${state.kick.kicked}, pushed ${(distance(bodyOf(id), before) * 100).toFixed(1)} cm, lumbar ${rest.toFixed(1)} -> ${folded.toFixed(1)} degrees`)
+    console.log(`kicks: front kick on the child's ${play.fight.kick?.region}: landed ${play.fight.kicks.landed}, place ${state.kick.kicked}, pushed ${(distance(bodyOf(id), before) * 100).toFixed(1)} cm, lumbar ${rest.toFixed(1)} -> ${folded.toFixed(1)} / ${thrown.toFixed(1)} degrees`)
     expect(play.fight.kicks.thrown).toBe(1)
     expect(play.fight.kicks.landed).toBe(1)
     expect(state.kick.kicked).toBe('trunk')
     expect(distance(bodyOf(id), before)).toBeGreaterThan(0.15)
-    expect(folded - rest).toBeGreaterThan(15)
+    expect(play.fight.kick?.region).toBe(region)
+    if (region === 'stomach') expect(folded - rest).toBeGreaterThan(15)
+    else expect(thrown - rest).toBeLessThan(-8)
   }, 300000)
 
   it('a fighter that sees the kick in time meets it by what it reads: the shin raised against the front kick, a step back from the round one', async () => {

@@ -34,6 +34,8 @@ export const stepRoundOf = ({ from, middle, apart }: RoundStep, dx: number, dz: 
 export type GroundStand = RoundStep & {
   /** How far from the player it may be, metres: a blow's step spends what it comes nearer, not the way round. */
   readonly max: number
+  /** This much farther from the middle than the distance kept, metres (0 when left out). */
+  readonly wider?: number
   /** Whether the fist gets to its target from a place, and whether the player gets there from the last one looked at on that way (`before`). */
   readonly reaches: (spot: Spot) => boolean
   readonly free: (spot: Spot, before: Spot) => boolean
@@ -43,11 +45,11 @@ export type GroundStand = RoundStep & {
  * The nearest place round the body, to either side, from where the fist gets there with some of its reach to spare: one `TRY` past the first that does (a head still settling after the fall goes down 3 cm by the
  * contact). Null when there is none within `max`.
  */
-export const groundStandOf = ({ from, middle, apart, max, reaches, free }: GroundStand): Spot | null => {
+export const groundStandOf = ({ from, middle, apart, max, wider = 0, reaches, free }: GroundStand): Spot | null => {
   const ox = from[0] - middle[0], oz = from[1] - middle[1]
   const now = Math.hypot(ox, oz)
   if (now < CLEAR) return null
-  const keep = Math.min(now, apart)
+  const keep = Math.min(now, apart) + wider
   const placeAt = (side: number, way: number, before: Spot): Spot | null => {
     const turn = (side * way) / keep
     if (Math.abs(turn) > Math.PI) return null

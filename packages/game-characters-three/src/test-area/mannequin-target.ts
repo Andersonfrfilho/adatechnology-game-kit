@@ -13,6 +13,9 @@ import type { DownState } from './mannequin-fall-rise'
 import { targetFallClips } from './mannequin-range-falls'
 import { createStepClips } from '../avatar/mannequin-npc'
 import { SHOVE_CLIP_SAMPLES, SHOVE_CLIP_WAIT, createShoveLayer, shovePlanIdOf, shovePlanOf, stumbleSourceOf, wayInFrame } from './mannequin-shove'
+import { blowByArms, handOfBlow, handsUseOf } from './mannequin-hands'
+import { createBodyWounds } from './mannequin-wounds'
+import type { BodyWounds } from './mannequin-wounds'
 import type { FluidsBridge } from '../wounds/fluids-bridge'
 
 /** What a round does to the body by where it strikes, as shares of what it can take: at once whatever the round (`flat`), and per joule it leaves in it; the organs and the bones it meets add theirs. */
@@ -72,6 +75,8 @@ const STILL = { speed: 0, running: false, crouch: false, down: false, pitch: 0 }
 export type MannequinTarget = {
   readonly avatar: MannequinAvatar
   readonly body: DestructibleImpl
+  /** What the rounds, the blows and the falls left in it: it walks by them, and getting up heals none. */
+  readonly wounds: BodyWounds
   /** It is on the floor, or on its way there or back. */
   readonly down: boolean
   /** What it can still take, 1 unhurt to 0. */
@@ -93,7 +98,7 @@ export type MannequinTarget = {
   /** Resolves once its organs are read and the falls it may need are made: a round before that does not fell it. */
   readonly ready: Promise<void>
   update(dt: number): void
-  /** Heals it and takes the holes off. */
+  /** Heals it whole and takes the holes off. */
   clear(): void
   dispose(): void
 }
@@ -126,6 +131,10 @@ export const createMannequinTarget = (options: {
   avatar.root.position.set(...options.at)
   avatar.root.rotation.y = options.yaw ?? 0
   avatar.update(0, STILL)
+  const wounds = createBodyWounds(skeleton)
+  avatar.setWounds(wounds.capabilities)
+  const hands = handsUseOf(wounds.capabilities)
+  avatar.chooseStrike((id) => blowByArms(hands, id, (blow) => handOfBlow(avatar, blow)))
   const animationOf = animationsFor(skeleton)
   let alive = true
   const falls = targetFallClips().map((id) => new Promise<void>((settled) => askGroundKeys(skeleton, id, animationOf, solve, () => alive, settled)))
@@ -267,7 +276,8 @@ export const createMannequinTarget = (options: {
       if (sinking && (now.t <= 0 || avatar.drawn.position[pelvis]! < GIVES_WAY.low)) sinking = false
       if (sinking) now.t = Math.max(0, now.t - dt * GIVES_WAY.rate)
       else if (held > 0) held -= dt
-      else now.t += dt
+      // (with no leg to stand on it does not get up)
+      else if (now.phase !== 'lie' || !wounds.isCrawling || now.t + dt < now.plan.lie) now.t += dt
       if (now.phase === 'fall' && now.t * now.plan.rate >= secondsOf(now.plan.down)) Object.assign(now, { phase: 'lie', t: 0 })
       else if (now.phase === 'lie' && now.t >= now.plan.lie) {
         Object.assign(now, { phase: 'rise', t: 0 })
@@ -342,6 +352,7 @@ export const createMannequinTarget = (options: {
     options.onStruck?.(struck)
     const back: Vec3 = [-direction[0], -direction[1], -direction[2]]
     const lying = down !== null
+    wounds.shot(struck, placeOf(hit.part, hit.point))
     spray(SPRAY.in, hit.point, back, SPRAY.entry * (lying ? SPRAY_BACK : 1), wound.entry * 2)
     const deep = organs.length > 0 ? BLEED.organ : 1
     bleedFrom(hit.part, hit.point, (BLEED.rate * deep * wound.entry * 2) / SPRAY.radius)
@@ -369,6 +380,7 @@ export const createMannequinTarget = (options: {
   }
   return {
     avatar,
+    wounds,
     ready,
     body: createMannequinDestructible(THREE, mannequin, { id: options.id, name: options.name, moves: true, onStruck }),
     get down() {
@@ -430,8 +442,9 @@ export const createMannequinTarget = (options: {
       if (at) bruised(at, direction, energy, kind === 'head')
       health = Math.max(0, health - energy * BLUNT[kind])
       bledBy = direction
-      if (health === 0 && fall(direction, 'knockout')) return
       const place = region === 'neck' ? 'chin' : answer === 'head' ? (onFace ? 'face' : 'jaw') : answer
+      wounds.blow(place, energy / BLUNT_FULL)
+      if (health === 0 && fall(direction, 'knockout')) return
       avatar.hitBy({ direction, strength: Math.min(1, energy / BLUNT_FULL), place })
     },
     update(dt) {
@@ -439,12 +452,15 @@ export const createMannequinTarget = (options: {
         health = Math.max(0, health - losing * dt)
         if (health === 0) fall(bledBy, 'knockout')
       }
+      wounds.step(dt, down ? avatar.drawn : null)
+      if (wounds.isCrawling && !down) fall(bledBy, 'sweep')
       stepBack(dt)
       avatar.update(dt, walk)
       drip(dt)
     },
     clear() {
       health = 1
+      wounds.reset()
       losing = 0
       pushed = null
       avatar.setStumble(null)

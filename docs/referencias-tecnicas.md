@@ -39,10 +39,27 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Williams, R. *The Animator's Survival Kit*; Thomas, F.; Johnston, O. *The Illusion of Life*: peso, antecipação, arco e tempo do movimento.
 - Repositórios e dados: OpenSim (`github.com/opensim-org/opensim-core`, modelos musculoesqueléticos); CMU Graphics Lab Motion Capture Database
   (`mocap.cs.cmu.edu`, captura real para comparar trajetórias).
+- **Cabeça na espingarda:** cabeça nivelada (não tombada para o lado) e à frente do tronco, o rosto vai à frente até a coronha e a coronha sobe até o rosto: NRA Women, "Fixing
+  Fundamentals: Head Position for Any Firearm Platform" (<https://www.nrawomen.com/content/fixing-fundamentals-head-position-for-any-firearm-platform>); cabeça quase ereta e tronco
+  levemente à frente: guia de empunhadura da Savage Arms (<https://savagearms.com/blog/post/the-essential-guide-to-mounting-a-shotgun-perfecting-your-shooting-form>). Nenhuma dá
+  graus: o limite de 15° de inclinação lateral dos testes é escolha do kit.
 - **Espingarda no ombro:** bochecha na crista da coronha com o olho na linha de mira, coronha no encaixe do ombro, cotovelo de apoio dobrado e
   recolhido sob a arma, mão perto do meio da telha: NRA Family, "3 Shotgunning Tips for Beginners: Body Position"; Shooting Illustrated, "Shotgun
   Shooting: Why Is the Cheekweld Important?" (2020); Ammunition To Go, "Correct Way to Shoulder a Shotgun". Nenhuma dá ângulo do cotovelo: os 35 graus
   mínimos de `long-gun-hands.test.ts` são escolha do kit.
+- **Medida da coronha do Remington 870** (`stock-870.ts`): da soleira ao gatilho, 14,0 pol. (355,6 mm) medidas pela Gun Tests num Wingmaster
+  (<https://www.gun-tests.com/wp-content/uploads/2020/01/1108-Remington-870-Wingmaster.pdf>); as lojas anunciam de 14 a 14,25 pol. A página da fábrica não dá a medida. As quedas
+  da crista variam entre as lojas (1,5 e 2,5 pol. é o mais comum): o perfil foi lido das fotos de lado.
+- **Coronhada de arma longa:** pé de trás passa cerca de 50 cm (20 in) à frente com o outro de pivô, a coronha vem em arco horizontal em torno da mão da telha, o braço
+  do punho quase esticado, passo, giro e golpe juntos; na estocada de coronha (*smash*) a arma fica sobre o ombro de apoio, paralela ao chão: *Marine Bayonet Training*, FMFM 1-1
+  (USMC, 1965), parágrafos 303 a 305 (<https://gutenberg.org/cache/epub/75177/pg75177-images.html>). O manual não dá ângulos nem tempos: o giro do quadril e do tronco, a
+  defasagem entre eles e a volta ao mesmo lugar (o manual segue à frente) são escolha do kit (`long-gun-lunge.ts`).
+
+- Porta-placas vestido (`carry-wear.ts`, `VEST`): a placa balística média mede 9,5 x 12,5 pol. (241 x 318 mm), ou seja, ~12 cm para cada lado do meio
+  ([Blue Force Gear, PLATEminus, ficha](https://blueforcegear.com/content/SpecSheets/MM-PLATE-4.pdf);
+  [Navy SBIR N232-082, ESAPI](https://navysbir.com/n23_2/N232-082-Reference_Legacy_ESAPI_LWP.pdf)), com os cantos de cima cortados para o braço. No
+  flanco há só o cummerbund, uma cinta fina que acompanha o contorno do tronco em cada altura; a espessura (6,5 mm) é escolhida, nenhuma fonte aberta a
+  dá.
 
 ## Monstros, infectados, multidão e bichos (`revisor-monstros`)
 

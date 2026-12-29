@@ -82,8 +82,8 @@ export type Mannequin = {
   readonly hairAnchors: readonly HairAnchor[]
   readonly layers: ReadingLayersHandle
   /** Copies the pose into the mannequin. Pass frame time in seconds for secondary motion inferred from the pose.
-   * Zero resets that motion when seeking. */
-  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number, frameSeconds?: number): void
+   * Zero resets that motion when seeking; null draws the same frame again (a pose corrected after it was drawn), the motion kept. */
+  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number, frameSeconds?: number | null): void
   /** Eyelids, 0 open to 1 closed. */
   setEyelids(closed: number): void
   setHair(style: HairStyle): void

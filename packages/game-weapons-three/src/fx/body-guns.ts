@@ -1,7 +1,7 @@
 import type * as THREE_NS from 'three'
 
 import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, longGunOf, meleeFamilyOf, muzzleEnergy } from '@adatechnology/game-weapons'
-import type { AttachmentDef } from '@adatechnology/game-weapons'
+import type { AttachmentDef, FittedAttachment } from '@adatechnology/game-weapons'
 import { buildShellCarrier } from './shell-carrier'
 import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
@@ -34,7 +34,13 @@ export interface BodyGunRequest {
   readonly supportGrip?: SupportGrip
   /** It is taken up empty: a pistol's slide stands open. */
   readonly empty?: boolean
+  /** The rounds in a revolver (`FirearmInHandOptions.rounds`). */
+  readonly rounds?: number
   readonly finish?: string
+  /** The stock on a gun made with more than one, by its accessory's id. */
+  readonly stock?: string
+  /** The accessory in the place of its own forend (`forendOf`). */
+  readonly forend?: FittedAttachment
   /** The thigh's holster hangs lower, under another on the hip of that side. */
   readonly low?: boolean
   /** Its pouch does not fill again by itself: with the last magazine used there is no more to put in. */
@@ -71,6 +77,10 @@ export interface BodyGuns {
   readonly shown: BodyGun | null
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
+  /** The hand holds the gun another way with this stock than with the one before it (absent: the one it is born with). */
+  regrips(weapon: string, stock: string, before: string | undefined): boolean
+  /** What is in the place of a gun's own forend among what is on it, which the support hand holds another way; undefined: nothing. */
+  forendOf(parts: readonly { readonly id: string; readonly mount: string }[]): FittedAttachment | undefined
   /** The handguns a menu offers, by name: the real ones, not the generic guns that stand for a calibre. */
   handguns(): readonly { readonly id: string; readonly name: string; /** It goes in a holster on the ankle too. */ readonly ankle: boolean }[]
   /** What is heard and seen of a gun someone else fires, `distance` metres away: with `seen`, its flash and its case too. */
@@ -105,7 +115,7 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
   let shownOff: BodyGun | null = null
   let wielded: MeleeInHand | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, sights, empty, counted = false, low = false }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, forend, sights, empty, rounds, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -124,7 +134,7 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
         pouch!.root.add(spare)
         return spare
       })
-      const taken = sidearm ? takenBy(weapon) : []
+      const taken = works ? takenBy(weapon) : []
       const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
       const kitSocket = `kit${other}`
       // on the ankle it is on the inner side of the other leg: that one is ahead when the body kneels for it
@@ -138,7 +148,10 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
         hands,
         ...(supportGrip ? { supportGrip } : {}),
         ...(empty ? { empty } : {}),
+        ...(rounds === undefined ? {} : { rounds }),
         ...(sights ? { sights } : {}),
+        ...(stock && CATALOGUE.get(stock)?.stock ? { stock: CATALOGUE.get(stock)!.stock! } : {}),
+        ...(forend ? { forend } : {}),
         ...(finish && (finishesOf(weapon) as readonly string[]).includes(finish) ? { finish: finish as WeaponFinish } : {}),
         accessories: { defs: taken, drawing: () => lent?.drawing?.() ?? { catalogue: CATALOGUE } },
         loose: () => lent?.loose ?? null,
@@ -208,6 +221,11 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
       return shown
     },
     finishesOf,
+    regrips(weapon, stock, before = WEAPONS.find(({ id }) => id === weapon)?.fitted?.find(({ mount }) => mount === 'stock')?.id) {
+      const gripOf = (id: string | undefined) => (id ? CATALOGUE.get(id)?.stock?.grip : undefined)
+      return gripOf(stock) !== gripOf(before)
+    },
+    forendOf: (parts) => (parts as readonly FittedAttachment[]).find(({ id }) => CATALOGUE.get(id)?.replaces === 'forend'),
     aim: () => lent?.aim() ?? 0,
     lend(host) {
       lent = host

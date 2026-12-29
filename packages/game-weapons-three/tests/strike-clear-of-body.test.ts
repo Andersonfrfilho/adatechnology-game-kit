@@ -1,6 +1,8 @@
 /**
  * Third person, through a whole blow of every melee family, right- and left-handed: the tool never goes into the head or through the trunk or a leg. The strike sheets (2026-12-09)
- * showed the two-hand axe's head through the face in the windup (7.8 cm into the head at frame 6) and its haft through the head; nothing kept the tool off the body. Measured as melee-grip measures it (the middle of the head's box, the middle of the trunk's and the legs' meshes).
+ * showed the two-hand axe's head through the face in the windup (7.8 cm into the head at frame 6) and its haft through the head; the windup and the recovery are drawn from the
+ * table with nothing that kept the tool off the body. Measured as melee-grip measures it (the middle of the head's box, the middle of the trunk's and the legs' meshes).
+ * Nor does an arm go through the head: both bones of both arms, aimed level and high. Only the tool was measured, and the upper arm of the working side went 16 cm into it.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
@@ -11,11 +13,14 @@ import { createFirstPersonArms, createPlayerAvatar, toRoomAvatar } from '@adatec
 import { MELEE_FAMILIES } from '@adatechnology/game-weapons'
 
 import { createWeaponsTestModule } from '../src'
+import { drawnArmsOf } from './support/drawn-arms'
 import { roomPhysics } from './support/room-physics'
 import { arsenal, stubRenderer } from './support/reload-room'
 
 /** How deep (m) the tool may go into the middle of the head or the body: none past rounding. */
 const CLEAR = 0.005
+/** How deep (m) the middle of a bone of an arm may go into the box of the head: its corners stand out of the head. */
+const ARM_CLEAR = 0.02
 /** Frames of a blow measured from the press: past the longest family blow and back toward rest. */
 const BLOW_FRAMES = 50
 
@@ -132,17 +137,8 @@ const measure = (id: string, dominantHand: 'R' | 'L'): Worst => {
 
 const ids = [...new Set(MELEE_FAMILIES.flatMap((family) => family.weapons))].filter((id) => arsenal.weapons.has(id))
 
-/**
- * The cases still known to put the tool into the head or the body (m, the deepest frame rounded up to the millimetre). A list that only shrinks: a case outside it fails past `CLEAR`,
- * a case in it fails past its depth, and a case in it that now clears fails too, until it is taken off. Empty since the blow went back to its authored motion (2026-12-22): the 16
- * cases measured on the stroke's table (§12.11) all clear.
- */
-const KNOWN: Readonly<Record<string, { readonly head?: number; readonly body?: number }>> = {}
-
-/** Fails past the ledger's depth (or `CLEAR` off it), and for a ledger case that now clears. */
-const expectClear = (what: 'head' | 'body', depth: number, frame: string, known: number | undefined): void => {
-  expect(depth, `into the ${what === 'head' ? 'head' : 'trunk or a leg'} (${frame})`).toBeLessThan(known ?? CLEAR)
-  if (known !== undefined) expect(depth, `clears the ${what} now: take it off KNOWN`).toBeGreaterThanOrEqual(CLEAR)
+const expectClear = (what: 'head' | 'body', depth: number, frame: string): void => {
+  expect(depth, `into the ${what === 'head' ? 'head' : 'trunk or a leg'} (${frame})`).toBeLessThan(CLEAR)
 }
 
 for (const dominantHand of ['R', 'L'] as const) {
@@ -151,17 +147,13 @@ for (const dominantHand of ['R', 'L'] as const) {
     it('the families have tools', () => expect(ids.length).toBeGreaterThan(15))
     it.each(ids)(`third person, ${handed}, %s`, (id) => {
       const w = measure(id, dominantHand)
-      const known = KNOWN[`${dominantHand} ${id}`]
-      expectClear('head', w.head, w.frame.head, known?.head)
-      expectClear('body', w.body, w.frame.body, known?.body)
+      expectClear('head', w.head, w.frame.head)
+      expectClear('body', w.body, w.frame.body)
+    }, 120000)
+    it.each(ids.flatMap((id) => (['level', 'high'] as const).map((look) => [id, look] as const)))(`third person, ${handed}, %s aimed %s: both arms out of the head`, (id, look) => {
+      for (const arm of drawnArmsOf(id, dominantHand, 'third', look, rooms)) {
+        expect(arm.inHead, `${arm.attack} frame ${arm.frame}, a bone of the ${arm.works ? 'working' : 'support'} arm in the head`).toBeLessThan(ARM_CLEAR)
+      }
     }, 120000)
   })
 }
-
-it('every known case is a tool of the families, in a hand', () => {
-  for (const key of Object.keys(KNOWN)) {
-    const [hand, id] = key.split(' ')
-    expect(['R', 'L']).toContain(hand)
-    expect(ids).toContain(id)
-  }
-})

@@ -91,7 +91,7 @@ Libs de conteúdo (`-fleet`, `-household`, `-species`) entregam módulos; não i
 ## Ambiente de teste
 `pnpm --filter @adatechnology/game-test-room test` (vitest: `module.test.ts`, `module-host.test.ts`, `room.test.ts`, `scenarios.test.ts`,
 `bench.test.ts`, `metrics.test.ts`).
-A sala executa `host.command` pela regra do `game-weapons` na bancada (acessórios de qualquer instalação, no tempo que a regra dá) e mostra o que a ferramenta leva em `host.tool()`.
+A sala executa `host.command` pela regra do `game-weapons` na bancada (acessórios de qualquer instalação, no tempo que a regra dá) e mostra o que a ferramenta leva em `host.tool()`. `stance` e `let_go` aceitam `hand`; `let_go` para a recarga da arma que caiu, também a das duas mãos.
 
 Exemplos no repositório: `examples/test-room` (abre já com todos os módulos do SDK), `examples/weapons-test-area`, `examples/interactables-test-area` (a página leva também o módulo de armas com os acessórios, para atirar nos móveis).
 Query strings do exemplo: `?area=`, `?items=`, `?scenario=all|<id>`, `?lang=`, `?quality=`, `?ui=0`, `?bench=` (estado da bancada).
@@ -103,7 +103,7 @@ A sala cria um motor de `@adatechnology/game-audio` (opção `audio`, `false` pa
 - `room.setAvatar(corpo | null)` põe um corpo no formato `RoomAvatar` (`root`, `update(dt, state)`, `hand?('R' | 'L')`) nos pés do jogador; `toRoomAvatar(createPlayerAvatar(THREE))` do `game-characters-three` é um deles.
 - `room.setAvatarState({ crouch, down })` leva agachar e cair; `room.setCameraMode('first' | 'third')` troca a câmera (evento `camera`). A tecla **V** alterna 1ª e 3ª pessoa quando há corpo; **Shift+V** chuta com corpo, e sem corpo chuta direto.
 - `room.strikePlayer({ direction, strength, place? })` (`RoomBodyHit`) é o golpe de um corpo de módulo no jogador: a vista dá um tranco de 3 a 6 graus na 1ª pessoa (`BLOW_JOLT`; com `fold: true`, golpe no estômago, o tranco é para baixo: `blowJoltOf`), a borda da tela pisca, o corpo reage (`RoomAvatar.hitBy`), e conta em `room.playerHits` (log `player_struck`). Com as mãos livres, o botão direito levanta a guarda do corpo que tem `RoomAvatar.guard(on)` (com algo na mão continua arremessando). `room.addKeyHelp(texto)` põe as teclas da página na ajuda (F1).
-- `room.knockOutPlayer({ away, lieSeconds, blackout? })` (`RoomPlayerKnock`) é o nocaute do jogador por um corpo de módulo: a vista cai no chão onde ele está (de costas se jogado para trás, de bruços se para a frente), o controle não anda, e depois de `lieSeconds` levanta; com `blackout` a tela escurece enquanto está no chão (`room.playerKnockout`; log `player_knocked_out`).
+- `room.knockOutPlayer({ away, lieSeconds, blackout? })` (`RoomPlayerKnock`) é o nocaute do jogador por um corpo de módulo: a vista cai no chão onde ele está (de costas se jogado para trás, de bruços se para a frente), o controle não anda, e depois de `lieSeconds` levanta; com `blackout` a tela escurece enquanto está no chão (`room.playerKnockout`; log `player_knocked_out`). `room.standPlayer()` acaba com ele antes da hora (o corpo se levantava e um golpe o pôs de pé): a vista e as teclas voltam a ser do jogador.
 - `examples/test-room` abre em 3ª pessoa com `?cam=third`.
 
 ## Cuidados

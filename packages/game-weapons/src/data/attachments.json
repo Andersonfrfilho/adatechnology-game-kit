@@ -1244,5 +1244,173 @@
         "when": "hip"
       }
     ]
+  },
+  {
+    "id": "stock_870_sporter_walnut",
+    "name": "870 one-piece stock, American walnut",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "walnut"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.remarms.com/shotguns/pump-action/model-870/model-870-wingmaster",
+    "effects": []
+  },
+  {
+    "id": "stock_870_sporter_hardwood",
+    "name": "870 one-piece stock, hardwood",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "hardwood"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.primaryarms.com/remington-870-fieldmaster-12-gauge-shotgun-4-shot-26",
+    "effects": []
+  },
+  {
+    "id": "stock_870_sporter_synthetic",
+    "name": "870 one-piece stock, synthetic",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "synthetic"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.remarms.com/shotguns/pump-action/model-870/model-870-fieldmaster-synthetic",
+    "effects": []
+  },
+  {
+    "id": "stock_870_pistol_synthetic",
+    "name": "870 pistol grip stock, synthetic",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "pistol",
+      "finish": "synthetic"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.gun-tests.com/?p=26992",
+    "effects": []
+  },
+  {
+    "id": "forend_grip_shells",
+    "name": "Forend with vertical grip and shell holder",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "forend_870"
+    ],
+    "mass": 0.384,
+    "install": "tool",
+    "replaces": "forend",
+    "calibers": {
+      "ids": [
+        "12ga_00buck",
+        "12ga_slug",
+        "12ga_birdshot"
+      ]
+    },
+    "model": "forend_grip_shells",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.adorama.com/fabdpr870.html",
+    "dims": {
+      "length": 0.186,
+      "height": 0.056,
+      "width": 0.063
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      }
+    ]
+  },
+  {
+    "id": "forend_grip_shells_mossberg",
+    "name": "Forend with vertical grip and shell holder",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "forend_mossberg"
+    ],
+    "mass": 0.418,
+    "install": "tool",
+    "replaces": "forend",
+    "calibers": {
+      "ids": [
+        "12ga_00buck",
+        "12ga_slug",
+        "12ga_birdshot"
+      ]
+    },
+    "model": "forend_grip_shells",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.primaryarms.com/fab-defense-prmo-mossberg-500-rail-system",
+    "dims": {
+      "length": 0.201,
+      "height": 0.056,
+      "width": 0.063
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      }
+    ]
   }
 ]

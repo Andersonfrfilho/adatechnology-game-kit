@@ -204,6 +204,34 @@ describe('suppressor, light, laser, launcher', () => {
     expect(beam!.visible).toBe(false)
   })
 
+  it('the dot of a laser stands on the surface the ray met, not past it, and stays wide enough to be seen far off', () => {
+    const { model } = modelOf('colt_m4a1')
+    model.root.updateMatrixWorld(true)
+    const from = new THREE.Vector3()
+    let distance = 0
+    const rig = fitAttachmentModels(model, [fit('laser_sight', 'rail_right', { on: true })], kit, { catalogue, raycast: (origin, _direction, most) => (most > 2 ? (from.copy(origin), distance) : null) })
+    for (distance of [0.6, 3, 10, 40]) {
+      rig.update()
+      model.root.updateMatrixWorld(true)
+      const dot = model.root.getObjectByName('attachment:laser_sight')!.children.find((child) => (child as THREE.Mesh).geometry?.type === 'SphereGeometry') as THREE.Mesh
+      const radius = (dot.geometry as THREE.SphereGeometry).parameters.radius * dot.scale.x
+      const out = dot.getWorldPosition(new THREE.Vector3()).distanceTo(from)
+      expect(out, `${distance} m`).toBeLessThan(distance)
+      expect(out, `${distance} m`).toBeGreaterThan(distance - radius)
+      expect(radius / distance, `${distance} m`).toBeGreaterThanOrEqual(0.0029)
+    }
+  })
+
+  it('a laser whose lens is past a wall the muzzle went into shows nothing beyond it', () => {
+    const { model } = modelOf('colt_m4a1')
+    model.root.updateMatrixWorld(true)
+    const rig = fitAttachmentModels(model, [fit('laser_sight', 'rail_right', { on: true })], kit, { catalogue, raycast: (_origin, _direction, most) => (most < 2 ? most - 0.1 : 5) })
+    rig.update()
+    const [beam, dot] = model.root.getObjectByName('attachment:laser_sight')!.children.filter((child) => (child as THREE.Mesh).isMesh && !(child as THREE.Mesh).castShadow)
+    expect(beam!.visible).toBe(false)
+    expect(dot!.visible).toBe(false)
+  })
+
   it('a launcher under the barrel hangs from the sliding pivot and marks its muzzle; the pivot only exists on a weapon with a place for one', () => {
     const { model, def } = modelOf('colt_m4a1')
     rigUnderbarrel(THREE, model, def)

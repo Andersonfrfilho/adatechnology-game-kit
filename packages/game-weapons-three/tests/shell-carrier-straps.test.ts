@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 import { pointsInBody, strapPoints } from './support/strap-in-body'
+import { wornInBody } from './support/worn-in-body'
 
 // Owner, 2026-12-26: the bandoliers on the chest went under the skin of the shoulders and ended in stumps, instead of going over them and down the back.
 const FRAME = 1 / 60
@@ -144,6 +145,42 @@ describe('the straps on a body with a long gun', () => {
     expect(shoulders[0]! * shoulders[1]!, 'one over each shoulder').toBe(-1)
     on.gunner.dispose()
   })
+
+  // Owner, 2026-12-27 (D12): over a plate carrier a corner of each band hung loose down the back, and the vest's own straps ended over the cut corners of its plates.
+  it.each((['male', 'female'] as const).flatMap((sex) => (['R', 'L'] as const).map((side) => ({ sex, side }))))('$sex $side: over a vest no strap ends in the air', ({ sex, side }) => {
+    const on = scene(side, sex, { vest: true, holster: 'waist', pouch: 'waist' })
+    for (const band of strapsOf(on.root).bandolier!) {
+      const position = band.geometry.getAttribute('position'), corner = new THREE.Vector3(), middle = new THREE.Vector3()
+      let widest = 0
+      const chest = on.root.getObjectByName('thoracic')!, shoulders = chest.worldToLocal(on.root.getObjectByName('shoulderR')!.getWorldPosition(new THREE.Vector3())).y
+      // on the trunk: over the shoulder it drapes over the edge of the vest's own strap
+      for (let i = 0; i < position.count; i++) if (chest.worldToLocal(band.localToWorld(corner.fromBufferAttribute(position, i))).y < shoulders) widest = Math.max(widest, corner.fromBufferAttribute(position, i).distanceTo(middle.fromBufferAttribute(position, i - (i % 3) + 1)))
+      // half its breadth is 20 mm
+      expect(widest, 'a corner of the band').toBeLessThan(0.04)
+    }
+    const vest = on.root.getObjectByName('carry:vest')!
+    const boxOf = (mesh: THREE.Mesh): THREE.Box3 => new THREE.Box3().setFromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute)
+    const meshes = vest.children as THREE.Mesh[]
+    const plates = meshes.slice(0, 2)
+    // the two that go over the shoulders: the tallest reach
+    const straps = [...meshes].sort((a, b) => boxOf(b).max.y - boxOf(a).max.y).slice(0, 2)
+    const sunk = wornInBody(on.root, [{ name: 'shoulder strap', meshes: straps }]).get('shoulder strap')
+    // sunk in the shoulder blade it ended in a point before the plate (23 mm in a woman's); what is left over: its inner edge beside the neck with the gun shouldered, 7 mm
+    expect(sunk?.depth ?? 0, 'a shoulder strap in the skin').toBeLessThan(0.008)
+    for (const plate of plates) (plate.material as THREE.Material).side = THREE.DoubleSide
+    const ray = new THREE.Raycaster(), ahead = new THREE.Vector3(0, 0, 1).transformDirection(vest.matrixWorld)
+    for (const strap of straps) {
+      const position = strap.geometry.getAttribute('position')
+      // the caps of a band are its last eight corners
+      for (let i = position.count - 8; i < position.count; i++) {
+        const at = strap.localToWorld(new THREE.Vector3().fromBufferAttribute(position, i))
+        ray.set(at, vest.worldToLocal(at.clone()).z > 0 ? ahead : ahead.clone().negate())
+        ray.far = 0.05
+        expect(ray.intersectObjects(plates, false).length, 'a plate covers the end of a shoulder strap').toBeGreaterThan(0)
+      }
+    }
+    on.gunner.dispose()
+  })
 })
 
 // Owner, 2026-12-26: with the plate carrier on, a pistol and the 12 gauge at once, nothing goes through the vest, the holster, the magazines or the body.
@@ -202,4 +239,76 @@ describe('the straps over a plate carrier, with a pistol as the third gun', () =
     expect(gunner.reach!.R.positionError).toBeLessThan(0.012)
     on.gunner.dispose()
   }, 60000)
+})
+
+// Owner, 2026-12-27 (D13): with the gun on the back the bands hung in points beside the neck, two shells lay on the edge of the plate and the band was a thread seen from the side.
+describe('the bandoliers of a body with its long gun on the back', () => {
+  const stowed = (sex: 'male' | 'female', side: 'R' | 'L', vest: boolean) => {
+    const on = scene(side, sex, { vest, holster: 'waist', pouch: 'waist' })
+    on.gunner.toggle('main')
+    on.step(180)
+    const chest = on.root.getObjectByName('thoracic')!
+    const bands = strapsOf(on.root).bandolier!.map((band) => {
+      const position = band.geometry.getAttribute('position'), index = band.geometry.index!
+      const corners = Array.from({ length: position.count }, (_, i) => chest.worldToLocal(band.localToWorld(new THREE.Vector3().fromBufferAttribute(position, i))))
+      // the rows of its outer face are those joined one to the next from the first
+      const faces = Array.from(index.array)
+      let rows = 1
+      while (rows * 3 < corners.length && faces.some((corner, i) => corner === rows * 3 + 1 && faces.slice(i - (i % 3), i - (i % 3) + 3).some((other) => Math.floor(other / 3) === rows - 1))) rows++
+      return { corners, faces, rows: Array.from({ length: rows }, (_, row) => corners.slice(row * 3, row * 3 + 3) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]) }
+    })
+    return { ...on, chest, bands }
+  }
+  const bodies = (['male', 'female'] as const).flatMap((sex) => (['R', 'L'] as const).flatMap((side) => [false, true].map((vest) => ({ sex, side, vest }))))
+
+  it.each(bodies)('$sex $side vest $vest: no edge leaves the line of its band', ({ sex, side, vest }) => {
+    const on = stowed(sex, side, vest)
+    for (const { rows } of on.bands) {
+      expect(rows.length).toBeGreaterThan(40)
+      // half its breadth is 20 mm
+      expect(Math.max(...rows.flatMap(([low, middle, high]) => [low.distanceTo(middle), high.distanceTo(middle)])), 'an edge from the middle').toBeLessThan(0.023)
+      const bent = rows.map(([low, middle, high]) => middle.clone().sub(low).angleTo(high.clone().sub(middle)))
+      expect(Math.max(...bent), 'bent across').toBeLessThan(0.65)
+    }
+    on.gunner.dispose()
+  })
+
+  it.each(bodies)('$sex $side vest $vest: every shell stands against its band', ({ sex, side, vest }) => {
+    const on = stowed(sex, side, vest)
+    const shells = on.root.getObjectByName('shell-bandolier')!.children.filter((node) => !(node as THREE.Mesh).isMesh)
+    expect(shells).toHaveLength(7)
+    const middles = on.bands.flatMap(({ rows }) => rows.map(([, middle]) => middle))
+    for (const shell of shells) {
+      const [rim, mouth, half] = [0, 0.06, 0.03].map((x) => on.chest.worldToLocal(shell.localToWorld(new THREE.Vector3(x, 0, 0)))) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+      // upright on a plate; on a bare chest it leans with it
+      expect(mouth.sub(rim).normalize().y, 'upright').toBeGreaterThan(vest ? 0.97 : 0.85)
+      expect(Math.min(...middles.map((middle) => middle.distanceTo(half))), 'from its band').toBeLessThan(0.025)
+    }
+    on.gunner.dispose()
+  })
+
+  it.each(bodies)('$sex $side vest $vest: each band has a thickness and faces the body all the way', ({ sex, side, vest }) => {
+    const on = stowed(sex, side, vest)
+    for (const { corners, faces, rows } of on.bands) {
+      const underside = corners.slice(rows.length * 3)
+      expect(underside, 'an underside').toHaveLength(rows.length * 3)
+      const along = new THREE.Vector3(), out = new THREE.Vector3(), last = new THREE.Vector3(), inward = new THREE.Vector3()
+      let most = 0
+      rows.forEach(([low, middle, high], row) => {
+        const next = rows[row === rows.length - 1 ? 1 : row + 1]![1], before = rows[row === 0 ? rows.length - 2 : row - 1]![1]
+        along.subVectors(next, before).normalize()
+        out.crossVectors(high.clone().sub(low), along).normalize()
+        expect(inward.subVectors(underside[row * 3 + 1]!, middle).length(), 'thick').toBeGreaterThan(0.002)
+        // its broad face to the body, not its edge
+        expect(Math.abs(inward.normalize().dot(out)), `row ${row} square to its thickness`).toBeGreaterThan(0.75)
+        // how far it turns about its own way: what it turns over an edge is not a twist
+        const across = high.clone().sub(low).addScaledVector(along, -high.clone().sub(low).dot(along)).normalize()
+        if (row > 0) most = Math.max(most, across.angleTo(last.addScaledVector(along, -last.dot(along)).normalize()))
+        last.copy(across)
+      })
+      expect(most, 'twisted from a row to the next').toBeLessThan(0.3)
+      expect(faces.length / 3).toBe((rows.length - 1) * 12)
+    }
+    on.gunner.dispose()
+  })
 })

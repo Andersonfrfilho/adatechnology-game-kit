@@ -5,6 +5,7 @@ import { coincidentFacesOf, describeCoincidentFaces } from '@adatechnology/game-
 import { createArsenal } from '@adatechnology/game-weapons'
 
 import { HOLSTER_THROW, THROWN_SLOT, createHolsteredWeapons } from '../src'
+import { REVOLVERS } from './support/revolvers'
 
 const poseOf = (socket: THREE.Object3D) => {
   socket.updateWorldMatrix(true, false)
@@ -17,6 +18,7 @@ const poseOf = (socket: THREE.Object3D) => {
 const CASES = [
   ['beretta_92fs', 'hip'],
   ['glock_17', 'hip'],
+  ...REVOLVERS.map((id) => [id, 'hip'] as const),
   ['ak_12', 'back'],
   ['remington_870', 'back'],
   ['ak_12', 'sling'],

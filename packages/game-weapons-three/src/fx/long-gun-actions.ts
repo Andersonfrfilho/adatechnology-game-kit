@@ -28,17 +28,26 @@ const PALM_UNDER = 0.0278
 const SHELL_SLANT = 0.5
 /** The rounds one at a time, as shares of the time of one: the hand down at the belt, the shell taken, at the port, pushed in. */
 const ROUND = { atBelt: 0.38, leaves: 0.5, atPort: 0.8 } as const
-/** How far before the port the shell comes to it, and how far out of the body the hand goes on its way from the belt. */
+/** How far before the port the shell comes to it, and how far out of the chest the hand goes on its way from the belt at the waist: crouched, the chest hangs over the belt, and out of the waist the way led into it. */
 const PUSH = 0.05
 const AROUND = 0.12
 /** Lying on the belly: the share of the way between the belt and the port the hand takes to join the arm's own way round the flank, and to leave it. */
 const FLANK_JOINS = 0.25
 /** Lying, the palm comes to a shell on the flank turned this far about it, radians: from outside and above, not from under the hip. */
 const FLANK_TURN = 2.8
+/**
+ * The arm with its hand on a shell of the belt lying, degrees (the order of `ArmIk.led`), at the loop behind the flank and at the one farthest round to the front: the wrist is bent back over the shell, where
+ * the way round the flank has it bent the other way. Given to that way as its end, the arm turns between the two; left to the hand alone, it was asked for turns no wrist has and changed over in one frame.
+ */
+const BELT_ARM = [[-57, -12, -24, 95, -29, 71, 7], [-10, 20, 55, 71, -39, 77, 4]] as const
 /** The same standing, radians: where the wrist gets nearest to it at every loop of the belt. */
 const BELT_TURN = 1.2
+/** The palm comes to a shell on the chest turned this far about it, radians, the wrist off the chest: flat on it, the forearm lies in the shells of the other band. */
+const CHEST_TURN = 0.3
 /** Back from the port to the forend when the reload is over, seconds. */
 const BACK = 0.22
+/** The hand goes back to the forend under the gun, this share of the way below the straight line: straight, the hand and its forearm go through the forend. */
+const UNDER = 0.2
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -78,8 +87,8 @@ export interface LongGunActions {
   pace: number
   /** The arm did not bring the hand quite where it was asked: what is in it goes where the hand is. */
   follow(left: Frame): void
-  /** The forend moved by hand on top of the rest, metres back; `seen`: a round shown in the chamber that far out of it. */
-  hand(back: number, seen: number): void
+  /** The forend moved by hand on top of the rest, metres back; `seen`: a round shown in the chamber that far out of it; `safe`: how far the safety is pushed to safe, 0..1; `released`: how far the release of the action is pushed, 0..1. */
+  hand(back: number, seen: number, safe?: number, released?: number): void
   /** A whole round thrown out of the port (racked by hand). */
   eject(): void
   dispose(): void
@@ -104,6 +113,8 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   const pumpRest = pump.position.x, boltRest = bolt?.position.x ?? 0
   const at = (mark: THREE_NS.Object3D | undefined): THREE_NS.Vector3 => (mark ? model.root.worldToLocal(mark.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3())
   const portAt = at(loadPort)
+  /** The socket on the chest, when shells are carried there. */
+  const chest = carrier?.homes.find(({ socket }) => socket !== undefined)?.socket
   const length = cartridge.dims.caseLength / 1000, radius = cartridge.dims.caseDiameter / 2000
   const thrown = createThrownRound(THREE, model, cartridge, loose)
   const held = buildRound(modelKit(THREE), cartridge.dims, cartridge.shape).group
@@ -121,7 +132,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
 
   const frame = (): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion } => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
   const target = frame(), onWay = frame(), rolled = new THREE.Quaternion(), shellAxis = new THREE.Vector3(1, 0, 0), shellAt = frame(), beltHand = frame(), portHand = frame(), from = frame(), actual = frame(), shellAsked = frame()
-  const inverse = new THREE.Quaternion(), v = new THREE.Vector3()
+  const inverse = new THREE.Quaternion(), v = new THREE.Vector3(), safeAt = new THREE.Vector3()
   const compose = (a: Frame, local: Frame, into: Frame): Frame => {
     into.position.copy(local.position).applyQuaternion(a.quaternion).add(a.position)
     into.quaternion.multiplyQuaternions(a.quaternion, local.quaternion)
@@ -147,9 +158,11 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   let back = -1
   let travel = 0
   let byHand = 0
+  let byHandSeen = 0
   let loading = 0
   let share = 0
   let index = 0
+  const beltArm = Float64Array.from(BELT_ARM[0])
   let lain = 0
   let pace = 1
   let flank = 0
@@ -176,6 +189,8 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
     const next = within.find((at) => shells[at]!.visible)
     if (next === undefined) for (const at of within) shells[at]!.visible = true
     index = next ?? within[0]!
+    const round = (belt.indexOf(index) + 1) / belt.length
+    for (let k = 0; k < beltArm.length; k++) beltArm[k] = BELT_ARM[0][k]! + (BELT_ARM[1][k]! - BELT_ARM[0][k]!) * round
   }
   const putBack = (): void => {
     if (holding) carrier!.shells[index]!.visible = true
@@ -252,10 +267,14 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       if (dry) chamber()
       else leaveOff()
     },
-    hand(back, seen) {
+    hand(back, seen, safe = 0, released = 0) {
       byHand = back
+      byHandSeen = seen
       pump.position.x = pumpRest - travel - byHand
       if (bolt) bolt.position.x = boltRest - travel - byHand
+      const { safetyButton, actionRelease } = model.parts
+      if (safetyButton) safetyButton.part.position.lerpVectors(v.fromArray(safetyButton.fire), safeAt.fromArray(safetyButton.safe), safe)
+      if (actionRelease) actionRelease.part.position.y = actionRelease.rest + actionRelease.up * released
       thrown.seat(seen)
     },
     eject() {
@@ -295,9 +314,12 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       }
       pump.position.x = pumpRest - travel - byHand
       if (bolt) bolt.position.x = boltRest - travel - byHand
+      // what the bolt draws out of the chamber: the spent case on the way back after a shot, the round going in as a dry chamber is fed
+      const ejects = cycle >= PUMP_CYCLE.eject
+      if (travel > 0 && (chambering ? cycle >= PUMP_CYCLE.forward : !ejects)) thrown.seat(travel, !chambering)
+      else thrown.seat(byHandSeen)
       // toward the work: up quickly, back as the hand goes back
-      const wants = active ? 1 : 0
-      loading = Math.min(1, Math.max(0, loading + ((wants - loading > 0 ? 1 : -1) * dt) / 0.25))
+      loading = Math.min(1, Math.max(0, loading + ((active ? 1 : -1) * dt) / 0.25))
       const landing = thrown.update(dt)
       if (landing > 0) sound?.('casing_lands', { lead: 0, speed: landing })
     },
@@ -314,6 +336,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       if (!active) {
         if (back < 0) return null
         between(from, forend, eased(0, BACK, back), target)
+        target.position.addScaledVector(v.set(0, -1, 0).applyQuaternion(gun.quaternion), UNDER * from.position.distanceTo(forend.position) * (1 - lain) * Math.sin(Math.PI * eased(0, BACK, back)))
         share = 1 - eased(0, BACK, back)
         last.position.copy(target.position)
         last.quaternion.copy(target.quaternion)
@@ -332,7 +355,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       if (home.socket === undefined) {
         const turned = BELT_TURN + (FLANK_TURN - BELT_TURN) * lain
         shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? turned - Math.PI : -turned))
-      }
+      } else shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? -CHEST_TURN : CHEST_TURN))
       compose(shellAt, hand, beltHand)
       const inPort = (push: number): Frame => {
         // the shell along the barrel, into the port under the receiver
@@ -356,7 +379,8 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         takeHeld()
         const go = eased(leaves, arrives, time)
         between(beltHand, inPort(eased(arrives, seconds, time)), go, target)
-        target.position.addScaledVector(v.set(0, 0, 1).applyQuaternion(belt.quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
+        // a shell on the chest is above the gun: out of the body, the forearm would go down through the barrel
+        if (home.socket === undefined) target.position.addScaledVector(v.set(0, 0, 1).applyQuaternion((chest ? sockets[chest]! : belt).quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
         share = 1
         along = go
       }
@@ -365,7 +389,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         if (flank > 0) {
           onWay.position.copy(target.position)
           onWay.quaternion.copy(target.quaternion)
-          between(onWay, route(along), flank, target)
+          between(onWay, route(along, carrier!.homes[index]!.socket === undefined ? beltArm : undefined), flank, target)
         }
       }
       last.position.copy(target.position)

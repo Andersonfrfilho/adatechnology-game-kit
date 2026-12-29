@@ -1,177 +1,18 @@
-import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
-import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { createBodyGuns } from '../src/fx/body-guns'
 import { sightLineOf } from '../src/models/sight-line'
 import { buildWeaponModelById } from '../src/models'
+import { deepestInGun, scene } from './support/long-gun-scene'
 
 // Owner, 2026-12-25: the 12 gauge in the new mannequin, the stock in the shoulder, the cheek on it, the hand on the forend, the pump, the rounds one at a time and the kick.
-const FRAME = 1 / 60
 const GUNS = Object.keys(LONG_GUNS)
-
-const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'third', sex: 'male' | 'female' = 'male', loose?: unknown) => {
-  const guns = createBodyGuns()
-  if (loose) guns.lend({ loose, audio: () => null, aim: () => 0, surface: () => undefined } as never)
-  const camera = new THREE.PerspectiveCamera()
-  let pitch = 0
-  const goes = { speed: 0, crouch: false }
-  const gunner = createMannequinGunner({
-    THREE,
-    guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, aim: () => 0 },
-    player: () => ({ pitch, yaw: 0, cameraMode, running: false, speed: 0, position: gunner.avatar.root.position.toArray() }) as never,
-    camera,
-    side,
-    settings: { sex, holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
-  })
-  gunner.hold(weapon)
-  const { root } = gunner.avatar
-  root.rotation.y = Math.PI
-  const step = (frames = 1): void => {
-    for (let i = 0; i < frames; i++) {
-      gunner.update(FRAME, false)
-      // the room gives the body the aim's yaw every frame: the gun's blade is taken from it
-      root.rotation.y = Math.PI
-      gunner.avatar.update(FRAME, { ...goes, running: false, down: false, pitch })
-      root.updateMatrixWorld(true)
-      gunner.avatar.eye(camera.position)
-      camera.updateMatrixWorld(true)
-    }
-  }
-  const joint = (id: string): THREE.Vector3 => root.getObjectByName(id)!.getWorldPosition(new THREE.Vector3())
-  const model = (): THREE.Object3D => gunner.gun!.tool.model
-  const part = (name: 'pump'): THREE.Object3D => (gunner.gun!.tool as unknown as { parts: Record<string, THREE.Object3D> }).parts[name]!
-  const support = side === 'R' ? 'L' : 'R'
-  step(90)
-  return { gunner, step, joint, model, part, support, aim: (to: number) => { pitch = to }, goes, side }
-}
-
-/** How far the deepest point of a drawn hand is inside a drawn part of the gun, metres: along six rays, the nearest way out. */
-const deepestInGun = (hand: THREE.Object3D, gun: THREE.Object3D): number => {
-  const solids: THREE.Mesh[] = []
-  gun.traverseVisible((node) => void ((node as THREE.Mesh).isMesh && solids.push(node as THREE.Mesh)))
-  const boxes = solids.map((mesh) => new THREE.Box3().setFromObject(mesh))
-  const sides = solids.map((mesh) => { const material = mesh.material as THREE.Material, side = material.side; return () => { material.side = side } })
-  for (const mesh of solids) (mesh.material as THREE.Material).side = THREE.DoubleSide
-  const ways = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map((way) => new THREE.Vector3(...(way as [number, number, number])))
-  const ray = new THREE.Raycaster()
-  const at = new THREE.Vector3()
-  let deepest = 0
-  hand.traverse((node) => {
-    const mesh = node as THREE.Mesh
-    if (!mesh.isMesh || !mesh.visible) return
-    const points = mesh.geometry.getAttribute('position')
-    for (let i = 0; i < points.count; i += 3) {
-      mesh.localToWorld(at.fromBufferAttribute(points, i))
-      solids.forEach((solid, n) => {
-        if (!boxes[n]!.containsPoint(at)) return
-        // inside a closed part a ray meets the surface an odd number of times
-        let odd = 0, nearest = Infinity
-        for (const way of ways) {
-          ray.set(at, way)
-          const hits = ray.intersectObject(solid, false).filter((hit, k, all) => k === 0 || hit.distance - all[k - 1]!.distance > 1e-6)
-          if (hits.length % 2 === 1) odd++
-          if (hits[0]) nearest = Math.min(nearest, hits[0].distance)
-        }
-        if (odd >= 4) deepest = Math.max(deepest, nearest)
-      })
-    }
-  })
-  for (const restore of sides) restore()
-  return deepest
-}
 
 const cases = GUNS.flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).map((sex) => ({ weapon, side, sex }))))
 
-/** How much the support elbow is bent at the least, degrees, 0 a straight arm: a choice of this kit (the sources say "bent, under the gun", with no number), just under what the shorter body reaches. */
-const ELBOW_BENT = 35
-/** How far the support elbow hangs under the line from its shoulder to its wrist, metres. */
-const ELBOW_UNDER = 0.05
-/** How far the working eye may be from the line of the sights with the cheek on the comb, metres: it looks over the bead by `LONG_GUN_STANCE.eyeAbove`, and the breath. */
-const EYE_ON_LINE = 0.012
-
-describe('a shotgun in the shoulder: the support arm bent under it and the eye at the sights', () => {
-  const parts = [{ id: 'weapon_light', mount: 'rail_bottom' }, { id: 'red_dot', mount: 'rail_top' }]
-  const bodies = (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).flatMap((sex) => (['third', 'first'] as const).flatMap((view) => [false, true].map((worn) => ({ side, sex, view, worn })))))
-  it.each(bodies)('$side $sex, $view person, light and dot $worn', ({ side, sex, view, worn }) => {
-    const { gunner, step, joint, part, support, aim } = scene('remington_870', side, view, sex)
-    if (worn) {
-      gunner.fitted(parts as never)
-      step(30)
-    }
-    const root = part('pump').parent!
-    const line = sightLineOf(THREE, { root, parts: (gunner.gun!.tool as unknown as { parts: object }).parts } as never)
-    for (const pitch of [0, 0.35, -0.35]) {
-      aim(pitch)
-      step(60)
-      const shoulder = joint(`shoulder${support}`), elbow = joint(`elbow${support}`), wrist = joint(`wrist${support}`)
-      const bent = 180 - (shoulder.clone().sub(elbow).angleTo(wrist.clone().sub(elbow)) * 180) / Math.PI
-      expect(bent, `the support elbow at ${pitch}`).toBeGreaterThan(ELBOW_BENT)
-      expect((shoulder.y + wrist.y) / 2 - elbow.y, `the elbow under the arm at ${pitch}`).toBeGreaterThan(ELBOW_UNDER)
-      // from its own eyes the head comes to the sights only as they are aimed (`long-gun-in-body.test.ts`)
-      if (view === 'first') continue
-      const from = root.localToWorld(new THREE.Vector3(0, line.front.y, line.front.z)), way = root.localToWorld(new THREE.Vector3(1, line.front.y, line.front.z)).sub(from).normalize()
-      const eye = joint(`eye${side}`).sub(from)
-      expect(eye.addScaledVector(way, -eye.dot(way)).length(), `the eye off the sights at ${pitch}`).toBeLessThan(EYE_ON_LINE)
-    }
-    gunner.dispose()
-  })
-})
-
-/**
- * The head over the comb, degrees: tipped on its side and turned off the barrel. The sources give no number ("held level, not tipped to the side, and forward": NRA Women, "Fixing Fundamentals: Head
- * Position for Any Firearm Platform"); these are this kit's.
- */
-const HEAD_TIPPED = 15
-const HEAD_OFF_BARREL = 30
-/** The rise of the shoulder the butt is in, degrees of the clavicle: a shoulder up at the ear is the gun held too low for the head. */
-const SHOULDER_UP = 15
-
-describe('a shotgun in the shoulder: the gun comes up to the head, the head does not lie down on it', () => {
-  const bodies = (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).map((sex) => ({ side, sex })))
-  it.each(bodies)('$side $sex: standing, walking, on the knee, on the heel and walking crouched', ({ side, sex }) => {
-    const { gunner, step, part, aim, goes } = scene('remington_870', side, 'third', sex)
-    const turned = (id: string): THREE.Quaternion => gunner.avatar.root.getObjectByName(id)!.getWorldQuaternion(new THREE.Quaternion())
-    const degrees = (sine: number): number => (Math.asin(sine) * 180) / Math.PI
-    const look = (what: string): void => {
-      const head = turned('head')
-      const tipped = degrees(new THREE.Vector3(1, 0, 0).applyQuaternion(head).y)
-      const way = new THREE.Vector3(1, 0, 0).applyQuaternion(part('pump').parent!.getWorldQuaternion(new THREE.Quaternion()))
-      expect(Math.abs(tipped), `the head tipped on its side, ${what}`).toBeLessThan(HEAD_TIPPED)
-      expect((new THREE.Vector3(0, 0, 1).applyQuaternion(head).angleTo(way) * 180) / Math.PI, `the face off the barrel, ${what}`).toBeLessThan(HEAD_OFF_BARREL)
-      const clavicle = new THREE.Vector3(side === 'R' ? -1 : 1, 0, 0).applyQuaternion(turned('thoracic').invert().multiply(turned(`clavicle${side}`)))
-      expect(degrees(clavicle.y), `the shoulder up, ${what}`).toBeLessThan(SHOULDER_UP)
-    }
-    const lookOn = (what: string): void => {
-      for (let i = 0; i < 5; i++) {
-        step(9)
-        look(what)
-      }
-    }
-    for (const pitch of [0, 0.35, -0.35]) {
-      aim(pitch)
-      step(60)
-      look(`standing, aimed ${pitch}`)
-    }
-    aim(0)
-    goes.speed = 1.4
-    step(40)
-    lookOn('walking')
-    Object.assign(goes, { speed: 0, crouch: true })
-    step(110)
-    look('on the knee')
-    gunner.low = true
-    step(90)
-    look('on the heel')
-    gunner.low = false
-    goes.speed = 0.8
-    step(100)
-    lookOn('walking crouched')
-    gunner.dispose()
-  })
-})
+/** How many times the edges of the strap may meet the skin of the hand in the 23 frames the gun is turned over in: a graze in one of them. */
+const THROUGH_HAND = 6
 
 describe('a long gun in the hands', () => {
   it.each(cases)('$weapon $side $sex: the eye is on the line of the sights, the butt in the shoulder and both hands on the gun, level, up and down', ({ weapon, side, sex }) => {
@@ -465,6 +306,30 @@ describe('what else is done with a long gun', () => {
     expect(gunner.gun!.tool.action).toBe('reload')
     for (const key of ['hammer', 'one_hand']) expect(gunner.gun!.tool.offers?.(key), key).toBe(false)
     for (const key of ['inspect', 'check', 'rack', 'whip']) expect(gunner.gun!.tool.offers?.(key), key).toBe(true)
+    gunner.dispose()
+  })
+
+  // the strap hangs across the hand on the fore-end as the gun turns over in it: it went through the palm, 5 to 10 of its edges in every frame
+  it.each(cases)('$weapon $side $sex: the loose strap goes round the support hand as the gun is turned over, not through it', ({ weapon, side, sex }) => {
+    const { gunner, step, model, support } = scene(weapon, side, 'third', sex)
+    expect(gunner.act('inspect')).toBe(true)
+    step(95)
+    const skin: THREE.Mesh[] = []
+    gunner.avatar.root.getObjectByName(`wrist${support}`)!.traverse((node) => void ((node as THREE.Mesh).isMesh && node.visible && skin.push(node as THREE.Mesh)))
+    const strap = model().getObjectByName('long-gun-strap') as THREE.Mesh, edges = strap.geometry.getAttribute('position')
+    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3()
+    let through = 0
+    for (let frame = 0; frame < 23; frame++) {
+      step()
+      for (let i = 0; i + 2 < edges.count; i++) {
+        strap.localToWorld(from.fromBufferAttribute(edges, i))
+        strap.localToWorld(way.fromBufferAttribute(edges, i + 2)).sub(from)
+        ray.far = way.length()
+        ray.set(from, way.normalize())
+        through += ray.intersectObjects(skin, false).length
+      }
+    }
+    expect(through).toBeLessThan(THROUGH_HAND)
     gunner.dispose()
   })
 })

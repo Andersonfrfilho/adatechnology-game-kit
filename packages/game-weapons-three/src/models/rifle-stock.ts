@@ -3,6 +3,22 @@ import type { RifleContext } from './rifle-context'
 import { buildG36Stock } from './rifle-g36'
 import { buildKalashnikovStock, buildSporterStock } from './rifle-sporter'
 import { buildSvdStock } from './rifle-svd'
+import { pumpStockOf } from './pump-stock'
+
+/** How far ahead of the butt the rear swivel of a shouldered stock is, and its ring's centre under the wood (the ring is 7.5 mm to its rim: sunk 1.5 mm), metres. */
+const REAR_SWIVEL = { x: 0.08, under: 0.006 } as const
+
+/** Where the rear swivel of a `fixed` or `wood` stock is screwed: under the lowest stick of the stock there (the wood one has a lower stick; a plain one the comb's own). */
+export function rearSwivel(context: RifleContext): [number, number, number] {
+  const { options: o, stockLength: S } = context
+  const own = pumpStockOf(o)
+  if (own) return own.swivel(context)
+  const wood = o.stock === 'wood'
+  const stick = wood ? { length: S * 0.6, height: 0.03, x: S * 0.55, y: -0.045, turn: 0.2 } : { length: S, height: 0.05, x: S / 2, y: -0.008, turn: 0.05 }
+  const { turn } = stick
+  const x = Math.max(REAR_SWIVEL.x, stick.x - (stick.length / 2) * Math.cos(turn) + 0.01)
+  return [x, stick.y + Math.tan(turn) * (x - stick.x) - stick.height / 2 / Math.cos(turn) - REAR_SWIVEL.under, 0]
+}
 
 /** The stock by kind, in the order the page draws them. `magazineX` places the magazine well plate of the one-piece stock. */
 export function buildStock(context: RifleContext, magazineX: number): void {
@@ -10,6 +26,11 @@ export function buildStock(context: RifleContext, magazineX: number): void {
   const { M, box, cylinderX } = kit
   if (o.stock === 'sporter') {
     buildSporterStock(context, magazineX)
+    return
+  }
+  const own = pumpStockOf(o)
+  if (own) {
+    own.draw(context, group)
     return
   }
   if (context.isTraditional) {
@@ -25,14 +46,12 @@ export function buildStock(context: RifleContext, magazineX: number): void {
     swivel(kit, group, x1 + (L - x1) * 0.45, -hR / 2 - 0.03)
     if (o.bands) for (const fraction of [0.35, 0.75]) cylinderX(group, 0.024, 0.008, M.metal, x1 + (L - x1) * fraction * (o.fore || 0.62), -0.004, 0, 16)
   } else if (o.stock === 'fixed' || o.stock === 'wood') {
-    // a dropped butt: the comb slopes down from the receiver to it
-    const drop = o.stockDrop ?? 0
-    const slope = Math.atan2(drop, S)
-    box(group, Math.hypot(S, drop), 0.05, 0.03, furn, S / 2, -0.008 - drop / 2, 0, 0.05 + slope)
-    box(group, 0.03, 0.13, 0.036, furn, 0.022, -0.035 - drop, 0)
-    buttpad(kit, group, 0.004, -0.035 - drop, 0.13, 0.036)
-    if (o.stock === 'wood') box(group, S * 0.6, 0.03, 0.028, furn, S * 0.55, -0.045 - drop * 0.45, 0, 0.2 + slope)
-    swivel(kit, group, 0.08, -0.09 - drop)
+    box(group, S, 0.05, 0.03, furn, S / 2, -0.008, 0, 0.05)
+    box(group, 0.03, 0.13, 0.036, furn, 0.022, -0.035, 0)
+    buttpad(kit, group, 0.004, -0.035, 0.13, 0.036)
+    if (o.stock === 'wood') box(group, S * 0.6, 0.03, 0.028, furn, S * 0.55, -0.045, 0, 0.2)
+    const [swivelX, swivelY] = rearSwivel(context)
+    swivel(kit, group, swivelX, swivelY)
   } else if (o.stock === 'skeleton') {
     box(group, S, 0.014, 0.026, furn, S / 2, 0.012, 0, 0.03)
     box(group, S, 0.014, 0.026, furn, S / 2, -0.05, 0, -0.08)

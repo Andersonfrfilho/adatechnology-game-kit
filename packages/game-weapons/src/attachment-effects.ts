@@ -103,6 +103,7 @@ const scaleTimings = (timings: NonNullable<FirearmAction['timings']>, reload: nu
 
 interface ActionEffects {
   readonly spread: number
+  readonly pelletSpread: number | undefined
   readonly recoil: [number, number]
   readonly range: number
   readonly noise: number | undefined
@@ -114,6 +115,7 @@ interface ActionEffects {
 
 const isUnchanged = (action: FirearmAction, effects: ActionEffects, context: LoadoutContext): boolean =>
   effects.spread === action.spreadDeg &&
+  effects.pelletSpread === action.pelletSpreadDeg &&
   effects.recoil[0] === action.recoil[0] &&
   effects.recoil[1] === action.recoil[1] &&
   effects.range === action.range &&
@@ -126,6 +128,7 @@ const isUnchanged = (action: FirearmAction, effects: ActionEffects, context: Loa
 const applyEffects = (action: FirearmAction, effects: ActionEffects): FirearmAction => ({
   ...action,
   spreadDeg: effects.spread,
+  ...(effects.pelletSpread === undefined ? {} : { pelletSpreadDeg: effects.pelletSpread }),
   recoil: effects.recoil,
   range: effects.range,
   ...(effects.noise === undefined ? {} : { noise: effects.noise }),
@@ -167,6 +170,8 @@ export const resolveLoadout = (def: WeaponDef, fitted: readonly FittedAttachment
     const baseNoise = firearm.noise ?? context.caliber?.noise
     const effects: ActionEffects = {
       spread: read('spread', firearm.spreadDeg) * hipFactor * dual.spread,
+      // the pattern is the barrel's and the load's, not the hold's: no hip nor one-hand factor
+      pelletSpread: firearm.pelletSpreadDeg === undefined ? undefined : read('spread', firearm.pelletSpreadDeg),
       recoil: [read('recoilVertical', firearm.recoil[0]) * dual.recoil, read('recoilHorizontal', firearm.recoil[1]) * dual.recoil],
       range: read('range', firearm.range),
       noise: baseNoise === undefined ? undefined : read('noise', baseNoise),

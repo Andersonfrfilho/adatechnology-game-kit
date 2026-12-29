@@ -15,22 +15,27 @@ const HALVINGS = 5
 /** The upper arm counts from this share of the way down: over it the arm hangs from the very shoulder what is worn lies on. */
 const FROM = 0.35
 
-/** What is worn on a joint, for the arms to hang outside it. */
+/** The share of the way from kept clear of what gives to lying on it an arm goes in a second once it only hangs, and back when it has something to do. */
+const LIES_IN = 3, LIES_OUT = 12
+
+/** What is worn on a joint, for the arms to hang outside it. A piece an arm presses in says by how much, metres, in `root.userData.gives` (shells in loops on webbing); a stiff one says nothing. */
 export type WornOn = { readonly joint: string; readonly root: THREE_NS.Object3D }
 
 /**
  * How far out an arm that hangs free is held by what is worn under it (a plate carrier, a belt of shells, a holster), as the arms of whoever wears it stand: read from the drawn pieces
  * and the arm as it is posed, so one that is clear of them is left alone.
  */
-export const createArmsOffWorn = (THREE: typeof THREE_NS, skeleton: pure.Skeleton): { wear(pieces: readonly WornOn[]): void; outward(side: 'R' | 'L', posed: pure.PosedSkeleton): number } => {
+export const createArmsOffWorn = (THREE: typeof THREE_NS, skeleton: pure.Skeleton): { wear(pieces: readonly WornOn[]): void; outward(side: 'R' | 'L', posed: pure.PosedSkeleton, /** The arm only hangs: it presses into what gives. One on its way keeps clear of it. */ isHanging: boolean): number } => {
   const { upperArm, forearm } = skeleton.measures.sections
   const half = ({ breadth, depth }: { readonly breadth: number; readonly depth: number }): number => (breadth + depth) / 4
   const radii = { upper: [half(upperArm.proximal) + ROOM, half(upperArm.distal) + ROOM], fore: [half(forearm.proximal) + ROOM, half(forearm.distal) + ROOM] } as const
   const thorax = skeleton.index.get('thoracic')!
   const joints = { R: ['shoulderR', 'elbowR', 'wristR'].map((id) => skeleton.index.get(id)!), L: ['shoulderL', 'elbowL', 'wristL'].map((id) => skeleton.index.get(id)!) }
-  let worn: { readonly joint: number; readonly points: readonly THREE_NS.Vector3[] }[] = []
+  let worn: { readonly joint: number; readonly points: readonly { readonly point: THREE_NS.Vector3; readonly gives: number }[] }[] = []
   let now: THREE_NS.Vector3[] = []
   let count = 0
+  /** How far each point of `now` gives way, metres. */
+  let given = new Float64Array(0)
   const turn = new THREE.Quaternion(), at = new THREE.Vector3(), axis = new THREE.Vector3(), toSide = new THREE.Vector3()
   const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), e = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3(), off = new THREE.Vector3()
   const into = (a: THREE_NS.Vector3, b: THREE_NS.Vector3, from: number, [near, far]: readonly [number, number]): number => {
@@ -43,7 +48,7 @@ export const createArmsOffWorn = (THREE: typeof THREE_NS, skeleton: pure.Skeleto
       if (share < from || share > 1) continue
       const radius = near + (far - near) * share
       const gap = off.addScaledVector(way, -share).lengthSq()
-      if (gap < radius * radius) deepest = Math.max(deepest, radius - Math.sqrt(gap))
+      if (gap < radius * radius) deepest = Math.max(deepest, radius - Math.sqrt(gap) - given[i]!)
     }
     return deepest
   }
@@ -62,20 +67,23 @@ export const createArmsOffWorn = (THREE: typeof THREE_NS, skeleton: pure.Skeleto
         if (!on) throw new Error(`createArmsOffWorn: "${root.name}" is not worn on "${joint}"`)
         on.updateWorldMatrix(true, true)
         const inverse = on.matrixWorld.clone().invert(), matrix = new THREE.Matrix4()
-        const points = new Map<string, THREE_NS.Vector3>()
+        const points = new Map<string, (typeof worn)[number]['points'][number]>()
         root.traverse((object) => {
           const position = (object as THREE_NS.Mesh).geometry?.getAttribute('position')
+          // what lies on the skin is the flank itself to an arm that hangs: it gives the whole way
+          const gives = object.userData.isOnSkin ? Infinity : ((root.userData.gives as number | undefined) ?? 0)
           matrix.multiplyMatrices(inverse, object.matrixWorld)
           for (let i = 0; position && i < position.count; i++) {
             const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix)
-            points.set(`${Math.round(point.x / CELL)},${Math.round(point.y / CELL)},${Math.round(point.z / CELL)}`, point)
+            points.set(`${Math.round(point.x / CELL)},${Math.round(point.y / CELL)},${Math.round(point.z / CELL)}`, { point, gives })
           }
         })
         return { joint: skeleton.index.get(joint)!, points: [...points.values()] }
       })
       now = Array.from({ length: worn.reduce((sum, { points }) => sum + points.length, 0) }, () => new THREE.Vector3())
+      given = new Float64Array(now.length)
     },
-    outward(side, posed) {
+    outward(side, posed, isHanging) {
       if (!now.length) return 0
       const [s, el, wr] = joints[side] as [number, number, number]
       shoulder.fromArray(posed.position, s * 3)
@@ -90,11 +98,11 @@ export const createArmsOffWorn = (THREE: typeof THREE_NS, skeleton: pure.Skeleto
       for (const { joint, points } of worn) {
         turn.fromArray(posed.orientation, joint * 4)
         at.fromArray(posed.position, joint * 3)
-        for (const point of points) {
+        for (const { point, gives } of points) {
           const placed = now[count]!.copy(point).applyQuaternion(turn).add(at)
           // the half of the body the arm hangs at, within its reach
           off.subVectors(placed, at)
-          if (off.dot(toSide) > 0 && placed.distanceToSquared(shoulder) < reach * reach) count++
+          if (off.dot(toSide) > 0 && placed.distanceToSquared(shoulder) < reach * reach) given[count++] = isHanging ? gives : 0
         }
       }
       let clear = 0, best = 0, least = deepAt(0)
@@ -116,5 +124,18 @@ export const createArmsOffWorn = (THREE: typeof THREE_NS, skeleton: pure.Skeleto
       }
       return high
     },
+  }
+}
+
+type Outward = ReturnType<typeof createArmsOffWorn>['outward']
+/** `outward` for the arms of one tool, going from the one answer to the other little by little: both arms gave way at once the frame an action began or ended, up to 12 cm at the hand. */
+export const easedOutward = (outward: Outward, elapsed: () => number | undefined): Outward => {
+  const lies = { R: NaN, L: NaN }
+  return (side, posed, isHanging) => {
+    const to = isHanging ? 1 : 0, dt = elapsed() ?? 1 / 60
+    const share = Number.isNaN(lies[side]) ? to : lies[side] + Math.max(-dt * LIES_OUT, Math.min(dt * LIES_IN, to - lies[side]))
+    lies[side] = share
+    const clear = share < 1 ? outward(side, posed, false) : 0, lying = share > 0 ? outward(side, posed, true) : 0
+    return clear + (lying - clear) * share * share * (3 - 2 * share)
   }
 }

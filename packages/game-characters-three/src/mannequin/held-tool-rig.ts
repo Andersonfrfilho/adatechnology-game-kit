@@ -3,6 +3,8 @@ import type { HandTargets, HoldFrame } from '@adatechnology/game-contracts'
 
 
 import type { THREE_NS } from '../three'
+import { VEST_AT_FLANK } from './carry-wear'
+import { handAtRest } from './hand-at-rest'
 import type { HeldSolid, HeldTool } from './held-tool'
 import type { Mannequin } from './mannequin'
 import { createRegrips, type RegripPlace } from './regrip'
@@ -37,6 +39,8 @@ export type HeldRig = {
   slack(pose: Float64Array): void
   /** How the arm of the working hand holds the tool now, for the rig that takes the same tool up after this one (`worn.hold`); null before the first `apply`. */
   readonly hold: pure.ArmHold | null
+  /** The same of the support hand's arm (`worn.supportHold`). */
+  readonly supportHold: pure.ArmHold | null
   dispose(): void
 }
 
@@ -65,6 +69,8 @@ const OPENS_TURN = 1
  */
 const ROUND_TURNS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6] as const
 const ROUND_TAKES = 0.15
+/** The same while the tool leaves the place it is held at (`HeldTool.offGrip` growing): the turn asked for grows every frame, and taken up as slowly as at rest the hand is left askew, up to 17 mm in what it holds. */
+const ROUND_TAKES_OFF = 0.8
 const ROUND_GIVES = 0.003
 
 /** Times a hand is seated on a tool and closed again there. */
@@ -79,8 +85,6 @@ const SIDES = ['R', 'L'] as const
 
 /** The arm's own half thickness and a vest's, metres: what is added round the chest for the arms to go clear of it. */
 const ARM_AND_VEST = 0.05
-/** How far a vest stands out at the sides of the chest, with what is slung over it, metres. */
-const VEST_AT_SIDE = 0.04
 /** An arm this far off the grip leaves the tool where it is, metres: under it nothing shows. */
 const CARRIED_FROM = 0.001
 /** An arm's half thickness round its bone, metres: what a piece of gear is made larger by for the arm to go clear of it. */
@@ -89,7 +93,7 @@ const ARM_ROUND = 0.04
 const trunkOf = (skeleton: pure.Skeleton, isPlated: boolean): pure.ArmObstacle => {
   const at = skeleton.index.get('thoracic')!
   const { chest } = skeleton.measures.sections.torso
-  return { joint: 'thoracic', x: chest.breadth / 2 + ARM_AND_VEST * 0.6 + (isPlated ? VEST_AT_SIDE : 0), z: (chest.front + chest.back) / 2 + ARM_AND_VEST, ahead: (chest.front - chest.back) / 2, isWorn: isPlated, low: -(skeleton.measures.shoulderJointHeight * 0.3), high: skeleton.measures.shoulderJointHeight - skeleton.reference[at * 3 + 1]! - 0.07 }
+  return { joint: 'thoracic', x: chest.breadth / 2 + ARM_AND_VEST * 0.6 + (isPlated ? VEST_AT_FLANK : 0), z: (chest.front + chest.back) / 2 + ARM_AND_VEST, ahead: (chest.front - chest.back) / 2, isWorn: isPlated, low: -(skeleton.measures.shoulderJointHeight * 0.3), high: skeleton.measures.shoulderJointHeight - skeleton.reference[at * 3 + 1]! - 0.07 }
 }
 /** A trunk turned less than this is left alone, degrees; the share of the turn back the loin gives (its range is a third of the chest's), and the neck's of the one that keeps the face where it was. */
 const SQUARE_ENOUGH = 0.2, LOIN_TURNS = 0.2, NECK_TURNS = 0.6
@@ -107,8 +111,7 @@ const REACHES = 20
  * of the face turned off the barrel (`gaze`) or nodded off it (`nod`), of the head tipped on its side (`upright`: it is held level, the gun comes up to it), and a joint at the end of its range (`eased`: the
  * neck and the head share the way, neither is folded for the other).
  */
-const CHEEK = { rounds: 10, probe: 1, damping: 2e-6, eases: 0.3, stiffens: 8, gaze: 0.053, nod: 0.043, upright: 0.08, eased: 0.0031, along: 0.1 } as { along: number; rounds: number; probe: number; damping: number; eases: number; stiffens: number; gaze: number; nod: number; upright: number; eased: number }
-;(globalThis as unknown as { __CK: unknown }).__CK = CHEEK
+const CHEEK = { rounds: 10, probe: 1, damping: 2e-6, eases: 0.3, stiffens: 8, gaze: 0.0328, nod: 0.0172, upright: 0.0385, eased: 0.0029, along: 0.1 } as const
 /** What is asked of the head: where the eye is (3), the way it faces (3), that it does not lie on its side (1); each joint of the neck adds one, that it stays off its end. */
 const HEAD_ASKS = 7
 const EYE = { up: 25, down: 25, turn: 38 } as const
@@ -117,11 +120,15 @@ const ARM = /^(shoulder|elbow|forearm|wrist|thumb|index|middle|ring|little)/
 /** An arm let go `folded`: how much sooner than the hand its upper arm goes, and how much later its elbow opens (powers of the share let go). */
 const UPPER_FIRST = 3
 const ELBOW_LAST = 4
+/** How late in letting go a hand takes the bend of rest (a power of the share let go): an arm on its way stays as it goes. */
+const RESTS_LAST = 8
+/** The share of the bend of rest a free hand takes in a second, and gives back when there is something to do: sooner, the arm is on its way at once. */
+const RESTS_IN = 3, RESTS_OUT = 12
 /** The share let go of from which an arm is held out by the whole of what it hangs over. */
 const HANGS_FROM = 0.25
 const HAND = /^(thumb|index|middle|ring|little)/
 
-export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out to clear what is carried at its side, degrees. */ readonly aside?: { readonly R?: number; readonly L?: number }; /** A plate carrier is worn. */ readonly isPlated?: boolean; /** How far more an arm that hangs free is held out by what is worn under it as it is posed (`createArmsOffWorn`), radians. */ readonly outward?: (side: 'R' | 'L', posed: pure.PosedSkeleton) => number; /** How the working arm held the same tool in the rig before this one (`HeldRig.hold`): it goes on from there. */ readonly hold?: pure.ArmHold | null }): HeldRig => {
+export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, tool: HeldTool, worn?: { /** The body's sockets by name (`createCarrySockets`), each a child of a joint. */ readonly sockets: Readonly<Record<string, THREE_NS.Object3D>>; /** What the arms go round, as it lies in the frame of the joint that carries it (`gearBlock`). */ readonly gear?: readonly pure.ArmBlock[]; /** How far each arm hangs out for what `outward` does not read (the strap of a slung gun between the arm and the flank), degrees. */ readonly aside?: { readonly R?: number; readonly L?: number }; /** Whether the hands have nothing to do and the body is on its feet: a free one then takes the bend of rest (`handAtRest`). */ readonly isResting?: () => boolean; /** A plate carrier is worn. */ readonly isPlated?: boolean; /** How far it and what is on it stand off the chest, metres (`offChest`). */ readonly bulk?: number; /** How far more an arm that hangs free is held out by what is worn under it as it is posed (`createArmsOffWorn`), radians. */ readonly outward?: (side: 'R' | 'L', posed: pure.PosedSkeleton, isHanging: boolean) => number; /** How the working arm held the same tool in the rig before this one (`HeldRig.hold`): it goes on from there. */ readonly hold?: pure.ArmHold | null; /** And the support hand's, on a gun it goes from one grip to another of. */ readonly supportHold?: pure.ArmHold | null }): HeldRig => {
   const workingSide = tool.side
   const supportSide = workingSide === 'R' ? 'L' : 'R'
   // a tool carried on the body is reached for round the trunk; one simply held keeps the arms before it
@@ -129,6 +136,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const pace = worn ? 'steady' : 'free'
   const ik = { R: pure.createArmIk(skeleton, 'R', trunk, pace), L: pure.createArmIk(skeleton, 'L', trunk, pace) }
   if (worn?.hold) ik[workingSide].goOn(worn.hold)
+  if (worn?.supportHold) ik[supportSide].goOn(worn.supportHold)
   const palm = { R: pure.palmOfWrist(skeleton, 'R'), L: pure.palmOfWrist(skeleton, 'L') }
   const shoulder = { R: skeleton.index.get('shoulderR')!, L: skeleton.index.get('shoulderL')! }
   const girdle = { R: skeleton.parent[shoulder.R]!, L: skeleton.parent[shoulder.L]! }
@@ -217,6 +225,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const asideAt = { R: armSlots.R.indexOf(pure.poseSlot(skeleton, 'shoulderR', 'abduction')), L: armSlots.L.indexOf(pure.poseSlot(skeleton, 'shoulderL', 'abduction')) }
   const bendAt = { R: armSlots.R.indexOf(pure.poseSlot(skeleton, 'elbowR', 'flexion')), L: armSlots.L.indexOf(pure.poseSlot(skeleton, 'elbowL', 'flexion')) }
   const handSlots = slotsUnder(supportSide, HAND)
+  const isFinger = { R: Array.from(armSlots.R, (slot) => slotsUnder('R', HAND).includes(slot)), L: Array.from(armSlots.L, (slot) => slotsUnder('L', HAND).includes(slot)) }
+  const atRest = { R: handAtRest(skeleton, 'R', armSlots.R, pure.poseSlot), L: handAtRest(skeleton, 'L', armSlots.L, pure.poseSlot) }
   const regrips = createRegrips({ skeleton, tool, asked, slots: slotsUnder(workingSide, HAND), closed: (anchor, targets) => closedOn(workingSide, anchor, tool.hafts.working, targets, [], tool.solids, 0), alone: (anchor, target) => {
     const blocks = (tool.solids ?? []).map((solid) => blockIn(anchor, solid))
     const digit = pure.digitTo(skeleton, workingSide, target, blocks)
@@ -262,6 +272,11 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     : null
   /** Where between `ROUND_TURNS` the support hand is now, 0..last. */
   let roundAt = 0
+  /** Where it was before the hand went off its grip (`HeldTool.offGrip`), and how far off that was in the last frame. */
+  let roundOn = 0, wasOff = 0
+  /** The support arm as it held the grip then, degrees, and how much of the way back to it is taken in this frame, 0..1: left to itself it comes back in the posture the last thing it did left it in. */
+  const homeArm = { angles: new Float64Array(7), share: 0 }
+  let hasHome = false
   const socketsAt = Object.entries(tool.sockets ?? {}).map(([name, into]) => {
     const socket = worn?.sockets[name]
     const joint = socket?.parent ? skeleton.index.get(socket.parent.name) : undefined
@@ -273,8 +288,11 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   /** The body as `apply` was given it: what an arm asked about (`HoldFrame.handAt`) hangs from. */
   let bodyNow: Float64Array | null = null
   const askedPose = pure.createPose(skeleton), askedPosed = pure.createPosedSkeleton(skeleton)
+  /** The arm's angles in a pose, in the order of `ArmIk.led`. */
+  const ledSlotsOf = (side: 'R' | 'L'): number[] => [['shoulder', 'flexion'], ['shoulder', 'abduction'], ['shoulder', 'internalRotation'], ['elbow', 'flexion'], ['forearm', 'pronation'], ['wrist', 'flexion'], ['wrist', 'radialDeviation']].map(([joint, axis]) => pure.poseSlot(skeleton, `${joint}${side}`, axis!))
+  const homeSlots = ledSlotsOf(supportSide)
   const handAtOf = (side: 'R' | 'L'): NonNullable<HoldFrame['handAt']> => {
-    const slots = [['shoulder', 'flexion'], ['shoulder', 'abduction'], ['shoulder', 'internalRotation'], ['elbow', 'flexion'], ['forearm', 'pronation'], ['wrist', 'flexion'], ['wrist', 'radialDeviation']].map(([joint, axis]) => pure.poseSlot(skeleton, `${joint}${side}`, axis!))
+    const slots = ledSlotsOf(side)
     const wrist = skeleton.index.get(`wrist${side}`)!
     const [fx, fy, fz, fw] = pure.handFrameQuaternion(side)
     return (angles, position, quaternion) => {
@@ -295,8 +313,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const armLength = (side: 'R' | 'L'): number => skeleton.measures.upperArm + skeleton.measures.forearm + palm[side]
   const bonesOf = (side: 'R' | 'L'): HoldFrame['bones'] => ({ upper: skeleton.measures.upperArm, fore: skeleton.measures.forearm, palm: palm[side] })
   const frames: { R: HoldFrame & { position: [number, number, number] }; L: HoldFrame & { position: [number, number, number] } } = {
-    R: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('R'), bones: bonesOf('R'), handAt: handAtOf('R'), joint: [0, 0, 0], eye: [0, 0, 0] },
-    L: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('L'), bones: bonesOf('L'), handAt: handAtOf('L'), joint: [0, 0, 0], eye: [0, 0, 0] },
+    R: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('R'), bones: bonesOf('R'), bulk: worn?.bulk ?? 0, handAt: handAtOf('R'), joint: [0, 0, 0], eye: [0, 0, 0] },
+    L: { position: [0, 0, 0], quaternion: [FACING[0], FACING[1], FACING[2], FACING[3]], reach: armLength('L'), bones: bonesOf('L'), bulk: worn?.bulk ?? 0, handAt: handAtOf('L'), joint: [0, 0, 0], eye: [0, 0, 0] },
   }
   const eyes = { R: skeleton.index.get('eyeR')! * 3, L: skeleton.index.get('eyeL')! * 3 }
   const reach = { R: { positionError: 0, angleError: 0, iterations: 0, carried: 0 }, L: { positionError: 0, angleError: 0, iterations: 0, carried: 0 } }
@@ -310,6 +328,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   const inModel = new Float64Array(3)
   const inModelTurn = new Float64Array(4)
   let closed = 0
+  /** How much of the bend of rest a free hand has now, 0..1. */
+  let rested = 0, hasPosed = false
   const carried = new Float64Array(3)
   const supportAt: [number, number, number] = [0, 0, 0]
   const supportTurn: [number, number, number, number] = [0, 0, 0, 1]
@@ -319,7 +339,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     ik[side].elbowHeight = (tool.lying ?? 0) > ON_ELBOWS ? ELBOW_ROUND : null
     ik[side].elbowAt = forearm
     const led = (side === workingSide ? tool.led : tool.ledSupport) ?? null
-    ik[side].led = led
+    ik[side].led = led ?? (side === supportSide && homeArm.share > 0 ? homeArm : null)
     // on its way round the body the elbow is off the floor
     if (led) ik[side].elbowHeight = null
     // a hand may roll about a round haft; one closed over a tool's solids fits them one way only
@@ -523,8 +543,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
    * The head laid to the comb: the working eye at `point` and the face the way of the barrel (`way`), or as near as the joints go. A damped least-squares step repeated a few times from the
    * pose the body came with, so it is the same every frame for the same pose.
    */
-  const lay = (pose: Float64Array, posed: pure.PosedSkeleton, { point, way, share }: NonNullable<HeldTool['cheek']>): void => {
-    const eye = eyes[workingSide]
+  const lay = (pose: Float64Array, posed: pure.PosedSkeleton, { point, way, slides, share }: NonNullable<HeldTool['cheek']>): void => {
+    const eye = eyes[workingSide], slack = slides * (1 - CHEEK.along)
     const n = cheekSlots.length
     for (let j = 0; j < n; j++) cheekBase[j] = pose[cheekSlots[j]!]!
     const put = (scale: number, probed = -1): void => {
@@ -535,7 +555,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     const see = (out: Float64Array): void => {
       let ahead = 0
       for (let i = 0; i < 3; i++) ahead += (posed.position[eye + i]! - point[i]!) * way[i]!
-      for (let i = 0; i < 3; i++) out[i] = posed.position[eye + i]! - ahead * (1 - CHEEK.along) * way[i]!
+      for (let i = 0; i < 3; i++) out[i] = posed.position[eye + i]! - ahead * slack * way[i]!
       const o = posed.orientation
       const x = o[headAt]!, y = o[headAt + 1]!, z = o[headAt + 2]!, w = o[headAt + 3]!
       out[3] = 2 * (x * z + w * y) * CHEEK.gaze
@@ -651,8 +671,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       }
       for (const side of SIDES) {
         for (let i = 0; i < own[side].length; i++) own[side][i] = pose[armSlots[side][i]!]!
-        // the arm hangs outside what is carried at its side
-        own[side][asideAt[side]]! += worn?.aside?.[side] ?? 0
+        own[side][asideAt[side]]! += (worn?.aside?.[side] ?? 0) * (tool.strapAside ?? 1)
       }
       bodyNow = pose
       const targets = tool.place(frames[workingSide], tool.hands === 2 ? frames[supportSide] : null, motion, share)
@@ -685,8 +704,13 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         pure.wristOfHand(palm[supportSide], supportSide, supportTarget.position, supportTarget.quaternion, wristPosition, wristQuaternion)
         let turned = 0
         let share = 0
+        const { offGrip = 0 } = tool, isLeaving = offGrip > wasOff
         if (rounds) {
           const { fingers } = tool
+          homeArm.share = hasHome && offGrip < wasOff ? 1 - offGrip / wasOff : 0
+          if (offGrip < wasOff) roundAt = roundOn + ((roundAt - roundOn) * offGrip) / wasOff
+          else if (offGrip === 0) roundOn = roundAt
+          wasOff = offGrip
           share = !fingers ? 1 : fingers.from === 'grip' ? 1 - fingers.share : fingers.to === 'grip' ? fingers.share : 0
           const k = Math.min(rounds.length - 2, Math.floor(roundAt)), part = roundAt - k
           turned = share * (ROUND_TURNS[k]! + (ROUND_TURNS[k + 1]! - ROUND_TURNS[k]!) * part)
@@ -702,13 +726,18 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
           pure.wristOfHand(palm[supportSide], supportSide, supportAt, supportTurn, wristPosition, wristQuaternion)
         }
         reachOf(supportSide, pose)
+        homeArm.share = 0
         if (rounds && share > 0.99) {
+          if (wasOff === 0) {
+            for (let k = 0; k < homeSlots.length; k++) homeArm.angles[k] = pose[homeSlots[k]!]!
+            hasHome = true
+          }
           // what is left of the turn, which `ik` could not give, is taken up round the grip until the hand is past it about its own lateral axis: an arm short of any of the turn has more to spare from there
           const last = ROUND_TURNS.length - 1
           const lateralTurn = lateralLeft(posed, pose)
           // a hand that does not get to its grip is not helped by turning round it, and what it turned would stay
           const left = reach[supportSide].positionError > HOLDS ? -ROUND_TURNS[1] : lateralTurn < 0 ? lateralTurn : Math.max(lateralTurn, reach[supportSide].angleError)
-          roundAt = Math.min(last, Math.max(0, roundAt + (ROUND_TAKES * left / ROUND_TURNS[last]!) * last - ROUND_GIVES * last))
+          roundAt = Math.min(last, Math.max(0, roundAt + ((isLeaving ? ROUND_TAKES_OFF : ROUND_TAKES) * left / ROUND_TURNS[last]!) * last - ROUND_GIVES * last))
         }
       } else if (support && supportTarget) {
         pure.poseSkeleton(skeleton, pose, posed, false)
@@ -767,17 +796,27 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
           for (let i = 0; i < handSlots.length; i++) pose[handSlots[i]!] = from[i]! + (to[i]! - from[i]!) * fingers.share
         }
       }
-      if (tool.released) for (const [side, share] of [[workingSide, tool.released.working], [supportSide, tool.released.support]] as const) {
+      // the bend of rest is for hands with nothing to do: it comes and goes eased, never on an arm on its way
+      const resting = worn?.isResting?.() ? 1 : 0, dt = tool.elapsed ?? 1 / 60
+      rested = hasPosed ? rested + Math.max(-dt * RESTS_OUT, Math.min(dt * RESTS_IN, resting - rested)) : resting
+      hasPosed = true
+      if (tool.released) for (const [side, share, open] of [[workingSide, tool.released.working, tool.released.opened?.working], [supportSide, tool.released.support, tool.released.opened?.support]] as const) {
         const upper = tool.released.folded ? 1 - (1 - share) ** UPPER_FIRST : share, elbow = tool.released.folded ? share ** ELBOW_LAST : share
-        if (share > 0) for (let i = 0; i < own[side].length; i++) pose[armSlots[side][i]!]! += (own[side][i]! - pose[armSlots[side][i]!]!) * (i === bendAt[side] ? elbow : upper)
+        if (share > 0) for (let i = 0; i < own[side].length; i++) {
+          const goes = own[side][i]! + Math.max(0, atRest[side][i]! - own[side][i]!) * rested * share ** RESTS_LAST
+          pose[armSlots[side][i]!]! += (goes - pose[armSlots[side][i]!]!) * (i === bendAt[side] ? elbow : open !== undefined && isFinger[side][i] ? 0 : upper)
+        }
+        // fingers that open on their own close to the very end and are then those of a hand at rest, wherever the arm is
+        if (open) for (let i = 0; i < own[side].length; i++) if (isFinger[side][i]) pose[armSlots[side][i]!]! += (Math.max(own[side][i]!, atRest[side][i]!) - pose[armSlots[side][i]!]!) * open
       }
       pure.poseSkeleton(skeleton, pose, posed, false)
       if (tool.released && worn?.outward && (tool.lying ?? 0) <= ON_ELBOWS) {
         let isOut = false
         for (const [side, share] of [[workingSide, tool.released.working], [supportSide, tool.released.support]] as const) {
-          const out = share > 0 ? worn.outward(side, posed) * Math.min(1, share / HANGS_FROM) : 0
-          if (out <= 0) continue
+          if (share <= 0) continue
           const slot = armSlots[side][asideAt[side]]!
+          const out = worn.outward(side, posed, share >= 1) * Math.min(1, share / HANGS_FROM)
+          if (out <= 0) continue
           pose[slot] = pose[slot]! + (out * 180) / Math.PI
           isOut = true
         }
@@ -813,6 +852,9 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     },
     get hold() {
       return ik[workingSide].hold
+    },
+    get supportHold() {
+      return ik[supportSide].hold
     },
     dispose() {
       carrier.remove(tool.model)

@@ -2,6 +2,7 @@ import { buildAmmoBackpack } from './ammo-backpack'
 import { buildBarrel } from './barrel'
 import { buildBipodModel } from './bipod'
 import { buildForegrip } from './foregrip'
+import { buildForendGripShells } from './forend-grip-shells'
 import { buildHandgunDot, buildHandgunLaser, buildHandgunLight, buildHandgunSuppressor } from './handgun-parts'
 import { buildLaser } from './laser'
 import { buildLight } from './light'
@@ -9,6 +10,7 @@ import { buildDrumMagazine, buildDualCoupler, buildExtendedMagazine } from './ma
 import { buildCompensator, buildMuzzleBrake } from './muzzle-device'
 import { OPTIC_MODEL_IDS, buildOptic } from './optic'
 import { buildSling } from './sling'
+import { buildStockSwap } from './stock'
 import { buildSuppressor } from './suppressor'
 import { buildTripod } from './tripod'
 import type { AttachmentModelRegistry } from './types'
@@ -23,6 +25,7 @@ export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   bipod: buildBipodModel,
   sawn_off_barrel: buildBarrel,
   long_barrel: buildBarrel,
+  stock_swap: buildStockSwap,
   muzzle_brake: buildMuzzleBrake(1),
   muzzle_brake_heavy: buildMuzzleBrake(2),
   compensator: buildCompensator,
@@ -30,6 +33,7 @@ export const ATTACHMENT_MODELS: AttachmentModelRegistry = {
   oil_filter_suppressor: buildSuppressor,
   integral_suppressor: buildSuppressor,
   vertical_grip: buildForegrip,
+  forend_grip_shells: buildForendGripShells,
   weapon_light: buildLight,
   laser_sight: buildLaser,
   pistol_light: buildHandgunLight,

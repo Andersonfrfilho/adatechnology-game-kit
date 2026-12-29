@@ -317,16 +317,24 @@
   },
   "remington_870": {
     "builder": "rifle",
-    "stockDrop": 0.036,
     "caliber": "12 ga",
     "length": 990,
     "barrel": 470,
     "options": {
-      "wood": 1,
-      "stock": "wood",
+      "stock": "r870",
+      "stockLen": 0.315,
+      "gripAt": 0.012,
+      "tail": 0.05,
+      "guard": "round",
+      "uprightPost": 1,
+      "cabo": "sporter",
+      "finish": "walnut",
+      "grip": "none",
       "mag": "none",
       "tube": 1,
       "pump": 1,
+      "crossSafety": 1,
+        "release": "front",
       "hg": "none",
       "br": 0.0105,
       "hR": 0.055,
@@ -339,15 +347,29 @@
     "length": 990,
     "barrel": 470,
     "options": {
-      "stock": "fixed",
-      "mag": "none",
-      "tube": 1,
-      "pump": 1,
-      "hg": "none",
-      "br": 0.0105,
-      "hR": 0.055,
-      "noFH": 1
-    }
+        "stock": "mossberg",
+        "stockLen": 0.315,
+        "gripAt": 0.012,
+        "tail": 0.05,
+        "guard": "round",
+        "uprightPost": 1,
+        "finish": "hardwood",
+        "grip": "none",
+        "mag": "none",
+        "tube": 1,
+        "pump": 1,
+        "forend": {
+          "length": 0.15,
+          "ahead": 0.13
+        },
+        "topSafety": 1,
+        "release": "rear",
+        "loadPort": 1,
+        "hg": "none",
+        "br": 0.0105,
+        "hR": 0.055,
+        "noFH": 1
+      }
   },
   "cbc_pump_military_3_0": {
     "builder": "rifle",
@@ -355,96 +377,73 @@
     "length": 1000,
     "barrel": 480,
     "options": {
-      "stock": "fixed",
-      "mag": "none",
-      "tube": 1,
-      "tubeLen": 0.95,
-      "pump": 1,
-      "hg": "none",
-      "br": 0.0105,
-      "hR": 0.055,
-      "rail": 1,
-      "noFH": 1
-    }
+        "stock": "cbc",
+        "stockLen": 0.315,
+        "gripAt": 0.012,
+        "tail": 0.075,
+        "guard": "angular",
+        "uprightPost": 1,
+        "grip": "none",
+        "mag": "none",
+        "tube": 1,
+        "tubeLen": 0.95,
+        "pump": 1,
+        "forend": {
+          "length": 0.19,
+          "ahead": 0.15
+        },
+        "crossSafety": 1,
+        "release": "front",
+        "loadPort": 1,
+        "hg": "none",
+        "br": 0.0105,
+        "hR": 0.055,
+        "noFH": 1
+      }
   },
   "benelli_m4": {
-    "builder": "rifle",
+    "builder": "m4",
     "caliber": "12 ga",
     "length": 1010,
     "barrel": 470,
     "options": {
-      "stock": "retract",
-      "mag": "none",
-      "tube": 1,
-      "hg": "poly",
-      "hgFrac": 0.55,
-      "br": 0.0105,
-      "hR": 0.06,
-      "rail": 1,
-      "scope": 1,
-      "noFH": 1,
-      "charge": 1
+      "br": 0.0105
     }
   },
   "franchi_spas_12": {
-    "builder": "rifle",
+    "builder": "spas",
     "caliber": "12 ga",
     "length": 1041,
     "barrel": 546,
     "options": {
-      "stock": "fold",
-      "mag": "none",
-      "tube": 1,
-      "pump": 1,
-      "hg": "none",
-      "br": 0.0105,
-      "hR": 0.06,
-      "heat": 1,
-      "noFH": 1
+      "br": 0.0105
     }
   },
   "kel_tec_ksg": {
-    "builder": "bullpup",
+    "builder": "ksg",
     "caliber": "12 ga",
     "length": 660,
     "barrel": 470,
     "options": {
-      "shot": 1,
       "eject": "down"
     }
   },
   "saiga_12": {
-    "builder": "rifle",
+    "builder": "saiga",
     "caliber": "12 ga",
     "length": 1000,
     "barrel": 430,
     "options": {
-      "mag": "box",
-      "magLen": 1.15,
-      "stock": "fixed",
-      "hg": "poly",
-      "br": 0.0105,
-      "hR": 0.07,
-      "gas": 1,
-      "charge": 1,
-      "ak": 1,
-      "rel": 1.3
+      "br": 0.0115
     }
   },
   "aa_12": {
-    "builder": "rifle",
+    "builder": "aa12",
     "caliber": "12 ga",
     "length": 966,
     "barrel": 457,
     "options": {
-      "mag": "drum",
-      "stock": "fixed",
-      "hg": "poly",
-      "hgFrac": 0.6,
-      "br": 0.0105,
-      "hR": 0.085,
-      "carry": 1,
-      "rpm": 300
+      "br": 0.0115
     }
   },
   "boito_double_barrel": {
@@ -1633,17 +1632,31 @@
     "length": 1003,
     "barrel": 508,
     "options": {
-      "stock": "fixed",
-      "mag": "none",
-      "tube": 1,
-      "pump": 1,
-      "hg": "none",
-      "br": 0.0105,
-      "hR": 0.055,
-      "noFH": 1,
-      "heat": 1,
-      "bayo": 1
-    },
+        "stock": "mossberg",
+        "stockLen": 0.315,
+        "gripAt": 0.012,
+        "tail": 0.05,
+        "guard": "round",
+        "uprightPost": 1,
+        "finish": "synthetic",
+        "grip": "none",
+        "mag": "none",
+        "tube": 1,
+        "pump": 1,
+        "forend": {
+          "length": 0.15,
+          "ahead": 0.152
+        },
+        "topSafety": 1,
+        "release": "rear",
+        "loadPort": 1,
+        "hg": "none",
+        "br": 0.0105,
+        "hR": 0.055,
+        "noFH": 1,
+        "heat": 1,
+        "bayo": 1
+      },
     "variantOf": "mossberg_500"
   },
   "fn_m240b": {

@@ -486,6 +486,42 @@ describe('one body in both views', () => {
     }
   })
 
+  it('through a blow the body says it is playing, a scripted view goes with its eyes, and comes back to where it was asked', () => {
+    const eyes: [number, number, number] = [0, 1.6, 0.2]
+    const avatar = fakeAvatar(undefined, eyes)
+    let striking = false
+    avatar.striking = () => striking
+    const room = makeRoom({ scenery: { table: null, shelf: null } })
+    room.setAvatar(avatar)
+    room.look([0, 1.7, 3], [0, 1.7, -5])
+    run(room, 0.5)
+    const [x, , z] = room.playerPosition
+    // the body's own sway, with no blow, never moves the view
+    eyes[1] = 1.62
+    room.update(1 / 60)
+    expect(room.camera.position.toArray()).toEqual([0, 1.7, 3])
+    // the blow takes the head 12 cm down and 10 cm ahead (the body's front, +z, is the way it looks, -z)
+    striking = true
+    eyes[1] = 1.5
+    eyes[2] = 0.3
+    room.update(1 / 60)
+    expect(room.camera.position.y).toBeCloseTo(1.58, 5)
+    expect(room.camera.position.z).toBeCloseTo(2.9, 5)
+    expect(Math.hypot(room.playerPosition[0] - x, room.playerPosition[2] - z)).toBeLessThan(0.001)
+    // over, with the head still down: no jump on the frame it ends, and the view back where it was asked
+    striking = false
+    room.update(1 / 60)
+    expect(room.camera.position.y).toBeLessThan(1.61)
+    run(room, 1)
+    expect(room.camera.position.distanceTo(new THREE.Vector3(0, 1.7, 3))).toBeLessThan(0.001)
+    // in the third person nothing is seen from the eye: it stays where it was asked through the blow
+    room.setCameraMode('third')
+    striking = true
+    eyes[1] = 1.4
+    room.update(1 / 60)
+    expect(room.camera.position.distanceTo(new THREE.Vector3(0, 1.7, 3))).toBeLessThan(0.001)
+  })
+
   it('pulls the eyes back toward the player out of a wall between them', () => {
     const avatar = fakeAvatar(undefined, [0, 1.6, 0.6])
     const room = makeRoom({ scenery: { table: null, shelf: null } })

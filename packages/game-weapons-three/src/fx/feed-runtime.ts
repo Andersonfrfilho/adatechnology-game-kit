@@ -15,6 +15,7 @@ type Three = typeof THREE_NS
 const IN_PALM = 0.02
 /** The name of the item in the hand while the hand brings it from the body to the gun. */
 export const CARRIED_NAME = 'reload-carried'
+/** Rounds of a loader for a model with no chambers drawn. */
 const LOADER_ROUNDS = 6
 const LOADER_RADIUS = 0.011
 const BOX_SIZE = [0.14, 0.08, 0.1] as const
@@ -61,8 +62,9 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
     const group = new THREE.Group()
     const dims = session.cartridge?.dims
     const shape = session.cartridge?.shape
-    for (let index = 0; index < LOADER_ROUNDS; index++) {
-      const angle = (index / LOADER_ROUNDS) * Math.PI * 2
+    const count = session.model.parts.chambers?.length ?? LOADER_ROUNDS
+    for (let index = 0; index < count; index++) {
+      const angle = (index / count) * Math.PI * 2
       const round = dims && shape ? buildRound(session.kit, dims, shape).group : new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.04), session.kit.M.brass)
       round.position.set(Math.cos(angle) * LOADER_RADIUS, 0, Math.sin(angle) * LOADER_RADIUS)
       group.add(round)
@@ -120,6 +122,8 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
         return null
       }
       const { time, clip } = found.entry
+      // a loader is brought for the whole cylinder; one more round (`feed`) is one round
+      const item: FeedItem = source.item === 'loader' && clip.id === 'feed' ? 'round' : source.item
       const times = found.times
       const rootQuaternion = session.model.root.getWorldQuaternion(new THREE.Quaternion())
       // a hand the gun gives no hold (a flamethrower's, a disposable tube's) starts from the place it takes the item to, or from the body's own
@@ -149,12 +153,12 @@ export function createFeedRuntime(THREE: Three, hand: THREE_NS.Object3D): FeedRu
       const result = feedPoseOf(THREE, times, time, { base, receiver, arrival, pouch })
       if (result.phase === 'withdraw' || result.phase === 'bring') {
         if (!carried) {
-          carried = itemOf(session, source.item)
+          carried = itemOf(session, item)
           carried.object.name = CARRIED_NAME
           hand.add(carried.object)
         }
         const upright = new THREE.Quaternion(...(slot ?? pouch).quaternion)
-        placeCarried(input, source.item, result.pose, start ? { start, arrival, turn: result.carry ?? 0, upright } : null)
+        placeCarried(input, item, result.pose, start ? { start, arrival, turn: result.carry ?? 0, upright } : null)
       } else clear()
       if (!result.phase) return null
       // the hand reaches the place by `approach` of the time before it leaves, and works it for the rest

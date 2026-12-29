@@ -1,5 +1,6 @@
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
+import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -8,6 +9,7 @@ import { gunInBody } from './support/gun-in-body'
 
 // The 870 on the move and on a knee (spec 032, P17 and P19): the hands stay on it and it stays out of the body.
 const FRAME = 1 / 60
+const GUNS = Object.keys(LONG_GUNS)
 /** How far a hand may be off the gun, metres (10 mm measured, a woman running in the high guard). */
 const OFF_GUN = 0.012
 /** And getting up off the floor, where the short support arm ends behind for a few frames (22 mm measured, a woman, getting up). */
@@ -23,7 +25,7 @@ const OFF_THE_SHELL = 0.014
 /** Seconds of a round lying on the belly, the rule's: its own time and a half. */
 const ROUND_LYING = 0.55 * 1.5
 
-const scene = (side: 'R' | 'L', sex: 'male' | 'female', cameraMode: 'first' | 'third' = 'third', lent?: (guns: ReturnType<typeof createBodyGuns>) => void) => {
+const scene = (weapon: string, side: 'R' | 'L', sex: 'male' | 'female', cameraMode: 'first' | 'third' = 'third', lent?: (guns: ReturnType<typeof createBodyGuns>) => void) => {
   const guns = createBodyGuns()
   lent?.(guns)
   const camera = new THREE.PerspectiveCamera()
@@ -40,14 +42,14 @@ const scene = (side: 'R' | 'L', sex: 'male' | 'female', cameraMode: 'first' | 't
       settled()
     },
   })
-  gunner.hold('remington_870')
+  gunner.hold(weapon)
   const { root } = gunner.avatar
   const worst = { hands: 0, depth: 0, where: '' }
-  const play = (frames: number, what = ''): void => {
+  const play = (frames: number, what = '', /** Seconds of each. */ frame = FRAME): void => {
     for (let i = 0; i < frames; i++) {
-      gunner.update(FRAME, false)
+      gunner.update(frame, false)
       root.rotation.y = Math.PI
-      gunner.avatar.update(FRAME, { speed: s.speed, running: s.running, crouch: s.crouch || gunner.lying, down: false, pitch: s.pitch })
+      gunner.avatar.update(frame, { speed: s.speed, running: s.running, crouch: s.crouch || gunner.lying, down: false, pitch: s.pitch })
       root.updateMatrixWorld(true)
       gunner.avatar.eye(camera.position)
       if (!what) continue
@@ -77,11 +79,12 @@ const scene = (side: 'R' | 'L', sex: 'male' | 'female', cameraMode: 'first' | 't
 }
 
 vi.setConfig({ testTimeout: 180_000 })
-const CASES = [['R', 'male'], ['R', 'female'], ['L', 'female'], ['L', 'male']] as const
+const BODIES = [['R', 'male'], ['R', 'female'], ['L', 'female'], ['L', 'male']] as const
+const CASES = GUNS.flatMap((weapon) => BODIES.map(([side, sex]) => ({ weapon, side, sex })))
 
 describe('a long gun on the move', () => {
-  it.each(CASES)('%s %s: walking and running, at the shoulder and in the guards, level, up and down', (side, sex) => {
-    const { gunner, s, play, check } = scene(side, sex)
+  it.each(CASES)('$weapon $side $sex: walking and running, at the shoulder and in the guards, level, up and down', ({ weapon, side, sex }) => {
+    const { gunner, s, play, check } = scene(weapon, side, sex)
     for (const pitch of [0, 0.6, -0.6]) for (const [speed, running, guard] of [[0, false, null], [1.4, false, null], [4.5, true, null], [0, false, 'high'], [0, false, 'low'], [1.4, false, 'high'], [1.4, false, 'low'], [4.5, true, 'high']] as const) {
       Object.assign(s, { pitch, speed, running })
       gunner.guard = guard
@@ -98,8 +101,8 @@ describe('a long gun on the move', () => {
     gunner.dispose()
   })
 
-  it.each(CASES)('%s %s: on the knee of the gun, down to the heel, walking crouched, firing and loading there', (side, sex) => {
-    const { gunner, s, play, at, check } = scene(side, sex)
+  it.each(CASES)('$weapon $side $sex: on the knee of the gun, down to the heel, walking crouched, firing and loading there', ({ weapon, side, sex }) => {
+    const { gunner, s, play, at, check } = scene(weapon, side, sex)
     const front = side === 'R' ? 'L' : 'R'
     s.crouch = true
     play(90, 'going down')
@@ -146,8 +149,8 @@ describe('a long gun on the move', () => {
     gunner.dispose()
   })
 
-  it.each(CASES)('%s %s: down to the belly, firing and pumping there, crawling and up again, the gun never gone nor in the floor', (side, sex) => {
-    const { gunner, s, play, check, lowest } = scene(side, sex)
+  it.each(CASES)('$weapon $side $sex: down to the belly, firing and pumping there, crawling and up again, the gun never gone nor in the floor', ({ weapon, side, sex }) => {
+    const { gunner, s, play, check, lowest } = scene(weapon, side, sex)
     const seen = (what: string): void => {
       expect(gunner.gun!.tool.model.visible, `${what}: the gun`).toBe(true)
       expect(lowest(), `${what}: the gun in the floor`).toBeGreaterThan(0)
@@ -192,8 +195,8 @@ describe('a long gun on the move', () => {
 })
 
 describe('a long gun loaded lying on the belly', () => {
-  it.each(CASES)('%s %s: every shell from a loop the hand gets to, the gun kept out of the chest', (side, sex) => {
-    const { gunner, s, play, check } = scene(side, sex)
+  it.each(CASES)('$weapon $side $sex: every shell from a loop the hand gets to, the gun kept out of the chest', ({ weapon, side, sex }) => {
+    const { gunner, s, play, check } = scene(weapon, side, sex)
     s.crouch = false
     gunner.lying = true
     play(320)
@@ -221,11 +224,28 @@ describe('a long gun loaded lying on the belly', () => {
   })
 })
 
-describe('the 870 is heard', () => {
-  it('the pump, the shell going in, the spent hull on the floor, the butt swung and the sling, each by its cue', () => {
+describe('a long gun loaded lying, wherever the frames fall', () => {
+  // the way round the flank ended in another posture of the arm than the one the belt takes: which frame it changed over in was chance, and with it the hand was up to 97 mm off, with every one of the guns
+  it.each(GUNS)('%s: the hand keeps to its way with each round begun three quarters of a frame later', (weapon) => {
+    const { gunner, play, check } = scene(weapon, 'R', 'male')
+    gunner.lying = true
+    play(320)
+    expect(gunner.act('reload')).toBe(true)
+    for (let round = 0; round < 8; round++) {
+      play(1, `round ${round}`, FRAME * 1.75)
+      play(Math.round(ROUND_LYING / FRAME) - 1, `round ${round}`)
+      check(WORKED_IN, `round ${round}`, OFF_ROUND_THE_FLANK)
+      gunner.loaded('round')
+    }
+    gunner.dispose()
+  })
+})
+
+describe('a long gun is heard', () => {
+  it.each(GUNS)('%s: the pump, the shell going in, the spent hull on the floor, the butt swung and the sling, each by its cue', (weapon) => {
     const heard: string[] = []
     const audio = { cue: (id: string) => void heard.push(id), casing: () => void heard.push('casing_lands'), thud: () => void heard.push('thud'), shot: () => undefined }
-    const { gunner, play } = scene('R', 'male', 'third', (guns) => guns.lend({ audio: () => audio as never, aim: () => 0, surface: () => undefined }))
+    const { gunner, play } = scene(weapon, 'R', 'male', 'third', (guns) => guns.lend({ audio: () => audio as never, aim: () => 0, surface: () => undefined }))
     const of = (start: () => void, frames: number): string[] => {
       heard.length = 0
       start()

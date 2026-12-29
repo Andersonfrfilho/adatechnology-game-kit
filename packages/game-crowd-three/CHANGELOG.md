@@ -1,5 +1,92 @@
 # @adatechnology/game-crowd-three
 
+## 0.9.32
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-characters-three@0.31.0
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-characters@0.9.1
+  - @adatechnology/game-audio@0.16.13
+  - @adatechnology/game-crowd@0.9.4
+  - @adatechnology/game-player@0.20.2
+
+## 0.9.31
+
+### Patch Changes
+
+- Updated dependencies [38f41a9]
+- Updated dependencies [85de81b]
+  - @adatechnology/game-characters@0.9.0
+  - @adatechnology/game-characters-three@0.30.0
+  - @adatechnology/game-crowd@0.9.3
+
+## 0.9.30
+
+### Patch Changes
+
+- Updated dependencies [f1b2da2]
+  - @adatechnology/game-characters@0.8.0
+  - @adatechnology/game-characters-three@0.29.0
+  - @adatechnology/game-crowd@0.9.2
+
+## 0.9.29
+
+### Patch Changes
+
+- Updated dependencies [d451f5f]
+- Updated dependencies [d1d37a8]
+- Updated dependencies [66f40a9]
+- Updated dependencies [85433ef]
+- Updated dependencies [142c918]
+- Updated dependencies [4cc67e7]
+- Updated dependencies [8247bd4]
+- Updated dependencies [08898ee]
+- Updated dependencies [fb023df]
+- Updated dependencies [04a3905]
+- Updated dependencies [c4244b7]
+- Updated dependencies [a7a2af1]
+- Updated dependencies [694cb53]
+- Updated dependencies [5944b64]
+- Updated dependencies [ed61209]
+- Updated dependencies [781b5b1]
+- Updated dependencies [0446abb]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+- Updated dependencies [68ef5b0]
+- Updated dependencies [1d37748]
+- Updated dependencies [e7cbaa6]
+- Updated dependencies [5a78df9]
+- Updated dependencies [f5a5a9c]
+- Updated dependencies [d52512f]
+- Updated dependencies [7ef05b4]
+- Updated dependencies [8e2d031]
+- Updated dependencies [9d80644]
+- Updated dependencies [8ed9efa]
+- Updated dependencies [6e19e11]
+- Updated dependencies [b6f02fe]
+- Updated dependencies [3883793]
+- Updated dependencies [55d0d70]
+- Updated dependencies [8fd5fc4]
+- Updated dependencies [318ffc6]
+- Updated dependencies [6b95854]
+- Updated dependencies [816c24d]
+- Updated dependencies [7392419]
+- Updated dependencies [b4d9983]
+- Updated dependencies [6a381fe]
+- Updated dependencies [bf00b24]
+- Updated dependencies [fea383e]
+- Updated dependencies [ebe40bd]
+- Updated dependencies [29462dc]
+- Updated dependencies [c6ce0af]
+  - @adatechnology/game-characters-three@0.28.0
+  - @adatechnology/game-characters@0.7.0
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-crowd@0.9.1
+  - @adatechnology/game-audio@0.16.12
+  - @adatechnology/game-player@0.20.1
+
 ## 0.9.28
 
 ### Patch Changes

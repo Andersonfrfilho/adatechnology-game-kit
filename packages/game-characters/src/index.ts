@@ -81,6 +81,21 @@ export { ORGAN_WOUNDS, isOrganId, organHarmOf } from './damage/organ-strike'
 export type { OrganId, OrganWound } from './damage/organ-strike'
 export { BONE_LIMITS, BONE_RADIUS, boneStrikeOf } from './damage/bone-strike'
 export type { BoneBreak, BoneStrike, LongBone } from './damage/bone-strike'
+export { DEFAULT_WOUND_RULES, createWoundCapabilities, resolveWoundRules, woundSeverityOf } from './damage/wound-capabilities'
+export type {
+  ArmCapability,
+  BodyCapabilities,
+  HandCapability,
+  WoundCapabilities,
+  WoundCause,
+  WoundGait,
+  WoundRegion,
+  WoundRules,
+  WoundRulesPatch,
+  WoundSeverityParams,
+  WoundTreatment,
+  WoundedBody,
+} from './damage/wound-capabilities'
 export type { BulletRound, BulletWound } from './damage/bullet-wound'
 export { BLOOD_LITERS_PER_DROP, bleedRateAt } from './damage/bleeding'
 export type { Bleeder } from './damage/bleeding'
@@ -112,7 +127,7 @@ export type {
   SegmentStatus,
 } from './types'
 export * from './pose-clips'
-export { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armBlend, armForward, armStep, armTrack, turnBetween } from './arm/arm-chain'
+export { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, ARM_THREAD_CELL, armBlend, armCrossAt, armEasiest, armForward, armLay, armPinAt, armPinMarch, armPushAt, armReachOf, armStep, armSwivelBetween, armThread, armTrack, turnBetween } from './arm/arm-chain'
 export type { ArmChainSpec, ArmSwingLimits } from './arm/arm-chain'
 export { ARM_JOINT_LIMITS, ARM_REACH } from './arm/arm-ranges'
 export { STRIKE_JOINT_RATE, strikeArmSpecOf } from './arm/strike-arm-spec'

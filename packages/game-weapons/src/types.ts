@@ -221,7 +221,7 @@ export type WeaponAction =
       spreadDeg: number
       bloomDeg?: number
       recoveryDegPerS?: number
-      /** Pellet spread for shotguns in degrees (default 3). */
+      /** Half-angle of the cone the pellets of one shell leave in, degrees (default 0.8: about 2.8 cm of pattern per metre, the rule of 1 inch per yard). A part's `spread` effect (a sawn-off barrel) multiplies it; aiming and the hip do not. */
       pelletSpreadDeg?: number
       /** Camera kick per shot in degrees (pitch, yaw jitter). */
       recoil: [number, number]
@@ -247,7 +247,7 @@ export type WeaponAction =
       rpmRange?: readonly [number, number]
       /** Real accuracy in minutes of angle (data only). */
       moa?: number
-      /** Shotgun pattern width at 25 m in centimetres (data only). */
+      /** Shotgun pattern width at 25 m in centimetres (data only): the width of the `pelletSpreadDeg` cone there. */
       patternCm?: number
       /** Other calibres the weapon fires (a .357 revolver also fires .38 Special). */
       acceptsCalibers?: readonly CaliberId[]
@@ -315,7 +315,7 @@ export interface TriggerResult {
   /** Uses this call (everything else). */
   uses: Use[]
   /** `ok`, or why nothing happened. */
-  status: 'ok' | 'empty' | 'reloading' | 'cooldown' | 'no_fuel' | 'safe' | 'drawing' | 'fault' | 'misfire' | 'clearing' | 'busy'
+  status: 'ok' | 'empty' | 'reloading' | 'cooldown' | 'no_fuel' | 'safe' | 'drawing' | 'fault' | 'misfire' | 'clearing' | 'busy' | 'pulling'
   /** Camera kick to apply, degrees [pitch, yaw]. */
   recoil: [number, number]
   /** Audible radius of what happened, metres (0 when nothing). */
@@ -358,6 +358,8 @@ export interface WeaponStance {
   readonly dualWield?: boolean
   /** Fired with one hand, the other empty or busy: the same spread and recoil, but it can come to the eye. */
   readonly oneHanded?: boolean
+  /** How far off the aim an arm that shakes sends the rounds, degrees: added to the spread. Default 0. */
+  readonly unsteadyDeg?: number
 }
 
 export interface WeaponState {
@@ -372,6 +374,8 @@ export interface WeaponState {
   readonly reloading: boolean
   /** True after a pistol fires its last round: the slide stays back until the magazine is changed. */
   readonly locked: boolean
+  /** A round is in the chamber: false with the weapon empty, and with a tube loaded whose stroke is still owed. */
+  readonly chambered: boolean
   readonly phase: WeaponPhase | null
   /** The fault the weapon is stuck with until it is cleared. */
   readonly fault: FaultId | null
@@ -412,6 +416,18 @@ export interface WeaponState {
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */
   setHammer(cocked: boolean): boolean
+  /**
+   * How far a double-action pull has gone, 0 to 1 at the shot (`DOUBLE_ACTION_SECONDS`); null with none on its way. `trigger` answers `pulling` when it starts one; letting go of the
+   * trigger does not stop it.
+   */
+  readonly pulling: number | null
+  /**
+   * What the pull that ended did (the shots, or `empty` on a dry chamber), once; null otherwise. A host calls it every step, before and after `update`: the first call gives the aim
+   * the shot leaves along.
+   */
+  followPull(origin?: Vec3, direction?: Vec3): TriggerResult | null
+  /** Loses the pull on its way: the gun left the hand (put away, dropped, taken from it). */
+  dropPull(): void
   /** Works the action by hand: the round in the chamber is thrown out unfired (one round less). False with none, or while busy. */
   rackByHand(): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */
@@ -433,6 +449,8 @@ export interface WeaponState {
    * otherwise); `full` loads a revolver all at once (speed loader); `one_by_one` forces round by round; `in_hand` puts in one round the shooter holds (no fetch, the reserve untouched).
    */
   reload(kind?: ReloadRequest): boolean
+  /** The hands let go of it: a reload under way stops where it got to. What was already out of it stays out, what was not in yet is not given; false: none was under way. */
+  letGo(): boolean
   cycleMode(): FireMode
   /** Advance reload, cooldown and spread recovery. */
   update(dt: number): void

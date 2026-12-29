@@ -3,7 +3,10 @@ import { HAND_FIST, HAND_HOOK, HAND_PALM } from '@adatechnology/game-contracts'
 import type { HandPose, HandTargets } from '@adatechnology/game-contracts'
 import type { WeaponModel } from '../models'
 import type { HandWork } from './hand-work'
-import type { FeedSource } from './feed-source'
+import { handleHold } from './forend-handle'
+import type { HandAnchor, Hold, MirrorPlane } from './hold-types'
+
+export type { HandAnchor, Hold, MirrorPlane } from './hold-types'
 
 /**
  * How the hands take a tool, in metres of the model. Constants of the grip (the thickness of a palm against the thing it holds), not of any weapon: the models say where their grip is.
@@ -47,44 +50,6 @@ export const HAND_HOLD = {
   /** How fast the supporting hand goes to the magazine and back, per second. */
   magRate: 7,
 } as const
-
-/** A point a hand holds: `offset` in the local space of `part` and the hand's orientation in the model root's space. */
-export interface HandAnchor {
-  part: THREE_NS.Object3D
-  offset: THREE_NS.Vector3
-  quaternion: THREE_NS.Quaternion
-  /** The turn of `part` against the model root when the anchor was made: a hand on a part that turns (a bolt handle) turns with it. */
-  restTurn?: THREE_NS.Quaternion
-}
-
-/** Where the hands take a model. `leftMagazine` is where the supporting hand goes while the magazine is changed. */
-export interface Hold {
-  right: HandAnchor | null
-  /** Where the hand on `right` closes while the tool is carried at rest, when that is farther up the haft (`WeaponGrips.rest`): the carry blends the hand there (`restedHold`). */
-  rightRest?: HandAnchor | null
-  left: HandAnchor | null
-  leftMagazine: HandAnchor | null
-  scale: number
-  grip: number
-  gripLeft: number
-  /** The hand that supports and changes the magazine (`leftMagazine` is where it goes): the left one for a right-handed player, the right one for a left-handed one (`handedHold`). Default 'L'. */
-  supportHand?: 'R' | 'L'
-  /**
-   * The plane the tool is its own mirror image across, where the other hand's hold is mirrored (`mirrorAnchor`): a gun's middle plane (z = 0, the default), a tool laid flat its flat
-   * middle (`holdOfProp`). Mirrored across z, a blade's edge (+z) went to its back: a left-handed body carried and swung it edge to the rear.
-   */
-  mirrorPlane?: MirrorPlane
-  /** Where that plane is along its axis, in the space of the anchors' part (0 when absent): a tool laid flat rests on its side (y from 0 up), its middle half its thickness up. */
-  mirrorAt?: number
-  /** The shaft of a two-handed tool the support hand (`supportHand`) may slide along when its grip is out of reach (`HandTargets.slideL`), in the space of `part`. */
-  slideLeft?: { readonly part: THREE_NS.Object3D; readonly from: THREE_NS.Vector3; readonly to: THREE_NS.Vector3; readonly hollow?: { readonly along: number; readonly depth: number }; readonly round?: boolean; readonly heldUp?: boolean } | null
-  /** Where the weapon is held in place when that is not the right hand: the hand that holds a bow out (the riser), while the right hand draws the string. */
-  place?: HandAnchor | null
-  /** What the hands do to the parts the clips move (`handWorkOf`); empty until the viewmodel adds it. */
-  works?: readonly HandWork[]
-  /** Where a reload takes what it loads from, and the place on the gun the hand brings it to (`reload-feed.ts`); absent until the viewmodel adds it. */
-  feed?: { readonly source: FeedSource; readonly receiver: HandAnchor | null } | null
-}
 
 /** The hand that is on its way to the body for the next magazine or round, and where it is now (world space). */
 export interface FeedHand {
@@ -252,6 +217,20 @@ const gripFrame = (THREE: Three, up: THREE_NS.Vector3, side: 1 | -1): THREE_NS.Q
 /** The palm under a forend (palm up, back of the hand down), the fingers going to the right and closing up its right side, the thumb forward along its left. `tilt` raises the fingers, so the wrist is below and to the left: the forearm comes from under the gun. */
 const forendFrame = (THREE: Three, tilt = 0): THREE_NS.Quaternion => handFrame(THREE, V(THREE, 0, Math.sin(tilt), Math.cos(tilt)), V(THREE, 0, -Math.cos(tilt), Math.sin(tilt)))
 
+/** How far behind the rear of the forend the middle of a hand under the receiver is, metres: a palm's half width clear of the forend. */
+const BEHIND_FOREND = 0.05
+/** How far round it, toward the other side, radians: where the wrist gets to its turn in a blow with the butt. */
+const UNDER_ROLL = -0.5
+
+/** The left hand under the receiver of a pump gun, behind its forend, the fingers slanted toward the muzzle by `slant` (radians); in the frame of `part`, which stands as the model's root. */
+export const receiverHold = (THREE: Three, model: WeaponModel, slant: number, part: THREE_NS.Object3D): HandAnchor | null => {
+  const { forend, frames } = model.parts
+  if (!forend || !frames) return null
+  const { x } = model.root.worldToLocal(model.inner.localToWorld(V(THREE, forend.rear, 0, 0)))
+  const rolled = new THREE.Quaternion().setFromAxisAngle(V(THREE, 1, 0, 0), UNDER_ROLL)
+  return { part, offset: V(THREE, x - BEHIND_FOREND, -frames.receiverHeight / 2 - HAND_HOLD.palm, 0).applyQuaternion(rolled), quaternion: rolled.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(THREE, 0, 1, 0), slant)).multiply(forendFrame(THREE)) }
+}
+
 /** How far each side of a drawn grip stands off the gun's middle plane (m, in the frame of `root`): never less than the usual grip's half width. */
 function gripHalfWidthOf(THREE: Three, root: THREE_NS.Object3D, grip: THREE_NS.Object3D): { right: number; left: number } {
   const toRoot = root.matrixWorld.clone().invert()
@@ -298,6 +277,7 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
   }
 
   let left: HandAnchor | null = null
+  let leftHaft: Hold['leftHaft']
   let leftMagazine: HandAnchor | null = null
   let slideLeft: Hold['slideLeft'] = null
   if (handgun) {
@@ -307,6 +287,11 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     const foreUp = V(THREE, 0, 1, 0).applyQuaternion(parts.foreGrip.quaternion)
     const foreAt = toRoot(parts.foreGrip.position.x, parts.foreGrip.position.y, parts.foreGrip.position.z)
     left = { part: root, offset: foreAt.addScaledVector(foreUp, HAND_HOLD.gripUp).add(V(THREE, 0, 0, -side)), quaternion: gripFrame(THREE, foreUp, -1) }
+  } else if (parts.forendGrip) {
+    // the handle under a forend: the hand closes round it, and moves with the forend it hangs from
+    const handle = handleHold(THREE, parts.forendGrip, gripFrame(THREE, V(THREE, 0, 1, 0), -1), fistRound)
+    left = handle.anchor
+    leftHaft = handle.haft
   } else if (parts.pump) {
     const box = new THREE.Box3().setFromObject(parts.pump)
     const center = box.getCenter(new THREE.Vector3())
@@ -337,8 +322,9 @@ export function holdOfModel(THREE: Three, model: WeaponModel, holderScale: numbe
     // the hands at the tool's scale: a tool drawn smaller than the hands looks like a toy in them
     scale: holderScale,
     grip: HAND_HOLD.closed,
-    gripLeft: HAND_HOLD.forend,
+    gripLeft: parts.forendGrip ? HAND_HOLD.closed : HAND_HOLD.forend,
     slideLeft,
+    ...(leftHaft ? { leftHaft } : {}),
   }
 }
 
@@ -476,10 +462,13 @@ export function holdOfProp(THREE: Three, group: THREE_NS.Object3D, category: str
     : long && head && headSize ? { part: group, offset: head.position.clone().add(V(THREE, -headSize.x * 0.15, -headSize.y / 2 - HAND_HOLD.palm, 0)), quaternion: forendFrame(THREE) } : null
   // a two-handed tool's shaft runs from a hand's width off the right hand, past the left grip, never past the end of the haft
   const tail = boxIn(THREE, group, group).min.x + HAND_HOLD.slideEnd
-  const slideTo = support && left ? right.offset.clone().lerp(left.offset, HAND_HOLD.slideTo) : null
+  // the palm slides along the haft on its own side of it: from the support's own palm to where it would close at the handle (the two palms face each other across the haft, and a line
+  // from one to the other ran the sliding hand through the wood)
+  const beside = support && left ? left.offset.clone().add(handle.position).sub(support.position) : null
+  const slideTo = beside && left ? beside.clone().lerp(left.offset, HAND_HOLD.slideTo) : null
   if (slideTo && left && slideTo.x < tail) slideTo.lerp(left.offset, (tail - slideTo.x) / Math.max(1e-6, left.offset.x - slideTo.x))
-  const slideLeft = support && left && slideTo && supportHollow
-    ? { part: group, from: right.offset.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow, round: group.getObjectByName('roundHaft') !== undefined }
+  const slideLeft = beside && left && slideTo && supportHollow
+    ? { part: group, from: beside.clone().lerp(left.offset, HAND_HOLD.slideFrom), to: slideTo, hollow: supportHollow, round: group.getObjectByName('roundHaft') !== undefined }
     : null
   // a hand on a shaft closes around it like the other one; under a long gun's barrel it only cradles it
   // a long gun's prop stands upright (its middle plane z = 0); any other prop lies flat, mirrored across the flat plane through its handle's axis (the middle of the whole tool is off
@@ -503,9 +492,6 @@ export const restedHold = (hold: Hold, share: number, out: RestedHold): Hold => 
   if (!out.hold || out.hold.right !== out.right || out.hold.left !== hold.left) out.hold = { ...hold, right: out.right }
   return out.hold
 }
-
-/** The middle plane of a tool its other hand's hold is mirrored across (`Hold.mirrorPlane`). */
-export type MirrorPlane = 'y' | 'z'
 
 /**
  * The same point of the tool for the other hand: across the tool's middle plane (`plane` = `at`; z = 0, a gun's, unless said), the hand mirrored with it (a left hand is the mirror image of a

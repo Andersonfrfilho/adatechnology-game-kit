@@ -12,6 +12,7 @@ import { blowOfTool, createBodySounds, swingLead } from './body-sounds'
 import type { Piece } from '@adatechnology/game-destruction-three'
 import { arbitrateHands, createStrikeChain, dragMarkFor, FURNITURE_PUSH_DEFAULTS, interactionHandsFor, PLAYER_WALK_PUSH_NEWTONS } from '@adatechnology/game-player'
 import { runToolCommand } from './tool-command'
+import type { ToolHands } from './tool-command'
 import { canChangeMeleeHands, canDualWield, createArsenal, createMeleeBlowCycle, DEFAULT_LOADOUT, realLoadout } from '@adatechnology/game-weapons'
 import { aimHandUse, HAND_USES, handUseForSide, handUseStoops } from '@adatechnology/game-items'
 import { createUseHands, handsHudUses } from './use-hands'
@@ -26,6 +27,7 @@ import { createHandToolEffects } from './hand-tool-use'
 import { createLeafLocks } from './leaf-locks'
 import { KICK_MASS, STEP_UP } from './walk-limits'
 import { openingProgress } from './opening-progress'
+import { createBodyPlace } from './body-place'
 import { createEyePlacement } from './eye-placement'
 import { WATER_ENTRY_SPEED, WATER_SPLASH_SOUND, WAVE_GRIP, WAVE_WAKE, waterEntryAlong, type WaterEntry } from './water-entry'
 import { setDownRotation } from './set-down'
@@ -85,10 +87,11 @@ import { createOffHand, CUTLERY_CLIP, heldWith } from './held-items'
 import { createWeaponThrow, throwImpulse } from './weapon-throw'
 import { chargedThrowSpeed, createChargeHold } from './charge-hold'
 import { createThrownBlades } from './thrown-blades'
+import { createToolTrigger } from './tool-trigger'
 import { hostTool } from './host-tool'
 import { slamHitOf } from './slam-hit'
 import { createLentHands } from './hand-seat'
-import { createFirstPersonLayer } from './first-person-layer'
+import { createFirstPersonLayer, createOwnBodyNear } from './first-person-layer'
 import { twistTargets } from './twist-hand'
 import type { RoomPushRider, RoomPushTarget } from './furniture-push'
 import type { CarryDrag } from './furniture-carry'
@@ -134,7 +137,7 @@ import { ammoText, numberFormat } from './hud-format'
 import { vehicleLeafKey } from './vehicle-leaf-key'
 import { weaponMenuGroups } from './tool-menu-groups'
 import type { BurningStain, Entry, FireZone } from './room-entry'
-import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MAX_STRIDE_SPEED, MARK_EVENTS } from './room-constants'
+import { FIXED_DT, TOOL_MENU_KEY_LABELS, MASS_SYNC_KG, WATER_DENSITY_KG_M3, NO_STATE_PIECE_KG, LITERS_PER_CUBIC_METRE, HOLDER_EDGE, HOLDER_TOP_DROP, LEFT_HAND_KEY, OFF_HAND_SEED, DEFAULT_PARTICLE_LIMIT, BATCH_MIN_MESHES, UNBATCHED_OWNERS, SHOT_REACH, LOAD_EVERY, RESTING_GAP, PLAYER_FOOTPRINT, RESTING_SPEED, GRAVITY_EARTH, SHOVE_SPEED, METRICS_INTERVAL_S, MARK_EVENTS } from './room-constants'
 import type { AnimationInfo, ItemSize, ModuleReport, RoomMetricId, RoomPlayerKnock, RoomPlayerShove, ScenarioContext, ScenarioReport, SpawnedObject, TestRoom, TestRoomItem, TestRoomOptions, TestRoomScenario, UseStatus } from './types'
 
 type Vars = Record<string, string | number>
@@ -628,7 +631,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // the first person only: seen from the shoulder, a body on the floor keeps the player's own look
     fallingOf: () => !thirdActive() && avatar?.falling?.() === true,
     atEyesOf: () => !thirdActive(),
-    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
+    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), onDrawn: () => bodyPlace.draw(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
       const at = player.position
@@ -1581,7 +1584,6 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     else action('player_stunned', t('act.player_stunned', values), { data })
   }
   const avatarState: RoomAvatarState = { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0 }
-  let feetPrev: [number, number] | null = null
   /** `armed` forced by a module (the bench); null follows the tool in hand. */
   let armedForced: boolean | null = null
   let camDistance = Infinity
@@ -1603,8 +1605,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   }
   // the page's first-person arms, unless the body worn draws its own arms in that view (`RoomAvatar.ownArms`): then the old arms are never drawn, nor play a blow over the body's
   let firstPersonArms = pageArms
+  const drawOwnBodyNear = createOwnBodyNear(camera)
   const syncAvatarVisible = (): void => {
     firstPersonArms = avatar?.ownArms ? null : pageArms
+    drawOwnBodyNear(cameraMode === 'first' && avatar?.ownArms === true)
     if (pageArms) pageArms.root.visible = firstPersonArms !== null && cameraMode === 'first'
     if (!avatar) return
     // one body for both views: in first person the camera sits at its eyes and only the head (and the arms, when the view draws arms of its own) is kept out of that camera
@@ -1657,7 +1661,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     avatar?.root.removeFromParent()
     avatar = next
     player.setPitchRange(next?.pitchRange?.() ?? null)
-    feetPrev = null
+    bodyPlace.forget()
     wornOutfit.redress()
     if (!avatar) syncAvatarVisible()
     if (avatar) {
@@ -1699,6 +1703,14 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     moduleKnock = { blackout: knock.blackout === true }
     action('player_knocked_out', t('act.knocked_out'), { data: { lieSeconds: knock.lieSeconds, blackout: knock.blackout === true } })
   }
+  /** The player's body got to its feet before the knockout was over (a blow as it got up): the view and the keys are its own again. */
+  const standPlayer = (): void => {
+    if (!moduleKnock) return
+    moduleKnock = null
+    player.standUp()
+  }
+  /** The player still lies, or is thrown, by a knock (one `standPlayer` ended is dropped by the next frame). */
+  const knockHolds = (): boolean => player.knocked !== null && (player.knocked.down || player.knocked.lying > 0 || player.knocked.airborne)
   /**
    * A shove of the player by a module that does not fell it (`shovePlayer`): the player is carried along the way over its length (eased as a stepping plan's pelvis is: `smooth`), stopped by what is in
    * the way (`moveBy`); the view snaps back (`SHOVE_JOLT`, declared) and sways a little over the same seconds, then settles where it was (the sway is the change of a windowed sine, so it returns to nothing).
@@ -1708,7 +1720,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   let shoveNow: { readonly away: readonly [number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly viewed: boolean; t: number; moved: number; swayed: number } | null = null
   let playerShoveCount = 0
   const shovePlayer = (shove: RoomPlayerShove): void => {
-    if (seating.seat || moduleKnock || player.knocked) return
+    if (seating.seat || moduleKnock || knockHolds()) return
     const length = Math.hypot(shove.away[0], shove.away[2]) || 1
     const strength = Math.min(1, Math.max(0, shove.strength))
     const viewed = strength > 0 && (shove.view === 'always' || (shove.view !== 'none' && !thirdActive()))
@@ -1727,7 +1739,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   const stepShove = (dt: number): void => {
     const shove = shoveNow
     if (!shove) return
-    if (player.knocked) {
+    if (knockHolds()) {
       shoveNow = null
       return
     }
@@ -1753,19 +1765,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     blackout = wanted > blackout ? Math.min(wanted, blackout + rate * dt) : Math.max(wanted, blackout - rate * dt)
     ui?.blackout(blackout)
   }
+  const bodyPlace = createBodyPlace({ player, avatar: () => avatar, isClimbing: () => Boolean(climbing.step), isHeld: () => Boolean(climbing.step || seating.seat || push.isBent) })
   const stepAvatar = (dt: number): void => {
     stepKnockout(dt)
     if (!avatar) return
-    const x = player.drawnX
-    const z = player.drawnZ
-    if (dt > 0 && feetPrev) {
-      // a jump of position faster than the player can run is a teleport (`look`, an area opening), not a stride
-      const raw = Math.hypot(x - feetPrev[0], z - feetPrev[1]) / dt
-      avatarState.speed = raw > MAX_STRIDE_SPEED ? 0 : avatarState.speed + (raw - avatarState.speed) * (1 - Math.exp(-dt * 15))
-      if (avatarState.speed < 0.02) avatarState.speed = 0
-    }
-    feetPrev = [x, z]
-    avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
+    avatarState.speed = bodyPlace.speed(dt, crouchForced || player.crouching)
+    avatarState.tight = bodyPlace.isTight; avatarState.running = !player.crouching && (player.keys.has('ShiftLeft') || player.keys.has('ShiftRight'))
     avatarState.airborne = !player.grounded && !player.flying && !climbing.step
     avatarState.crouch = crouchForced || player.crouching || push.isBent; avatarState.squat = player.squat; avatarState.rise = player.rise; avatarState.pitchPaced = handWork.nodding
     avatarState.down = downForced || Boolean(player.knocked?.down || (player.knocked?.lying ?? 0) > 0.5)
@@ -1787,17 +1792,18 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     Object.assign(avatarState, climbing.avatarPose())
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
-    else avatar.root.position.set(x, player.drawnFeet, z)
+    else avatar.root.position.set(player.drawnX, player.drawnFeet, player.drawnZ)
     avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw((cameraMode === 'third' ? bodyHeading?.()?.yaw : undefined) ?? player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatarState.foam = roomItems.bodyFoam()
     avatar.update(dt, avatarState)
     avatar.root.updateMatrixWorld(true)
-    placeEye(true)
+    bodyPlace.settle()
+    placeEye(true, dt)
     avatar.root.visible = cameraMode === 'third' || (!!avatar.eye && !eyeInBody())
     if (dt > 0 && thirdActive()) thirdPose(dt) // the boom eases back out only here: the render and the aim read it with dt 0
   }
-  const { lookAt, standAt, placeEye, inBody: eyeInBody } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera })
+  const { lookAt, standAt, placeEye, inBody: eyeInBody, triedView } = createEyePlacement({ THREE, player, avatar: () => avatar, rayWorld: (origin, direction, max) => rayWorld(origin, direction, max), camera, firstPerson: () => cameraMode === 'first' })
   // ----- the first-person arms: where the tool in the hands asks them to be (a module lends it), else the carried item, else nothing
   const lent = createLentHands(THREE)
   // the muzzle of the weapon a module draws in the hands (`setMuzzleSource`): the shots' tracers and flash leave from there
@@ -2751,6 +2757,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
     if (strikes.some((strike) => strike.key === strikeKeyOf(id, hand))) return 'cooldown' // the blow of this tool is still on its way
     const res = state.trigger([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]], dt, held, 'player')
+    // a held trigger moves the weapon's clock, so the pull can end inside that very call: its result is the one to settle
+    return settleTrigger(id, state, state.followPull() ?? res, dt, hand)
+  }
+
+  /** What the trigger of the tool in `hand` did, at once or at the end of a double-action pull. */
+  const settleTrigger = (id: string, state: WeaponState, res: TriggerResult, dt: number, hand: ToolHand): UseStatus => {
     flushEvents(id, state, res.recoil, hand)
     if (res.status === 'empty') {
       if ((arsenal.rules.reloadOnEmpty || state.def.action.kind === 'throwable') && !state.reloading && state.reserve > 0) {
@@ -2808,19 +2820,15 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
   }
 
-  /** The trigger goes up: a grenade being cooked leaves the hand now, with the fuse that is left (or has already gone off in it). */
-  const releaseTrigger = (hand: ToolHand = 'R'): void => {
-    const slot = toolOf(hand)
-    if (!slot) return
-    if (!slot.state.cooking) {
-      slot.state.release()
-      return
-    }
-    aim()
-    const res = slot.state.release([aimO[0], aimO[1], aimO[2]], [aimD[0], aimD[1], aimD[2]])
-    flushEvents(slot.id, slot.state, undefined, hand)
-    if (res) applyUses(res, 0, hand)
-  }
+  const toolTrigger = createToolTrigger({
+    slot: (hand) => toolOf(hand),
+    aim: () => (aim(), { origin: [aimO[0], aimO[1], aimO[2]], direction: [aimD[0], aimD[1], aimD[2]] }),
+    flush: (id, state, hand) => flushEvents(id, state, undefined, hand),
+    settle: (id, state, res, dt, hand) => void settleTrigger(id, state, res, dt, hand),
+    apply: applyUses,
+    isBusy: () => heldPiece !== null || dualReload.busy,
+  })
+  const releaseTrigger = toolTrigger.release
 
   /** The kick key (K, Shift+V) and the kick button: a kick with the `kick` tool, whatever tool is selected (it keeps its own cooldown). False when there is no kick or it is not ready. */
   const kick = (): boolean => {
@@ -4136,13 +4144,9 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     if (player.position[1] <= terrain.footAt(player.position[0], player.position[2]) + 0.15) footprints.update(player.position[0], player.position[2])
   })
   kit.frame.on('afterFilm', (dt) => {
-    for (const [id, s] of tools) {
-      s.update(dt)
-      flushEvents(id, s)
-    }
+    for (const [id, s] of tools) toolTrigger.step(id, s, s === tool ? 'R' : null, dt)
     if (offTool && offToolId) {
-      offTool.update(dt)
-      flushEvents(offToolId, offTool, undefined, 'L')
+      toolTrigger.step(offToolId, offTool, 'L', dt)
       dualReload.step(dt)
     }
   })
@@ -4531,6 +4535,16 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flushEvents(slot.id, slot.state, undefined, hand)
     if (offTool) say(`${toolName(slot.id)} (${t(hand === 'L' ? 'hand.left' : 'hand.right')}): ${slot.state.mode}`)
   }
+  const toolHands: ToolHands = {
+    stateOf: (hand) => toolOf(hand)?.state ?? null,
+    letGo(hand) {
+      const slot = toolOf(hand)
+      dualReload.cancel()
+      if (!slot?.state.letGo()) return false
+      flushEvents(slot.id, slot.state, undefined, hand)
+      return true
+    },
+  }
   const hostToolOf = (id: string, state: WeaponState): HostTool => hostTool(id, state, charge.kind === (state.def.category === 'bow' ? 'bow' : 'throw') ? charge.share(simTime) : undefined)
   const host: ModuleHost = {
     THREE,
@@ -4570,7 +4584,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }),
     command(request) {
       tool.beltPace = beltPace?.() ?? 1
-      const result = runToolCommand(tool, request)
+      const result = runToolCommand(tool, request, toolHands)
       flushEvents(toolId, tool)
       return result
     },
@@ -4623,7 +4637,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // the phases a blow of a clip will carry in its `motion` event, before it is asked (a module prepares where the blow lands while the tool is held up)
     strikePhases: (clipId) => avatar?.strikePhases?.(clipId) ?? null,
     // the reach the room makes after the modules (`reachAvatar`), tried with the same view; 'drawn' in first person: the arms of the view (ModuleHost.trialReach), on the body's shoulders at `strike.at`
-    trialReach: (targets, who) => (who !== 'body' && cameraMode === 'first' && firstPersonArms?.trial ? firstPersonArms.trial(targets, camera, targets.strike?.at !== undefined ? bodyFrames.triedBody(avatar?.trialReach?.(targets, reachView)) : null) : (avatar?.trialReach?.(targets, reachView) ?? null)),
+    trialReach: (targets, who) => (who !== 'body' && cameraMode === 'first' && firstPersonArms?.trial ? firstPersonArms.trial(targets, camera, targets.strike?.at !== undefined ? bodyFrames.triedBody(avatar?.trialReach?.(targets, reachView)) : null) : triedView(avatar?.trialReach?.(targets, reachView) ?? null)),
     aimTarget: () => bodyFrames.aimTarget(),
     bodySlot: (slot) => (isRoomBodySlot(slot) ? bodySlotPose(avatar?.slot?.(slot)) : null),
     reachFor: (reach) => void (avatar ? doors.reachFor(reach) : reach.onGrip?.()),
@@ -4647,7 +4661,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     log(text, data, type) {
       action(type ?? 'module_note', text, { data })
     },
-    addBlocker: moduleBlocking.add, addPaving: kit.ground.addPaving,
+    addBlocker: moduleBlocking.add,
     cornerImage(image) {
       cornerImage?.show(image)
     },
@@ -5180,6 +5194,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     strikePlayer,
     knockOutPlayer,
+    standPlayer,
     shovePlayer,
     get playerShoves() {
       return { count: playerShoveCount, now: shoveNow ? { seconds: shoveNow.t, of: shoveNow.seconds } : null }

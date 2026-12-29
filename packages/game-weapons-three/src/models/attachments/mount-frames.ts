@@ -63,7 +63,7 @@ export function deriveFrames(THREE: typeof THREE_NS, model: FramedModel): ModelF
   }
 }
 
-/** The frame of a mount of the model, or undefined for the mounts nothing is drawn on (`stock`). A place the builder declared (`ModelParts.places`) is taken as it is. */
+/** The frame of a mount of the model, or undefined when there is none (`stock` on a gun with only its own). A place the builder declared (`ModelParts.places`) is taken as it is. */
 export function mountFrame(model: FramedModel, mount: MountKind): MountFrame | undefined {
   const frames = model.parts.frames
   if (!frames) return undefined
@@ -74,7 +74,7 @@ export function mountFrame(model: FramedModel, mount: MountKind): MountFrame | u
   const forendMiddle = (frames.receiverEnd + frames.handguardEnd) / 2
   const base = { mount, barrelRadius: frames.barrelRadius, receiverWidth: frames.receiverWidth, receiverHeight: frames.receiverHeight, hasRail: frames.hasRail }
   const own = model.parts.places?.[mount]
-  if (own) return { ...base, position: toRoot(...own.position), side: own.position[2] === 0 ? 0 : own.position[2] > 0 ? 1 : -1 }
+  if (own) return { ...base, position: toRoot(...own.position), ...(own.secondary ? { secondary: toRoot(...own.secondary) } : {}), side: own.position[2] === 0 ? 0 : own.position[2] > 0 ? 1 : -1 }
   switch (mount) {
     case 'barrel':
       return { ...base, position: toRoot(frames.length, frames.barrelY, 0), side: 0 }
@@ -92,6 +92,9 @@ export function mountFrame(model: FramedModel, mount: MountKind): MountFrame | u
       const [x, y] = frames.underbarrel ?? [frames.receiverEnd + (frames.handguardEnd - frames.receiverEnd) * 0.25, frames.barrelY - handguardHeight / 2 - 0.02]
       return { ...base, position: toRoot(x, y, 0), side: 0 }
     }
+    // only on a gun that takes another stock, drawn in the model's own units: this says where the receiver it goes on begins
+    case 'stock':
+      return model.parts.stockSwap ? { ...base, position: toRoot(frames.receiverStart, 0, 0), side: 0 } : undefined
     case 'magazine':
       return { ...base, position: toRoot(frames.magazineX, -frames.receiverHeight / 2, 0), side: 0 }
     case 'feed': {
