@@ -150,7 +150,7 @@ export const GRIP_LOOKS: Record<'under' | 'post' | 'fitted', Record<'outside' | 
   // the support hand round a grip that hangs: its wrist turns with the gun
   post: {
     outside: {
-      own: { across: 0.114, up: 0.035, ahead: -0.082, yaw: 0.551, pitch: 0.629, roll: 1.174 },
+      own: { across: 0.104, up: 0.035, ahead: -0.083, yaw: 0.551, pitch: 0.629, roll: 1.13 },
       far: { across: -0.02, up: -0.116, ahead: 0.187, yaw: -0.048, pitch: 0.521, roll: -0.695 },
     },
     view: {
