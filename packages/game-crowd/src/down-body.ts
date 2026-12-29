@@ -185,7 +185,7 @@ const placed = (atX: number, atZ: number, yaw: number, x: number, z: number, out
 
 /**
  * Where part `n` (`LIE_PARTS`) of agent `i`, knocked down, lies, into `out`. The whole time it is down, the fall and the rise included: while it falls the three parts are over one another, and
- * a heap of bodies is not three bodies high under one that is still coming down (how much of it is there yet: `lyingShareOf`).
+ * a heap of bodies is not three bodies high under one that is still coming down (how much of it is there yet: `lyingShareOf`, `corpseShareOf`).
  */
 export const agentLiesAt = (store: CrowdStore, i: number, lies: readonly Lie[], n: number, out: Place): void => {
   const lie = (lies[store.fallSide[i]!] ?? lies[0])!
@@ -211,13 +211,23 @@ export const descentsOf = (bodies: DownBodies): readonly Descent[] =>
   })
 /** The pelvis is on the floor within this of where it comes to lie (m). */
 const LANDED = 0.02
-/** How much of its thickness agent `i`, knocked down, lies with (0 to 1): what its pelvis has come down of its way to the floor. All of it once it is down, until it is on its feet again. */
-export const lyingShareOf = (store: CrowdStore, i: number, bodies: DownBodies, descents: readonly Descent[]): number => {
-  if (store.balance[i] !== BALANCE.FALLEN || store.landed[i]) return 1
-  const side = store.fallSide[i]!
+/** How much of its way to the floor (0 to 1) the pelvis has come down `seconds` into the fall to `side`. */
+const descentShareAt = (side: number, seconds: number, bodies: DownBodies, descents: readonly Descent[]): number => {
   const { standing, lying, down } = (descents[side] ?? descents[0])!
-  const seconds = store.balanceTimer[i]!
   return seconds >= down ? 1 : Math.min(1, Math.max(0, (standing - pelvisAt(bodies[FALL_SIDES[side] ?? 'back'], seconds)) / (standing - lying)))
+}
+/** How much of its thickness agent `i`, knocked down, lies with (0 to 1): what its pelvis has come down of its way to the floor. All of it once it is down, until it is on its feet again. */
+export const lyingShareOf = (store: CrowdStore, i: number, bodies: DownBodies, descents: readonly Descent[]): number =>
+  store.balance[i] !== BALANCE.FALLEN || store.landed[i] ? 1 : descentShareAt(store.fallSide[i]!, store.balanceTimer[i]!, bodies, descents)
+/**
+ * The same of a corpse that died `age` seconds ago (fixed steps): on its feet it falls from there, on its way down it goes on with the fall it was in. One that landed, was getting up, was moved by
+ * the host's engine or was not an agent lies whole.
+ */
+export const corpseShareOf = (data: Corpse, age: number, bodies: DownBodies, descents: readonly Descent[]): number => {
+  if (data.isMoved) return 1
+  if (data.balance === BALANCE.STANDING || data.balance === BALANCE.STAGGERING) return descentShareAt(corpseSideOf(data), age, bodies, descents)
+  if (data.balance === BALANCE.FALLEN) return descentShareAt(corpseSideOf(data), (data.balanceSeconds ?? 0) + age, bodies, descents)
+  return 1
 }
 
 /** Spacing of the parts of a body the host's engine laid (`Corpse.isMoved`), along its yaw (m). */

@@ -58,6 +58,8 @@ export type PhysicsContext = {
   step: number
   /** Seconds of the fixed step. */
   h: number
+  /** Seconds of all the fixed steps run so far, this one included from its mound on. */
+  seconds: number
   /** Centre of the bands of this step. */
   centre: { x: number; z: number }
   /** Step of the last blast, -1000 before the first. */
@@ -72,7 +74,9 @@ export type PhysicsContext = {
   releasePileStep(i: number): void
   corpseOf(i: number, seed: number): Corpse
   /** The bodies on the ground (the ledger), for the mound. */
-  corpseList(): readonly { readonly data: Corpse; readonly sink: number }[]
+  corpseList(): readonly { readonly id: number; readonly data: Corpse; readonly sink: number }[]
+  /** Seconds of the fixed steps since corpse `id` entered the ledger. The ledger's own `age` is the host's (`updateCorpses`, whenever it calls it): nothing of the simulation may read it. */
+  corpseAge(id: number): number
   addCorpse(corpse: Corpse): void
   groundAt(cell: number, y: number): number
   /** Mound height in mm at a grid cell (0 with the mound off). */

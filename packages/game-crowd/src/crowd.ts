@@ -1493,6 +1493,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
   }
 
+  /** The clock of the fixed steps (`PhysicsContext.seconds`) when each corpse entered the ledger, by its id. */
+  const corpseSince = new Map<number, number>()
   const engine = createPhysics(
     {
       store: Z,
@@ -1511,6 +1513,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       releasePileStep,
       corpseOf,
       corpseList: () => corpses.entries,
+      corpseAge: (id) => engine.ctx.seconds - corpseSince.get(id)!,
       addCorpse: (corpse) => void corpses.add(corpse),
       groundAt,
       pileBlast,
@@ -1518,6 +1521,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     physics,
     stats.physics,
   )
+  corpses.subscribe({ added: ({ id }) => void corpseSince.set(id, engine.ctx.seconds), removed: ({ id }) => void corpseSince.delete(id) })
 
   const crowd: Crowd = {
     store: Z,

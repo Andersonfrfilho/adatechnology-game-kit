@@ -1,4 +1,4 @@
-import { LIE_PARTS, LIE_PELVIS, agentLiesAt, corpseLiesAt, descentsOf, liesOf, lyingShareOf } from '../down-body'
+import { LIE_PARTS, LIE_PELVIS, agentLiesAt, corpseLiesAt, corpseShareOf, descentsOf, liesOf, lyingShareOf } from '../down-body'
 import { mix32 } from '../identity'
 import { BALANCE, STATE } from '../types'
 import type { Corpse } from '../types'
@@ -95,13 +95,13 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       addBody(thicknessOf(i), store.identity[i]!, i)
     }
     const reach = options.corpseRadius * options.corpseRadius
-    for (const { data, sink } of ctx.corpseList()) {
+    for (const { id, data, sink } of ctx.corpseList()) {
       // a corpse over the cap that the player waits to look away from can outnumber the room made for them: the surplus lies flat on the ground
       if (entries.count + CELLS_PER_BODY > entryCapacity) break
       if ((data.x - ctx.centre.x) ** 2 + (data.z - ctx.centre.z) ** 2 > reach) continue
-      // a sinking body is lower in the heap by as much as it has sunk
+      // a sinking body is lower in the heap by as much as it has sunk, and one that died on its feet or on its way down is still coming down
       cellsOfCorpse(data)
-      addBody(Math.round(options.corpseThickness * data.build * 1000 * (1 - sink)), mix32(Math.floor(data.seed * BODY_IDENTITY_SCALE)), -1)
+      addBody(Math.round(options.corpseThickness * data.build * 1000 * (1 - sink) * corpseShareOf(data, ctx.corpseAge(id), bodies, descents)), mix32(Math.floor(data.seed * BODY_IDENTITY_SCALE)), -1)
     }
   }
 

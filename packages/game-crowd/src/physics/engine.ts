@@ -34,7 +34,7 @@ const PAIRS_PER_AGENT = 12
 const KNOCK_STUN_SECONDS = 1
 
 /** What the crowd hands over: the shared state and the verbs only it can do. */
-export type PhysicsBase = Omit<PhysicsContext, 'options' | 'stats' | 'step' | 'h' | 'centre' | 'lastBlastStep' | 'moundAt' | 'weightOn' | 'trunkCellOf'> & {
+export type PhysicsBase = Omit<PhysicsContext, 'options' | 'stats' | 'step' | 'h' | 'seconds' | 'centre' | 'lastBlastStep' | 'moundAt' | 'weightOn' | 'trunkCellOf'> & {
   readonly types: readonly CrowdType[]
   readonly moundHeight: Uint16Array
   readonly corpsesMax: number
@@ -68,7 +68,7 @@ export type PhysicsEngine = {
 
 export function createPhysics(base: PhysicsBase, options: ResolvedPhysics, stats: PhysicsStats = createPhysicsStats()): PhysicsEngine {
   const moundOn = options.mound !== null
-  const ctx: PhysicsContext = { ...base, options, stats, step: -1, h: 0, centre: { x: 0, z: 0 }, lastBlastStep: -1000, moundAt: (cell) => (moundOn ? base.moundHeight[cell]! : 0), weightOn: () => 0, trunkCellOf: () => -1 }
+  const ctx: PhysicsContext = { ...base, options, stats, step: -1, h: 0, seconds: 0, centre: { x: 0, z: 0 }, lastBlastStep: -1000, moundAt: (cell) => (moundOn ? base.moundHeight[cell]! : 0), weightOn: () => 0, trunkCellOf: () => -1 }
   const { store, grid } = base
   const balance = options.balance ? createBalance(ctx) : null
   const thrown: Thrown | null = options.thrown ? createThrown(ctx) : null
@@ -201,6 +201,7 @@ export function createPhysics(base: PhysicsBase, options: ResolvedPhysics, stats
     density?.step()
     measureLean()
     balance?.step(options.balance!, contact.workspace.shove)
+    ctx.seconds += ctx.h
     mound?.step()
     thrown?.step(contact, balance!)
     balance?.flush()

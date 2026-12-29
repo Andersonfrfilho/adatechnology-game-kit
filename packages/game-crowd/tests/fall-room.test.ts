@@ -99,4 +99,31 @@ describe('the side a body goes down to', () => {
         crowd.dispose()
       }
   })
+
+  it.each([
+    ['a low block it flies over is not in its way: the side it is thrown to', 0.6, true],
+    ['a wall it does not clear is: another side, before it', 12, false],
+  ])('thrown by a blast, %s', (_name, height, isOver) => {
+    /** Facing the blast and thrown back by it, to -z and 5.5 m up, over or into a block `block` metres high that starts 2 m behind it and is 3 m deep (0: none). */
+    const thrown = (block: number) => {
+      const grid = createNavGrid({ size: 64 })
+      if (block > 0) grid.fillRect(-6, -5, 6, -2, CELL.SOLID, block)
+      const crowd = standing(grid, 0, 0)
+      const { store } = crowd
+      store.hp[0] = store.headHp[0] = store.armHp[0] = store.armHp[1] = store.legHp[0] = store.legHp[1] = 1e6
+      crowd.blast({ point: [0, 0.3, 1.5], energy: 453000, radius: 60 })
+      crowd.update(STEP, { bandCentre: [0, 0] })
+      expect(store.balance[0]).toBe(BALANCE.THROWN)
+      const side = store.fallSide[0]!
+      for (let step = 0; step < 240 && store.balance[0] === BALANCE.THROWN; step++) crowd.update(STEP, { bandCentre: [0, 0] })
+      expect(store.balance[0]).toBe(BALANCE.FALLEN)
+      const z = store.z[0]!
+      crowd.dispose()
+      return { side, z }
+    }
+    expect(thrown(0).side).toBe(FALL_SIDE.back)
+    const { side, z } = thrown(height)
+    expect(z < -5).toBe(isOver)
+    expect(side === FALL_SIDE.back).toBe(isOver)
+  })
 })

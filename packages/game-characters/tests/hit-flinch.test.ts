@@ -124,3 +124,39 @@ describe('the flinch of a hit', () => {
     expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.25)
   })
 })
+
+describe('the flinch of a body on its way to the floor', () => {
+  it('a hand in the air does not jump in the frame the other one lands', () => {
+    const body = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1, muscularity: 'medium' }))
+    const plan = pure.fallOf(body, { cause: 'knockout', direction: [0, -1], energy: 1 })!
+    const motion = pure.fallMotionOf(body, plan)
+    const animation = pure.ground.groundAnimationsOf(body).find(({ id }) => id === plan.down)!
+    const pose = pure.createPose(body)
+    const posed = pure.createPosedSkeleton(body)
+    const fall = Array.from({ length: 60 }, (_, frame) => {
+      const t = motion.sample(Math.min(motion.settle, frame / 60), pose)
+      pure.poseSkeleton(body, pose, posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(body).volume, animation, t, posed)
+      return pure.mixablePoseOf(body, posed)
+    })
+    // a round in the trunk throws both arms out while it falls, one of them to the floor; the other hand is over 15 cm up
+    for (const share of [0.64, 0.68])
+      for (const x of [1, -1])
+        for (const hit of [21, 24, 27, 30]) {
+          const state = stateOf({ region: 1, x, z: 0, twist: 0, side: 1, share })
+          const out = pure.createMixablePose(body)
+          for (const id of ['wristL', 'wristR']) {
+            const k = body.index.get(id)! * 3
+            let last: { readonly off: readonly number[]; readonly up: number } | undefined
+            for (let frame = hit; frame < fall.length; frame++) {
+              pure.flinchPose(body, fall[frame]!, state, 0, (frame - hit) / 60, out)
+              const off = [0, 1, 2].map((axis) => out.position[k + axis]! - fall[frame]!.position[k + axis]!)
+              const up = out.position[k + 1]!
+              // stopped with the other one, it went 23 to 29 cm in that frame
+              if (last && Math.min(up, last.up) > 0.15) expect(Math.hypot(...off.map((v, axis) => v - last!.off[axis]!)), `${id}, hit in frame ${hit}, frame ${frame}`).toBeLessThan(0.15)
+              last = { off, up }
+            }
+          }
+        }
+  }, 30_000)
+})

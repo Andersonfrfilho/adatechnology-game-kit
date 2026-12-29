@@ -342,6 +342,24 @@ describe('the horde: a body killed by a round', () => {
   }, 180_000)
 })
 
+describe('the horde: a body that dies running', () => {
+  it('comes down at once: the legs of the run do not hold it up', async () => {
+    const pelvis = boneOf('pelvis') * 3 + 1
+    // phases of the stride in which the run is not carrying the pelvis up
+    for (const wait of [80, 88, 92]) {
+      const scene = await sceneOf(4.6)
+      for (let f = 0; f < wait; f++) scene.step()
+      expect(scene.horde.clipOf(0)).toBe('run')
+      const from = worldOf(scene, 0)[pelvis]!
+      scene.crowd.kill(0)
+      for (let f = 0; f < 5; f++) scene.step()
+      // 0.08 s: 5 to 8 cm down; held up by the run it was 1 to 2 cm in two of the three
+      expect(from - scene.horde.corpsePoseOf(scene.crowd.corpses.entries[0]!.id)!.position[pelvis]!, `died in frame ${wait}`).toBeGreaterThan(0.035)
+      scene.horde.dispose()
+    }
+  }, 120_000)
+})
+
 describe('the horde: what a reaction costs', () => {
   it('only a body that reacts is posed again, always in the same memory, in as many draw calls; the others are as nobody shot', async () => {
     const scene = await sceneOf(0, 6)

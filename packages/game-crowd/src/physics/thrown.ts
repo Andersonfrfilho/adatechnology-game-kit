@@ -107,10 +107,18 @@ export function createThrown(ctx: PhysicsContext): Thrown {
     const speed = Math.hypot(vx, vz)
     const yaw = store.renderYaw[i]!
     const height = store.height[i] || 1
-    const seconds = (vy + Math.sqrt(vy * vy + 2 * ctx.gravity * (store.y[i]! + CENTRE_HEIGHT * height))) / ctx.gravity
+    const x0 = store.x[i]!
+    const z0 = store.z[i]!
+    const y0 = store.y[i]! + CENTRE_HEIGHT * height
+    const seconds = (vy + Math.sqrt(vy * vy + 2 * ctx.gravity * y0)) / ctx.gravity
     const [dirX, dirZ] = speed > 0 ? [vx / speed, vz / speed] : [0, 0]
-    const way = clearWayOf(store.x[i]!, store.z[i]!, dirX, dirZ, speed * seconds, grid.blocked)
-    return roomySideOf(room, fallSideOf(vx, vz, yaw, store.identity[i]!), store.x[i]! + dirX * way, store.z[i]! + dirZ * way, yaw, height, store.identity[i]! % 2 === 1, grid.blocked)
+    // what it flies over is not in its way: the grid is asked at the height the arc has there, as the flight asks it
+    const isInTheWay = (x: number, z: number): boolean => {
+      const t = Math.hypot(x - x0, z - z0) / speed
+      return grid.solidAt(x, z, y0 + vy * t - (ctx.gravity * t * t) / 2)
+    }
+    const way = clearWayOf(x0, z0, dirX, dirZ, speed * seconds, isInTheWay)
+    return roomySideOf(room, fallSideOf(vx, vz, yaw, store.identity[i]!), x0 + dirX * way, z0 + dirZ * way, yaw, height, store.identity[i]! % 2 === 1, grid.blocked)
   }
 
   const assign = (candidates: ThrownCandidate[]): number => {
