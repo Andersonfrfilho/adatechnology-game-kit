@@ -1,12 +1,18 @@
 import type * as THREE_NS from 'three'
-import type { MagazineGunContract } from '@adatechnology/game-weapons'
+import { hasHandleNotch } from '@adatechnology/game-weapons'
+import type { CartridgeDims, MagazineGunContract } from '@adatechnology/game-weapons'
 
 import { magazineCollider } from '../engine-loose'
 import type { WeaponModel } from '../models'
+import type { CartridgeShape } from '../models/cartridge'
 import { createFalling } from './falling'
 import type { LooseWorld } from './falling'
 import type { Frame, LongGunAction, LongGunActions } from './long-gun-actions'
+import { boltAt, boltMoments, boltSeconds } from './magazine-gun-bolt'
+import type { BoltAction, BoltPlace } from './magazine-gun-bolt'
 import type { FlankRoute } from './sidearm-actions'
+import { createThrownRound } from './sidearm-slide'
+import type { Thrown } from './sidearm-slide'
 import type { OnSidearmSound, SidearmSound } from './sidearm-sound'
 
 /**
@@ -53,7 +59,9 @@ const eased = (from: number, to: number, at: number): number => {
   return k * k * (3 - 2 * k)
 }
 
-export type MagazineGunHold = 'magazine' | 'spare' | 'handle' | 'slap'
+export type MagazineGunHold = 'magazine' | 'spare' | 'handle' | 'slap' | 'tap'
+export type MagazineGunAction = LongGunAction | BoltAction
+const isBoltWork = (action: MagazineGunAction | null): action is BoltAction => action !== null && action !== 'reload' && action !== 'reload_empty'
 type Anchor = { offset: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion }
 
 export interface MagazineGunOptions {
@@ -66,11 +74,22 @@ export interface MagazineGunOptions {
   readonly pouch: { readonly socket: string; readonly homes: readonly Frame[]; /** How far up a magazine is clear of its sleeve, metres. */ readonly clear: number; readonly magazines: readonly THREE_NS.Object3D[] }
   /** Seconds a change of magazine takes (`timings.reload`). */
   readonly seconds: number
+  /** What is thrown out of the port when the bolt is worked by hand; left out: nothing is drawn. */
+  readonly cartridge?: { readonly dims: CartridgeDims; readonly shape: CartridgeShape }
   readonly sound?: OnSidearmSound
   readonly loose?: LooseWorld
 }
 
-export interface MagazineGunActions extends Omit<LongGunActions, 'holds' | 'fingers'> {
+export interface MagazineGunActions extends Omit<LongGunActions, 'holds' | 'fingers' | 'active' | 'start'> {
+  readonly active: MagazineGunAction | null
+  /** `thrown`: what is in the chamber as the bolt is worked. */
+  start(action: MagazineGunAction, thrown?: Thrown): boolean
+  /** Whether the hands can do that with this bolt, as it stands now. */
+  can(action: string): action is BoltAction
+  /** The handle hangs in its notch with the bolt behind, left there by hand. */
+  readonly notched: boolean
+  /** The bolt was worked by hand in the last `update`: drawn and let go, left in its notch, or let go from it; null: it was not. */
+  readonly worked: 'racked' | 'held' | 'freed' | null
   readonly holds: Readonly<Record<MagazineGunHold, Anchor>>
   readonly fingers: { readonly from: 'grip' | MagazineGunHold; readonly to: 'grip' | MagazineGunHold; readonly share: number } | undefined
 }
@@ -78,7 +97,7 @@ export interface MagazineGunActions extends Omit<LongGunActions, 'holds' | 'fing
 /** The hands work it: its magazine and its handle are drawn as parts that move. */
 export const worksByMagazine = ({ parts }: WeaponModel): boolean => Boolean(parts.mag && parts.boltHandle && parts.boltHandlePull)
 
-export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, seconds, sound, loose }: MagazineGunOptions): MagazineGunActions => {
+export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, seconds, cartridge, sound, loose }: MagazineGunOptions): MagazineGunActions => {
   const { mag, boltHandle, boltHandlePull, boltCatch, bolt, magRelease, magReleaseButton, portCover } = model.parts
   if (!mag || !boltHandle || !boltHandlePull) throw new Error('createMagazineGunActions: the model has no magazine or no handle that moves')
   const v = (x = 0, y = 0, z = 0): THREE_NS.Vector3 => new THREE.Vector3(x, y, z)
@@ -153,6 +172,8 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
     handle: contract.charging?.side === 'rear' ? handAt(v(handleTip.x + 0.004, handleTip.y - 0.02, handleTip.z + own * 0.04), [0.08, 0.8, 0.6], [0.6, 0.35, -0.7]) : isAcross ? handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.3, 0.8, 0.5], [0.6, 0.2, -0.75]) : handAt(handleTip.clone().add(v(0.008, 0, 0)), [0.2, 0.85, 0.5], [0.8, 0.1, -0.6]),
     // an open hand from above and from its own side, the elbow under it
     slap: isByCatch && catchBox && catchMiddle ? handAt(v(catchMiddle.x, catchBox.max.y - 0.005, own < 0 ? catchBox.min.z : catchBox.max.z), [0.62, 0.76, 0.18], [-0.1, 0.12, -1]) : handAt(handleTop.add(v(-0.03, -0.004, 0)), [0.7, 0.65, 0.3], [-0.3, 0.45, -0.85]),
+    // the open palm up under the magazine
+    tap: handAt(v(middleAt(magBox.min.y), magBox.min.y, magMiddle.z), [0.45, 0, 0.9], [0, -1, 0]),
   }
   const inverseHolds = Object.fromEntries(Object.entries(holds).map(([name, { offset, quaternion }]) => [name, matrixOf({ position: offset, quaternion }).invert()])) as Record<MagazineGunHold, THREE_NS.Matrix4>
   const holdMatrix = Object.fromEntries(Object.entries(holds).map(([name, { offset, quaternion }]) => [name, matrixOf({ position: offset, quaternion })])) as Record<MagazineGunHold, THREE_NS.Matrix4>
@@ -198,7 +219,13 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
 
   const lastGun = frame(), target = frame(), from = frame(), last = frame()
   const gunMatrix = new THREE.Matrix4(), gunInverse = new THREE.Matrix4(), asked = new THREE.Matrix4()
-  let active: LongGunAction | null = null
+  const thrown = cartridge && model.parts.eject ? createThrownRound(THREE, model, cartridge, loose) : null
+  const hasNotch = boltHandlePull.turn > 0 && hasHandleNotch(model.id)
+  let active: MagazineGunAction | null = null
+  /** The handle was left in its notch; `starts`: it was as the reload began, with nothing to draw. */
+  let notched = false, startsNotched = false
+  let throws: Thrown = 'nothing'
+  let worked: MagazineGunActions['worked'] = null
   let time = 0
   let back = -1
   let pace = 1
@@ -258,6 +285,11 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
   /** The cover of the port: 0 shut, 1 open; nobody shuts it again. */
   let cover = 0
   const coverShut = portCover?.rotation.x ?? 0, coverOpen = model.parts.portCoverOpen ?? coverShut
+  /** The handle and the bolt as nobody works them: home, or behind in the notch. */
+  const restBolt = (): void => {
+    boltBack = notched ? 1 : 0
+    handleMoved(boltBack, boltBack)
+  }
   const leaveOff = (): void => {
     if (!active) return
     active = null
@@ -267,8 +299,8 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
     for (const piece of pouch.magazines) piece.visible = true
     carried = null
     restMagazine()
-    handleMoved(0, 0)
-    boltBack = 0
+    restBolt()
+    thrown?.seat(0)
     if (magRelease) magRelease.rotation.z = paddleRest
     if (magReleaseButton) magReleaseButton.position.z = buttonRest
     if (boltCatch) boltCatch.rotation.x = catchRest
@@ -343,9 +375,18 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
     get loading() {
       return loading
     },
-    start(action) {
-      if (active || pouch.homes.length === 0) return false
+    get notched() {
+      return notched
+    },
+    get worked() {
+      return worked
+    },
+    can: (action): action is BoltAction => (action === 'hold_open' ? hasNotch && !notched : action === 'let_go' ? notched : action === 'clear' ? true : (action === 'rack' || action === 'check') && chambers && !notched),
+    start(action, inChamber = 'round') {
+      if (active || (!isBoltWork(action) && pouch.homes.length === 0)) return false
       active = action
+      startsNotched = notched
+      throws = inChamber
       time = 0
       isStarted = hasLeft = false
       played.clear()
@@ -365,7 +406,23 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
     update(dt) {
       kick = kick < 1e-3 ? 0 : kick * Math.exp(-dt / KICK.leaves)
       if (shot >= 0) shot = shot > BOLT.seconds ? -1 : shot + dt
-      if (active) {
+      worked = null
+      if (isBoltWork(active)) {
+        const before = time, { throws: out, home, hung } = boltMoments(active)
+        time += dt
+        const passes = (moment: number): boolean => before < moment && time >= moment
+        if (passes(out) && throws !== 'nothing') thrown?.leave(throws, lastGun.position, lastGun.quaternion)
+        if (active === 'rack' && passes(out)) worked = 'racked'
+        if (passes(hung)) [notched, worked] = [true, 'held']
+        if (active === 'let_go' && passes(home)) [notched, worked] = [false, 'freed']
+        if (time >= boltSeconds(active)) {
+          active = null
+          back = -1
+          fingers = undefined
+          thrown?.seat(0)
+          restBolt()
+        }
+      } else if (active) {
         time += dt
         if (time >= seconds * pace) {
           active = null
@@ -375,8 +432,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
           for (const piece of pouch.magazines) piece.visible = true
           spare = (spare + 1) % pouch.homes.length
           restMagazine()
-          handleMoved(0, 0)
-          boltBack = 0
+          restBolt()
         }
       } else if (back >= 0) {
         back += dt
@@ -387,13 +443,16 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
         cover = Math.min(1, cover + dt / COVER_OPENS)
         portCover.rotation.x = coverShut + (coverOpen - coverShut) * cover
       }
-      loading = Math.min(1, Math.max(0, loading + ((active && time < seconds * pace * 0.86 ? 1 : -1) * dt) / 0.25))
-      const landing = fallen.update(dt)
+      const ends = isBoltWork(active) ? boltSeconds(active) - 0.3 : seconds * pace * 0.86
+      loading = Math.min(1, Math.max(0, loading + ((active && time < ends ? 1 : -1) * dt) / 0.25))
+      const landing = Math.max(fallen.update(dt), 0), ejected = thrown?.update(dt) ?? 0
+      if (ejected > 0) sound?.('casing_lands', { lead: 0, speed: ejected })
       if (landing > 0) sound?.('magazine_lands', { lead: 0, speed: landing })
     },
     settled() {
       const inverse = toFrame(matrixOf(lastGun).invert(), frame())
       fallen.lay(inverse)
+      thrown?.lay(inverse)
     },
     support(gun, sockets, forend, route?: FlankRoute) {
       lastGun.position.copy(gun.position)
@@ -417,16 +476,36 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
         from.quaternion.copy(back >= 0 ? last.quaternion : forend.quaternion)
         back = -1
       }
+      if (isBoltWork(active)) {
+        const { from: a, to: b, share, drawn, turned, held, off } = boltAt(active, time), { pulls, home, hits } = boltMoments(active)
+        if (time >= hits) play('mag_seat', hits, time)
+        play('charging_handle_pull', pulls, time)
+        play('slide_release', home, time)
+        boltBack = drawn
+        handleMoved(drawn, turned)
+        // a round comes out of the chamber with the bolt, on its extractor, until it is thrown
+        const isIn = throws !== 'nothing' && drawn > 0 && (active === 'check' || time < boltMoments(active).throws) && time < home + 1e-6
+        thrown?.seat(isIn ? boltTravel * drawn : 0, throws === 'casing')
+        const placeOf = (place: BoltPlace, into: typeof A): Frame =>
+          place === 'grip' ? (time < pulls && active !== 'let_go' ? from : active === 'let_go' && time < hits ? from : forend) : onGun(place, place === 'handle' ? drawnBy(held) : place === 'slap' ? drawnBy(1).multiply(new THREE.Matrix4().makeTranslation(0, off, 0)) : lowered(off), into)
+        between(placeOf(a, A), placeOf(b, B), share)
+        setFingers(a, b, share)
+        last.position.copy(target.position)
+        last.quaternion.copy(target.quaternion)
+        return target
+      }
       const at = time / (seconds * pace), socket = sockets[pouch.socket]
       if (!socket) return null
-      const isDry = active === 'reload_empty' && chambers
+      const isDry = (active === 'reload_empty' || startsNotched) && chambers
+      /** The hand draws the handle first: a dry gun whose bolt nobody left behind. */
+      const isDrawn = draws && !startsNotched
       const isRacked = isDry && racks
       const T = isRacked ? RACKED : isDry ? EMPTY : CHANGE
       if (isRacked && at < RACKED.slapped) boltBack = 1
       let along = 1
       if (isDry && !racks && at < EMPTY.notched) {
-        const drawn = draws ? eased(EMPTY.handle, EMPTY.drawn, at) : 0
-        if (draws) {
+        const drawn = isDrawn ? eased(EMPTY.handle, EMPTY.drawn, at) : 0
+        if (isDrawn) {
           play('charging_handle_pull', EMPTY.handle, at)
           boltBack = drawn
           handleMoved(drawn, eased(EMPTY.drawn, EMPTY.notched, at))
@@ -435,11 +514,12 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
           setFingers('grip', 'handle', go)
         } else {
           boltBack = 1
+          if (startsNotched) handleMoved(1, 1)
           target.position.copy(from.position)
           target.quaternion.copy(from.quaternion)
         }
       } else if (at < T.home) {
-        const isFromHandle = isDry && draws
+        const isFromHandle = isDry && isDrawn
         play('mag_release', T.pressed, at)
         play('mag_out', T.out, at)
         play('mag_insert', T.under + 0.03, at)
@@ -473,6 +553,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
             const goes = 1 - eased(EMPTY.slapped, EMPTY.slapped + 0.02, at)
             boltBack = goes
             if (draws) handleMoved(goes, goes)
+            if (at >= EMPTY.slapped) notched = false
             pressCatch(at)
           }
           const isSlapped = isDry && !isByFinger
@@ -517,13 +598,15 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
     },
     dispose() {
       fallen.dispose()
+      thrown?.dispose()
       old.removeFromParent()
     },
   }
 
   /** The farthest the hand goes on the gun now, for a gun that lies at `gun`: the handle while a dry gun is opened, or a magazine under the well. The body draws the gun in to what its arm reaches. */
   function onGunFrom(gun: Frame): THREE_NS.Vector3 {
-    if (active === 'reload_empty' && draws && time < EMPTY.drawn * seconds * pace) return toFrame(matrixOf(gun).multiply(holdMatrix.handle), frame()).position
+    if (isBoltWork(active)) return toFrame(matrixOf(gun).multiply(holdMatrix[active === 'clear' && time < 0.4 ? 'tap' : 'handle']), frame()).position
+    if (active === 'reload_empty' && draws && !startsNotched && time < EMPTY.drawn * seconds * pace) return toFrame(matrixOf(gun).multiply(holdMatrix.handle), frame()).position
     return toFrame(matrixOf(gun).multiply(lowered(UNDER_WELL)).multiply(holdMatrix.spare), frame()).position
   }
 }

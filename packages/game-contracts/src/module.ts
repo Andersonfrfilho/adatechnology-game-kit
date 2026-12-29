@@ -467,6 +467,8 @@ export type ToolCommand =
   | { readonly type: 'underbarrel'; readonly on: boolean }
   /** The action was worked by hand: the round in the chamber left the tool. */
   | { readonly type: 'rack' }
+  /** The bolt was left behind by hand, in the notch of its handle (true), or let go home from there (false). */
+  | { readonly type: 'hold_open'; readonly on: boolean }
   | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean; /** How far off the aim an arm that shakes sends the rounds, degrees. */ readonly unsteadyDeg?: number; /** Whose tool; default the right hand's. */ readonly hand?: ToolHand }
   /** The hand lets go of its tool: a reload under way stops where it got to. */
   | { readonly type: 'let_go'; readonly hand?: ToolHand }

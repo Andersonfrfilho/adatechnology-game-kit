@@ -11,6 +11,8 @@ export type SubmachineGunSafety = 'grip' | 'handle' | 'trigger' | 'lever'
 export interface SubmachineGunContract extends MagazineGunContract {
   readonly safeties: readonly SubmachineGunSafety[]
   readonly support: SupportPlace | null
+  /** The handle can be hung in a notch with the bolt behind, by hand; a slap lets it go. */
+  readonly handleNotch?: true
   readonly sources: Readonly<Record<MagazineGunFact | 'support', string | null>>
 }
 
@@ -48,6 +50,7 @@ const ROLLER_MP5 = {
   bolt: 'closed',
   holdsOpen: false,
   charging: { side: 'left', reciprocates: false },
+  handleNotch: true,
   selector: { place: 'left', positions: ['safe', 'semi', 'auto'] },
   // the button on the right of the well does the same for the trigger hand's index
   release: { kind: 'paddle', place: 'behind_magazine' },

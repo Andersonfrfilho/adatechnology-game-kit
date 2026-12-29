@@ -39,6 +39,11 @@ export abstract class WeaponFirearm extends WeaponAttachments {
         if (this.loadStep !== null && this._ammo > 0) this.chamber(start)
         return result('reloading')
       }
+    } else if (this._heldOpen) {
+      // the bolt is behind in its notch: the trigger finds nothing in front of it
+      if (!this.oncePerPull(held)) return result('cooldown')
+      this.emit({ type: 'empty', at: start })
+      return result('empty')
     } else if (this._unchambered && this._ammo > 0) {
       this.chamber(start)
       return result('reloading')

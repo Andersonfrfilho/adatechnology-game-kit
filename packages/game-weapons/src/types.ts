@@ -425,6 +425,8 @@ export interface WeaponState {
   setHammer(cocked: boolean): boolean
   /** Works the action by hand: the round in the chamber is thrown out unfired (one round less). False with none, or while busy. */
   rackByHand(): boolean
+  /** Leaves the bolt behind in the notch of its handle (true: what was chambered is thrown out) or lets it go home on the next round (false). False where the gun has no notch, or while busy. */
+  holdOpen(on: boolean): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */
   clearFault(): boolean
   /** Wear of the weapon, by `rules.conditions` id; it sets how likely a round jams. */

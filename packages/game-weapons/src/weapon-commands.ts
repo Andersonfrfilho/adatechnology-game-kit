@@ -1,6 +1,7 @@
 import { ammoId } from './ammo'
 import { clearSeconds, drawSeconds } from './fire'
 import { handgunOf } from './handguns'
+import { hasHandleNotch } from './handle-notch'
 import { magazineGunOf } from './magazine-gun-of'
 import { canChangeMeleeHands } from './melee-grip'
 import { ACTION_DELAY_SECONDS, ACTION_WORK_SECONDS, isReloadable, pacedReload, planChambering, planReload, reloadStages } from './reload'
@@ -44,6 +45,11 @@ export abstract class WeaponCommands extends WeaponCore {
     if (a.kind !== 'firearm' || this._ammo <= 0 || this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
     // an open bolt is already behind: drawing its handle moves nothing and throws nothing
     if (magazineGunOf(this.def.id)?.bolt === 'open') return false
+    // left behind in its notch the bolt has nothing to throw: let go, it takes the next round
+    if (this._heldOpen) {
+      this.holdOpen(false)
+      return false
+    }
     // nothing chambered: the stroke puts a round there and throws none out
     if (this._unchambered) {
       this._unchambered = false
@@ -52,6 +58,17 @@ export abstract class WeaponCommands extends WeaponCore {
     this._ammo -= 1
     this._hammerCocked = false
     if (this._ammo === 0 && this.staysOpen(a)) this._locked = true
+    return true
+  }
+
+  holdOpen(on: boolean): boolean {
+    if (this.action.kind !== 'firearm' || !hasHandleNotch(this.def.id) || this._heldOpen === on) return false
+    if (this._reloading || this._fault || this._clearing || this.clock < this.drawEnd - EPS) return false
+    this._heldOpen = on
+    if (on && this.chambered) this._ammo -= 1
+    this._unchambered = on && this._ammo > 0
+    this._hammerCocked = false
+    this._locked = on
     return true
   }
 
@@ -183,7 +200,7 @@ export abstract class WeaponCommands extends WeaponCore {
       const closing = stages.find(({ stage }) => stage !== 'round_in' && stage !== 'bolt_open')?.stage
       if (opensLoading ? closing !== undefined && !left.includes(closing) : passed(FILLS)) {
         this.fillFrom(this.clock)
-        this._locked = false
+        this._locked = this._heldOpen = false
       } else if (passed(EMPTIES)) {
         if (this.belt) this.takeOut(this.clock)
         else this._ammo = this.inChamber()
@@ -212,7 +229,7 @@ export abstract class WeaponCommands extends WeaponCore {
     this._reloading = false
     this._unchambered = false
     this._chambering = false
-    this._locked = false
+    this._locked = this._heldOpen = false
     this._fault = null
     this._clearing = false
     this._phase = null

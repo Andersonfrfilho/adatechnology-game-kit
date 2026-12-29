@@ -80,7 +80,7 @@ const TEXT = {
 const HOLSTER_ACTION = 'holster_draw'
 const HOLSTER_KEY = 'KeyJ'
 /** What each key does with the gun; `holster` holsters or draws. */
-const KEYS: Readonly<Record<string, 'holster' | 'rack' | 'check' | 'inspect' | 'guard' | 'hammer' | 'bash' | 'whip' | 'low' | 'lie' | 'one_hand'>> = { [HOLSTER_KEY]: 'holster', KeyF: 'rack', KeyZ: 'check', KeyN: 'inspect', KeyO: 'guard', KeyH: 'low', Comma: 'hammer', KeyG: 'whip' }
+const KEYS: Readonly<Record<string, 'holster' | 'rack' | 'check' | 'inspect' | 'guard' | 'hammer' | 'bash' | 'whip' | 'low' | 'lie' | 'one_hand' | 'hold_open'>> = { [HOLSTER_KEY]: 'holster', KeyF: 'rack', KeyZ: 'check', KeyN: 'inspect', KeyO: 'guard', KeyH: 'low', Comma: 'hammer', KeyG: 'whip' }
 /** The room's own keys that wait while the body turns about, besides `KEYS`: the lever, the reload, the jam, the crouch, the burst, the jump, who comes for the gun, the accessories. */
 const WAIT_TURNING: ReadonlySet<string> = new Set(['KeyB', 'KeyR', 'KeyX', 'KeyC', 'KeyQ', 'Space', 'KeyY', 'KeyE', 'KeyL', 'KeyK', 'Period'])
 /** What O changes the guard to. */
@@ -578,6 +578,11 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     host!.command?.({ type: 'rack' })
     return host!.tool().ammo === 0
   }
+  /** The bolt left behind in its notch by hand, or let go from it; true when no round is left. */
+  const onHeld = (on: boolean): boolean => {
+    host!.command?.({ type: 'hold_open', on })
+    return host!.tool().ammo === 0
+  }
   const onWhip = (blow: ShieldBlow): void => {
     const lock = whipLock
     whipLock = null
@@ -597,7 +602,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (!host || !options.player) return
     const before = gunner
     const { weapon } = host.tool()
-    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow, onShieldDropped, onShieldTaken } : {}), onWhip, onRacked, chambered, nearest: standsNearest, guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}), ...(options.player.turnView ? { turnView: options.player.turnView } : {}) })
+    gunner = createMannequinGunner({ THREE: host.THREE as Three, solve, ...(options.player.shields && host.addObject ? { shields: options.player.shields(host.addObject.bind(host)), onBlow, onShieldDropped, onShieldTaken } : {}), onWhip, onRacked, onHeld, chambered, nearest: standsNearest, guns: guns!, player: host.player, camera: host.camera as THREE_NS.Object3D, ...(host.aimTarget ? { target: host.aimTarget.bind(host) } : {}), side: options.handedness?.current ?? 'R', settings, onHand, ...(options.player.step ? { step: options.player.step } : {}), ...(options.player.turnView ? { turnView: options.player.turnView } : {}) })
     unready.clear()
     for (const { target } of targets) unready.add(target.avatar)
     unready.add(gunner.avatar)
@@ -798,7 +803,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       event.stopImmediatePropagation()
       return
     }
-    const what = event.shiftKey && event.code === 'KeyO' ? 'one_hand' : event.code === 'KeyG' && !event.shiftKey && gunner?.shield ? 'bash' : KEYS[event.code]
+    const what = event.shiftKey && event.code === 'KeyO' ? 'one_hand' : event.shiftKey && event.code === 'KeyF' ? 'hold_open' : event.code === 'KeyG' && !event.shiftKey && gunner?.shield ? 'bash' : KEYS[event.code]
     if (!what || event.repeat || event.ctrlKey || event.metaKey || event.altKey || host?.playerHeld?.() || typing(event)) return
     const isOther = what === 'whip' && event.shiftKey && gunner?.offGun && !gunner.offGun.tool.holstered
     if (!(event.code === HOLSTER_KEY ? onHolsterKey(event) : isOther ? whip(true) : work(what))) return

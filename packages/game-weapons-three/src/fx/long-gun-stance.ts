@@ -73,6 +73,19 @@ export const LONG_GUN_LOADING = { down: -0.02, ahead: 0.067, across: -0.069, yaw
  * elbow of that hand went 11 cm over its shoulder and the stock 5 cm into the chest.
  */
 export const FED_GUN_LOADING = { down: 0.088, ahead: 0.133, across: -0.077, yaw: 0.132, pitch: 0.041, tube: -0.33 } as const
+/** The same while the chamber is looked into with the bolt held a little open: turned to have the port, on the right of the gun, under the eyes of either hand. Found by search on the drawn body of a man and of a woman: both hands on their places, the elbows under the shoulders, nothing of the gun in the body. */
+/** The share of the way at which it is out there, inverted, and the one from which it turns. */
+export const CHECK_CLEARS = 1.8, CHECK_TURNS = 0.3
+export const FED_GUN_CHECK = {
+  outside: {
+    R: { down: 0.104, ahead: 0.038, across: -0.047, yaw: 0.659, pitch: 0.084, tube: 1.037 },
+    L: { down: 0.12, ahead: 0.011, across: -0.201, yaw: 0.053, pitch: 0.049, tube: -0.537 },
+  },
+  view: {
+    R: { down: 0.067, ahead: -0.014, across: 0.009, yaw: 0.279, pitch: 0.118, tube: 1.538 },
+    L: { down: -0.014, ahead: 0.127, across: -0.262, yaw: 0.454, pitch: 0.052, tube: -0.272 },
+  },
+} as const
 
 /**
  * Where the gun goes off the shoulder for what is done with it, about the hand on the grip, from where it is shouldered: metres `across` toward the support side, `up` and `ahead`; radians the muzzle turned

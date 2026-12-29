@@ -126,7 +126,8 @@ function buildReceiver(build: Build, front: number): void {
   box(bolt, 0.012, 0.004, 0.0024, M.dark, at(PORT[0] + 0.012), 0.0105, 0.0121)
   // the barrel extension with the chamber in it, at the front of the port
   boredX(kit, group, { radius: 0.0095, bore: boreIn(caliber, BARREL_RADIUS), length: 0.022, material: M.steel, x: at(0.428), y: BORE_Y })
-  parts.chamber = kit.mark(group, at(0.416), BORE_Y, 0)
+  // a round drawn out of it comes with the bolt, at the height and the depth the bolt is drawn at behind the port, not at the bore's
+  parts.chamber = kit.mark(group, at(0.416), 0.0105, 0.0045)
 
 }
 
@@ -283,7 +284,7 @@ function buildSights(build: Build, front: number, towerFrom: number): void {
   sidePlate(kit, group, [[towerFrom, -0.012], [front + 0.015, -0.012], [front + 0.015, 0.034], [front + 0.009, 0.05], [front - 0.009, 0.05], [front - 0.013, 0.041], [towerFrom, 0.035]], -0.0128, 0.0128, M.metal)
   const post = box(group, 0.0026, 0.015, 0.0024, M.dark, front, SIGHT_Y - 0.0075, 0)
   const hood = tubeX(group, 0.0118, 0.013, M.metal, front, SIGHT_Y, 0, 20)
-  // the eye looks through the drum and through the ring, onto the top of the post: it does not rest the line on the crown of either
+  // the eye looks through the drum and through the ring, onto the end of the post: it does not rest the line on the top of either
   parts.sightRings = [drum, over, hood]
   for (const { geometry } of [drum, over, hood]) APERTURE_GEOMETRIES.add(geometry)
   // the plug of the cocking tube at the front

@@ -32,6 +32,7 @@ export type { AutomaticGunClass, AutomaticGunContract, AutomaticRifleContract, A
 export { LONG_GUNS, longGunOf } from './long-guns'
 export { SUBMACHINE_GUNS, submachineGunOf } from './submachine-guns'
 export type { SubmachineGunContract, SubmachineGunSafety, SupportPlace } from './submachine-guns'
+export { hasHandleNotch } from './handle-notch'
 export { magazineGunOf } from './magazine-gun-of'
 export { createMagazineBelt, magazineKg, sumMagazines } from './magazine-belt'
 export type { Magazine, MagazineBelt, MagazineSpec, MagazineSum, OldMagazine } from './magazine-belt'

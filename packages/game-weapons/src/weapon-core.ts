@@ -60,6 +60,8 @@ export abstract class WeaponCore {
   /** Seconds of the action worked after the last round of an empty tube. */
   protected reloadTail = 0
   protected _locked = false
+  /** The bolt was left behind by hand, in the notch of its handle (`holdOpen`). */
+  protected _heldOpen = false
   protected reloadKind: ReloadKind = 'tactical'
   protected drawEnd = 0
   protected _phase: WeaponPhase | null = null
@@ -337,7 +339,7 @@ export abstract class WeaponCore {
   /** The most rounds in it with `loaded` in it now: its magazine, and the one in the chamber where that stays in it. */
   protected roomFor(loaded: number): number {
     const { action } = this
-    const isKept = action.kind === 'firearm' && action.family !== undefined && (KEEPS_CHAMBERED.has(action.family) || magazineGunOf(this.def.id)?.bolt === 'closed')
+    const isKept = action.kind === 'firearm' && action.family !== undefined && (KEEPS_CHAMBERED.has(action.family) || magazineGunOf(this.def.id)?.bolt === 'closed') && !this._heldOpen
     return this._capacity + (loaded > 0 && isKept ? 1 : 0)
   }
 
@@ -346,7 +348,7 @@ export abstract class WeaponCore {
     // a round put in from the hand does not work the action
     if (this.reloadKind !== 'in_hand') this._unchambered = false
     this._chambering = false
-    this._locked = false
+    this._locked = this._heldOpen = false
     this.emit({ type: 'reload', phase: 'end', kind: this.reloadKind, at })
   }
 
