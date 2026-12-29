@@ -1,5 +1,6 @@
 import type * as THREE_NS from 'three'
-import type { BodyDesc, BodyId, Material, Quat, Rolling, SeamWorld, ShapeDesc, Vec3 } from '@adatechnology/game-physics'
+import { debrisLayerOf } from '@adatechnology/game-physics'
+import type { BodyDesc, BodyId, Layer, Material, Quat, Rolling, SeamWorld, ShapeDesc, Vec3 } from '@adatechnology/game-physics'
 
 import { M67_PARTS, buildExplosiveModel } from './models/explosives'
 
@@ -25,6 +26,8 @@ export interface LooseCollider {
   readonly material: Material
   readonly rolling: Rolling
   readonly user: number
+  /** Absent: `debris`, which meets people. */
+  readonly layer?: Layer
 }
 
 /** A casing lying along x as `buildCasing` draws it (the engine's cylinder stands on y, so its child is turned a quarter about z), rolling on its own radius. */
@@ -35,6 +38,8 @@ export function casingCollider(radius: number, length: number): LooseCollider {
     material: CASING_MATERIAL,
     rolling: { coefficient: LOOSE_ROLLING_RESISTANCE, radius },
     user: LOOSE_USER.casing,
+    // a case leaves the port inside the body of the one who holds the gun: a speck meets the fixed world only, so the body does not throw it aside
+    layer: debrisLayerOf([length / 2, radius, radius]),
   }
 }
 
@@ -112,7 +117,7 @@ export function spawnLoose(world: SeamWorld, collider: LooseCollider, launch: Lo
     position: [launch.position.x, launch.position.y, launch.position.z],
     rotation: [launch.rotation.x, launch.rotation.y, launch.rotation.z, launch.rotation.w],
     material: collider.material,
-    layer: 'debris',
+    layer: collider.layer ?? 'debris',
     continuous: true,
     rolling: collider.rolling,
     linearVelocity: [launch.velocity.x, launch.velocity.y, launch.velocity.z],

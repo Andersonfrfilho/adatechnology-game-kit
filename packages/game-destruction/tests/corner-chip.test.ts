@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createDestruction } from '../src'
+import { SOFT_BRICK } from './soft-brick'
 import type { DestructionEvent, PartSpec } from '../src'
 
 /** A plastered brick wall as the houses' assembly gives it, two metres long and 2.4 high, its end at x = 1 and its top at y = 2.4. */
@@ -16,7 +17,7 @@ const LAST = 0.84
 type Chip = Extract<DestructionEvent, { type: 'chip' }>
 
 const setup = () => {
-  const world = createDestruction({ seed: 1 })
+  const world = createDestruction({ seed: 1, materials: SOFT_BRICK })
   world.add({ parts: [wall] }, { id: 'w' })
   const chips: Chip[] = []
   world.on('chip', (e) => chips.push(e as Chip))

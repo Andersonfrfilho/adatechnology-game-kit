@@ -48,6 +48,10 @@ const createMaterials = (THREE: Three) => {
     wood: standard(0x4a2c17, 0.55, 0),
     beech: standard(0xb98650, 0.6, 0),
     woodL: standard(0x5e3a1f, 0.55, 0),
+    /** A gunstock's finishes: high-gloss American walnut (its grooves darker) and the satin stain of the hardwood. */
+    walnut: standard(0x6e2c12, 0.24, 0.05),
+    walnutDark: standard(0x431a0a, 0.4, 0.05),
+    hardwood: standard(0x8b5a33, 0.62, 0),
     brass: standard(0xc39a45, 0.28, 0.9),
     copper: standard(0xb06a3b, 0.3, 0.85),
     lead: standard(0x6d6f73, 0.5, 0.5),

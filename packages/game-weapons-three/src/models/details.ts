@@ -35,14 +35,15 @@ export function peep(kit: ModelKit, parent: Parent, x: number, y: number, z: num
 export function scope(kit: ModelKit, parent: Parent, kind: number, cx: number, cy: number, cz = 0): void {
   const { M, box, cylinderX, cylinderY, cylinderZ, tubeX, THREE } = kit
   if (kind === 1) {
-    box(parent, 0.044, 0.01, 0.028, M.dark, cx, cy + 0.005, cz)
+    // each mount's base reaches into what it carries: the body of the sight stands on it, not over it
+    box(parent, 0.044, 0.0108, 0.028, M.dark, cx, cy + 0.0054, cz)
     tubeX(parent, 0.0155, 0.034, M.dark, cx + 0.004, cy + 0.026, cz, 18)
     cylinderX(parent, 0.0125, 0.002, M.lens, cx + 0.022, cy + 0.026, cz, 18)
     cylinderY(parent, 0.004, 0.006, M.dark, cx + 0.004, cy + 0.044, cz, 10)
     return
   }
   if (kind === 2) {
-    box(parent, 0.07, 0.012, 0.026, M.dark, cx, cy + 0.006, cz)
+    box(parent, 0.07, 0.0162, 0.026, M.dark, cx, cy + 0.0081, cz)
     tubeX(parent, 0.016, 0.1, M.dark, cx - 0.01, cy + 0.032, cz, 18)
     tubeX(parent, 0.016, 0.035, M.dark, cx + 0.055, cy + 0.032, cz, 18, 0.02)
     cylinderX(parent, 0.017, 0.002, M.lens, cx + 0.073, cy + 0.032, cz, 18)
@@ -51,7 +52,9 @@ export function scope(kit: ModelKit, parent: Parent, kind: number, cx: number, c
     return
   }
   const sleeve = kind === 4 ? 0.2 : 0.32
-  tubeX(parent, 0.0135, sleeve * 0.55, M.dark, cx, cy + 0.045, cz, 18)
+  // the main tube goes from where the eyepiece's ends (or its own half, whichever is farther back): on the longest scope the two were 4 mm apart
+  const back = Math.min(-sleeve * 0.275, -sleeve * 0.38 + 0.03), front = sleeve * 0.275
+  tubeX(parent, 0.0135, front - back, M.dark, cx + (front + back) / 2, cy + 0.045, cz, 18)
   tubeX(parent, 0.0135, sleeve * 0.25, M.dark, cx + sleeve * 0.36, cy + 0.045, cz, 18, 0.026)
   tubeX(parent, 0.026, 0.05, M.dark, cx + sleeve * 0.5, cy + 0.045, cz, 18)
   cylinderX(parent, 0.024, 0.002, M.lens, cx + sleeve * 0.5 + 0.026, cy + 0.045, cz, 18)
@@ -64,7 +67,8 @@ export function scope(kit: ModelKit, parent: Parent, kind: number, cx: number, c
   for (const offset of [-0.07, 0.07]) {
     const ring = kit.torus(parent, new THREE.TorusGeometry(0.0155, 0.003, 8, 20), M.dark, cx + offset, cy + 0.045, cz)
     ring.rotation.y = PI / 2
-    box(parent, 0.016, 0.03, 0.022, M.dark, cx + offset, cy + 0.018, cz)
+    // the rings' feet go down into what the scope is mounted on: the rail's slots, or the receiver's top
+    box(parent, 0.016, 0.034, 0.022, M.dark, cx + offset, cy + 0.016, cz)
   }
 }
 

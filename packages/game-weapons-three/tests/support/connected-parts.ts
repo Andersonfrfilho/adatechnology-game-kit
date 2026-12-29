@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 /** The world-space triangles and vertices of a mesh. */
-const surfaceOf = (mesh: THREE.Mesh): { triangles: THREE.Triangle[]; points: THREE.Vector3[] } => {
+export const surfaceOf = (mesh: THREE.Mesh): { triangles: THREE.Triangle[]; points: THREE.Vector3[] } => {
   const geometry = mesh.geometry
   const position = geometry.getAttribute('position')
   const points: THREE.Vector3[] = []
@@ -26,7 +26,7 @@ const isInside = (point: THREE.Vector3, triangles: readonly THREE.Triangle[]): b
 }
 
 /** Whether a corner of one surface comes within `gap` of a face of the other, or lies inside it. */
-const touches = (a: ReturnType<typeof surfaceOf>, b: ReturnType<typeof surfaceOf>, gap: number): boolean => {
+export const touches = (a: ReturnType<typeof surfaceOf>, b: ReturnType<typeof surfaceOf>, gap: number): boolean => {
   const closest = new THREE.Vector3()
   for (const point of a.points) {
     for (const triangle of b.triangles) if (triangle.closestPointToPoint(point, closest).distanceTo(point) <= gap) return true

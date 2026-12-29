@@ -10,12 +10,14 @@ const wall = (z: number, parent: THREE.Object3D): THREE.Mesh => {
   return mesh
 }
 
-const setup = (): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; time: { now: number }; cast: () => number | null } => {
+const setup = (): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; time: { now: number }; cast: (from?: THREE.Vector3) => number | null } => {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera()
   const time = { now: 0 }
   const raycast = createLaserRaycast(THREE, scene, camera, { now: () => time.now })
-  const cast = (): number | null => raycast(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1), 50)
+  // one laser: it gives its ray from the same vector every frame
+  const origin = new THREE.Vector3()
+  const cast = (from: THREE.Vector3 = origin): number | null => raycast(from, new THREE.Vector3(0, 0, -1), 50)
   return { scene, camera, time, cast }
 }
 
@@ -47,6 +49,16 @@ describe('the laser raycast', () => {
       wall(-1, hand)
       expect(cast(), name).toBeCloseTo(9.95, 2)
     }
+  })
+
+  it('gives each of two lasers its own distance within the same instant', () => {
+    const { scene, cast } = setup()
+    wall(-10, scene)
+    const near = wall(-3, scene)
+    near.position.x = 5
+    near.updateMatrixWorld(true)
+    expect(cast()).toBeCloseTo(9.95, 2)
+    expect(cast(new THREE.Vector3(5, 0, 0))).toBeCloseTo(2.95, 2)
   })
 
   it('casts at most 30 times a second and keeps the last distance in between', () => {

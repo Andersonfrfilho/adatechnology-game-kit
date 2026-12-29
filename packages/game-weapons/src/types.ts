@@ -221,7 +221,7 @@ export type WeaponAction =
       spreadDeg: number
       bloomDeg?: number
       recoveryDegPerS?: number
-      /** Pellet spread for shotguns in degrees (default 3). */
+      /** Half-angle of the cone the pellets of one shell leave in, degrees (default 0.8: about 2.8 cm of pattern per metre, the rule of 1 inch per yard). A part's `spread` effect (a sawn-off barrel) multiplies it; aiming and the hip do not. */
       pelletSpreadDeg?: number
       /** Camera kick per shot in degrees (pitch, yaw jitter). */
       recoil: [number, number]
@@ -247,7 +247,7 @@ export type WeaponAction =
       rpmRange?: readonly [number, number]
       /** Real accuracy in minutes of angle (data only). */
       moa?: number
-      /** Shotgun pattern width at 25 m in centimetres (data only). */
+      /** Shotgun pattern width at 25 m in centimetres (data only): the width of the `pelletSpreadDeg` cone there. */
       patternCm?: number
       /** Other calibres the weapon fires (a .357 revolver also fires .38 Special). */
       acceptsCalibers?: readonly CaliberId[]
@@ -374,6 +374,8 @@ export interface WeaponState {
   readonly reloading: boolean
   /** True after a pistol fires its last round: the slide stays back until the magazine is changed. */
   readonly locked: boolean
+  /** A round is in the chamber: false with the weapon empty, and with a tube loaded whose stroke is still owed. */
+  readonly chambered: boolean
   readonly phase: WeaponPhase | null
   /** The fault the weapon is stuck with until it is cleared. */
   readonly fault: FaultId | null
@@ -414,6 +416,8 @@ export interface WeaponState {
   setSafety(on: boolean): boolean
   /** Thumbs the hammer of a revolver back (true) or lowers it (false); returns the state it is in now. Other weapons have none and return false. */
   setHammer(cocked: boolean): boolean
+  /** Works the action by hand: the round in the chamber is thrown out unfired (one round less). False with none, or while busy. */
+  rackByHand(): boolean
   /** Starts clearing the fault (it takes `timings.clear` seconds); false when there is nothing to clear. */
   clearFault(): boolean
   /** Wear of the weapon, by `rules.conditions` id; it sets how likely a round jams. */

@@ -13,6 +13,7 @@ export const hostTool = (id: string, state: WeaponState, charge?: number): HostT
   capacity: state.capacity,
   reserve: state.reserve,
   reloading: state.reloading,
+  ...(state.def.action.kind === 'firearm' ? { chambered: state.chambered } : {}),
   mode: state.mode,
   ...(state.fault ? { fault: state.fault } : {}),
   safety: state.safety,

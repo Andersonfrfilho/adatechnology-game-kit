@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
 import type { BuiltModel, ModelParts } from './types'
@@ -9,10 +10,12 @@ export function buildM2(kit: ModelKit): BuiltModel {
   const parts: ModelParts = { family: 'belt', kick: 2.2, stroke: 0.08, glow: [] }
   box(group, 0.52, 0.13, 0.12, M.metal, 0.36, 0, 0)
   for (let i = 0; i < 5; i++) cylinderZ(group, 0.006, 0.124, M.dark, 0.15 + i * 0.1, -0.03, 0, 10)
-  heatify(parts.glow, cylinderX(group, 0.016, 1.14, M.metal, 1.14, 0.01, 0, 16))
+  const bore = boreIn('.50 BMG', 0.016)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.016, bore, length: 1.14, material: M.metal, x: 1.14, y: 0.01 }))
   cylinderX(group, 0.034, 0.24, M.dark, 0.74, 0.01, 0, 16)
   for (let i = 0; i < 6; i++) cylinderX(group, 0.036, 0.012, M.metal, 0.66 + i * 0.035, 0.01, 0, 16)
-  cylinderX(group, 0.022, 0.05, M.dark, 1.69, 0.01, 0, 16)
+  boredX(kit, group, { radius: 0.022, bore: bore + BORE_CLEARANCE, length: 0.05, material: M.dark, x: 1.69, y: 0.01 })
+  boreBottom(kit, group, { muzzle: 1.715, bore, y: 0.01 })
   box(group, 0.04, 0.09, 0.03, M.wood, 0.05, -0.02, 0.05)
   box(group, 0.04, 0.09, 0.03, M.wood, 0.05, -0.02, -0.05)
   parts.spadeGrips = { right: [0.05, -0.02, 0.05], left: [0.05, -0.02, -0.05] }

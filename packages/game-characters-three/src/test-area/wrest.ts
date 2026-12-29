@@ -29,6 +29,8 @@ export const PULL = {
 } as const
 /** A gun knocked out of a hand: off to the side, up a little, and turning. */
 export const FLIES = { across: 1.7, up: 1.1, back: 0.5, spin: [3, 9, 5] } as const
+/** The fastest a gun is brought in, m/s, and how much faster than the mean an eased move goes at its middle. */
+const BROUGHT_AT = 2.5, EASE_PEAK = 1.5
 export const eased = (x: number): number => {
   const k = Math.min(1, Math.max(0, x))
   return k * k * (3 - 2 * k)
@@ -62,6 +64,8 @@ export const createBringingIn = (THREE: Three) => {
     root.updateWorldMatrix(true, false)
     local.copy(root.matrixWorld).invert().multiply(world).decompose(position, quaternion, unit)
   }
+  /** How long it takes: longer for what has farther to go (a long gun turned about in the hands). */
+  let seconds: number = NEAR.seconds
   return {
     at,
     into,
@@ -72,11 +76,12 @@ export const createBringingIn = (THREE: Three) => {
       // to the side of the hand on the barrel the muzzle points, the grip to the other; half of what a barrel is longer goes to each hand
       near.position.set(seizes * (NEAR.across - (muzzle - NEAR.muzzle) / 2), NEAR.up * (stature / STATURE), NEAR.ahead)
       near.quaternion.setFromAxisAngle(yAxis, (seizes > 0 ? 0 : Math.PI) + seizes * NEAR.yaw)
+      seconds = Math.max(NEAR.seconds, (from.position.distanceTo(near.position) * EASE_PEAK) / BROUGHT_AT)
       at.position.copy(from.position)
       at.quaternion.copy(from.quaternion)
     },
     update(t: number): void {
-      const share = eased(t / NEAR.seconds)
+      const share = eased(t / seconds)
       at.position.lerpVectors(from.position, near.position, share)
       at.quaternion.slerpQuaternions(from.quaternion, near.quaternion, share)
     },

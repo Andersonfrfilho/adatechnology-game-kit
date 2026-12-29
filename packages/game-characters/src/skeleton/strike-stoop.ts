@@ -440,10 +440,12 @@ export const createPlantedLegs = (skeleton: Skeleton) => {
   /**
    * Writes both legs of `pose` for the pelvis and the hips posed in `now`, each heel at least `raise` radians up and each foot turned `pivot` radians on its ball. Answers
    * by which share the joint worst off is past its range (0 or less: every joint had the range for it).
+   * `only`: one leg alone (0 the left, 1 the right).
    */
-  return (pose: Float64Array, base: PosedSkeleton, now: PosedSkeleton, raise: Float64Array, pivot: Float64Array): number => {
+  return (pose: Float64Array, base: PosedSkeleton, now: PosedSkeleton, raise: Float64Array, pivot: Float64Array, only = -1): number => {
     let over = -1
     for (let side = 0; side < 2; side++) {
+      if (only >= 0 && side !== only) continue
       const leg = legs[side]!
       const ankleSlot = slot[leg.ankle]!
       const toesSlot = slot[leg.toes]!

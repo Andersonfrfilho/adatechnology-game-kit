@@ -1,3 +1,4 @@
+import { boreBottom, boreIn, boredX } from './muzzle-bore'
 import type * as THREE_NS from 'three'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
@@ -9,6 +10,8 @@ const BARRELS = 6
 const CLUSTER_RADIUS = 0.03
 const BARREL_RADIUS = 0.0078
 const BARREL_END = 0.8
+/** The clamp of the cluster stands behind the mouths, which come out of it open. */
+const MUZZLE_CLAMP_BEHIND = 0.06
 
 /** The six barrels and their clamps in one pivot on the rotor axis: the viewmodel turns `parts.barrels` while the gun fires. */
 function buildBarrelCluster(kit: ModelKit, parts: ModelParts, group: BuiltModel['group']): void {
@@ -21,15 +24,15 @@ function buildBarrelCluster(kit: ModelKit, parts: ModelParts, group: BuiltModel[
     const angle = (i * 2 * PI) / BARRELS
     const y = Math.cos(angle) * CLUSTER_RADIUS
     const z = Math.sin(angle) * CLUSTER_RADIUS
-    const barrel = cylinderX(barrels, BARREL_RADIUS, length, M.metal, 0.3 + length / 2, y, z, 14)
+    const barrel = boredX(kit, barrels, { radius: BARREL_RADIUS, bore: boreIn('7.62×51', BARREL_RADIUS), length, material: M.metal, x: 0.3 + length / 2, y, z, segments: 14 })
     // the six barrels heat together: one material of their own, shared
     if (heated) barrel.material = heated
     else heated = heatify(parts.glow, barrel).material as THREE_NS.Material
-    cylinderX(barrels, BARREL_RADIUS * 0.55, 0.004, M.hole, BARREL_END + 0.0005, y, z, 10)
+    boreBottom(kit, barrels, { muzzle: BARREL_END, bore: boreIn('7.62×51', BARREL_RADIUS), y, z })
   }
   cylinderX(barrels, 0.012, length, M.steel, 0.3 + length / 2, 0, 0, 12)
   for (const x of [0.42, 0.58, 0.74]) cylinderX(barrels, CLUSTER_RADIUS + BARREL_RADIUS * 1.6, 0.014, M.steel, x, 0, 0, 24)
-  cylinderX(barrels, CLUSTER_RADIUS + BARREL_RADIUS * 1.8, 0.03, M.dark, BARREL_END - 0.015, 0, 0, 24)
+  cylinderX(barrels, CLUSTER_RADIUS + BARREL_RADIUS * 1.8, 0.03, M.dark, BARREL_END - MUZZLE_CLAMP_BEHIND, 0, 0, 24)
 }
 
 /** Housing with the motor, the rotor housing and the two spade grips with the trigger switch of the hand-held gun. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDestruction } from '../src'
+import { SOFT_BRICK } from './soft-brick'
 import type { DestructionEvent, DestructionOptions, PartSpec } from '../src'
 
 /** A plastered brick wall as the houses' assembly gives it: units of 23 x 7.5 cm, a breach, the plaster coat. */
@@ -9,7 +10,7 @@ const wall: PartSpec = {
 }
 
 const setup = (options: DestructionOptions = {}) => {
-  const world = createDestruction({ seed: 1, ...options })
+  const world = createDestruction({ seed: 1, materials: SOFT_BRICK, ...options })
   world.add({ parts: [wall] }, { id: 'w' })
   const chips: Array<Extract<DestructionEvent, { type: 'chip' }>> = []
   world.on('chip', (e) => chips.push(e as Extract<DestructionEvent, { type: 'chip' }>))
@@ -225,7 +226,7 @@ describe('a row of shots along a wall', () => {
 describe('a wall of units shot along its base', () => {
   /** The wall of the test room: ten metres of plastered brick with a concrete bond beam on top, on a slab of ground. */
   const roomWall = () => {
-    const world = createDestruction()
+    const world = createDestruction({ materials: SOFT_BRICK })
     world.add({
       parts: [
         {
