@@ -339,7 +339,7 @@ export type HostEvent =
   /** The trigger was pulled, the round was spent and nothing left the tool (a dud cartridge): no projectile, no recoil. */
   | { type: 'misfire'; weapon: string; hand?: ToolHand }
   /** `kind` is how the rule reloads (`tactical`, `empty`, `one_by_one`); `duration` the seconds of the whole reload, on `start`. */
-  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; hand?: ToolHand }
+  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number; hand?: ToolHand }
   | { type: 'empty'; weapon: string; hand?: ToolHand }
   | { type: 'mode'; weapon: string; mode: string; hand?: ToolHand }
   | { type: 'fault'; weapon: string; fault: string; hand?: ToolHand }
@@ -444,6 +444,8 @@ export interface HostTool {
   hands?: 1 | 2
   /** How far a throw is wound up or a bow drawn while its button is held, 0..1 (hold to charge): the body shows it. Absent when nothing is charging. */
   charge?: number
+  /** How far a double-action pull has gone, 0..1 at the shot (a revolver turns its cylinder and draws its hammer back by it); absent with none on its way. */
+  pulling?: number
   /**
    * The tool in the left hand when the player holds one in each (a pistol in each hand): its own rounds, reload and state. Absent with one tool, which is in the right hand. A tool
    * in each hand is held out, never brought to the eye: the second button pulls the left one's trigger instead.

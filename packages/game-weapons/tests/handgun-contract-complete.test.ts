@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { HANDGUNS, WEAPONS } from '../src'
-import type { FirearmAction, WeaponDef } from '../src'
+import { CALIBERS, HANDGUNS, WEAPONS } from '../src'
+import type { CylinderFact, FirearmAction, WeaponDef } from '../src'
 
 /**
  * What a handgun must come with (`specs/regras/20-contrato-de-pistola.md`): a contract that agrees with itself and with the arsenal's numbers, and where it was read. What the drawing
@@ -17,6 +17,14 @@ const GENERIC = ['pistol_9mm', 'pistol_45', 'pistol_22', 'revolver_357', 'revolv
 const FROM_MEMORY: readonly string[] = []
 /** What an ankle carries, metres and kilograms. */
 const COMPACT = { length: 0.19, mass: 0.75 } as const
+const CYLINDER_FACTS: readonly CylinderFact[] = ['chambers', 'calibers', 'turns', 'latch', 'ejection']
+/** Cylinder facts of the makers' revolvers that no manual read so far settles, as `id.fact`. Only shrinks. */
+const CYLINDER_UNREAD: readonly string[] = [
+  'sw_686.chambers', 'sw_686.turns', 'sw_686.ejection',
+  'sw_model_29.turns', 'sw_model_29.ejection',
+  'colt_python.turns', 'colt_python.ejection',
+  'taurus_82.turns', 'taurus_82.ejection',
+]
 
 describe('a handgun comes in with its whole contract', () => {
   it('every one has a contract, and every contract a gun', () => {
@@ -47,5 +55,28 @@ describe('a handgun comes in with its whole contract', () => {
     expect(dimensions?.length, 'its length').toBeGreaterThan(dimensions!.barrel!)
     expect(mass, 'no lighter in the hand than empty').toBeGreaterThanOrEqual(dimensions!.emptyMass!)
     expect(contract.size === 'compact').toBe(dimensions!.length! <= COMPACT.length && mass <= COMPACT.mass)
+  })
+
+  it('a cylinder comes with a revolver, and only a revolver', () => {
+    for (const { id, def, contract } of CASES) expect(contract.cylinder !== null, id).toBe(def.category === 'revolver')
+  })
+
+  it('the cylinder facts still to read are exactly the list', () => {
+    const unread = CASES.filter(({ id, contract }) => contract.cylinder && !GENERIC.includes(id)).flatMap(({ id, contract }) =>
+      CYLINDER_FACTS.filter((fact) => !contract.cylinder!.sources[fact]).map((fact) => `${id}.${fact}`),
+    )
+    expect(unread.sort()).toEqual([...CYLINDER_UNREAD].sort())
+  })
+
+  it('every cylinder source is a URL, with the page of the manual when there is one', () => {
+    for (const { id, contract } of CASES) {
+      for (const source of Object.values(contract.cylinder?.sources ?? {})) expect(source, id).toMatch(/^https:\/\/\S+( p\. \d+)?$/)
+    }
+  })
+
+  it.each(CASES.filter(({ contract, id }) => contract.cylinder?.sources.calibers && !GENERIC.includes(id)))('$id: the calibres read agree with the arsenal', ({ def }) => {
+    const calibers = [def.action.caliber, ...(def.action.acceptsCalibers ?? [])]
+    const known = new Set(CALIBERS.map(({ id }) => id))
+    for (const caliber of calibers) expect(known.has(caliber), caliber).toBe(true)
   })
 })

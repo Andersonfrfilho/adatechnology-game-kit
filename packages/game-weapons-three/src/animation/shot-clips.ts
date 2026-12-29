@@ -30,7 +30,7 @@ const spinBarrels = (context: ClipContext): Tween[] => (context.parts.barrels &&
 const hammerFall = (context: ClipContext): Tween[] => (context.parts.hammer && !REVOLVING.has(context.family) ? [turn('hammer', 'z', 0, 0.02, 0, -0.5), turn('hammer', 'z', 0.05, 0.06, -0.5, 0)] : [])
 
 // the hammer of a revolver: how far it goes back when cocked and the turn it falls through (the cylinder's own turn is the viewmodel's, `fx/revolver-cylinder.ts`)
-const HAMMER_COCKED = 0.5
+export const HAMMER_COCKED = 0.5
 const HAMMER_FALL = -0.5
 
 /** A revolver's cylinder is turned by the viewmodel, which keeps its angle between shots; only the launcher that shares the family turns it in the clip. */

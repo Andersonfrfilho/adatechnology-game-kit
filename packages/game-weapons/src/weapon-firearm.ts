@@ -1,8 +1,10 @@
 import { ammoIgnition, resolveLoad } from './ammo'
 import { isDudWithoutJam, rollFault } from './faults'
 import { manualCycleSeconds, planRounds, weaponNoise, weaponSpeed } from './fire'
+import { doubleActionSecondsOf, handgunOf } from './handguns'
 import { burstNoise, heatPerRound } from './heat'
-import { sampleCone } from './rng'
+import { REVOLVER_CLOSE_SECONDS, REVOLVER_SEATED_SHARE } from './reload'
+import { normalize, sampleCone } from './rng'
 import type { CaliberDef, FaultId, FirearmAction, Shot, TriggerResult, Vec3, WeaponRules } from './types'
 import { WeaponAttachments } from './weapon-attachments'
 import { BLOOM_CAP, EPS, result } from './weapon-shared'
@@ -34,7 +36,17 @@ export abstract class WeaponFirearm extends WeaponAttachments {
 
   protected fireFirearm(a: FirearmAction, origin: Vec3, dir: Vec3, start: number, end: number, held: boolean, source?: string): TriggerResult {
     if (this._reloading) {
-      if (this.loadStep !== null && this._ammo > 0 && !this._unchambered) this.stopReload(start) // a tube reload is interrupted by the trigger
+      if (this.loadStep !== null && this._ammo > 0 && !this._unchambered) {
+        // a round already in its chamber stays in it
+        if (a.family === 'revolver' && this.reloadEnd - start <= (1 - REVOLVER_SEATED_SHARE) * this.loadStep && this.reserve > 0 && this._ammo < this._capacity) {
+          this._ammo += 1
+          this.reserve -= 1
+          this.emit({ type: 'feed', at: start })
+        }
+        this.stopReload(start) // a round-by-round reload is interrupted by the trigger
+        // an open cylinder is closed before anything is fired
+        if (a.family === 'revolver') this.readyAt = start + REVOLVER_CLOSE_SECONDS * this.beltPace
+      }
       else {
         if (this.loadStep !== null && this._ammo > 0) this.chamber(start)
         return result('reloading')
@@ -43,7 +55,14 @@ export abstract class WeaponFirearm extends WeaponAttachments {
       this.chamber(start)
       return result('reloading')
     }
+    // a click while the trigger is on its way is that same pull: taken, so that held on it does not pull again after the shot
+    if (this.pull) {
+      this.oncePerPull(held)
+      return result('pulling')
+    }
     if (this.mode !== 'auto' && !this.oncePerPull(held)) return result('cooldown')
+    const seconds = this._hammerCocked ? 0 : doubleActionSecondsOf(handgunOf(this.def.id))
+    if (seconds > 0) return this.startPull(seconds, origin, dir, start, source)
     if (this._ammo <= 0) {
       // the trigger held down on an empty weapon falls once, not at every frame
       if (this.mode === 'auto' && !this.oncePerPull(held)) return result('cooldown')
@@ -54,6 +73,43 @@ export abstract class WeaponFirearm extends WeaponAttachments {
     const t0 = Math.max(start, this.readyAt, this.spunUpAt(a.spin, start, end))
     if (t0 > end + EPS) return result('cooldown')
 
+    return this.discharge(a, origin, dir, start, t0, end, source)
+  }
+
+  /** The trigger starts on its way; the shot (or the click on an empty chamber) comes `seconds` later on the weapon's clock, and no sooner than its cadence. */
+  private startPull(seconds: number, origin: Vec3, dir: Vec3, start: number, source?: string): TriggerResult {
+    if (this.readyAt > start + seconds + EPS) return result('cooldown')
+    const due = Math.max(start + seconds, this.readyAt)
+    this.pull = { due, seconds, origin, direction: dir, source }
+    this.schedule({ at: due, tag: 'pull', apply: () => this.letOff() })
+    return result('pulling')
+  }
+
+  /** The end of a double-action pull. */
+  private letOff(): void {
+    const pull = this.pull
+    const a = this.action
+    if (!pull || a.kind !== 'firearm') return
+    this.pull = null
+    if (this._ammo <= 0) {
+      this.emit({ type: 'empty', at: pull.due })
+      this.pullDone = result('empty')
+    } else this.pullDone = this.discharge(a, pull.origin, pull.direction, pull.due, pull.due, pull.due, pull.source)
+  }
+
+  /** What the pull that ended did, once; while it is still on its way, `origin` and `direction` are where the shot will leave along. */
+  followPull(origin?: Vec3, direction?: Vec3): TriggerResult | null {
+    const done = this.pullDone
+    this.pullDone = null
+    if (this.pull && origin && direction) {
+      this.pull.origin = origin
+      this.pull.direction = normalize(direction)
+    }
+    return done
+  }
+
+  /** The rounds of one pull, from `t0`; `start` is where its `roundTimes` count from. */
+  private discharge(a: FirearmAction, origin: Vec3, dir: Vec3, start: number, t0: number, end: number, source?: string): TriggerResult {
     const res = result('ok')
     const times = planRounds(a, this.mode, this._ammo, t0, end)
     let lastAt = t0

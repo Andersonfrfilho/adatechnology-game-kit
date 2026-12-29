@@ -94,7 +94,9 @@ describe('the thumb on the hammer', () => {
   it.each(hammered.filter((id) => WEAPONS.find((def) => def.id === id)!.category === 'revolver'))('%s: the chamber comes round with the thumb, and not again with the shot', (id) => {
     const { gun, step, play } = held(id, 'R')
     const cylinder = gun.tool.parts.cylinder!
-    const turn = (2 * Math.PI) / gun.tool.parts.chambers!.length
+    // seen from behind, a turn about +x goes clockwise
+    const way = handgunOf(id)!.cylinder!.turns === 'clockwise' ? 1 : -1
+    const turn = (way * 2 * Math.PI) / gun.tool.parts.chambers!.length
     step()
     const start = cylinder.rotation.x
     gun.tool.act('cock')

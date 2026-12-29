@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
+import { REVOLVERS } from './support/revolvers'
 
 const FRAME = 1 / 60
 
@@ -31,7 +32,7 @@ const scene = (weapon: string, side: 'R' | 'L') => {
 }
 
 describe('fired with one hand', () => {
-  it.each([['beretta_92fs', 'R'], ['colt_python', 'L']] as const)('%s in the %s hand: the other comes for the reload alone, and goes away again', (weapon, side) => {
+  it.each([['beretta_92fs', 'R'], ...REVOLVERS.map((id) => [id, 'L'] as const)] as const)('%s in the %s hand: the other comes for the reload alone, and goes away again', (weapon, side) => {
     const { gunner, settings, step, until } = scene(weapon, side)
     const { tool } = gunner.gun!
     until(() => tool.single === 1)
