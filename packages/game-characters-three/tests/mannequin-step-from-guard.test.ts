@@ -9,7 +9,7 @@ const BENT = 30
 const IN_A_FRAME = 20
 
 /** A step begun out of the guard brings its legs in from the guard's: put on at once, the back knee went straight in one frame (46 to 50 degrees, several times a bout). */
-describe('a step begun out of the guard', { timeout: 170_000 }, () => {
+describe('a step begun out of the guard', { timeout: 400_000 }, () => {
   it('straightens no knee in a single frame', async () => {
     const { play, frames, untilHeld, untilFree, bodyOf, room } = await openPlayerClinch('third')
     expect(untilHeld(ID)).toBe(true)

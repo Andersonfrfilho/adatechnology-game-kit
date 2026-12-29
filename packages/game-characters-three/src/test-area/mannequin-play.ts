@@ -3276,6 +3276,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   const grabPlayer = (other: Other, npc: Npc, me: MannequinAvatar): void => {
     pulledAt = clock
+    // (a blow under way or waiting would come out inside the grab: the kick ends it before the arms are round, and still lands)
+    me.fight.drop()
+    forgetPressedKick()
     clinched.begin({ other, bodies: pairOf(other, me), shown: [other.shown, me.pose], tiredness: [npc.vitals.tiredness(), playerVitals.tiredness()], rolls: [roll(), roll(), roll(), roll()] })
     me.setClinch(clinched.source)
   }
@@ -3320,7 +3323,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const weighHop = (other: Other, npc: Npc, near: number, err: number, dt: number): void => {
     npc.close = pure.closeStateAfter({ state: npc.close, distance: near, dt })
     // (standing by a player that does not fight is no pressing: counted from there, its first blow was answered three frames after it began)
-    if (avatar?.fight.state === 'off') npc.close = { ...npc.close, seconds: 0 }
+    if (avatar?.fight.state === 'off' && npc.close.seconds > 0) npc.close = { ...npc.close, seconds: 0 }
     if (!npc.close.close || !avatar || avatar.fight.state === 'off' || npc.armed <= 0.5 || Math.abs(err) > COUNTER_ANGLE) return
     // (every frame they are against each other, busy or not: a posture not solved yet is no grab)
     solveGrab(other, npc)
