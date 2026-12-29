@@ -67,6 +67,8 @@ Known small waste left as a follow-up: `solidsOf` is rebuilt per run in `drains.
 
 Accepted by the owner on 2026-12-15 as the cost of content. `budget` and `overrides` are untouched; only the three entries above were rewritten. The fail line (twice the baseline) of the toilet moves from 0.74 to 1.23, of the sofa from 0.45 to 0.79 and of the tub from 0.48 to 0.90.
 
+`weapons/kel_tec_ksg` (0.280 to 0.789) and `weapons/franchi_spas_12` (0.258 to 0.689) (2026-12-29): the ratio of CI run 52511652488. The two were redrawn as the real guns (hollow receiver, open bores, twin tubes, vented shield) in #1048. Their extrusions are now built once and shared (local median of the KSG 4.54 ms to 1.1 ms, of the SPAS 3.61 ms to 0.85 ms); what is left is the creation of the parts themselves. `budget` and `overrides` are untouched. The acceptance is the owner's, in the review of the pull request.
+
 Finding, not fixed here: `createMeshApi` of the bench has no `lathe`, so the builders that call `ctx.lathe` (`packages/game-interactables-household/src/ctx.ts`, line 149: "a host without lathes draws the cylinder round it") are timed on the cylinder fallback and not as in the game. That is why the +30% the toilet had locally at `51be10de8` (hollow bowl as a solid of revolution, median 0.40 to 0.52 ms) does not show in CI: the runs right after it are 0.99 times the group, the same as before (0.96). What CI measures on the toilet is the later content above, not the lathe. The bench will keep missing the cost of every turned piece until `createMeshApi` gets `lathe`.
 
 ## Cost of what is built (`--cost`)
