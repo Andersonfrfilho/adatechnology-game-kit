@@ -1,3 +1,4 @@
+import { sharedTube } from './geometry-cache'
 import { boreBottom, boredX } from './muzzle-bore'
 import type * as THREE from 'three'
 import type { ModelKit } from './kit'
@@ -9,7 +10,7 @@ type Point = [number, number, number]
 const hose = (kit: ModelKit, group: THREE.Group, points: Point[], radius: number, material: THREE.Material): THREE.Mesh => {
   const { THREE } = kit
   const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)))
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, radius, 8, false), material)
+  const tube = new THREE.Mesh(sharedTube(kit, curve, 40, radius, 8), material)
   tube.castShadow = tube.receiveShadow = true
   group.add(tube)
   return tube

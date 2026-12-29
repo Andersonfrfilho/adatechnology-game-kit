@@ -4,7 +4,7 @@ import { captured, recordFitting } from './capture'
 import { peep } from './details'
 import { drawnSolidsOf, movedSolids } from './drawn-solids'
 import { extrudedProfile } from './extruded-profile'
-import { sharedGeometry } from './geometry-cache'
+import { sharedExtrusion, sharedGeometry } from './geometry-cache'
 import { APERTURE_GEOMETRIES, heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
 import { solid, type Section } from './loft'
@@ -136,9 +136,7 @@ function buildRoof({ kit, group, at }: Build, to: number): void {
   const { THREE, M } = kit
   const half: readonly Point[] = [[0.0147, 0.0295], [0.0147, 0.0335], [0.013, 0.0389], [0.0083, 0.0423], [0, 0.0437]]
   const outline = [...half, ...[...half].reverse().slice(1).map(([z, y]): Point => [-z, y])]
-  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([z, y]) => new THREE.Vector2(z, y))), { depth: to - at(REAR), bevelEnabled: false })
-  geometry.rotateY(PI / 2)
-  geometry.translate(at(REAR), 0, 0)
+  const geometry = sharedExtrusion(kit, new THREE.Shape(outline.map(([z, y]) => new THREE.Vector2(z, y))), { depth: to - at(REAR), bevelEnabled: false }, { turnY: PI / 2, move: [at(REAR), 0, 0] })
   kit.torus(group, geometry as unknown as THREE_NS.TorusGeometry, M.metal, 0, 0, 0)
 }
 
