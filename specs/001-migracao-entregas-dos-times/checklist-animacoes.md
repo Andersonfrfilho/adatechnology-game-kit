@@ -15,8 +15,8 @@ Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir
 | 9 mm service pistol (`pistol_9mm`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,00 s / 2,00 s | ✓ | n/a | ✓ |
 | .45 ACP pistol (`pistol_45`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,20 s / 2,20 s | ✓ | n/a | ✓ |
 | .22 LR pistol (`pistol_22`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,80 s / 1,80 s | ✓ | n/a | ✓ |
-| .357 Magnum revolver (`revolver_357`) | ✓ | ✓ | ✓ | ✓ | ✓ 4,00 s / 4,00 s | ✓ | n/a | ✓ |
-| .38 Special revolver (`revolver_38`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,80 s / 3,80 s | ✓ | n/a | ✓ |
+| .357 Magnum revolver (`revolver_357`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,06 s / 8,06 s | ✓ | n/a | ✓ |
+| .38 Special revolver (`revolver_38`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,06 s / 8,06 s | ✓ | n/a | ✓ |
 | 9 mm submachine gun (`smg_9mm`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,40 s / 2,40 s | ✓ | n/a | ✓ |
 | .22 LR carbine (`carbine_22`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,20 s / 2,20 s | ✓ | n/a | ✓ |
 | 5.56 mm assault rifle (`rifle_5_56`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,50 s / 2,50 s | ✓ | n/a | ✓ |
@@ -43,9 +43,9 @@ Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir
 | Makarov PM (`makarov_pm`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,70 s / 1,70 s | ✓ | n/a | ✓ |
 | FN Five-seveN (`fn_five_seven`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,80 s / 1,80 s | ✓ | n/a | ✓ |
 | Desert Eagle Mark XIX (`desert_eagle_mark_xix`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,00 s / 2,00 s | ✓ | n/a | ✓ |
-| Taurus 82 (`taurus_82`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,00 s / 6,00 s | ✓ | n/a | ✓ |
-| S&W 686 (`sw_686`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,00 s / 7,00 s | ✓ | n/a | ✓ |
-| S&W Model 29 (`sw_model_29`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,00 s / 6,00 s | ✓ | n/a | ✓ |
+| Taurus 82 (`taurus_82`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,06 s / 8,06 s | ✓ | n/a | ✓ |
+| S&W 686 (`sw_686`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,06 s / 9,06 s | ✓ | n/a | ✓ |
+| S&W Model 29 (`sw_model_29`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,06 s / 8,06 s | ✓ | n/a | ✓ |
 | HK MP5A3 (`hk_mp5a3`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,60 s / 2,60 s | ✓ | n/a | ✓ |
 | Taurus SMT9 (`taurus_smt9`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,50 s / 2,50 s | ✓ | n/a | ✓ |
 | HK UMP-45 (`hk_ump_45`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,70 s / 2,70 s | ✓ | n/a | ✓ |
@@ -133,7 +133,7 @@ Gerado por `packages/game-weapons-three/tests/support/checklist-doc.ts` a partir
 | SIG Sauer P320 (`sig_sauer_p320`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,90 s / 1,90 s | ✓ | n/a | ✓ |
 | HK USP (`hk_usp`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,90 s / 1,90 s | ✓ | n/a | ✓ |
 | Walther P99 (`walther_p99`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,80 s / 1,80 s | ✓ | n/a | ✓ |
-| Colt Python (`colt_python`) | ✓ | ✓ | ✓ | ✓ | ✓ 1,00 s / 6,00 s | ✓ | n/a | ✓ |
+| Colt Python (`colt_python`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,06 s / 8,06 s | ✓ | n/a | ✓ |
 | FN PS90 (`fn_ps90`) | ✓ | ✓ | ✓ | ✓ | ✓ 3,00 s / 3,00 s | ✓ | n/a | ✓ |
 | B&T MP9 (`bt_mp9`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,40 s / 2,40 s | ✓ | n/a | ✓ |
 | MP40 (`mp40`) | ✓ | ✓ | ✓ | ✓ | ✓ 2,90 s / 2,90 s | ✓ | n/a | ✓ |

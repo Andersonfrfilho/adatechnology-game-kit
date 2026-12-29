@@ -1,6 +1,7 @@
 import type * as THREE_NS from 'three'
 
-import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, longGunOf, muzzleEnergy } from '@adatechnology/game-weapons'
+import { worksByMagazine } from './magazine-gun-actions'
+import { ATTACHMENTS, CALIBERS, HANDGUNS, WEAPONS, canFit, longGunOf, magazineGunOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { AttachmentDef, FittedAttachment } from '@adatechnology/game-weapons'
 import { buildShellCarrier } from './shell-carrier'
 import type { EffectSink, Vec3 } from '@adatechnology/game-contracts'
@@ -31,6 +32,8 @@ export interface BodyGunRequest {
   readonly supportGrip?: SupportGrip
   /** It is taken up empty: a pistol's slide stands open. */
   readonly empty?: boolean
+  /** The rounds in a revolver (`FirearmInHandOptions.rounds`). */
+  readonly rounds?: number
   readonly finish?: string
   /** The stock on a gun made with more than one, by its accessory's id. */
   readonly stock?: string
@@ -105,7 +108,7 @@ export const createBodyGuns = (): BodyGuns => {
   let shown: BodyGun | null = null
   let shownOff: BodyGun | null = null
   return {
-    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, forend, sights, empty, counted = false, low = false }) {
+    create({ THREE, weapon, side, hands, holster: place, pouch: pouchPlace, supportGrip, finish, stock, forend, sights, empty, rounds, counted = false, low = false }) {
       const model = buildWeaponModelById(THREE, weapon, { worn: 'separate' })
       if (!model) return null
       const { family, mag, slide } = model.parts
@@ -114,9 +117,12 @@ export const createBodyGuns = (): BodyGuns => {
       const cartridge = cartridgeDrawnOf(weapon)
       const carrier = longGunOf(weapon) && cartridge ? buildShellCarrier(THREE, cartridge, side) : undefined
       const sidearm = (family === 'pistol' && Boolean(mag && slide)) || loader !== null
-      const works = sidearm || carrier !== undefined
+      /** A long gun fed by magazines whose hands are written (`magazine-gun-actions.ts`). */
+      const fed = hands === 2 && !sidearm && !carrier && magazineGunOf(weapon) !== null && worksByMagazine(model)
+      const works = sidearm || fed || carrier !== undefined
       const holster = sidearm ? buildPistolHolster(THREE, weapon, side, place) : undefined
-      const pouch = loader ? buildLoaderPouch(THREE, loader) : sidearm ? buildMagazinePouch(THREE, weapon, { hand: other }) : undefined
+      // a long gun's magazine is taken by its base from above, the palm to the body: it lies the other way round from a handgun's
+      const pouch = loader ? buildLoaderPouch(THREE, loader) : sidearm || fed ? buildMagazinePouch(THREE, weapon, { hand: fed ? side : other }) : undefined
       const magazines = (pouch?.homes ?? []).map((home) => {
         const spare = (loader?.group ?? mag!).clone()
         spare.position.copy(home.position)
@@ -125,7 +131,7 @@ export const createBodyGuns = (): BodyGuns => {
         return spare
       })
       const taken = works ? takenBy(weapon) : []
-      const kit = pouch && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
+      const kit = pouch && sidearm && hands === 2 && taken.some(({ kind }) => kind !== 'magazine') ? buildAccessoryPouch(THREE) : undefined
       const kitSocket = `kit${other}`
       // on the ankle it is on the inner side of the other leg: that one is ahead when the body kneels for it
       const holsterSocket = `${place}${low && place === 'thigh' ? 'Low' : ''}${place === 'ankle' ? other : side}`
@@ -138,6 +144,7 @@ export const createBodyGuns = (): BodyGuns => {
         hands,
         ...(supportGrip ? { supportGrip } : {}),
         ...(empty ? { empty } : {}),
+        ...(rounds === undefined ? {} : { rounds }),
         ...(sights ? { sights } : {}),
         ...(stock && CATALOGUE.get(stock)?.stock ? { stock: CATALOGUE.get(stock)!.stock! } : {}),
         ...(forend ? { forend } : {}),

@@ -416,10 +416,10 @@ const REPAIR_WITHIN = 0.0005
 const SEED_ABOVE = 0.03
 /**
  * A solve this far from the last one (degrees of any joint in a frame of 1/60 s) went over to another way round (the elbow out instead of in), and the seconds the arm takes to follow: at once, the
- * shoulder jumped up to 7 cm in a frame, three or four times a blow.
+ * shoulder jumped up to 7 cm in a frame, three or four times a blow; in a quarter of a second, the hands were late to the face for the next blow.
  */
 const SWITCH_OVER = 8
-const SWITCH_SECONDS = 0.25
+const SWITCH_SECONDS = 0.1
 
 /** The fingers' joints that keep out of the skin too, after the palm, the elbow and the forearm. */
 const OVER_FACE = ['indexPIP', 'indexDIP', 'middlePIP', 'middleDIP', 'littleDIP', 'thumbIP'] as const

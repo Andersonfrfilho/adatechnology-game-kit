@@ -108,6 +108,11 @@ export const rangeRoom = (/** How far round the shield let go of has turned by t
     reset: () => void resets.forEach((told) => told()),
     module, scene, panel, commands, taken, run, drawn, detach, made,
     tell: (told: object) => event(told as HostEvent),
+    /** What the rule tells of the gun in the hands, and an event of it. */
+    rule: (changes: Partial<Held>, told?: HostEvent) => {
+      main = { ...main, ...changes }
+      if (told) event(told)
+    },
     set: (id: string, value: unknown) => change({ kind: 'control', id, value } as BenchChange),
     act: (id: string) => change({ kind: 'action', id } as BenchChange),
     hands: () => [main.weapon, off?.weapon ?? null],

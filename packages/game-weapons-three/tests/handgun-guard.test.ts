@@ -1,6 +1,6 @@
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
-import { HANDGUNS, WEAPONS } from '@adatechnology/game-weapons'
+import { HANDGUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -11,7 +11,7 @@ const FRAME = 1 / 60
 const FRAMES = 110
 /** The most a hand may be from its place on the gun, metres, once the guard is taken. */
 const HAND_OFF = 0.012
-const MENU = Object.keys(HANDGUNS).filter((id) => !WEAPONS.find((def) => def.id === id)?.offMenu)
+const HANDGUN_IDS = Object.keys(HANDGUNS)
 
 const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'third', sex: 'male' | 'female' = 'male') => {
   const guns = createBodyGuns()
@@ -43,7 +43,7 @@ const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'third', s
 }
 
 describe('a handgun carried in a guard', () => {
-  it.each(MENU.flatMap((weapon) => (['R', 'L'] as const).map((side) => ({ weapon, side }))))('$weapon, $side: high and low, both hands stay on it standing and walking, the working one running', ({ weapon, side }) => {
+  it.each(HANDGUN_IDS.flatMap((weapon) => (['R', 'L'] as const).map((side) => ({ weapon, side }))))('$weapon, $side: high and low, both hands stay on it standing and walking, the working one running', ({ weapon, side }) => {
     const worst: Record<string, string> = {}
     for (const cameraMode of ['first', 'third'] as const) {
       const { gunner, step, muzzleUp } = scene(weapon, side, cameraMode)

@@ -15,7 +15,11 @@ export type BulletRound = {
 }
 
 export type BulletWound = {
-  /** Radius of the hole where it went in, metres. */
+  /**
+   * Radius of the hole where it went in, metres: the bullet's own, whatever its energy. Elastic skin closes behind the bullet, so the real defect is usually smaller than it
+   * (https://webpath.med.utah.edu/TUTORIAL/GUNS/GUNINJ.html; 9 mm in pig belly skin measured 5.6 mm, https://pmc.ncbi.nlm.nih.gov/articles/PMC9576652); it is drawn at the
+   * upper bound, the calibre, so it can still be seen from a few metres.
+   */
   readonly entry: number
   /** Radius of the hole where it came out, metres; null when the bullet stayed in the body. */
   readonly exit: number | null
@@ -30,8 +34,6 @@ const TISSUE = { density: 1040, drag: 0.5, strengthSpeed: 90 } as const
 const OPENS: Readonly<Record<string, number>> = { hp: 1.6, rimfire: 1.15, slug: 1.4, buck: 1.1 }
 /** Sectional density of a pistol bullet, grams per square millimetre of its section: what a round of unknown mass is given. */
 const PISTOL_GRAMS = 0.12
-/** The skin closes back on what went in: the hole is about the bullet across, a little more for a hard blow (share of the radius per joule). */
-const ENTRY_TEAR = 0.35 / 2000
 /** A bullet comes out tumbled or opened, pushing flesh ahead of it: this much wider than it is, and more with the energy it still has (times per joule), up to a limit. */
 const EXIT_TEAR = { least: 1.4, perJoule: 1 / 700, most: 4.5 } as const
 
@@ -57,6 +59,5 @@ export const bulletWoundOf = (round: BulletRound, path: number | null): BulletWo
   const depth = length * Math.log((speed2 + STOPS) / STOPS)
   const through = path !== null && depth > path
   const left = through ? energyAfterFlesh(round, path) : 0
-  const entry = radius * (1 + ENTRY_TEAR * round.energy)
-  return { entry, exit: through ? radius * opened * Math.min(EXIT_TEAR.most, EXIT_TEAR.least + EXIT_TEAR.perJoule * left) : null, given: round.energy - left, depth }
+  return { entry: radius, exit: through ? radius * opened * Math.min(EXIT_TEAR.most, EXIT_TEAR.least + EXIT_TEAR.perJoule * left) : null, given: round.energy - left, depth }
 }

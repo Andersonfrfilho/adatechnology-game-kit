@@ -1,4 +1,4 @@
-import { createArsenal } from '../../src'
+import { createArsenal, DOUBLE_ACTION_SECONDS } from '../../src'
 import type { Arsenal, FireMode, ReloadRequest, TriggerResult, Vec3, WeaponDef, WeaponEvent, WeaponState } from '../../src'
 
 const ORIGIN: Vec3 = [0, 1.5, 0]
@@ -106,7 +106,11 @@ const lightingOf = (weapon: WeaponState): number => {
 const pull = (weapon: WeaponState): TriggerResult => {
   const first = weapon.trigger(ORIGIN, AIM, 0, false)
   const lighting = weapon.cooking ? lightingOf(weapon) : 0
-  const result = lighting > 0 ? weapon.trigger(ORIGIN, AIM, lighting, true) : first
+  let result = lighting > 0 ? weapon.trigger(ORIGIN, AIM, lighting, true) : first
+  if (result.status === 'pulling') {
+    weapon.update(DOUBLE_ACTION_SECONDS)
+    result = weapon.followPull() ?? result
+  }
   return weapon.release(ORIGIN, AIM) ?? result
 }
 

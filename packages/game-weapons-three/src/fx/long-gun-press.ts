@@ -15,6 +15,7 @@ type Three = typeof THREE_NS
 type Frame = { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
 type Switch = { readonly at: THREE_NS.Vector3; /** On the side the support hand comes from. */ readonly isOwn: boolean }
 type Place = 'rail_bottom' | 'rail_left' | 'rail_right'
+const keyOf = (place: string, id: string): string => `${place}:${id}`
 const PLACES: readonly Place[] = ['rail_bottom', 'rail_left', 'rail_right']
 
 /** A tube clamp puts an accessory half its length ahead of the place (`fitAttachmentModels`); the switch is this far ahead of its rear end; how far the thumb pushes, metres. */
@@ -45,16 +46,17 @@ export const createLongGunPress = (THREE: Three, model: FramedModel, side: 'R' |
   /** The support side of the gun: the left of a right-handed shooter. */
   const own = side === 'R' ? -1 : 1
   const switched = defs.filter((def) => def.light || def.laser)
-  /** Where the switch of what goes on each mount is on the gun, on the longest that goes there; null under the barrel, where the thumb of the forend hand is at it already and the hand is not slid. */
-  const switches = new Map(PLACES.flatMap((place): [string, Switch | null][] => {
-    const there = switched.filter((def) => def.mounts.includes(place as MountKind))
-    const frame = there.length > 0 ? mountFrame(model, place) : undefined
+  /** Where the switch of each accessory is on the gun, by its mount and its id; null under the barrel, where the thumb of the forend hand is at it already and the hand is not slid. */
+  const switches = new Map(PLACES.flatMap((place) => switched.filter((def) => def.mounts.includes(place as MountKind)).flatMap((def): [string, Switch | null][] => {
+    const frame = mountFrame(model, place), key = keyOf(place, def.id)
     if (!frame) return []
-    if (place === 'rail_bottom') return [[place, null]]
-    const length = Math.max(0, ...there.map((def) => def.dims?.length ?? 0)) || LENGTH
-    const out = frame.position[2] + frame.side * (Math.max(0, ...there.map((def) => def.dims?.diameter ?? THICK)) / 2 + STANDS)
-    return [[place, { at: new THREE.Vector3(frame.position[0] + (model.parts.places?.[place]?.clamp ? length / 2 : 0) - length / 2 + CAP, frame.position[1], out), isOwn: frame.side === own }]]
-  }))
+    if (place === 'rail_bottom') return [[key, null]]
+    const { length = LENGTH, diameter = THICK, height } = def.dims ?? {}
+    const middle = frame.position[0] + (model.parts.places?.[place]?.clamp ? length / 2 : 0)
+    // a flat box has its button on its face, near the middle (`buildAimingLaser`); a tube has it on its rear end
+    const at = height === undefined ? { x: middle - length / 2 + CAP, out: diameter / 2 + STANDS } : { x: middle, out: height }
+    return [[key, { at: new THREE.Vector3(at.x, frame.position[1], frame.position[2] + frame.side * at.out), isOwn: frame.side === own }]]
+  })))
   const target = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }
   const on = new THREE.Vector3()
   const inverse = new THREE.Quaternion(), turned = new THREE.Quaternion(), aligned = new THREE.Quaternion(), thumb = new THREE.Vector3(), ahead = new THREE.Vector3(1, 0, 0)
@@ -90,8 +92,8 @@ export const createLongGunPress = (THREE: Three, model: FramedModel, side: 'R' |
     get time(): number {
       return gestures.time
     },
-    start(mount: string): boolean {
-      const to = switches.get(mount)
+    start(mount: string, id: string): boolean {
+      const to = switches.get(keyOf(mount, id))
       if (to === undefined || !gestures.start('press', false, false, to?.isOwn)) return false
       asked = to
       return true

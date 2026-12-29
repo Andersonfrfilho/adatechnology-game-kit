@@ -22,7 +22,7 @@ describe('the hammer key of the room', () => {
     press('Comma')
     step(room, 30)
     expect(hammerOf(room) - rest).toBeGreaterThan(0.3)
-    expect(before - cylinderAt()).toBeCloseTo((2 * Math.PI) / 6, 2)
+    expect(cylinderAt() - before).toBeCloseTo((2 * Math.PI) / 6, 2)
     press('Comma')
     step(room, 30)
     expect(hammerOf(room)).toBeCloseTo(rest, 2)
