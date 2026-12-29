@@ -2,6 +2,11 @@
   "$comment": "`allowed`: findings that are not a piece of another SDK (the word matched something else: a car's roof, a gun barrel, a fluid's container shape), each with its reason. `pending`: real findings already listed in docs/pecas-fora-do-sdk.md, each with the fix; --check fails only on a finding that is in neither list, so a new hand-drawn piece stops CI. Take an entry out of `pending` when it is fixed.",
   "allowed": [
     {
+      "file": "examples/characters-test-area/src/zombies-scenery.js",
+      "domain": "plants",
+      "reason": "the crown moulding along the top of a wall's panelling, not the crown of a tree"
+    },
+    {
       "file": "packages/game-characters-three/src/first-person/hand.ts",
       "domain": "plants",
       "reason": "the palm of a hand in first person, not a palm tree"
@@ -233,6 +238,16 @@
     }
   ],
   "pending": [
+    {
+      "file": "packages/game-characters-three/src/mannequin/uniform.ts",
+      "domain": "items",
+      "fix": "the radio on the policeman's shoulder from game-items-goods (portable_radio), handed in by the host: game-characters-three does not depend on game-items-three"
+    },
+    {
+      "file": "examples/characters-test-area/src/zombies-scenery.js",
+      "domain": "structure",
+      "fix": "the panel over a doorway: `wallPiece` has no openings; the hall becomes a whole house of game-floorplan-three, with its doors"
+    },
     {
       "file": "packages/game-characters-three/src/rich/accessories/extras.ts",
       "domain": "items",

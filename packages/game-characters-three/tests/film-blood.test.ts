@@ -61,7 +61,9 @@ describe('body events into the film', () => {
     wounds.handle(body, bodyEvent('severed', 'upperArmL'))
     wounds.handle(body, bodyEvent('destroyed', 'forearmR', { exit: [0, 0.3, 1] }))
     wounds.handle(body, bodyEvent('split', 'torso'))
-    expect(world.map((entry) => entry.liters)).toEqual([0.35, 0.6, 0.9])
+    // a body dead for some days has 0.6 of its blood left: it spills as much less as it throws
+    for (const [n, liters] of [0.35, 0.6, 0.9].entries()) expect(world[n]!.liters).toBeCloseTo(liters * 0.6, 6)
+    expect(world).toHaveLength(3)
     expect(splats.map((splat) => splat.count)).toEqual([2, 4, 6])
     expect(splats.every((splat) => splat.tint?.fresh === 0x5a0c10)).toBe(true)
   })

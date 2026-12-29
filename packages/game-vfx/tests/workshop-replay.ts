@@ -1,3 +1,4 @@
+import { BLOOD } from '@adatechnology/game-contracts'
 import { createSeededRandom, hashText } from '@adatechnology/golden-tool'
 
 import { EffectRunner } from '../src/effects/runner'
@@ -73,6 +74,11 @@ export interface WorkshopRun {
   readonly instants: ReadonlyMap<number, WorkshopInstant>
 }
 
+const PAGE_BLOOD = new Map<unknown, number>([[BLOOD.fresh.thin, 0x8a0a0a], [BLOOD.decrepit.thin, 0x1d1914]])
+const asOnThePage = (value: unknown): unknown =>
+  typeof value === 'function' ? () => asOnThePage((value as () => unknown)()) :
+  Array.isArray(value) ? value.map(asOnThePage) : value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, asOnThePage(one)])) : PAGE_BLOOD.get(value) ?? value
+
 /** Runs the effects one after the other in one engine, as the capture did (the camera and the clock carry over from one run to the next). */
 export function createWorkshopReplay(effects: Readonly<Record<string, EffectDef>>, extra: Pick<EffectRunnerOptions, 'behaviors' | 'onCue'> = {}, hooks: WorkshopReplayHooks = {}) {
   const random = createCountedStream()
@@ -83,6 +89,11 @@ export function createWorkshopReplay(effects: Readonly<Record<string, EffectDef>
     if (recording && spawns.length < MAX_SPAWNS) spawns.push(`${frame} ${kind} ${random.calls} ${JSON.stringify(clean(args))}`)
   }
   const engine = new WorkshopEngine({ random, trace, debrisRest: 'labQuarterTurn' })
+  // the page's own blood: the kit's (`BLOOD`) is another on purpose, and all else of the recording still holds
+  for (const name of ['spawn', 'burst', 'emit', 'decal', 'debrisPiece'] as const) {
+    const drawn = (engine[name] as (...args: unknown[]) => unknown).bind(engine)
+    ;(engine as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => drawn(...args.map(asOnThePage))
+  }
   const runner = new EffectRunner({ engine, effects, ...extra })
   let elapsedMs = 0
 

@@ -102,6 +102,8 @@ if (areas.includes('characters-test-area') && process.env.BLOWS_ACCEPTANCE === '
   steps.push({ label: 'the blows of the player: the short acceptance round', args: ['examples/characters-test-area/aceite-golpes.mjs'], env: { ACEITE_CHECK: '1' }, needs: 'build characters-test-area' })
 }
 if (areas.includes('characters-test-area')) {
+  // the light zombie bench, a page of its own that the area's build does not make: it has to go on building
+  steps.push({ label: 'build the light zombie bench', args: ['examples/characters-test-area/zombies.mjs'] })
   // strips to look at, not a gate: the player and a body about unhurt, limping, dragging a leg and bent over the belly
   steps.push({ label: 'the walk of a wounded body', args: ['examples/characters-test-area/mancar.mjs'], needs: 'build characters-test-area' })
 }

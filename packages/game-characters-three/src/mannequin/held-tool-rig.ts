@@ -32,6 +32,11 @@ export type HeldRig = {
    * (`pure.poseSkeleton` with the floor): the pose's root height is replaced by the one the body stood at, so the arms reach in the world the feet are in.
    */
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
+  /**
+   * The body is down and no longer works the tool (called instead of `apply`, before the frame's pose is laid): the tool goes on with the body, in the working hand, whose fingers
+   * stay as they were on it (the other hand is the fall's own); one in its holster stays in it. The next `apply` takes it back.
+   */
+  slack(pose: Float64Array): void
   /** How the arm of the working hand holds the tool now, for the rig that takes the same tool up after this one (`worn.hold`); null before the first `apply`. */
   readonly hold: pure.ArmHold | null
   /** The same of the support hand's arm (`worn.supportHold`). */
@@ -427,14 +432,15 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
   // a tool placed on the body stands in the body's frame (the mannequin's root); any other hangs on the working wrist
   const holder = tool.placed ? mannequin.root : wrist
   holder.add(tool.model)
+  /** What the model is a child of: `holder` while the body works it, the wrist or the holster's socket while it is down (`slack`). */
+  let carrier: THREE_NS.Object3D = holder
+  const torso = mannequin.nodes.get('thoracic')
+  const fingerSlots = slotsUnder(workingSide, HAND)
+  const onGrip = new Float64Array(fingerSlots.length)
+  let hasGripped = false
 
   /** The model on the working wrist: the frame of the grip (the hand's) in the model, inverted. */
-  const hang = (): void => {
-    if (tool.placed) {
-      tool.model.position.copy(tool.placed.offset)
-      tool.model.quaternion.copy(tool.placed.quaternion)
-      return
-    }
+  const onWrist = (): void => {
     const grip = tool.workingNow
     gripAt[0] = grip.offset.x
     gripAt[1] = grip.offset.y
@@ -453,6 +459,11 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     const tz = 2 * (qx * py - qy * px)
     tool.model.position.set(-(px + qw * tx + qy * tz - qz * ty), -(py + qw * ty + qz * tx - qx * tz), -(pz + qw * tz + qx * ty - qy * tx))
     tool.model.quaternion.set(qx, qy, qz, qw)
+  }
+  const hang = (): void => {
+    if (!tool.placed) return onWrist()
+    tool.model.position.copy(tool.placed.offset)
+    tool.model.quaternion.copy(tool.placed.quaternion)
   }
 
   const [hips = 0, loin = 0, chest = 0, neck = 0, head = 0] = ['pelvis', 'lumbar', 'thoracic', 'neck', 'head'].map((joint) => pure.poseSlot(skeleton, joint, 'twist'))
@@ -625,7 +636,24 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     regrip: regrips.of,
     misses,
     closed: () => closed,
+    slack(pose) {
+      const holster = tool.holstered ? socketsAt[0]?.socket : tool.hung ? torso : undefined
+      if (!tool.holstered && !tool.hung && hasGripped) for (let i = 0; i < fingerSlots.length; i++) pose[fingerSlots[i]!] = onGrip[i]!
+      const next = holster ?? wrist
+      if (carrier === next) return
+      carrier = next
+      // the holster keeps the gun as it lay in it; the hand takes it by its grip, wherever the arm had got to
+      if (holster) holster.attach(tool.model)
+      else {
+        wrist.add(tool.model)
+        onWrist()
+      }
+    },
     apply(pose, posed, motion, share) {
+      if (carrier !== holder) {
+        carrier = holder
+        holder.add(tool.model)
+      }
       // the arms reach in the world the feet stand in: the root height the standing pose used
       pose[1] = posed.angles[1]!
       if (tool.squared) square(pose, posed, Number(tool.squared) * (1 - (tool.released?.working ?? 0)))
@@ -841,6 +869,10 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
         followed.offset.z += posed.position[p + 2]!
         tool.follow(followed)
       }
+      if (!((tool.released?.working ?? 0) > 0)) {
+        for (let i = 0; i < fingerSlots.length; i++) onGrip[i] = pose[fingerSlots[i]!]!
+        hasGripped = true
+      }
     },
     get hold() {
       return ik[workingSide].hold
@@ -849,7 +881,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       return ik[supportSide].hold
     },
     dispose() {
-      holder.remove(tool.model)
+      carrier.remove(tool.model)
       tool.dispose()
     },
   }

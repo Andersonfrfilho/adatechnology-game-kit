@@ -236,6 +236,8 @@ export function createThrown(ctx: PhysicsContext): Thrown {
       store.y[agent] = ground
       store.vy[agent] = 0
       store.thrown[agent] = -1
+      store.rolling[agent] = 0
+      balance.rollOn(agent, pool.vx[slot]!, pool.vz[slot]!)
       const amount = Math.max(0, -pool.vy[slot]! - LANDING_DAMAGE_SPEED) * options.fallDamage
       if (amount > 0) ctx.damage(agent, { region: 1, amount, distance: 0 }, () => unit(store.identity[agent]!, ctx.step, SALT.JAW))
     } else {

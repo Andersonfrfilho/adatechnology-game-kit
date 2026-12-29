@@ -47,3 +47,6 @@ número e quadro. Você **não edita** arquivos; mede, olha e relata.
 Uma linha por achado: `SOBREPOSIÇÃO|ANTECIPAÇÃO|TEMPO|ESTALO|SECUNDÁRIO|SIMETRIA|PESO|VARIEDADE — ação — arquivo:linha — medido (ou quadro) — correção`.
 A correção é da causa e vale para a família da ação (todas as quedas, todo golpe), nunca um ajuste num clipe só. Termine com "aprovado" ou
 "reprovado" e os três achados que mais mudam a impressão de robô.
+
+**Membro por membro (regra 21):** confira cabeça, tronco, cada braço, mão, perna e pé em separado, contra o quadro anterior e contra a versão anterior do movimento
+(`node tools/body-clips/strip.mjs ... --before <json da versão anterior>`). Membro que mudou sem o PR dizer, ou que entra no corpo, no chão ou num objeto, é violação.

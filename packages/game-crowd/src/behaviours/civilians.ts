@@ -1,5 +1,9 @@
+import { skeleton } from '@adatechnology/game-characters'
+
 import type { Crowd } from '../crowd'
-import { STATE } from '../types'
+import { SALT, unit } from '../identity'
+import { BLINDED, EYELESS } from '../limb-damage'
+import { BALANCE, STATE } from '../types'
 
 /** A building the civilians walk between: its rectangle, whether it is a house (it has a gate), and the side its front faces (-1: toward -z). */
 export type CivilianBuilding = { readonly x: number; readonly z: number; readonly w: number; readonly d: number; readonly house?: boolean; readonly front: -1 | 1 }
@@ -18,7 +22,7 @@ export type CivilianSpec = {
   readonly followDistance?: number
 }
 
-export type CivilianState = 'home' | 'walking' | 'group' | 'fleeing' | 'gone' | 'dead' | 'undead'
+export type CivilianState = 'home' | 'walking' | 'group' | 'fleeing' | 'roaming' | 'held' | 'gone' | 'dead' | 'undead'
 
 export type Civilian = {
   readonly id: string
@@ -152,7 +156,29 @@ export type CivilianOptions = {
   /** The waypoints of a building (G 69967 `pontos`): inside, the door from inside and outside, the gate of a house, the sidewalk. */
   readonly waypoints?: (building: CivilianBuilding) => [number, number][]
   readonly numbers?: Partial<CivilianNumbers>
+  /** They are out in the open instead of living in buildings (`home` and the routines are not read): they walk about in a stretch of ground and run from the dead. */
+  readonly open?: CivilianOpen
 }
+
+/** A stretch of open ground with people on it, who come to it by `Civilians.place`. What happens to one the dead reach is the caller's (the hold, the bite, the fall), so it can be seen. */
+export type CivilianOpen = {
+  readonly minX: number
+  readonly minZ: number
+  readonly maxX: number
+  readonly maxZ: number
+  /** Agent row `agent` has reached it: from now on it is `held`, and stands where it is, until `release`, `fell` or `place`. */
+  readonly onReach: (civilian: Civilian, agent: number) => void
+  /** The sickness of its bite (`biteTimer`) is through with it. */
+  readonly onSick: (civilian: Civilian) => void
+}
+/**
+ * Whom of several one of the dead goes for, in the open: the nearest, by a distance that blood (`bleeding`), running or struggling (`stirring`) make shorter and having to turn round (`behind`) or
+ * company longer (`crowded` metres for each from the `shared`-th on), each with a liking of its own (`taste`). It leaves the one it is after for one that seems `leaves` times as far. Design values.
+ */
+export const PREY = { bleeding: 0.7, stirring: 0.8, behind: 1.6, taste: 0.2, shared: 3, crowded: 1.5, leaves: 0.65, looksEvery: 0.5 } as const
+
+/** How people in the open behave (metres, seconds, m/s; design values): how far they notice one of the dead ahead of them and at any side, how long a run lasts and what they have left when out of breath. */
+export const CIVILIAN_OPEN = { sees: 6.5, feels: 2.4, aheadCosine: 0.1, calmAfter: 2.5, runs: 3.4, tired: 1.15, breath: 5, recovers: 0.6, strolls: 1.1, rests: [0.8, 3.5], looksAhead: [0.6, 1.3, 2.2], ways: 16, apart: 0.75, freeFor: 2.5 } as const
 
 export type Civilians = {
   readonly list: readonly Civilian[]
@@ -161,6 +187,14 @@ export type Civilians = {
   update(dt: number): void
   /** Joins the target's group: follows its leader or the target. */
   join(id: string): void
+  /** In the open: puts it at (x, z), whole and well. */
+  place(id: string, x: number, z: number): void
+  /** In the open: whoever held it no longer does. It is not caught again for a moment. */
+  release(id: string): void
+  /** In the open: it fell dead and from now on is agent row `agent` of the crowd. */
+  fell(id: string, agent: number): void
+  /** Takes it off the ground: `gone`. */
+  leave(id: string): void
   /** Leaves along a path of points; at the end it is `gone`. */
   flee(id: string, path: readonly (readonly [number, number])[]): void
   /** The route between two buildings (G 69974 `rota`): the points of one, the street crossing, the points of the other reversed. */
@@ -215,9 +249,9 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
     if (Math.sign(a[a.length - 1]![1]) !== Math.sign(b[0]![1])) out.push([a[a.length - 1]![0], b[0]![1]]) // crosses the street
     return out.concat(b)
   }
+  const { open } = options
   const list: Civilian[] = options.people.map((spec, k) => {
-    const b = casaDe(spec.home)!
-    const p = pontos(b)[0]!
+    const p = open ? [0, 0] as const : pontos(casaDe(spec.home)!)[0]!
     return {
       id: spec.id,
       spec,
@@ -229,7 +263,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
       vx: 0,
       vz: 0,
       hp: spec.child ? N.hpChild : N.hpAdult,
-      state: 'home',
+      state: open ? 'gone' : 'home',
       path: [],
       pathIndex: 0,
       biteTimer: 0,
@@ -284,26 +318,96 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
     emit('died', { id: n.id, cause: 'attacked' })
   }
 
+  // ----- whom of several an agent goes for, in the open -----
+  /** How many are after each person already. */
+  const sought = new Uint8Array(list.length)
+  let glances = 0
+  /** How far off someone seems to agent `i`: metres, fewer the more it draws them. */
+  const seems = (i: number, k: number, x: number, z: number, isBleeding: boolean, isStirring: boolean, others: number): number => {
+    const dx = x - Z.x[i]!
+    const dz = z - Z.z[i]!
+    const d = Math.hypot(dx, dz)
+    const isBehind = dx * Math.sin(Z.yaw[i]!) + dz * Math.cos(Z.yaw[i]!) < 0
+    const taste = 1 + PREY.taste * (2 * unit(Z.identity[i]!, k, SALT.PREY) - 1)
+    return d * taste * (isBleeding ? PREY.bleeding : 1) * (isStirring ? PREY.stirring : 1) * (isBehind ? PREY.behind : 1) + PREY.crowded * Math.max(0, others - PREY.shared + 1)
+  }
+  /** Agent `i` looks round: it goes for whoever draws it most of those it sees, the player among them, and leaves the one it is after only for one that draws it far more. */
+  const choose = (i: number): void => {
+    const now = Z.hunts[i]!
+    let best = Infinity
+    let chosen = -1
+    let current = Infinity
+    for (const n of list) {
+      if (!exposed(n) || n.state === 'home' || (n.x - Z.x[i]!) ** 2 + (n.z - Z.z[i]!) ** 2 >= N.sightSquared || !grid.losClear(Z.x[i]!, Z.z[i]!, n.x, n.z)) continue
+      const isStirring = n.state === 'held' || Math.hypot(n.vx, n.vz) > CIVILIAN_OPEN.strolls * 1.3
+      const seen = seems(i, n.k, n.x, n.z, n.biteTimer > 0 || n.hp < N.hpAdult, isStirring, sought[n.k]! - (now === n.k ? 1 : 0))
+      if (now === n.k) current = seen
+      if (seen < best) {
+        best = seen
+        chosen = n.k
+      }
+    }
+    const t = target()
+    const isPlayerSeen = t !== null && t.alive && (t.x - Z.x[i]!) ** 2 + (t.z - Z.z[i]!) ** 2 < N.sightSquared && grid.losClear(Z.x[i]!, Z.z[i]!, t.x, t.z)
+    if (isPlayerSeen) {
+      const seen = seems(i, -1, t.x, t.z, t.bleeding > 0, false, 0)
+      if (now < 0 && Z.state[i] === STATE.CHASE) current = seen
+      if (seen < best) {
+        best = seen
+        chosen = -1
+      }
+    }
+    if (best === Infinity || chosen === now || (current < Infinity && best > current * PREY.leaves)) return
+    if (now >= 0) sought[now]!--
+    if (chosen >= 0) sought[chosen]!++
+    Z.hunts[i] = chosen
+    Z.state[i] = STATE.CHASE
+  }
+
   // ----- the agents against the civilians (G 70042 npcZombies) -----
+  const isBlinded = (i: number): boolean => (Z.missing[i]! & BLINDED) === BLINDED
+  /** The one it was after is out of its reach. Without eyes it knows of nobody else: it does not turn to a quiet target it never heard. */
+  const loses = (i: number): void => {
+    Z.hunts[i] = -1
+    if (isBlinded(i) && Z.state[i] === STATE.CHASE) Z.state[i] = STATE.WANDER
+  }
   const agentsAgainst = (dt: number): void => {
     const t = target()
+    if (open) {
+      sought.fill(0)
+      for (let i = 0; i < Z.n; i++) if (Z.hunts[i]! >= 0) sought[Z.hunts[i]!]!++
+      glances += dt / PREY.looksEvery
+    }
     for (let i = 0; i < Z.n; i++) {
       if (Z.band[i]! > 1) continue
+      if (open && Z.state[i]! <= 1 && !isBlinded(i)) {
+        // with nobody to go for it looks all the time; to change its mind, each at its own moment
+        const own = glances + unit(Z.identity[i]!, 0, SALT.PREY)
+        if ((Z.hunts[i]! < 0 && Z.state[i] === STATE.WANDER) || Math.floor(own) !== Math.floor(own - dt / PREY.looksEvery)) choose(i)
+      }
       const k = Z.hunts[i]!
       if (k >= 0) {
         const n = list[k]!
         if (!exposed(n)) {
-          Z.hunts[i] = -1
+          loses(i)
           continue
         }
         const dx = n.x - Z.x[i]!
         const dz = n.z - Z.z[i]!
         const d = Math.hypot(dx, dz)
-        if (d > N.leaveDistance) {
-          Z.hunts[i] = -1
+        // one that lost its eyes has only its nose for who keeps quiet
+        if (d > (isBlinded(i) ? EYELESS.smells : N.leaveDistance)) {
+          loses(i)
           continue
         }
-        if (d < N.attackRange) {
+        if (open) {
+          if (d < N.attackRange && n.state === 'roaming' && !((roamers.get(n)?.freeFor ?? 0) > 0) && Z.balance[i] === BALANCE.STANDING && Z.state[i]! <= 1 && (Z.lunge[i] === 0 || (Z.lunge[i]! > skeleton.UNDEAD_LUNGE.reaches && Z.lunge[i]! < skeleton.UNDEAD_LUNGE.misses))) {
+            Z.lunge[i] = 0
+            n.state = 'held'
+            n.vx = n.vz = 0
+            open.onReach(n, i)
+          }
+        } else if (d < N.attackRange) {
           Z.attackTimer[i]! -= dt
           if (Z.attackTimer[i]! <= 0) {
             Z.attackTimer[i] = N.attackEvery
@@ -319,7 +423,7 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
             if (n.hp <= 0) die(n)
           }
         }
-      } else if (Z.state[i]! <= 1) {
+      } else if (!open && Z.state[i]! <= 1 && !isBlinded(i)) {
         for (const n of list) {
           if (!exposed(n) || n.state === 'home') continue
           const dx = n.x - Z.x[i]!
@@ -336,16 +440,18 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
     }
   }
   // the crowd calls it: an agent hunting a civilian goes straight at it (G 70073 zChaseNpc)
-  crowd.setHunt((i) => {
+  crowd.setHunt((i, tdt) => {
     const n = list[Z.hunts[i]!]
     if (!n) return false
     const dx = n.x - Z.x[i]!
     const dz = n.z - Z.z[i]!
     const d = Math.hypot(dx, dz) || 1
-    const sp = d < 1 ? 0 : crowd.chaseSpeed(i)
-    Z.vx[i] = (dx / d) * sp
-    Z.vz[i] = (dz / d) * sp
-    Z.yaw[i] = Math.atan2(dx, dz)
+    if (n.state === 'roaming' && crowd.lunge(i, dx / d, dz / d, d, tdt)) return true
+    const way = crowd.approach(i, dx / d, dz / d, d)
+    const sp = d < 1 ? 0 : crowd.chaseSpeed(i) * way[2]!
+    Z.vx[i] = way[0]! * sp
+    Z.vz[i] = way[1]! * sp
+    Z.yaw[i] = Math.atan2(way[0]!, way[1]!)
     return true
   })
 
@@ -425,8 +531,111 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
     return false
   }
 
+  // ----- in the open -----
+  type Roamer = { calm: number; breath: number; isSpent: boolean; rest: number; goal: readonly [number, number] | null; heading: readonly [number, number]; freeFor: number }
+  const roamers = new Map<Civilian, Roamer>()
+  const roamerOf = (n: Civilian): Roamer => {
+    let roamer = roamers.get(n)
+    if (!roamer) roamers.set(n, (roamer = { calm: 0, breath: CIVILIAN_OPEN.breath, isSpent: false, rest: 0, goal: null, heading: [Math.sin(n.yaw), Math.cos(n.yaw)], freeFor: 0 }))
+    return roamer
+  }
+  const isOut = (x: number, z: number): boolean => !!open && (x < open.minX || x > open.maxX || z < open.minZ || z > open.maxZ)
+  /** Away from the dead it noticed: the sum of the ways off them, the near ones most. Null when there is none. */
+  const awayFromDead = (n: Civilian, isAfraid: boolean): readonly [number, number] | null => {
+    let ax = 0
+    let az = 0
+    for (let i = 0; i < Z.n; i++) {
+      if (Z.balance[i] === BALANCE.FALLEN) continue
+      const dx = n.x - Z.x[i]!
+      const dz = n.z - Z.z[i]!
+      const d = Math.hypot(dx, dz) || 0.01
+      if (d > CIVILIAN_OPEN.sees) continue
+      const ahead = -(dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw)) / d
+      if (d > CIVILIAN_OPEN.feels && ((!isAfraid && ahead < CIVILIAN_OPEN.aheadCosine) || !grid.losClear(n.x, n.z, Z.x[i]!, Z.z[i]!))) continue
+      ax += dx / (d * d * d)
+      az += dz / (d * d * d)
+    }
+    const length = Math.hypot(ax, az)
+    return length > 0 ? [ax / length, az / length] : null
+  }
+  /** Of the ways round it, the one that takes it off them, has the most room and is least of a turn. */
+  const wayOut = (n: Civilian, away: readonly [number, number], heading: readonly [number, number]): readonly [number, number] => {
+    let best: readonly [number, number] = away
+    let most = -Infinity
+    for (let k = 0; k < CIVILIAN_OPEN.ways; k++) {
+      const angle = (k / CIVILIAN_OPEN.ways) * Math.PI * 2
+      const [x, z] = [Math.sin(angle), Math.cos(angle)]
+      const room = CIVILIAN_OPEN.looksAhead.findIndex((far) => isOut(n.x + x * far, n.z + z * far) || blocked(n.x + x * far, n.z + z * far))
+      const score = x * away[0] + z * away[1] + 0.35 * (x * heading[0] + z * heading[1]) - (room < 0 ? 0 : [4, 1.6, 0.7][room]!)
+      if (score > most) {
+        most = score
+        best = [x, z]
+      }
+    }
+    return best
+  }
+  const roam = (n: Civilian, dt: number): void => {
+    const roamer = roamerOf(n)
+    roamer.freeFor -= dt
+    const away = awayFromDead(n, roamer.calm > 0)
+    roamer.calm = away ? CIVILIAN_OPEN.calmAfter : roamer.calm - dt
+    const isWell = n.biteTimer <= 0
+    if (roamer.calm > 0) {
+      roamer.breath = Math.max(0, roamer.breath - dt)
+      if (roamer.breath === 0) roamer.isSpent = true
+      if (away) roamer.heading = wayOut(n, away, roamer.heading)
+      roamer.goal = null
+      roamer.rest = 0
+      const speed = (roamer.isSpent ? CIVILIAN_OPEN.tired : CIVILIAN_OPEN.runs) * (isWell ? 1 : N.bittenSpeed * N.bittenSpeed)
+      move(n, dt, n.x + roamer.heading[0] * 1.5, n.z + roamer.heading[1] * 1.5, speed)
+    } else {
+      roamer.breath = Math.min(CIVILIAN_OPEN.breath, roamer.breath + dt * CIVILIAN_OPEN.recovers)
+      if (roamer.breath > CIVILIAN_OPEN.breath * 0.5) roamer.isSpent = false
+      n.stuckTimer += dt
+      if ((roamer.rest -= dt) > 0) {
+        n.vx *= 0.8
+        n.vz *= 0.8
+      } else if (!roamer.goal) {
+        const goal = [open!.minX + R() * (open!.maxX - open!.minX), open!.minZ + R() * (open!.maxZ - open!.minZ)] as const
+        if (!blocked(goal[0], goal[1])) roamer.goal = goal
+        n.stuckTimer = 0
+      } else if (move(n, dt, roamer.goal[0], roamer.goal[1], CIVILIAN_OPEN.strolls * (isWell ? 1 : N.bittenSpeed)) || n.stuckTimer > N.stuckSeconds) {
+        roamer.goal = null
+        roamer.rest = CIVILIAN_OPEN.rests[0] + R() * (CIVILIAN_OPEN.rests[1] - CIVILIAN_OPEN.rests[0])
+      }
+    }
+    // nobody stands in somebody else
+    const keepOff = (x: number, z: number): void => {
+      const [dx, dz] = [n.x - x, n.z - z]
+      const d = Math.hypot(dx, dz)
+      if (d === 0 || d >= CIVILIAN_OPEN.apart) return
+      const step = (CIVILIAN_OPEN.apart - d) * Math.min(1, dt * 6)
+      if (!blocked(n.x + (dx / d) * step, n.z + (dz / d) * step)) {
+        n.x += (dx / d) * step
+        n.z += (dz / d) * step
+      }
+    }
+    for (const other of list) if (other !== n && (other.state === 'roaming' || other.state === 'held')) keepOff(other.x, other.z)
+    const t = target()
+    if (t) keepOff(t.x, t.z)
+    n.x = Math.min(open!.maxX, Math.max(open!.minX, n.x))
+    n.z = Math.min(open!.maxZ, Math.max(open!.minZ, n.z))
+  }
+  const updateOpen = (dt: number): void => {
+    for (const n of list) {
+      if (n.state !== 'roaming') continue
+      if (n.biteTimer > 0 && (n.biteTimer -= dt) <= 0) {
+        n.vx = n.vz = 0
+        open!.onSick(n)
+        continue
+      }
+      roam(n, dt)
+    }
+  }
+
   const update = (dt: number): void => {
     agentsAgainst(dt)
+    if (open) return updateOpen(dt)
     const h = hourNow()
     const t = target()
     for (const n of list) {
@@ -530,6 +739,26 @@ export function createCivilians(crowd: Crowd, options: CivilianOptions): Civilia
       n.pathIndex = 0
       // a new way out starts its own count: the time stuck on an earlier one does not skip the first point of this one
       n.stuckTimer = 0
+    },
+    place(id, x, z) {
+      const n = byId.get(id)
+      if (!n) return
+      roamers.delete(n)
+      Object.assign(n, { x, z, vx: 0, vz: 0, yaw: R() * Math.PI * 2, state: 'roaming', hp: n.spec.child ? N.hpChild : N.hpAdult, biteTimer: 0, stuckTimer: 0, agent: -1 })
+    },
+    release(id) {
+      const n = byId.get(id)
+      if (!n || n.state !== 'held') return
+      n.state = 'roaming'
+      Object.assign(roamerOf(n), { freeFor: CIVILIAN_OPEN.freeFor, calm: CIVILIAN_OPEN.calmAfter, breath: CIVILIAN_OPEN.breath * 0.6, isSpent: false })
+    },
+    fell(id, agent) {
+      const n = byId.get(id)
+      if (n) Object.assign(n, { state: 'undead', agent, vx: 0, vz: 0, biteTimer: 0 })
+    },
+    leave(id) {
+      const n = byId.get(id)
+      if (n) n.state = 'gone'
     },
     route(from, to) {
       return rota(casaDe(from)!, casaDe(to)!)

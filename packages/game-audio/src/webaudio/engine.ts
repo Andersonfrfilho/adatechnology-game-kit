@@ -10,7 +10,7 @@ import type { BusSetting, MixProfile } from '../mix'
 import type { OcclusionSetup } from '../occlusion'
 import { planSound } from '../plan'
 import type { PlanInput, SoundPlan } from '../plan'
-import type { BusId, SoundBank, SoundRecipe } from '../recipe'
+import type { BusId, SampleDuck, SoundBank, SoundRecipe } from '../recipe'
 import { createRng, streamFor } from '../rng'
 import { busPriority, createVoiceManager } from '../voices'
 import type { VoiceGroup } from '../voices'
@@ -71,8 +71,8 @@ export type PlayOptions = {
 
 /** A playing voice: a recipe (`kind: 'recipe'`, the plan of the synthesized sound) or files (`kind: 'sample'`). */
 export type VoiceHandle =
-  | { readonly id: number; readonly kind: 'recipe'; readonly plan: SoundPlan; stop(): void }
-  | { readonly id: number; readonly kind: 'sample'; readonly plan: SamplePlan; stop(): void }
+  | { readonly id: number; readonly kind: 'recipe'; readonly plan: SoundPlan; stop(fade?: number): void }
+  | { readonly id: number; readonly kind: 'sample'; readonly plan: SamplePlan; /** `fade`: seconds a recording takes to go out (default 0). */ stop(fade?: number): void }
 
 /**
  * A voice that started, for measuring (criterion C1: the event against the start of the sound). Times are the context clock, in seconds:
@@ -224,6 +224,9 @@ export function limiterCurve(knee: number, ceiling: number, range: number, point
   return curve
 }
 
+/** The time constant a ducked bus goes down in: at once to the ear, with no click. */
+const DUCK_ATTACK = 0.004
+
 type Admission = { readonly bus: BusId; readonly group?: string; readonly priority?: number }
 
 const usesNoise = (recipe: SoundRecipe): boolean => recipe.layers.some((layer) => layer.source.kind !== 'osc')
@@ -272,6 +275,30 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     shaper.connect(outputFor(bus))
     sampleLimiters.set(bus, input)
     return input
+  }
+  // the gain between a bus and the master that a ducking sound pulls down: put in the first time something ducks that bus
+  const ducked = new Map<BusId, GainNode>()
+  const duckNodeOf = (bus: BusId): GainNode | undefined => {
+    const existing = ducked.get(bus)
+    if (existing) return existing
+    const node = busNodes.get(bus)
+    if (!context || !chain || !node) return undefined
+    const dip = context.createGain()
+    dip.connect(chain.master)
+    node.disconnect(chain.master)
+    node.connect(dip)
+    ducked.set(bus, dip)
+    return dip
+  }
+  const duck = ({ buses, depth, hold, release }: SampleDuck, level: number, time: number): void => {
+    const share = 1 - depth * Math.min(1, level)
+    for (const bus of buses) {
+      const param = duckNodeOf(bus)?.gain
+      if (!param) continue
+      param.cancelScheduledValues(time)
+      param.setTargetAtTime(share, time, DUCK_ATTACK)
+      param.setTargetAtTime(1, time + hold, release / 3)
+    }
   }
   const chokes = new Map<string, { readonly id: number; readonly voice: RealizedSampleVoice }[]>()
   // the voices of a choked sound still ringing (the limiter forgets the ones that ended)
@@ -515,6 +542,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     if (busSettings.get(sample.bus)?.muted) return null
     if (!sampleStore.ready(sampleUrls(sample))) {
       if (options.samples?.autoLoad !== false && ready()) void loadSounds([sample]).catch(() => undefined)
+      if (sample.silentWhileLoading) return null
       if (sample.fallback && sample.fallback !== sample.id) return playWith(sample.fallback, playOptions, random, store, sample.id)
       return registry.sound(sample.id) ? undefined : null
     }
@@ -544,6 +572,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       const time = requestedAt + (playOptions.delay ?? 0)
       const chokeList = sample.choke ? choked(sample.id) : undefined
       const realized = realizeSample(plan, { context: audio, output: sampleRoute(voiceId, sample, playOptions, plan.level, plan.bus), buffer: (url) => sampleStore.buffer(url), time })
+      if (sample.ducks) duck(sample.ducks, plan.level, time)
       const sampleBank = registry.bankOf(plan.id)
       announce({
         id: plan.id,
@@ -574,8 +603,9 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
         id: voiceId,
         kind: 'sample',
         plan,
-        stop() {
-          realized.stop()
+        stop(fade = 0) {
+          if (fade > 0) realized.fade(audio.currentTime, fade)
+          else realized.stop()
           voices.release(voiceId)
           active.delete(voiceId)
         },
@@ -826,6 +856,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       context = null
       chain = null
       busNodes.clear()
+      ducked.clear()
       meters.clear()
       shared.reset()
       sampleStore.clear()
