@@ -1014,36 +1014,20 @@
     }
   },
   "pkm": {
-    "builder": "rifle",
+    "builder": "pkm",
     "caliber": "7,62×54R",
     "length": 1173,
     "barrel": 658,
     "options": {
-      "wood": 1,
-      "stock": "skeleton",
-      "mag": "belt",
-      "hg": "none",
-      "bipod": 1,
-      "hR": 0.08,
-      "br": 0.01,
-      "charge": 1,
       "rpm": 650
     }
   },
   "m60": {
-    "builder": "rifle",
+    "builder": "m60",
     "caliber": "7,62×51",
     "length": 1105,
     "barrel": 560,
     "options": {
-      "stock": "fixed",
-      "mag": "belt",
-      "hg": "poly",
-      "hgFrac": 0.3,
-      "bipod": 1,
-      "hR": 0.085,
-      "br": 0.011,
-      "charge": 1,
       "rpm": 550,
       "rel": 1.3
     }

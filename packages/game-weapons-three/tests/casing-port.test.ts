@@ -20,6 +20,7 @@ const FREE_PATH = 0.05
 /** Where the port faces in the weapon's own axes (x along the barrel, y up, z to the right). */
 const SIDES = {
   right: [-0.25, 0.55, 0.8],
+  left: [-0.25, 0.3, -0.92],
   up: [-0.1, 0.97, 0.2],
   down: [0, -1, 0.05],
   back: [-1, 0, 0],
@@ -35,6 +36,7 @@ const SIDE_OF: Readonly<Record<string, Side>> = {
   kel_tec_ksg: 'down',
   mg42: 'down',
   mg3: 'down',
+  pkm: 'left',
   fn_mag: 'down',
   fn_m240b: 'down',
   browning_m2: 'down',
