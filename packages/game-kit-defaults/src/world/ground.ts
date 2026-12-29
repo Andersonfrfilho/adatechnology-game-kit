@@ -38,6 +38,10 @@ export type KitWorldGround = {
   readonly view: TerrainRenderer
   /** The height a body rests on at (x, z): the highest top the providers know of over the terrain, or the terrain. */
   at(x: number, z: number): number
+  /** The height a scorch or dirt mark is laid on at (x, z): the terrain, or the paving over it (`addPaving`), never a top that holds things. */
+  markAt(x: number, z: number): number
+  /** A paving laid on the ground (a sidewalk's slabs), 0 where it does not stand: the marks lie on it. Returns how to take it away. */
+  addPaving(height: GroundProvider): () => void
   on(event: 'blow', handler: GroundBlowHandler): () => void
   /** A top that holds things (a table, a shelf board), made once the destruction renderer exists. */
   addProvider(make: GroundProviderFactory): void
@@ -85,6 +89,7 @@ export function createGround(deps: GroundDeps): KitWorldGround {
   deps.scene.add(view.group)
   const providers: GroundProvider[] = []
   const pending: GroundProviderFactory[] = []
+  const pavings = new Set<GroundProvider>()
   const blowHandlers = new Set<GroundBlowHandler>()
   let attached: DestructionRenderer | null = null
   let fireClock = 0
@@ -118,6 +123,15 @@ export function createGround(deps: GroundDeps): KitWorldGround {
     terrain,
     view,
     at,
+    markAt(x, z) {
+      let top = terrain.heightAt(x, z)
+      for (const paving of pavings) top = Math.max(top, paving(x, z) || top)
+      return top
+    },
+    addPaving(height) {
+      pavings.add(height)
+      return () => void pavings.delete(height)
+    },
     on(_event, handler) {
       blowHandlers.add(handler)
       return () => blowHandlers.delete(handler)

@@ -42,7 +42,7 @@ const DEBT: Readonly<Record<string, readonly [number, string]>> = {
   'thin_m legs': [6, `${FRONT}; and the flank 26-31 cm over the crotch at 3.6 s`],
   'average_m legs': [7, FRONT],
   'full_m legs': [10, FRONT],
-  'strong_m legs': [11, FRONT],
+  'strong_m legs': [9, FRONT],
   'full_f walk': [1, `${FRONT} (one triangle): the walk plants the leading foot with the hip flexed 32 degrees at the heel strike (30 to 35 in Winter, Perry & Burnfield), it was 28`],
   'strong_f walk': [1, `${FRONT} (one triangle): the same 32 degrees of hip flexion at the heel strike`],
   'strong_f run': [1, `${FRONT} (one triangle, 0 s)`],

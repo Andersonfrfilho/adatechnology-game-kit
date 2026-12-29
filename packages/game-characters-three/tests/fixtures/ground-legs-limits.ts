@@ -1,6 +1,8 @@
 /**
  * The most of each blow at somebody lying (`expectLegsOut`), metres: how deep the legs get in the body (DEBT, which only goes down; two centimetres where it is not said) and how far a foot goes in one frame. MEASURED, none
  * deeper than two centimetres is deeper than it was before the legs were kept out (2026-12-27); most of what is left begins there: the player pressed the key standing among the limbs.
+ * A foot at 0.13 is the clip opening its stance: with less than a centimetre to go to its place the punch takes no step, and both feet go out over the floor (0.115 to 0.119, whoever lies there). Which side of that
+ * centimetre a blow falls on hangs on where the view is: `average_f first`, `cross crown stomach` went from 10.2 mm to 9.2 with the view held still (#1050, 2026-12-28).
  */
 export const GROUND_LEGS: Readonly<Record<string, Readonly<Record<string, readonly [deep: number | undefined, foot: number]>>>> = {
   'elder_m third': {
@@ -172,7 +174,7 @@ export const GROUND_LEGS: Readonly<Record<string, Readonly<Record<string, readon
     'jab right thigh': [undefined, 0.14],
     'cross crown head': [undefined, 0.13],
     'cross crown chest': [undefined, 0.07],
-    'cross crown stomach': [undefined, 0.08],
+    'cross crown stomach': [undefined, 0.13],
     'cross crown thigh': [0.025, 0.42],
     'cross feet head': [0.034, 0.41],
     'cross feet chest': [0.03, 0.36],

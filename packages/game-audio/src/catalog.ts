@@ -131,6 +131,7 @@ export const SFX_CATALOG: readonly SfxEntry[] = [
     ['blunt_hit', 1],
     ['bite', 1, 'sfx_flesh'],
     ['body_fall', 1],
+    ['bone_crack', 1],
     ['player_hurt', 2],
     ['footstep_tile_walk', 1, 'sfx_step'],
     ['footstep_water_walk', 1, 'sfx_step'],

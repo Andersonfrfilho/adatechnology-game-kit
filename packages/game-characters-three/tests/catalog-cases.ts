@@ -8,6 +8,7 @@ import type { BakeBuilders, PersonSpec } from '../src'
 import { defaultHairOf } from '../src/mannequin'
 import { bakedMannequinOf } from '../src/mannequin-gpu'
 import { playerSkeletonOf } from '../src/runtime/player-mannequin'
+import { crushedHead, openChest, uniformedBody } from './helpers/worn-bodies'
 import undeadTypes from '../../game-characters-undead/src/data/types.json'
 
 /** The pieces of the catalog every catalog test walks (exact golden, z-fighting): built from the package's own lists, so a new piece is in them. */
@@ -60,3 +61,11 @@ for (const level of [0, 1, 2, 3])
       return new THREE.Mesh(geometry, materials)
     },
   ])
+
+/** Bodies with something laid on them, opened or crushed: the z-fighting guard walks them too (the exact golden does not: they hold no old geometry to keep). */
+export const wornCases: Case[] = []
+for (const sex of ['male', 'female'] as const) {
+  wornCases.push([`worn/${sex}:uniform-vest-belt`, () => uniformedBody(sex)], [`worn/${sex}:mouth-open`, () => uniformedBody(sex, true)])
+  for (const side of ['L', 'R'] as const) for (const isPart of [false, true]) wornCases.push([`worn/${sex}:chest-open-${side}${isPart ? '-part' : ''}`, () => openChest(sex, side, isPart).root])
+}
+wornCases.push(['worn/crushed-head', crushedHead])

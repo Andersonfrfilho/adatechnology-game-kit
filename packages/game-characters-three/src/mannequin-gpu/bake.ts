@@ -1,10 +1,22 @@
 import { skeleton as pure, skinning } from '@adatechnology/game-characters'
 
+import { MISSING } from '@adatechnology/game-crowd'
+
 import { MANNEQUIN_COLORS, createMannequin } from '../mannequin'
+import { HELD_SIDE, chestTearOf } from './chest-tear'
+import type { ChestTear } from './chest-tear'
+import { LOWER_JOINTS, upperJointsOf } from '../mannequin/clothes'
+import type { MannequinClothes } from '../mannequin/clothes'
+import { FLESH, HELMET_OFF } from './decay'
+import type { BodyLandmarks } from './decay'
 import type { Mannequin, MannequinOptions } from '../mannequin/mannequin'
 import type { THREE_NS, Three } from '../three'
-import { MANNEQUIN_LEVELS, simplifyMannequin } from './lod'
-import type { LevelGroup, MannequinLevelSpec } from './lod'
+import { createCarryWear } from '../mannequin/carry-wear'
+import type { CarryLook } from '../mannequin/carry-wear'
+import { createUniform } from '../mannequin/uniform'
+import type { UniformLook } from '../mannequin/uniform'
+import { MANNEQUIN_LEVELS, simplifyMannequin, surfacePlaces } from './lod'
+import type { LevelGroup, LevelSource, MannequinLevelSpec } from './lod'
 
 /**
  * A mannequin baked for the GPU (spec of the hordes, 2026-12-20): the very mannequin of `createMannequin` (113 pieces, ~34 thousand vertices, 7 materials) merged into ONE geometry in the
@@ -25,6 +37,20 @@ import type { LevelGroup, MannequinLevelSpec } from './lod'
  * `bakeMannequin` runs it all at once (the tests).
  */
 
+/** Two vertices at one place whose shares of the jaw's motion differ by more than this are the two sides of the lips' slit, not one seam. */
+const LIPS_PART = 0.1
+/** `vertices` in the groups the jaw keeps together. */
+const partedBy = (vertices: readonly number[], follows: Float32Array): readonly (readonly number[])[] => {
+  if (vertices.every((v) => Math.abs(follows[v]! - follows[vertices[0]!]!) <= LIPS_PART)) return [vertices]
+  const groups: number[][] = []
+  let last = -Infinity
+  for (const v of [...vertices].sort((a, b) => follows[a]! - follows[b]!)) {
+    if (follows[v]! - last > LIPS_PART) groups.push([])
+    groups[groups.length - 1]!.push(v)
+    last = follows[v]!
+  }
+  return groups
+}
 /** What the materials of a group share: everything but the colour, which goes to the vertices. */
 export type SurfaceSignature = { readonly side: THREE_NS.Side; readonly roughness: number; readonly metalness: number }
 
@@ -43,25 +69,44 @@ export type BakedMannequin = {
   readonly pieces: number
   /** Pieces that hang under no joint of the skeleton (drawn with the pelvis): 0 for the mannequin as it is. */
   readonly unboned: number
+  /** The colour of the skin under the clothes, and where the face, the neck and the hands are at rest (`decay.ts`). */
+  readonly skin: THREE_NS.Color
+  readonly shirt: THREE_NS.Color | null
+  readonly landmarks: BodyLandmarks
+  /** Where a side of its chest tears off. */
+  readonly chest: ChestTear
+  /** It wears pieces over the clothes: the cloth lies close under them. */
+  readonly isWorn: boolean
   /** The levels of detail, the full mesh first (`geometry`'s own index): each an index over the same attributes, its groups the same surfaces (`lod.ts`). */
   readonly levels: readonly BakedLevel[]
 }
 
+/** Where a lost part tears off, as a share of the way from its joint to the next one. Design values: where the anatomy of the stumps (`wound-anatomy.ts`) ends. */
+export const LIMB_CUTS = { neck: 0.3, arm: 0.36, leg: 0.68, forearm: 0.3, hand: 0.9, shin: 0.35, foot: 0.9 } as const
+/**
+ * Where the two lower tears of a limb are on the scale of `gCut.x`, whose 0 is its upper one: the metres down it are stretched a little so that they fall there in every body, whatever its size
+ * (about what they are in an adult's).
+ */
+export const LOWER_TEARS = { arm: [0.25, 0.42], leg: [0.26, 0.5] } as const
+/** Past this from a tear a vertex is simply on or off, metres. */
+const CUT_REACH = 0.2
+/**
+ * The jaw comes off along the line from its hinge to the parting of the lips, and at the throat where the skin follows it by less than this share (the metres its whole share stands for:
+ * `JAW_SPAN`). By the share alone the tear wandered over the cheeks, where it barely changes, and left strings of skin.
+ */
+const JAW_CUT = 0.2
+const JAW_SPAN = 0.09
+/** It tears this far behind its hinge at most (m): the ear and the nape stay. */
+const JAW_BEHIND = 0.006
+
 /** One level of detail of a baked mannequin: its index over the bake's attributes and its groups. */
 export type BakedLevel = { readonly index: THREE_NS.BufferAttribute; readonly groups: readonly LevelGroup[]; readonly triangles: number }
 
-export type BakeLook = Pick<MannequinOptions, 'colors' | 'hair' | 'chestProfile' | 'chestSpacing' | 'showIntimateParts' | 'gluteVolume' | 'chestVolume'>
+/** What is worn over the painted clothes: boots, cuffs, a cap or a helmet (`UniformLook`), and the vest. The bake draws no texture and nothing see-through: a patch's text and a visor are left out. */
+export type BakedWear = { readonly uniform?: Omit<UniformLook, 'patch'>; readonly vest?: NonNullable<CarryLook['vest']> }
 
-/**
- * Clothes as colour regions of the skin (the mannequin has no garments yet): the skin of the trunk and the upper arms takes `upper` (a short-sleeved shirt), the skin of the pelvis, thighs and
- * shins takes `lower` (trousers); `torn` (0..1) is the share of the cloth torn away in patches about `patch` metres wide (default 0.16), where the skin shows. A design device, not a garment:
- * the cloth is the skin's own surface, so it bends with the body and costs no vertex.
- */
-export type MannequinClothes = { readonly upper?: number; readonly lower?: number; readonly torn?: number; readonly patch?: number }
+export type BakeLook = Pick<MannequinOptions, 'colors' | 'hair' | 'coverJoints' | 'chestProfile' | 'chestSpacing' | 'showIntimateParts' | 'gluteVolume' | 'chestVolume'>
 
-/** The joints whose pieces the clothes cover (`MannequinClothes`). */
-const UPPER_JOINTS: readonly string[] = ['lumbar', 'thoracic', 'clavicleL', 'clavicleR', 'shoulderL', 'shoulderR']
-const LOWER_JOINTS: readonly string[] = ['pelvis', 'hipL', 'hipR', 'kneeL', 'kneeR']
 const DEFAULT_PATCH = 0.16
 
 /** A hash of a patch of space to 0..1 (the torn patches: the same on every bake of the look). */
@@ -73,6 +118,7 @@ const patchHash = (x: number, y: number, z: number, patch: number): number => {
 export type BakeOptions = BakeLook & {
   /** Clothes painted on the skin (default none). */
   readonly clothes?: MannequinClothes
+  readonly wear?: BakedWear
   /** The poses the rich mannequin is shown to fit the weights (`trainingPosesOf`); each with a weight (default 1). */
   readonly poses: readonly { readonly pose: Float64Array; readonly weight?: number }[]
   /** The helper bones by joint ids (default `MANNEQUIN_HELPERS`). */
@@ -145,6 +191,9 @@ type Piece = {
   readonly first: number
   readonly count: number
   readonly hair: boolean
+  readonly worn: boolean
+  /** It comes off with the helmet. */
+  readonly helmet: boolean
   /** The first training pose that deformed it (the poses before moved it rigidly with its joint), or -1. */
   deformFrom: number
   /** Where the rich mannequin put its vertices in each pose from `deformFrom` on (3 per vertex). */
@@ -157,6 +206,8 @@ const RIGID_TOLERANCE = 1e-4
 const signatureKey = (s: SurfaceSignature): string => `${s.side}|${s.roughness}|${s.metalness}`
 
 /** A piece of hair: under the mannequin's `hair` group or named `hair:<style>` (its strands swing with gravity on the CPU: not a function of the bones, kept on the head). */
+const HELMET_PIECE = /^uniform:helmet/
+
 const isHair = (mesh: THREE_NS.Object3D, root: THREE_NS.Object3D): boolean => {
   for (let up: THREE_NS.Object3D | null = mesh; up && up !== root; up = up.parent) if (up.name === 'hair' || up.name.startsWith('hair:')) return true
   return false
@@ -178,7 +229,7 @@ export type BakeRun = {
 }
 
 export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOptions): BakeRun => {
-  const { poses: training, helpers: helperIds = MANNEQUIN_HELPERS, clothes, levels: levelSpecs = MANNEQUIN_LEVELS, ...look } = options
+  const { poses: training, helpers: helperIds = MANNEQUIN_HELPERS, clothes, wear, levels: levelSpecs = MANNEQUIN_LEVELS, ...look } = options
   const helpers: skinning.HelperBone[] = helperIds.map(([parentId, childId, share]) => {
     const parent = skeleton.index.get(parentId)
     const child = skeleton.index.get(childId)
@@ -196,6 +247,8 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
   let mannequin: Mannequin | null = null
   let bind: skinning.SkinBind | null = null
   const pieces: Piece[] = []
+  /** The pieces of a uniform, a vest. */
+  const worn = new Set<THREE_NS.Object3D>()
   let vertices = 0
   let unboned = 0
   let rest = new Float32Array(0)
@@ -232,6 +285,8 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     mannequin = createMannequin(skeleton, { ...look, THREE, blink: false })
     pure.poseSkeleton(skeleton, pure.createPose(skeleton), posed)
     mannequin.apply(posed)
+    if (wear?.uniform) for (const piece of createUniform(THREE, mannequin, wear.uniform).pieces) worn.add(piece)
+    if (wear?.vest) worn.add(createCarryWear(THREE, mannequin, { vest: { color: wear.vest.color, dark: wear.vest.dark } }).vest().root)
     mannequin.root.updateMatrixWorld(true)
     skinning.extendPose(posed, skeleton.count, helpers, extended)
     bind = skinning.bindOf(extended, bones)
@@ -243,13 +298,18 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     rich.root.traverse((object) => {
       const mesh = object as THREE_NS.Mesh
       if (!mesh.isMesh) return
+      // The trouser surface is the outer pelvis. Anatomy underneath must not protrude through the fabric.
+      if (clothes?.lower !== undefined && mesh.name.startsWith('pelvic:')) return
       for (let up: THREE_NS.Object3D | null = mesh; up; up = up.parent) if (!up.visible) return
+      let isWorn = false
+      for (let up: THREE_NS.Object3D | null = mesh; up && !isWorn; up = up.parent) isWorn = worn.has(up)
+      if (isWorn && !Array.isArray(mesh.material) && mesh.material.transparent) return
       let node: THREE_NS.Object3D = mesh
       while (node.parent && node.parent !== rich.root) node = node.parent
       const joint = skeleton.index.get(node.name)
       if (joint === undefined) unboned++
       const position = mesh.geometry.getAttribute('position')
-      pieces.push({ mesh, home: joint ?? 0, first: vertices, count: position.count, hair: isHair(mesh, rich.root), deformFrom: -1, observed: [] })
+      pieces.push({ mesh, home: joint ?? 0, first: vertices, count: position.count, hair: isHair(mesh, rich.root), worn: isWorn, helmet: HELMET_PIECE.test(mesh.name), deformFrom: -1, observed: [] })
       vertices += position.count
     })
     rest = new Float32Array(vertices * 3)
@@ -411,19 +471,28 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
   }
 
   /**
-   * Vertices at the same place at rest (within 0.1 mm: the edges where two pieces meet, the waist, the neck) take the same bones and weights, the sum of theirs cut to the four heaviest,
-   * so a fold the weights follow less well opens no crack between the pieces.
+   * Vertices at the same place of the skin at rest (within 0.1 mm: the edges where two pieces meet, the waist, the neck; and a sleeve's end over the piece it laps) take the same bones and weights, the sum of theirs cut to the four heaviest,
+   * so a fold the weights follow less well opens no crack between the pieces. The two edges of the lips' slit lie at one place too, but the jaw parts them (`userData.follow`, each
+   * vertex's share of the jaw's motion): those are welded each with its own side, or the shut lips' skin would stretch over the open mouth.
    */
   const weldSeams = (skinIndex: Uint16Array, skinWeight: Float32Array): void => {
-    const places = new Map<string, number[]>()
+    const follow = new Float32Array(vertices)
+    const isSkin = new Uint8Array(vertices)
+    for (const piece of pieces) {
+      if (piece.mesh.userData.follow) follow.set(piece.mesh.userData.follow as Float32Array, piece.first)
+      if (piece.mesh.name.startsWith('skin:')) isSkin.fill(1, piece.first, piece.first + piece.count)
+    }
+    const index = [...groups.values()].flatMap((group) => Array.from(group.indices, (v) => (v < vertices ? v : extra[v - vertices]!.source)))
+    // only skin laps over skin, and never the lips over each other
+    seams = surfacePlaces({ position: rest, index }, (v) => isSkin[v] === 1 && follow[v] === 0)
+    const places = new Map<number, number[]>()
     for (let v = 0; v < vertices; v++) {
-      const key = `${Math.round(rest[v * 3]! * 1e4)},${Math.round(rest[v * 3 + 1]! * 1e4)},${Math.round(rest[v * 3 + 2]! * 1e4)}`
-      const same = places.get(key)
+      const same = places.get(seams[v]!)
       if (same) same.push(v)
-      else places.set(key, [v])
+      else places.set(seams[v]!, [v])
     }
     const sum = new Map<number, number>()
-    for (const same of places.values()) {
+    for (const together of places.values()) for (const same of partedBy(together, follow)) {
       if (same.length < 2) continue
       sum.clear()
       for (const v of same) for (let k = 0; k < 4; k++) if (skinWeight[v * 4 + k]! > 0) sum.set(skinIndex[v * 4 + k]!, (sum.get(skinIndex[v * 4 + k]!) ?? 0) + skinWeight[v * 4 + k]!)
@@ -438,11 +507,11 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
   }
 
   /** Paints the clothes on the skin's vertices of the covered joints (a vertex copied for another colour is the source's joint). */
-  const dress = (wear: MannequinClothes, colorOut: Float32Array, position: Float32Array, all: number): void => {
+  const dress = (wear: MannequinClothes, colorOut: Float32Array, flesh: Uint8Array, position: Float32Array, all: number): void => {
     const skin = new THREE.Color(look.colors?.body ?? MANNEQUIN_COLORS.body)
     const regionOf = new Int8Array(skeleton.count)
     const cloth: (THREE_NS.Color | null)[] = [null, wear.upper === undefined ? null : new THREE.Color(wear.upper), wear.lower === undefined ? null : new THREE.Color(wear.lower)]
-    for (const id of UPPER_JOINTS) if (skeleton.index.has(id)) regionOf[skeleton.index.get(id)!] = 1
+    for (const id of upperJointsOf(wear)) if (skeleton.index.has(id)) regionOf[skeleton.index.get(id)!] = 1
     for (const id of LOWER_JOINTS) if (skeleton.index.has(id)) regionOf[skeleton.index.get(id)!] = 2
     const torn = Math.min(1, Math.max(0, wear.torn ?? 0))
     const patch = wear.patch ?? DEFAULT_PATCH
@@ -450,13 +519,134 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
       const source = v < vertices ? v : extra[v - vertices]!.source
       const joint = home[source]!
       const color = joint < regionOf.length ? cloth[regionOf[joint]!] : null
-      if (!color) continue
+      if (!color || flesh[v] === FLESH.WORN) continue
       const o = v * 3
-      if (Math.abs(colorOut[o]! - skin.r) > 1e-4 || Math.abs(colorOut[o + 1]! - skin.g) > 1e-4 || Math.abs(colorOut[o + 2]! - skin.b) > 1e-4) continue
+      // Knees and hips are covered by the trousers, including their joint discs.
+      if (regionOf[joint] !== 2 && (Math.abs(colorOut[o]! - skin.r) > 1e-4 || Math.abs(colorOut[o + 1]! - skin.g) > 1e-4 || Math.abs(colorOut[o + 2]! - skin.b) > 1e-4)) continue
       if (torn > 0 && patchHash(position[o]!, position[o + 1]!, position[o + 2]!, patch) < torn) continue
+      flesh[v] = regionOf[joint] === 1 ? FLESH.UPPER : FLESH.LOWER
       colorOut[o] = color.r
       colorOut[o + 1] = color.g
       colorOut[o + 2] = color.b
+    }
+  }
+
+  /** What each vertex is part of, told by the colour of the mannequin's material (before the clothes). */
+  const fleshOf = (colorOut: Float32Array, all: number): Uint8Array => {
+    const palette = { ...MANNEQUIN_COLORS, ...look.colors }
+    const bare = [palette.body, palette.joint, palette.lid, palette.lip ?? palette.lid].map((hex) => new THREE.Color(hex))
+    const isNear = (color: THREE_NS.Color, o: number): boolean => Math.abs(colorOut[o]! - color.r) + Math.abs(colorOut[o + 1]! - color.g) + Math.abs(colorOut[o + 2]! - color.b) < 1e-4
+    const flesh = new Uint8Array(all).fill(FLESH.OTHER)
+    for (let v = 0; v < all; v++) if (bare.some((color) => isNear(color, v * 3))) flesh[v] = FLESH.SKIN
+    for (const piece of pieces) if (piece.hair) flesh.fill(FLESH.HAIR, piece.first, piece.first + piece.count)
+    for (const piece of pieces) if (piece.worn) flesh.fill(FLESH.WORN, piece.first, piece.first + piece.count)
+    extra.forEach(({ source }, n) => { if (flesh[source] === FLESH.HAIR || flesh[source] === FLESH.WORN) flesh[vertices + n] = flesh[source]! })
+    return flesh
+  }
+
+  /**
+   * How far each vertex is past the tear of the limb it is part of (metres along the limb; behind it, negative), and past the tear of the jaw: a part comes off along a line of its own across
+   * the skin, not where two pieces of the mannequin meet. The thighs are the pelvis's skin: what hangs under a hip gets the leg's bit in `parts`.
+   */
+  const cutsOf = (skin: skinning.SkinBind, parts: Uint16Array, position: Float32Array, all: number): Float32Array => {
+    const cut = new Float32Array(all * 3).fill(-CUT_REACH)
+    const at = (id: string): readonly number[] => {
+      const j = skeleton.index.get(id)! * 3
+      return [skin.position[j]!, skin.position[j + 1]!, skin.position[j + 2]!]
+    }
+    const tears = [
+      { flag: MISSING.SKULL, from: at('neck'), to: at('head'), share: LIMB_CUTS.neck },
+      { flag: MISSING.ARM_L, from: at('shoulderL'), to: at('elbowL'), share: LIMB_CUTS.arm },
+      { flag: MISSING.ARM_R, from: at('shoulderR'), to: at('elbowR'), share: LIMB_CUTS.arm },
+      { flag: MISSING.LEG_L, from: at('hipL'), to: at('kneeL'), share: LIMB_CUTS.leg },
+      { flag: MISSING.LEG_R, from: at('hipR'), to: at('kneeR'), share: LIMB_CUTS.leg },
+    ].map(({ flag, from, to, share }) => {
+      const way = to.map((value, k) => value - from[k]!)
+      const length = Math.hypot(...way)
+      return { flag, from, way: way.map((value) => value / length), length, share }
+    })
+    /** Below the knee and the elbow: from there, along the shin or the forearm, on the scale of `LOWER_TEARS`. */
+    const lowers = ([[1, 'elbowL', 'wristL', 'arm'], [2, 'elbowR', 'wristR', 'arm'], [3, 'kneeL', 'ankleL', 'leg'], [4, 'kneeR', 'ankleR', 'leg']] as const).map(([of, from, to, limb]) => {
+      const start = at(from)
+      const way = at(to).map((value, k) => value - start[k]!)
+      const length = Math.hypot(...way)
+      const above = (1 - tears[of]!.share) * tears[of]!.length
+      const [mid, end] = limb === 'arm' ? [LIMB_CUTS.forearm, LIMB_CUTS.hand] : [LIMB_CUTS.shin, LIMB_CUTS.foot]
+      return { flag: tears[of]!.flag, root: skeleton.index.get(from)!, from: start, way: way.map((value) => value / length), above, mid: above + mid * length, end: above + end * length, lines: LOWER_TEARS[limb] }
+    })
+    const lowerOf = Array.from({ length: skeleton.count }, (): (typeof lowers)[number] | null => null)
+    for (let j = 0; j < skeleton.count; j++) lowerOf[j] = lowers.find(({ root }) => root === j) ?? lowerOf[skeleton.parent[j]!] ?? null
+    /** Metres past the upper tear, stretched so that the lower ones are at their lines. */
+    const scaled = (metres: number, { mid, end, lines }: (typeof lowers)[number]): number =>
+      metres <= 0 ? metres : metres < mid ? (metres / mid) * lines[0] : metres < end ? lines[0] + ((metres - mid) / (end - mid)) * (lines[1] - lines[0]) : lines[1] + metres - end
+    const joint = (id: string): number => skeleton.index.get(id)!
+    const chest = chestTearOf(skeleton)
+    const trunk = new Set(['lumbar', 'thoracic', 'clavicleL', 'clavicleR'].map(joint))
+    const [hinge, mouth] = [at('jaw'), landmarksOf(skin).mouth]
+    const jawLine = (z: number): number => hinge[1]! + (mouth[1] - hinge[1]!) * Math.min(1, Math.max(0, (z - hinge[2]!) / (mouth[2] - hinge[2]!)))
+    // the neck only stretches with the jaw: it stays whole, up into the head, and holds what is left of it
+    const isNeck = new Uint8Array(vertices)
+    for (const piece of pieces) if (/^skin:(pelvis|lumbar|thoracic|neck)$/.test(piece.mesh.name)) isNeck.fill(1, piece.first, piece.first + piece.count)
+    const [hips, neck] = [[joint('hipL'), joint('hipR')], joint('neck')]
+    const upper = new Set([joint('shoulderL'), joint('shoulderR'), ...hips, joint('pelvis'), neck])
+    const follow = new Float32Array(vertices)
+    for (const piece of pieces) if (piece.mesh.userData.follow && piece.mesh.name !== 'tongue') follow.set(piece.mesh.userData.follow as Float32Array, piece.first)
+    for (let v = 0; v < all; v++) {
+      const source = v < vertices ? v : extra[v - vertices]!.source
+      const j = home[source]!
+      const x = position[v * 3]!
+      const alongOf = ({ from, way, length, share }: (typeof tears)[number]): number => way.reduce((sum, value, k) => sum + value * (position[v * 3 + k]! - from[k]!), 0) - share * length
+      if (j === joint('pelvis')) {
+        const leg = tears[x > 0 ? 3 : 4]!
+        if (alongOf(leg) > -0.45 * leg.length) parts[v] = parts[v]! | leg.flag
+      } else if (j === neck) parts[v] = parts[v]! | MISSING.SKULL
+      if (!parts[v] && trunk.has(j)) {
+        parts[v] = x > 0 ? HELD_SIDE.L : HELD_SIDE.R
+        cut[v * 3] = Math.max(-CUT_REACH, Math.min(CUT_REACH, chest.past(x, position[v * 3 + 1]!)))
+      }
+      const tear = tears.find(({ flag }) => parts[v]! & flag)
+      if (tear) {
+        // what hangs under the parts past the tear (the hair over the shoulders, the forearm raised) goes with them, wherever it is
+        const lower = lowerOf[j] ?? null
+        const along = lower && lower.flag === tear.flag ? lower.above + lower.way.reduce((sum, value, k) => sum + value * (position[v * 3 + k]! - lower.from[k]!), 0) : alongOf(tear)
+        const limb = lowers.find(({ flag }) => flag === tear.flag)
+        const past = upper.has(j) ? Math.max(-CUT_REACH, along) : Math.max(0.05, along)
+        cut[v * 3] = limb ? scaled(past, limb) : Math.min(CUT_REACH, past)
+      }
+      if (follow[source]! > 0 && !isNeck[source] && j !== neck) {
+        parts[v] = parts[v]! | MISSING.JAW
+        cut[v * 3 + 1] = Math.min((follow[source]! - JAW_CUT) * JAW_SPAN, jawLine(position[v * 3 + 2]!) - position[v * 3 + 1]!, position[v * 3 + 2]! - hinge[2]! + JAW_BEHIND)
+      }
+    }
+    return cut
+  }
+
+  const landmarksOf = (skin: skinning.SkinBind): BodyLandmarks => {
+    const joint = (id: string): readonly [number, number, number] => {
+      const at = (skeleton.index.get(id) ?? 0) * 3
+      return [skin.position[at]!, skin.position[at + 1]!, skin.position[at + 2]!]
+    }
+    /** The middle of the pieces of a name. */
+    const middle = (name: RegExp): readonly [number, number, number] | null => {
+      const sum = [0, 0, 0]
+      let count = 0
+      for (const piece of pieces) {
+        if (!name.test(piece.mesh.name)) continue
+        for (let v = piece.first; v < piece.first + piece.count; v++) {
+          for (let k = 0; k < 3; k++) sum[k]! += rest[v * 3 + k]!
+          count++
+        }
+      }
+      return count > 0 ? [sum[0]! / count, sum[1]! / count, sum[2]! / count] : null
+    }
+    const head = joint('head')
+    return {
+      eyes: [middle(/^eyeball:eyeL/) ?? head, middle(/^eyeball:eyeR/) ?? head],
+      mouth: middle(/^lip-/) ?? head,
+      neck: joint('neck'),
+      wrists: [joint('wristL'), joint('wristR')],
+      ankleHeight: joint('ankleL')[1],
+      hipHeight: joint('hipL')[1],
     }
   }
 
@@ -496,7 +686,8 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
         skinWeight[v * 4 + k] = skinWeight[source * 4 + k]!
       }
     })
-    if (clothes) dress(clothes, colorOut, position, all)
+    const flesh = fleshOf(colorOut, all)
+    if (clothes) dress(clothes, colorOut, flesh, position, all)
     const ordered = [...groups.values()].sort((p, q) => signatureKey(p.signature).localeCompare(signatureKey(q.signature)))
     const indexCount = ordered.reduce((sum, group) => sum + group.indices.length, 0)
     const indices = new Uint32Array(indexCount)
@@ -507,6 +698,40 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
       geometry.addGroup(start, group.indices.length, materialIndex)
       start += group.indices.length
     })
+    // Follow the original part, even where the skinning weights blend across a joint.
+    const masks = new Uint16Array(skeleton.count)
+    const roots: Readonly<Record<string, number>> = { head: MISSING.SKULL, jaw: MISSING.JAW, shoulderL: MISSING.ARM_L, shoulderR: MISSING.ARM_R, hipL: MISSING.LEG_L, hipR: MISSING.LEG_R }
+    for (let j = 0; j < skeleton.count; j++) masks[j] = (masks[skeleton.parent[j]!] ?? 0) | (roots[skeleton.defs[j]!.id] ?? 0)
+    const parts = new Uint16Array(all)
+    for (let v = 0; v < all; v++) parts[v] = masks[home[v < vertices ? v : extra[v - vertices]!.source]!] ?? 0
+    for (const piece of pieces) if (piece.helmet) for (let v = 0; v < all; v++) {
+      const source = v < vertices ? v : extra[v - vertices]!.source
+      if (source >= piece.first && source < piece.first + piece.count) parts[v] = parts[v]! | HELMET_OFF
+    }
+    // where each part tears off
+    const cut = cutsOf(skin, parts, position, all)
+    // where the cloth's edge is on the skin it lies on it (0), elsewhere it hangs loose (1)
+    const meets = new Map<number, number>()
+    const placeOf = (v: number): number => seams[v < vertices ? v : extra[v - vertices]!.source]!
+    const kindOf = (v: number): number => (flesh[v] === FLESH.SKIN ? 1 : flesh[v] === FLESH.UPPER || flesh[v] === FLESH.LOWER ? 2 : 0)
+    for (let v = 0; v < all; v++) meets.set(placeOf(v), (meets.get(placeOf(v)) ?? 0) | kindOf(v))
+    for (let v = 0; v < all; v++) cut[v * 3 + 2] = meets.get(placeOf(v)) === 3 ? 0 : 1
+    const stump = new Float32Array(all * 4)
+    // Bind coordinates of the left anterior chest, shared by the garment and skin.
+    const chest = skeleton.index.get('thoracic')!
+    const height = skin.position[skeleton.index.get('neck')! * 3 + 1]! - skin.position[chest * 3 + 1]!
+    const width = skeleton.measures.sections.torso.chest.breadth
+    for (let v = 0; v < all; v++) {
+      if (parts[v]! & ~(MISSING.LEG_L | MISSING.LEG_R | HELD_SIDE.L | HELD_SIDE.R)) continue
+      stump[v * 4] = (position[v * 3]! / width - 0.213) / 0.155
+      stump[v * 4 + 1] = ((position[v * 3 + 1]! - skin.position[chest * 3 + 1]!) / height - 0.39) / 0.207
+      stump[v * 4 + 2] = position[v * 3 + 2]!
+      stump[v * 4 + 3] = 2
+    }
+    geometry.setAttribute('gCut', new THREE.BufferAttribute(cut, 3))
+    geometry.setAttribute('gStump', new THREE.BufferAttribute(stump, 4))
+    geometry.setAttribute('gFlesh', new THREE.Uint8BufferAttribute(flesh, 1))
+    geometry.setAttribute('gPart', new THREE.Uint16BufferAttribute(parts, 1))
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
     geometry.setAttribute('normal', new THREE.BufferAttribute(normalOut, 3))
     geometry.setAttribute('color', new THREE.BufferAttribute(colorOut, 3))
@@ -527,14 +752,32 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
     // the rigid vertices count as such in the stats too
     const stats = weights.stats
     const index = geometry.index!
-    full = { geometry, signatures: ordered.map((group) => group.signature), bind: skin, bones, helpers, fit: { ...stats, vertices, rigid: stats.rigid + (vertices - which.length) }, vertices: all, triangles: indexCount / 3, pieces: pieces.length, unboned, levels: [{ index, groups: geometry.groups.map((g) => ({ start: g.start, count: g.count, materialIndex: g.materialIndex ?? 0 })), triangles: indexCount / 3 }] }
+    full = { geometry, signatures: ordered.map((group) => group.signature), bind: skin, bones, helpers, skin: new THREE.Color(look.colors?.body ?? MANNEQUIN_COLORS.body), shirt: clothes?.upper === undefined ? null : new THREE.Color(clothes.upper), landmarks: landmarksOf(skin), chest: chestTearOf(skeleton), isWorn: worn.size > 0, fit: { ...stats, vertices, rigid: stats.rigid + (vertices - which.length) }, vertices: all, triangles: indexCount / 3, pieces: pieces.length, unboned, levels: [{ index, groups: geometry.groups.map((g) => ({ start: g.start, count: g.count, materialIndex: g.materialIndex ?? 0 })), triangles: indexCount / 3 }] }
     phase = 'lod'
     if (levelSpecs.length === 0) finish()
   }
 
+  /** The place of each vertex on the surface (`surfacePlaces`), and of the copies made for another colour. */
+  let seams: Int32Array = new Int32Array(0)
+  /** The bones of the hands and the feet (the wrists, the ankles and all under them) and the forearms, by the cells of a level each takes: a foot is thicker than a finger. */
+  const END_CELLS = { wrist: 1, ankle: 1.1, forearm: 2.6 } as const
+  const endBones = (): Required<Pick<LevelSource, 'ends' | 'endOf'>> => {
+    const cells = new Map<number, number>()
+    for (const [id, wide] of Object.entries(END_CELLS)) for (const side of ['L', 'R']) cells.set(skeleton.index.get(`${id}${side}`) ?? -1, wide)
+    const rootOf = (bone: number): number => (bone < 0 || cells.has(bone) ? bone : rootOf(parent[bone]!))
+    const roots = Array.from({ length: bones }, (_, bone) => rootOf(bone))
+    const ends = roots.map((root) => (root < 0 ? 0 : cells.get(root)!))
+    return { ends, endOf: roots.map((root, bone) => (ends[bone] === END_CELLS.ankle ? root : bone)) }
+  }
+  /** The face: from the brows to the lips, on the front of the head. */
+  const faceOf = ({ eyes: [left, right], mouth }: BodyLandmarks): NonNullable<LevelSource['face']> => {
+    const middle = (axis: 0 | 1 | 2): number => (left[axis] + right[axis]) / 4 + mouth[axis] / 2
+    return { center: [middle(0), middle(1), middle(2) + 0.02], radius: 0.066, eyes: [left, right] }
+  }
   /** One level of detail past the full mesh (`lod.ts`), from the full mesh's attributes. */
   const lod = (made: NonNullable<typeof full>): void => {
     const spec = levelSpecs[made.levels.length - 1]!
+    const places = Int32Array.from({ length: vertices + extra.length }, (_, v) => seams[v < vertices ? v : extra[v - vertices]!.source]!)
     const { geometry } = made
     const level = simplifyMannequin(
       {
@@ -548,8 +791,11 @@ export const startBake = (THREE: Three, skeleton: pure.Skeleton, options: BakeOp
         doubleSided: made.signatures.map((signature) => signature.side === THREE.DoubleSide),
         boneRest: made.bind.position,
         parent,
+        face: faceOf(landmarksOf(made.bind)),
+        ...endBones(),
       },
       spec,
+      places,
     )
     made.levels.push({ index: new THREE.BufferAttribute(level.index, 1), groups: level.groups, triangles: level.triangles })
     if (made.levels.length > levelSpecs.length) finish()

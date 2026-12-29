@@ -221,7 +221,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       placed.map((p) => ({
         plan: p.plan,
         offset: [p.house.group.position.x, p.house.group.position.z],
-        flipped: true,
+        flipped: Math.cos(p.house.group.rotation.y) < 0,
       })),
     )
     host.setGround({ ...own, ...(site ? { zones: [...(own.zones ?? []), ...site.zones] } : {}), ...dug })
@@ -258,6 +258,15 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
   }
 
   const layout = (): void => {
+    if (options.plots) {
+      placed.forEach((p, i) => {
+        const plot = options.plots![i]!
+        p.house.group.rotation.y = plot.turn ?? 0
+        p.house.group.position.set(plot.x, 0, plot.z)
+        p.house.group.updateMatrixWorld(true)
+      })
+      return
+    }
     const total = placed.reduce((sum, p) => sum + p.width, 0) + GAP * Math.max(0, placed.length - 1)
     const depth = Math.max(...placed.map((p) => p.depth))
     // the houses face the player's side of the room (+z): turned half a circle, so the front of the plan looks at +z; x runs against u
@@ -280,9 +289,10 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     const lot = host.bench?.layer('lot') ?? false
     const night = host.bench?.layer('night') ?? false
     const scene = host.scene as THREE_NS.Object3D
-    for (let i = 0; i < settings.houses; i++) {
-      const seed = settings.seed + i
-      const plan = engine.generate(settings.template, { seed, state: settings.state, ...(options.site ? { street: 'network' as const } : {}) })
+    for (let i = 0; i < (options.plots?.length ?? settings.houses); i++) {
+      const plot = options.plots?.[i]
+      const seed = plot?.seed ?? settings.seed + i
+      const plan = engine.generate(plot?.template ?? settings.template, { seed, state: plot?.state ?? settings.state, ...(options.site ? { street: 'network' as const } : {}) })
       const house = renderer.build(plan, {
         quality: settings.quality as 'high' | 'game',
         night,
@@ -727,13 +737,13 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
       )
       return controls
     },
-    layers: (): ModuleLayer[] => [
+    layers: (): ModuleLayer[] => ([
       { id: 'roof', name: text.layers.roof, default: true },
       { id: 'lot', name: text.layers.lot, default: options.site !== undefined },
       { id: 'water', name: text.layers.water, default: false },
       { id: 'night', name: text.layers.night, default: false },
       { id: 'room_lights', name: text.layers.room_lights, default: false },
-    ],
+    ] as ModuleLayer[]).map((layer) => ({ ...layer, default: options.layers?.[layer.id] ?? layer.default })),
     metrics: (): ModuleMetric[] => [
       { id: 'construction_stage', name: text.metrics.construction_stage, read: () => levelInfoOf({ site: options.site, level: settings.constructionLevel, locale }).title },
       { id: 'houses_built', name: text.metrics.houses, read: () => placed.length },

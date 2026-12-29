@@ -290,6 +290,11 @@
     },
     {
       "catalogue": "ground_zones",
+      "file": "examples/characters-test-area/src/mission-site.js",
+      "cause": "a rua da missão escreve calçada e asfalto à mão, como a do site da rua (o SDK ainda não tem uma montagem de rua)"
+    },
+    {
+      "catalogue": "ground_zones",
       "file": "examples/interactables-showroom/src/showroom.js",
       "cause": "a vitrine escreve os pisos do quintal à mão"
     },

@@ -31,3 +31,6 @@ passa da amplitude, nenhuma mão segura no ar, nenhum peso some. Você **não ed
 ## Relatório
 Uma linha por violação: `JUNTA|PEGADA|MOVIMENTO|CÂMERA — ação/objeto — arquivo:linha — medido × limite — fonte`.
 Termine com "aprovado" ou "reprovado" e o que muda na causa. Nunca proponha afrouxar limite ou acrescentar exceção por objeto.
+
+**Membro por membro (regra 21):** confira cabeça, tronco, cada braço, mão, perna e pé em separado, contra o quadro anterior e contra a versão anterior do movimento
+(`node tools/body-clips/strip.mjs ... --before <json da versão anterior>`). Membro que mudou sem o PR dizer, ou que entra no corpo, no chão ou num objeto, é violação.
