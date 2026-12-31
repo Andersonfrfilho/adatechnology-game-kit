@@ -484,18 +484,24 @@ type UndeadGait = { readonly id: string; readonly en: string; readonly pt: strin
 /** What an arm does while the body walks: hangs and swings late, hangs with the elbow locked half bent, or is held out at the prey. */
 type UndeadArm = 'hang' | 'hooked' | 'reach'
 
-const undeadArm = (side: 'L' | 'R', arm: UndeadArm, turn: number): Record<string, number> => {
+/** How far from the side a hooked arm hangs, degrees. */
+const HOOKED_OUT = 16
+/** `aside`: degrees farther out it hangs, clear of the thigh of a leg that drags wide. */
+const undeadArm = (side: 'L' | 'R', arm: UndeadArm, turn: number, aside = 0): Record<string, number> => {
   // the two arms never move together, and in each the forearm trails the arm and the hand the forearm: a pendulum of three
   const late = side === 'L' ? 0 : 1.9
   const swing = (degrees: number, behind: number): number => degrees * (Math.sin(turn - behind - late) + 0.28 * Math.sin(2 * (turn - behind) - late * 1.7))
   if (arm === 'reach') return { [`shoulder${side}.flexion`]: 74 + swing(6, 1.1), [`shoulder${side}.abduction`]: 8 + swing(2, 1.6), [`elbow${side}.flexion`]: 34 + swing(8, 1.8), [`wrist${side}.flexion`]: 46 + swing(10, 2.6) }
-  if (arm === 'hooked') return { [`shoulder${side}.flexion`]: 14 + swing(6, 2), [`shoulder${side}.abduction`]: 12 + swing(2, 2.3), [`elbow${side}.flexion`]: 58 + swing(8, 2.6), [`wrist${side}.flexion`]: 54 + swing(12, 3.4) }
-  return { [`shoulder${side}.flexion`]: 8 + swing(11, 2.4), [`shoulder${side}.abduction`]: 13 + swing(2.5, 2.8), [`elbow${side}.flexion`]: 31 + swing(9, 3.1), [`wrist${side}.flexion`]: 20 + swing(11, 3.8) }
+  // the forearm across the front of the hip: out as far as the widest hips take
+  if (arm === 'hooked') return { [`shoulder${side}.flexion`]: 14 + swing(6, 2), [`shoulder${side}.abduction`]: HOOKED_OUT + swing(2, 2.3), [`elbow${side}.flexion`]: 58 + swing(8, 2.6), [`wrist${side}.flexion`]: 54 + swing(12, 3.4) }
+  return { [`shoulder${side}.flexion`]: 8 + swing(11, 2.4), [`shoulder${side}.abduction`]: 13 + aside + swing(2.5, 2.8), [`elbow${side}.flexion`]: 31 + swing(9, 3.1), [`wrist${side}.flexion`]: 20 + swing(11, 3.8) }
 }
 
 const undeadGait = ({ id, en, pt, seconds, dead, severity, arms = {} }: UndeadGait): DemoSequence => {
   const good = dead === 'L' ? 'R' : 'L'
   const towards = dead === 'L' ? 1 : -1
+  // (the leg of a plain walk swings under the arm as it hangs; that of a limp goes wider)
+  const aside = Math.max(0, 8 * (severity - 0.55))
   const keys: SequenceKey[] = []
   for (let i = 0; i <= CYCLE_KEYS; i++) {
     const p = i / CYCLE_KEYS
@@ -521,8 +527,8 @@ const undeadGait = ({ id, en, pt, seconds, dead, severity, arms = {} }: UndeadGa
       'head.flexion': -6 + 3 * lurch,
       'head.lateralFlexion': -towards * (9 + 3 * Math.sin(turn - 2)),
       'jaw.opening': 8 + 4 * Math.sin(turn - 1.2),
-      ...undeadArm('L', arms.L ?? 'hang', turn),
-      ...undeadArm('R', arms.R ?? 'hang', turn),
+      ...undeadArm('L', arms.L ?? 'hang', turn, dead === 'L' ? aside : 0),
+      ...undeadArm('R', arms.R ?? 'hang', turn, dead === 'R' ? aside : 0),
     }
     keys.push(key(p * seconds, withinNeck(angles), i === 0 ? { label: en } : {}))
   }
@@ -557,7 +563,7 @@ const REST = {}
 // fingertip-to-floor norm of Tveter et al. 2014 (the fingertips of an adult under 50 reach the floor), with the gap the clip still leaves pinned there
 const toeTouch = mix({ 'pelvis.flexion': 80, 'lumbar.flexion': 30, 'thoracic.flexion': 20, 'neck.flexion': 20 }, lr('hip.flexion', 80), lr('clavicle.protraction', -10), lr('clavicle.elevation', 4.5), lr('shoulder.flexion', 115), lr('elbow.flexion', 0))
 
-export const DEMO_SEQUENCES: readonly DemoSequence[] = [...UNDEAD_CLIPS, 
+export const DEMO_SEQUENCES: readonly DemoSequence[] = [
   sequence('fingers_open_close', 'Fingers: open and close', 'Dedos: abrir e fechar', [key(0, fingers(-25, 0, 0), { label: 'open' }), key(1.2, mix(fingers(80, 90, 65), thumb(25, 0, 45, 70)), { label: 'close' }), key(2.4, fingers(-25, 0, 0))]),
   sequence('fingers_pinch', 'Fingers: pinch', 'Dedos: pinça', [
     key(0, mix(lr('indexMCP.flexion', 0), thumb(0, 0, 0, 0)), { label: 'open' }),
@@ -668,6 +674,7 @@ export const DEMO_SEQUENCES: readonly DemoSequence[] = [...UNDEAD_CLIPS,
     key(5.4, { 'eyeL.elevation': -20, 'eyeR.elevation': -20, 'eyeL.adduction': -25, 'eyeR.adduction': 25 }),
     key(6.6, {}),
   ]),
+  ...UNDEAD_CLIPS,
 ]
 
 /** Every joint axis swept from rest to each limit and back, one base joint at a time (the two sides to opposite limits), as ONE sequence of `seconds` per axis. */

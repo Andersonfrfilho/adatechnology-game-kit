@@ -68,6 +68,9 @@ type Crossing = { piece: Piece; triangle: number; distance: number; u: number; v
 type Span = { from: Crossing; to: Crossing | null; end: number }
 
 const TRUNK = /^skin:(pelvis|thoracic|neck)$/
+/** The lips are open sheets that lie on the face: a ray that enters by one goes on into the head behind it, at most this far, metres, and leaves by the head's own surface. */
+const LIP = /^lip-(upper|lower)$/
+const LIP_GAP = 0.012
 /** Surfaces nearer than this along the ray are one pass (a lip before the face, two pieces that meet), metres. */
 const PASS_GAP = 0.001
 /** Two triangles of an edge the ray crosses give one crossing. */
@@ -267,8 +270,11 @@ export const createMannequinShot = (THREE: Three, root: THREE_NS.Object3D, nodes
       let end = first.end
       let last = first.to
       const parts = new Set([first.from.part])
+      let isOnLip = LIP.test(first.from.piece.mesh.name)
       for (const span of spans) {
-        if (span.from.distance > end + PASS_GAP) break
+        // (what is between a lip and the face is lip, not air)
+        if (span.from.distance > end + (isOnLip ? LIP_GAP : PASS_GAP)) break
+        isOnLip &&= LIP.test(span.from.piece.mesh.name)
         parts.add(span.from.part)
         if (span.to) parts.add(span.to.part)
         if (span.to && (!last || span.end > end)) {

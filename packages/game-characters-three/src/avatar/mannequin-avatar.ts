@@ -1874,6 +1874,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           pinEase.has = false
         }
         mannequin.apply(seenPosed(dt), inhaleAt(clock), 0, 0, dt)
+        // what the hands hold fell with the body
+        held?.settled?.()
         mannequin.setEyelids(laid.lids)
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
         paceViewEye(0, false)
