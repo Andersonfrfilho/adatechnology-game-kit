@@ -4093,7 +4093,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // fast-forward with fire only in the first, the fluids, the physics, the destruction renderer, the ground's fire, the water): the player's action
   kit.frame.beforeWorld((dt) => {
     simTime += dt
-    walkPlan = stepWalkPlan({ plan: walkPlan, dt, player, camera })
+    walkPlan = stepWalkPlan({ plan: walkPlan, dt, player })
     stepStrikes(dt)
     // the punch kept while the last one played goes in that one's window; down, seated or on a ladder the body throws nothing and the kept press is let go, and with
     // something else in the hands by then too
@@ -5129,7 +5129,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     walk(to, seconds) {
       walkPlan = seconds > 0 ? { x: to[0], z: to[2], remaining: seconds } : null
-      if (!walkPlan) player.moveBy(to[0] - camera.position.x, to[2] - camera.position.z)
+      if (!walkPlan) player.moveBy(to[0] - player.x, to[2] - player.z)
     },
     setSlowMotion(on) {
       scheduler.timeScale = on ? 0.25 : 1
