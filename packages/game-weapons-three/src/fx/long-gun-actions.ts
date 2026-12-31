@@ -168,7 +168,9 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   let share = 0
   /** The shell in its loop, and as the hand left it there: the wrist does not get to every loop's turn, and a shell that took the hand's turned in its loop, up to 18 mm off it. It comes into the hand on the way to the port. */
   const loop = frame(), taken = frame(), still = frame(), inHand = frame()
-  let inLoop = 0
+  /** How far it is still as the loop had it, and still rolled about itself as there: round, it rolls on the way to the port, off the floor. */
+  let inLoop = 0, unrolled = 1
+  const roll = new THREE.Quaternion(), swing = new THREE.Quaternion()
   let index = 0
   const beltArm = Float64Array.from(BELT_ARM[0])
   let lain = 0
@@ -191,9 +193,9 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   /** The shell of the next round: the first left where the hand gets to as the body lies. A carrier emptied is full again. */
   const choose = (): void => {
     const { order, homes, shells } = carrier!
-    // lying, the first loop of the belt is round behind the flank: the last the hand goes to; the one farthest round is between the body and the floor, and no hand gets to it
+    // lying, the first loop of the belt is round behind the flank: the last the hand goes to
     const [behind, ...belt] = order.filter((at) => homes[at]!.socket === undefined)
-    const within = lain > 0.5 ? [...belt.slice(0, -1), behind!] : order
+    const within = lain > 0.5 ? [...belt, behind!] : order
     const next = within.find((at) => shells[at]!.visible)
     if (next === undefined) for (const at of within) shells[at]!.visible = true
     index = next ?? within[0]!
@@ -378,6 +380,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       const seconds = perRound * pace
       const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort, takes = (atBelt + leaves) / 2
       inLoop = 1 - eased(takes, leaves + (arrives - leaves) * INTO_HAND, time)
+      unrolled = 1 - eased(leaves, arrives, time)
       /** How far from the belt the hand is, 1 at the gun. */
       let along = 0
       if (time < leaves) {
@@ -439,7 +442,11 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         taken.position.copy(loop.position).sub(inHand.position).applyQuaternion(inverse)
         taken.quaternion.multiplyQuaternions(inverse, loop.quaternion)
       }
-      compose(inHand, between(still, taken, inLoop, onWay), actual)
+      roll.set(taken.quaternion.x, 0, 0, taken.quaternion.w).normalize()
+      swing.copy(roll).invert().premultiply(taken.quaternion)
+      onWay.position.copy(taken.position).multiplyScalar(inLoop)
+      onWay.quaternion.slerpQuaternions(still.quaternion, swing, inLoop).multiply(rolled.slerpQuaternions(still.quaternion, roll, unrolled))
+      compose(inHand, onWay, actual)
       inverse.copy(lastGun.quaternion).invert()
       held.position.copy(actual.position).sub(lastGun.position).applyQuaternion(inverse)
       held.quaternion.multiplyQuaternions(inverse, actual.quaternion)

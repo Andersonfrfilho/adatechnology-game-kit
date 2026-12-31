@@ -194,7 +194,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   const awayAt = (): number => {
     if (!active || active === 'safety_on' || active === 'safety_off') return 0
     const end = endOf(active)
-    return eased(0, 0.3, time) * (1 - eased(end - (active === 'whip' ? 0.3 : (end - LONG_GUN_TIMES[active].leave) * BODY_HOME), end, time)) * weight
+    return eased(0, active === 'whip' ? 0.3 : active === 'inspect' ? LONG_GUN_TIMES.inspect.first : LONG_GUN_TIMES[active].there, time) * (1 - eased(end - (active === 'whip' ? 0.3 : (end - LONG_GUN_TIMES[active].leave) * BODY_HOME), end, time)) * weight
   }
   const cue = (at: number, before: number, id: Parameters<OnSidearmSound>[0]): void => {
     if (before < at && time >= at) sound?.(id, { lead: 0 })

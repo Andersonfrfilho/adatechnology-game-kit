@@ -111,8 +111,16 @@ export const lungeRoom = (ahead: number): number => Math.max(LUNGE_REACH.least, 
 /** Half the height (its corners are round) and half the width of a butt plate, metres. */
 const PLATE = { high: 0.05, wide: 0.018 } as const
 
-/** How far the edge of the butt plate is ahead of its middle along `way`, metres, with the gun turned by `turned` (its length along x, up along y). */
-export const createPlateLead = (THREE: typeof THREE_NS): ((turned: THREE_NS.Quaternion, way: THREE_NS.Vector3) => number) => {
-  const axis = new THREE.Vector3()
-  return (turned, way) => Math.abs(axis.set(0, PLATE.high, 0).applyQuaternion(turned).dot(way)) + Math.abs(axis.set(0, 0, PLATE.wide).applyQuaternion(turned).dot(way))
+/** Closer to square than this (the sine of its slant) a plate lands more and more with its middle. */
+const SQUARE = 0.3
+
+/** Where the edge of the butt plate that touches first along `way` is from its middle, metres, with the gun turned by `turned` (its length along x, up along y), into `into`. */
+export const createPlateEdge = (THREE: typeof THREE_NS): ((turned: THREE_NS.Quaternion, way: THREE_NS.Vector3, into: THREE_NS.Vector3) => THREE_NS.Vector3) => {
+  const high = new THREE.Vector3(), wide = new THREE.Vector3()
+  const led = (axis: THREE_NS.Vector3, way: THREE_NS.Vector3): number => Math.max(-1, Math.min(1, axis.dot(way) / SQUARE))
+  return (turned, way, into) => {
+    high.set(0, 1, 0).applyQuaternion(turned)
+    wide.set(0, 0, 1).applyQuaternion(turned)
+    return into.copy(high.multiplyScalar(PLATE.high * led(high, way))).add(wide.multiplyScalar(PLATE.wide * led(wide, way)))
+  }
 }

@@ -120,11 +120,11 @@ export const LONG_GUN_WHIP_CLEAR = { across: -0.04, up: 0.05, ahead: 0.04, yaw: 
 
 /**
  * How a gesture whose stroke brings the support arm back before the chest gives way to what is worn there, for each metre a plate carrier and what is on it stand off (`HoldFrame.bulk`; turns in radians a metre):
- * racking, the gun goes toward the working side, or a short arm ends before the fore-end does; looking into the chamber, the gun goes ahead, clear of the shells.
+ * the gun goes toward the working side, or a short arm ends before the fore-end does.
  */
 export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly across: number; readonly ahead: number; readonly pitch: number; readonly roll: number } } = {
   rack: { across: -0.6, ahead: 0, pitch: 0, roll: 0 },
-  check: { across: 0, ahead: 0.4, pitch: 0, roll: 0 },
+  check: { across: -0.6, ahead: 0, pitch: 0, roll: 0 },
 }
 
 /** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */
@@ -132,8 +132,8 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
   ejection: { across: 0.076, up: -0.085, ahead: 0.108, yaw: -0.053, pitch: 0.016, roll: 0.441 },
   // the other side of the receiver: rolled farther, the wrist of the grip is at its end on the way back and the stock is in a left-hander's support arm
   loading: { across: 0.016, up: -0.031, ahead: 0.143, yaw: -0.304, pitch: 0.057, roll: -0.212 },
-  check: { across: 0.008, up: 0.022, ahead: 0.083, yaw: -0.197, pitch: 0.63, roll: 0.236 },
-  rack: { across: 0.042, up: 0.002, ahead: 0.046, yaw: -0.008, pitch: 0.642, roll: 0.22 },
+  check: { across: 0.02, up: -0.018, ahead: 0.056, yaw: -0.096, pitch: 0.638, roll: 0.218 },
+  rack: { across: 0.047, up: 0, ahead: 0.044, yaw: -0.007, pitch: 0.635, roll: 0.16 },
   // the muzzle across to the support side and down, the switch near the support hand
   press: { across: 0, up: -0.08, ahead: 0, yaw: 0.5, pitch: 0, roll: 0 },
   // on the support hand's own side: farther out, that side turned up to the hand and the eyes

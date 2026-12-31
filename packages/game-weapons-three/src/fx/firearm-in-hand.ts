@@ -44,7 +44,7 @@ import { WHIP_AT_NOBODY, whipLanding } from './sidearm-whip'
 import { createLongGunActions } from './long-gun-actions'
 import { createMagazineGunActions, worksByMagazine } from './magazine-gun-actions'
 import { createLongGunPress } from './long-gun-press'
-import { LUNGE, LUNGE_REACH, createPlateLead } from './long-gun-lunge'
+import { LUNGE, LUNGE_REACH, createPlateEdge } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
 import { LONG_GUN_TIMES, createLongGunHandling, fedHandled } from './long-gun-handling'
 import type { LongGunGesture } from './long-gun-handling'
@@ -1082,7 +1082,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     hand.position.addScaledVector(short, (most / far - 1) * k)
     hand.updateMatrixWorld(true)
   }
-  const plateWay = new THREE.Vector3(), plateLead = createPlateLead(THREE)
+  const plateWay = new THREE.Vector3(), plateLed = new THREE.Vector3(), plateEdge = createPlateEdge(THREE)
   const longTrunk = { lean: 0, turn: 0, aside: 0 }
   let footed = true, knelt = false
   const pivot = posePivot(THREE, working.part, buttAt, side)
@@ -1132,8 +1132,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     proxy.localToWorld(buttNow.set(rear, BUTT_UNDER, 0))
     if (whipAt) toStruck.copy(whipAt)
     else toStruck.set(mirror * -WHIP_AT_NOBODY.across, WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch), -WHIP_AT_NOBODY.ahead).applyQuaternion(turn.set(x, y, z, w)).add(gripOn.fromArray(body.position))
-    // a plate that comes in at a slant touches with its edge
-    if (footwork) toStruck.addScaledVector(plateWay.set(Math.sin(blade), 0, Math.cos(blade)), -plateLead(proxy.getWorldQuaternion(rootQuaternion), plateWay))
+    // a plate that comes in at a slant touches with its edge: that is what goes to the point
+    if (footwork) toStruck.sub(plateEdge(proxy.getWorldQuaternion(rootQuaternion), plateWay.set(Math.sin(blade), 0, Math.cos(blade)), plateLed))
     toStruck.sub(buttNow).clampLength(0, BUTT_REACH)
     hand.position.addScaledVector(toStruck, strike)
     hand.updateMatrixWorld(true)
