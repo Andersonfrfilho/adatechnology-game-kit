@@ -938,8 +938,8 @@ const OUT_STILL = 0.001
 const OUT_KEPT = 2
 /** How far to each side of a point the way out of the other body is read, metres. */
 const PROBE = 0.01
-/** The room for a body that falls is all there once the leg has come back by one over this of its way. */
-const FALL_ROOM_BY = 5
+/** The room for a body that falls is all there once the leg has come back by one over this of its way: three frames of a sweep, the time the leg it swept takes to come over the foot (at one over 5 the toes went 3.7 cm into it). */
+const FALL_ROOM_BY = 25
 /** And the foot is no longer pressed in once it has come back by one over this. */
 const FOOT_OFF_BY = 20
 /** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */

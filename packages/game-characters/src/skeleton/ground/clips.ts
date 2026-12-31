@@ -442,7 +442,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_back', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('shove_seat_hands', 0.3, 'catch', { anchor: FEET, dynamic: true }),
+      key('shove_seat_hands', 0.3, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
   seatRise('r'),
@@ -454,7 +454,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_back', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('shove_seat_hands', 0.24, 'catch', { anchor: FEET, dynamic: true }),
+      key('shove_seat_hands', 0.24, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
       key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
