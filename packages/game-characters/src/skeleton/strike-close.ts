@@ -227,8 +227,10 @@ const WAYS = WAY_SHARES.length + ROUND.length + 2
 const RESTING = 0.005
 /** How deep a hand that strikes may be in somebody's arm in its way (metres, of the two shells): a thin arm is struck on its outer part, the fingers round it. */
 const PRESSED = 0.035
-/** And never more than this share of the two radii together: past all of them the hand would be through a thin part (a wrist, a hand) and out on its far side. */
+/** And never more than this share of the two radii together, which is what holds on a hand or a forearm (about 1 cm): past all of them the hand would be through a thin part (a wrist, a hand) and out on its far side. */
 const PRESSED_SHARE = 0.25
+/** CHOSEN: how fast the other hand of a blow of both is let go while it rests on an arm in its way, folded less than all it may (its whole fold is 1; a second): at the rate of the hand that leads it was on the far side of a hand in a frame. */
+const ROUND_RATE = 3
 /** What a body `late` moves in a frame is read off these joints (its arms by their own shoulders: a trunk that turns takes them three times as far as itself); past `LEAD_MOST` (metres) it did not move, it was put there. */
 const LEAD_JOINTS = ['head', 'thoracic', 'shoulderL', 'shoulderR'] as const
 const LEADS = LEAD_JOINTS.length * 3
@@ -272,7 +274,7 @@ export type ArmClearance = {
    * Takes the arms of `pose` (the body stood by `stand` at `place`) out of the first `count` of `others` and of each other: `first` is the arm that keeps its way (the one that strikes), the other
    * gives way to it; null keeps the last one until both arms are let go. Answers how far the middle knuckles of `first` were moved (metres). An arm that enters nothing is left as it is, no hand
    * goes faster than `handSpeed`. `dt` is the frame (seconds), `contactIn` how far the blow of `first` is from landing, when known: whatever still holds that arm back is let go over what is left of it.
-   * `both`: the other hand strikes too (a shove): it is let go as `first` is, and presses on the arms of `others` (`PRESSED`); once the blow is over the one that gives way, either of them, is taken out of them at the rate it is let go by, not at once.
+   * `both`: the other hand strikes too (a shove): it is let go by the contact as `first` is, and presses on the arms of `others` (`PRESSED`); once the blow is over the one that gives way, either of them, is taken out of them at the rate it is let go by, not at once.
    */
   clear(pose: Float64Array, stand: boolean | 'airborne', place: { readonly x: number; readonly y?: number; readonly z: number; readonly yaw: number }, others: readonly ClearanceBody[], count: number, first: Side | null, dt: number, contactIn?: number, both?: boolean): number
   /** Forgets how the arms were held back: the next `clear` starts from the arms of `pose` as they are drawn now (`drawn`: it posed), or with none from its own pose alone. */
@@ -806,7 +808,8 @@ export const createArmClearance = (skeleton: Skeleton, config: CloseStrikeConfig
   const clearArm = (arm: Arm, pose: Float64Array, stand: boolean | 'airborne', other: Float64Array | null, dt: number, contactIn = -Infinity, strikes = other === null): void => {
     // held back late in its way, at the rate alone the fist was still short of the body as the blow landed: all of it goes by the contact
     const due = contactIn > -dt ? Math.max(arm.drawn, arm.fold, arm.lowered) / (Math.max(0, contactIn) + dt) : 0
-    const letGo = strikes ? Math.max(config.strikeUnfoldRate, due) : config.unfoldRate
+    // (the other hand of a blow of both no faster than that, and on an arm in its way no faster than it goes round it: `ROUND_RATE`)
+    const letGo = other ? Math.max(config.unfoldRate, arm.fold < config.armFold ? Math.min(due, ROUND_RATE) : due) : Math.max(config.strikeUnfoldRate, due)
     holdSpeed(arm, arm.asked, pose, stand, dt, false)
     drawBack(arm, pose, stand, letGo, dt)
     foldOrSwing(arm, pose, stand, other, letGo * dt, strikes)

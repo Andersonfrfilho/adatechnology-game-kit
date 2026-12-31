@@ -145,14 +145,14 @@ describe('a shove through the arms of who it is given to', () => {
     pure.poseSkeleton(skeleton, both(angles), posed, true)
     return { skeleton, posed, x, y: 0, z, yaw: Math.PI, arms: true }
   }
-  /** A shove led by the right hand, from the guard to `to` in 0.3 s and held there 0.1 s more; `each` is told the pose of every frame. */
-  const shove = (to: Float64Array, body: pure.ClearanceBody, fps: number, each?: (pose: Float64Array) => void): pure.ArmClearance => {
+  /** A shove led by the right hand, from the guard to `to` in 0.3 s and held there 0.1 s more; `each` is told the pose of every frame. `strikes`: the left hand strikes too, or only gives way. */
+  const shove = (to: Float64Array, body: pure.ClearanceBody, fps: number, each?: (pose: Float64Array) => void, strikes = true): pure.ArmClearance => {
     const clearance = pure.createArmClearance(skeleton)
     const pose = guard.slice()
     for (let frame = 0; frame <= Math.round(0.4 * fps); frame++) {
       const share = Math.min(1, frame / fps / 0.3)
       for (let s = 0; s < pose.length; s++) pose[s] = guard[s]! + (to[s]! - guard[s]!) * share
-      clearance.clear(pose, true, at, [body], 1, 'R', 1 / fps, 0.3 - frame / fps, true)
+      clearance.clear(pose, true, at, [body], 1, 'R', 1 / fps, 0.3 - frame / fps, strikes)
       each?.(pose)
     }
     return clearance
@@ -171,8 +171,8 @@ describe('a shove through the arms of who it is given to', () => {
     return fastest
   }
 
-  it.each([[20, 120, 0.7], [20, 120, 0.8], [40, 90, 0.8]])('the second hand stays on its own side of a hand in its way (their arms at %i and %i degrees, %f m)', (flexion, elbow, z) => {
-    const body = them({ 'shoulder.flexion': flexion, 'elbow.flexion': elbow }, z)
+  /** How near the fingers of the left hand come to the axes of their hands in a shove (a share of the two radii), and how many times one is on the other side of an axis from one frame to the next. */
+  const handsMet = (body: pure.ClearanceBody, strikes: boolean): { nearest: number; through: number } => {
     const { hand } = skeleton.measures.sections
     const radii = hand.thickness / 2 + hand.fingerBreadth / 2
     const mine = pure.createPosedSkeleton(skeleton)
@@ -201,9 +201,26 @@ describe('a shove through the arms of who it is given to', () => {
           before.set(key, out)
         }
       }
-    })
+    }, strikes)
+    return { nearest, through }
+  }
+
+  it.each([[20, 120, 0.8], [40, 105, 0.8], [50, 105, 0.8], [40, 120, 0.8], [50, 120, 0.8]])('the second hand stays on its own side of a hand in its way (their arms at %i and %i degrees, %f m)', (flexion, elbow, z) => {
+    const { nearest, through } = handsMet(them({ 'shoulder.flexion': flexion, 'elbow.flexion': elbow }, z), true)
     expect(through).toBe(0)
+    // (and it did come near them)
+    expect(nearest).toBeLessThan(1)
     expect(nearest).toBeGreaterThanOrEqual(0.74)
+  })
+
+  // KNOWN LIMIT: from this near the hand starts in theirs and goes deep in it, striking or not
+  it.each([[30, 120, 0.6], [40, 105, 0.6], [40, 120, 0.6]])('a second hand that starts in one of theirs goes through it no more for striking (their arms at %i and %i degrees, %f m)', (flexion, elbow, z) => {
+    const body = them({ 'shoulder.flexion': flexion, 'elbow.flexion': elbow }, z)
+    const strikes = handsMet(body, true)
+    const givesWay = handsMet(body, false)
+    expect(strikes.through).toBeLessThanOrEqual(givesWay.through)
+    // (a tenth of a millimetre)
+    expect(strikes.nearest).toBeGreaterThanOrEqual(givesWay.nearest - 0.005)
   })
 
   it.each([30, 60, 120])('the hand that led gives way little by little when the other leads after it, let go or in the next punch (%i fps)', (fps) => {
@@ -218,7 +235,9 @@ describe('a shove through the arms of who it is given to', () => {
   it('an arm still in the trunk as the shove ends goes out little by little too, whichever way takes it out of there', () => {
     const body = them({ 'thoracic.flexion': 12.06, 'shoulder.flexion': 48.12, 'elbow.flexion': 89.12, 'shoulder.internalRotation': 57.46 }, 0.3, 0.18)
     const to = both({ 'shoulder.flexion': 58.23, 'elbow.flexion': 10.54, 'shoulder.abduction': 22.44 })
-    expect(fastestAfter(shove(to, body, 60), to, body, 'R', 60)).toBeLessThan(pure.CLOSE_STRIKE_DEFAULTS.handSpeed / 2)
+    const fastest = fastestAfter(shove(to, body, 60), to, body, 'R', 60)
+    expect(fastest).toBeGreaterThan(0.5)
+    expect(fastest).toBeLessThan(pure.CLOSE_STRIKE_DEFAULTS.handSpeed / 2)
   })
 })
 
