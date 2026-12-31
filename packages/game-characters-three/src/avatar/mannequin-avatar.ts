@@ -1907,6 +1907,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
           pinEase.has = false
         }
         mannequin.apply(seenPosed(dt), inhaleAt(clock), 0, 0, dt)
+        // what the hands hold fell with the body
+        held?.settled?.()
         mannequin.setEyelids(laid.lids)
         // the smoothed eye of the walk (`viewEye`) is of before the fall: down, the eye is the head's (no time passed: it is copied)
         paceViewEye(0, false)
@@ -2243,7 +2245,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const pressing = shovesLying() && timeline !== null && (shoveWeight >= 1 || toLand <= 0) && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
         const coming = shovesLying() && !pressing
         if (coming) layShove()
-        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined)
+        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined, timeline !== null && !aim?.point.lay && fight.fistOf(fight.strike ?? '')?.other !== undefined)
         // the shove's palms belong on the skin: the clearance gives way to them
         if (!coming) layShove()
       }

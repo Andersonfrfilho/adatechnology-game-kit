@@ -1,8 +1,9 @@
 import type { HostEvent } from '@adatechnology/game-contracts'
-import { SHIELDS } from '@adatechnology/game-weapons'
+import { HANDGUNS, LONG_GUNS, SHIELDS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { createBodyGuns } from '../src/fx/body-guns'
 import { rangeRoom as room } from './support/range-room'
 
 const PARTS = 4
@@ -198,5 +199,13 @@ describe('the reload a body plays is the one the rule plans', () => {
     }
     expect(most).toEqual(expected)
     detach()
+  })
+
+  it('calls every gun by its name, and only those with a tube have no magazine to spare', () => {
+    const { called } = createBodyGuns()
+    const ids = [...Object.keys(HANDGUNS), ...Object.keys(LONG_GUNS)]
+    expect(ids.filter((id) => called(id).name === id)).toEqual([])
+    expect(called('remington_870')).toEqual({ name: 'Remington 870', loose: true })
+    expect(called('glock_17').loose).toBe(false)
   })
 })
