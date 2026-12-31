@@ -85,7 +85,8 @@ Not wired into the rig, the drawn body or damage yet; nothing that exists change
 - A body that stoops to land a blow low (`skeleton/strike-stoop.ts`): `createStrikeStoop(skeleton)`, one per body, a layer over the pose of any blow. Given the point that strikes (a knuckle, a
   heel: a `ReachPoint` of the reference pose), the blow's pose at its contact and the target, the pelvis goes down and back, the knees bend over feet that stay on their place, the trunk
   leans and turns with the shoulder that strikes and the head looks at the target; down by the contact, up in the recovery, without a jump when it is interrupted or followed by another blow. A target
-  at the chest or higher leaves the pose's own bytes (`stoopDepthOf`). It does not move the striking limb: the limb's own aiming runs after it, with `stoop.contact` as its point at the contact.
+  at the chest or higher leaves the pose's own bytes (`stoopDepthOf`). A foot still on its way (a step in) where its leg has no joints for it is drawn as near as they let it, from where the frame before had it
+  (`skeleton/leg-within.ts`): it never crosses over in one frame. It does not move the striking limb: the limb's own aiming runs after it, with `stoop.contact` as its point at the contact.
   The plan says what the body cannot do by itself, before the blow: `shortBy` (metres to step in), `nearBy` (metres to step back: a low target nearer than the front foot is struck through the body's own
   leg), `turnBy` (degrees to turn to it), `fits` (false: the legs, or a big belly, ended the stoop sooner; it may still reach). What the hand's own turn cannot do (a hook or an uppercut to the side) is
   the answer of `arm.aim`. For a body on the floor throw the rear fist: a jab gets there with the back bent and a centimetre or two short on a tall body.

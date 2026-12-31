@@ -19,7 +19,10 @@ const held = (): number => {
   return heapUsed + arrayBuffers
 }
 
-it('allocates nothing a frame', () => {
+/** How far the right leg is taken off its stance, degrees of its hip and its knee: a foot on its way under the pelvis, that the leg has no joints for (`leg-within.ts`). */
+const LIFTED = [50, 30, 80] as const
+
+it.each([['standing', 0], ['a foot on its way', 1]] as const)('allocates nothing a frame, %s', (_name, lifted) => {
   setFlagsFromString('--expose-gc')
   const collect = runInNewContext('gc') as () => void
   const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30 }))
@@ -30,6 +33,11 @@ it('allocates nothing a frame', () => {
   const stoop = pure.createStrikeStoop(skeleton)
   stoop.begin({ point: { joint: 'middleMCPR', at: [skeleton.reference[j]!, skeleton.reference[j + 1]!, skeleton.reference[j + 2]!] }, contactPose, target: [0, 0.3, 0.55], contactIn: 1e4, recoverIn: 1 })
   stoop.step(5e3)
+  // (after the plan: the blow is planned on its own pose, the step is only on the way to it)
+  const taken = [pure.poseSlot(skeleton, 'hipR', 'flexion'), pure.poseSlot(skeleton, 'hipR', 'abduction'), pure.poseSlot(skeleton, 'kneeR', 'flexion')]
+  taken.forEach((at, k) => {
+    contactPose[at] = contactPose[at]! + lifted * LIFTED[k]!
+  })
   const pose = contactPose.slice()
   const run = (frames: number): void => {
     for (let i = 0; i < frames; i++) {
