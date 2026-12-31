@@ -98,8 +98,10 @@ export type DownState = {
   pending?: pure.FallRequest
   /** The fall was joined on its way by a body that was getting up (`pure.fallAgainOf`). */
   readonly again?: pure.FallAgain
-  /** When (the room's clock) the clips of its rise were asked for last (`risesOf`). */
-  riseAskedAt?: number
+  /** The clips of its rise (`risesOf`): how many are on their way, how many failed with none there, and when (the room's clock) they were asked for last. */
+  rises?: { readonly clips: readonly string[]; flying: number; fails: number; at: number }
+  /** Since when (the room's clock) it lies on for want of any of them. */
+  waits?: number
   /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
   held?: number
   /** It was punched or kicked as it lay: it gets up from where it lies, however long ago the blow was. (Not for a shove, which the player's legs do not keep out for.) */
@@ -133,6 +135,15 @@ export const riseAtLastOf = (
 export const risesOf = (down: DownState, planOf: (request: pure.FallRequest, seed: number) => pure.FallPlan | null): readonly string[] => {
   const handed = down.pending && planOf(down.pending, down.seed ?? pure.fallSeedOf(down.pending))
   return handed ? [handed.up, down.plan.up] : [down.plan.up]
+}
+
+/** Every rise from where rise `up` begins: firm and on one leg, of either hand (`up` alone, for one that has no other form). */
+export const risesLikeOf = (up: string): readonly string[] => {
+  for (const base of pure.ground.TIRED_RISE_BASES) {
+    const all = (['l', 'r'] as const).flatMap((side) => [pure.ground.firmRiseIdOf(base, side), pure.ground.tiredRiseIdOf(base, side, false), pure.ground.tiredRiseIdOf(base, side, true)])
+    if (all.includes(up)) return all
+  }
+  return [up]
 }
 
 /**

@@ -1696,10 +1696,11 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   /** How dark the screen gets (declared: dark enough to read as passed out, the floor still a shadow under it). */
   const BLACKOUT_LEVEL = 0.9
   const knockOutPlayer = (knock: RoomPlayerKnock): void => {
-    if (seating.seat) return
+    if (seating.seat || (knock.longer && !moduleKnock)) return
     const length = Math.hypot(knock.away[0], knock.away[2]) || 1
     const away: Vec3 = [knock.away[0] / length, 0, knock.away[2] / length]
     player.knock({ velocity: [0, 0, 0], airborne: false, lying: 0, lieLeft: Math.max(0.1, knock.lieSeconds), down: true, wounded: true, away })
+    if (knock.longer) return
     moduleKnock = { blackout: knock.blackout === true }
     action('player_knocked_out', t('act.knocked_out'), { data: { lieSeconds: knock.lieSeconds, blackout: knock.blackout === true } })
   }

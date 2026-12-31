@@ -24,12 +24,18 @@ const isOfFalls = (clip: string): boolean => FIRM.has(clip) || isAnyRise(clip)
 const isRise = (clip: string): boolean => /_tired_/.test(clip)
 const isAnyRise = (clip: string): boolean => /get_up/.test(clip)
 const DOWNS = pure.fallClipIdsOf('knockout').filter((clip) => !isAnyRise(clip))
+/** The one it goes down with, thrown back by a jab from the front: it waits for no other. */
+const OWN_DOWN = pure.KNOCKOUT_CLIPS.back.down
 /** The most a joint of a body goes in a frame as it leaves the floor it lay on, metres. */
 const RISE_STEP = 0.02
+/** Seconds from a rise being there to the body being up, at most: what a knockout lies, its longest rise, and a little. */
+const upWithin = (skeleton: pure.Skeleton): number =>
+  pure.KNOCKOUT_LIE + Math.max(...[...FIRM].filter(isAnyRise).filter((clip) => pure.ground.groundKeysReady(skeleton, clip)).map((clip) => pure.ground.groundAnimationsOf(skeleton).find(({ id }) => id === clip)!.duration)) + 1
+const readyOf = (skeleton: pure.Skeleton, ids: readonly string[]): readonly string[] => ids.filter((clip) => pure.ground.groundKeysReady(skeleton, clip))
 const never = (_clip: string): boolean => false
 
 /** A coordinator that fails the clips of `fail` (solved, never seeded), keeps those of `hold` until `release`, and leaves the rest to the area's own fallback. */
-const clips = { fail: never as (clip: string) => boolean, hold: never as (clip: string) => boolean, holdStagings: false, held: [] as { readonly clip: string; readonly body: string; readonly free: () => void; readonly spoil: () => void }[] }
+const clips = { fail: never as (clip: string) => boolean, hold: never as (clip: string) => boolean, holdStagings: false, pooled: false, asked: [] as { readonly clip: string; readonly body: string }[], held: [] as { readonly clip: string; readonly body: string; readonly free: () => void; readonly spoil: () => void }[] }
 const release = (): void => {
   clips.hold = never
   clips.holdStagings = false
@@ -45,15 +51,17 @@ const releaseOf = (skeleton: pure.Skeleton, how: 'free' | 'spoil' = 'free'): voi
 const workers = {
   run: (_kind: unknown, input: unknown): Promise<unknown> => {
     const clip = (input as { clip?: string }).clip ?? ''
+    clips.asked.push({ clip, body: bodyKey((input as { measures?: unknown }).measures) })
     if (clips.fail(clip)) return Promise.resolve({ clip: `failed:${clip}`, keys: [] })
     if (clips.hold(clip) || (clips.holdStagings && 'interaction' in (input as object))) return new Promise((resolve, reject) => void clips.held.push({ clip, body: bodyKey((input as { measures?: unknown }).measures), free: () => reject(new Error('released')), spoil: () => resolve({ clip: `failed:${clip}`, keys: [] }) }))
     return Promise.reject(new Error('no worker'))
   },
+  stats: () => ({ workers: clips.pooled ? 1 : 0, lanes: {} }),
 }
 
-/** The room in the play mode, on skeletons with no key solved. `awaited` false: the mode's solves are not waited for (some are held). `felt`: the room's own view goes down with the player. */
-const open = async ({ fail = never, hold = never, awaited = true, felt = false } = {}) => {
-  Object.assign(clips, { fail, hold, holdStagings: false, held: [] })
+/** The room in the play mode, on skeletons with no key solved. `pooled`: with workers to solve them. `awaited` false: the mode's solves are not waited for (some are held). `felt`: the room's own view goes down with the player. */
+const open = async ({ fail = never, hold = never, awaited = true, felt = false, pooled = false } = {}) => {
+  Object.assign(clips, { fail, hold, holdStagings: false, pooled, asked: [], held: [] })
   clearMannequinSkeletons()
   const dom = document.createElement('canvas')
   const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
@@ -132,13 +140,15 @@ describe('a knockout waiting for its clips', () => {
     expect(play.cast(ID, 'untrained')).toBe(true)
     const { skeleton } = play.npcOf(ID)!
     await knockOut(run)
-    const fell = await until(() => isDown(run), () => pure.fallReady(skeleton, 'knockout'))
-    expect(fell.readyAt < 0 ? 0 : (fell.frames - fell.readyAt) / 60).toBeLessThanOrEqual(LATE)
+    const fell = await until(() => isDown(run), () => pure.ground.groundKeysReady(skeleton, OWN_DOWN))
+    expect(fell.readyAt).toBeGreaterThanOrEqual(0)
+    expect((fell.frames - fell.readyAt) / 60).toBeLessThanOrEqual(LATE)
     expect(pure.fallReady(skeleton, 'knockout', undefined, pure.handednessOfLead(play.npcOf(ID)!.leadSide))).toBe(false)
     const firm = play.firmRises
     // (its rises are solved while it lies there)
-    await until(() => !isDown(run))
-    expect(isDown(run)).toBe(false)
+    const up = await until(() => !isDown(run), () => readyOf(skeleton, [...FIRM].filter(isAnyRise)).length > 0)
+    expect(up.readyAt).toBeGreaterThanOrEqual(0)
+    expect((up.frames - up.readyAt) / 60).toBeLessThanOrEqual(upWithin(skeleton))
     expect(play.firmRises).toBe(firm + 1)
   }, 600_000)
 
@@ -160,8 +170,9 @@ describe('a knockout waiting for its clips', () => {
     expect(play.cast(ID, 'untrained')).toBe(true)
     const { skeleton } = play.npcOf(ID)!
     await knockOut(run)
-    const fell = await until(() => isDown(run), () => DOWNS.every((clip) => pure.ground.groundKeysReady(skeleton, clip)))
-    expect(fell.readyAt < 0 ? 0 : (fell.frames - fell.readyAt) / 60).toBeLessThanOrEqual(LATE)
+    const fell = await until(() => isDown(run), () => pure.ground.groundKeysReady(skeleton, OWN_DOWN))
+    expect(fell.readyAt).toBeGreaterThanOrEqual(0)
+    expect((fell.frames - fell.readyAt) / 60).toBeLessThanOrEqual(LATE)
     expect([...FIRM].filter(isAnyRise).some((clip) => pure.ground.groundKeysReady(skeleton, clip))).toBe(false)
     const joints = jointsOf(() => room.scene.getObjectByName(`play-${ID}`)!)
     const low = skeleton.measures.stature * 0.25
@@ -201,8 +212,38 @@ describe('a knockout waiting for its clips', () => {
     const run = await open({ hold: isOfFalls, awaited: false })
     expect(run.play.cast(ID, 'untrained')).toBe(true)
     await knockOut(run)
-    const fell = await run.until(() => isDown(run))
+    const { skeleton } = run.play.npcOf(ID)!
+    const before = readyOf(skeleton, DOWNS).length
+    const fell = await run.until(() => isDown(run), () => readyOf(skeleton, DOWNS).length > before)
     expect(fell.frames / 60).toBeLessThanOrEqual(0.5)
+    // the one clip it needs, solved here, and never in the frame that reads the rate of its fall
+    expect(readyOf(skeleton, DOWNS)).toHaveLength(before + 1)
+    expect(fell.readyAt).toBeGreaterThanOrEqual(0)
+    expect(fell.frames).toBeGreaterThan(fell.readyAt)
+  }, 600_000)
+
+  it('with workers its rises are asked for as it falls and not before, and a body whose rises never come is not left on the floor', async () => {
+    const run = await open({ fail: isAnyRise, awaited: false, pooled: true })
+    const { play, until } = run
+    expect(play.cast(ID, 'untrained')).toBe(true)
+    const { skeleton } = play.npcOf(ID)!
+    const own = bodyKey(skeleton.measures)
+    const rises = (): number => clips.asked.filter(({ clip, body }) => body === own && isAnyRise(clip)).length
+    let before = 0
+    await knockOut(run)
+    await until(() => {
+      if (isDown(run)) return true
+      before = rises()
+      return false
+    })
+    expect(before).toBe(0)
+    await until(() => play.npcOf(ID)!.kick.down === 'lie')
+    expect(rises()).toBeGreaterThan(0)
+    const up = await until(() => !isDown(run))
+    // asked again a few times, then it gets up by one solved here
+    expect(rises()).toBeGreaterThan(2)
+    expect(up.frames / 60).toBeLessThanOrEqual(upWithin(skeleton) + 5)
+    expect(play.fightVitals(ID)!.state.knockedOut).toBe(false)
   }, 600_000)
 
   it('the player falls with none of its rises there, its view stays down with it until they come, and it gets up from where it lay', async () => {
@@ -237,6 +278,8 @@ describe('a knockout waiting for its clips', () => {
     expect(avatar().down).toBe(false)
     frames(60)
     expect(room.playerKnockout?.down ?? false).toBe(false)
+    // kept down all that time by one knockout, told once
+    expect(room.log.entries({ type: 'player_knocked_out' })).toHaveLength(1)
     // the same rise after a fall that waited for nothing goes as this one went
     expect(play.fallPlayer({ cause: 'knockout', direction: [0, -1] })).toBe(true)
     for (let i = 0; i < 1200 && play.playerDown !== 'rise'; i++) {
@@ -309,8 +352,9 @@ describe('a knockout waiting for its clips', () => {
     let fallen = false
     const fell = await until(
       () => (fallen ||= play.fallPlayer(request)),
-      () => pure.fallReady(avatar().skeleton, 'knockout'),
+      () => pure.ground.groundKeysReady(avatar().skeleton, OWN_DOWN),
     )
+    expect(fell.readyAt).toBeGreaterThanOrEqual(0)
     expect((fell.frames - fell.readyAt) / 60).toBeLessThanOrEqual(LATE)
     expect(pure.fallReady(avatar().skeleton, 'knockout', undefined, 'right')).toBe(false)
   }, 600_000)
