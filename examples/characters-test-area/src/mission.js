@@ -247,6 +247,11 @@ export function createMission({ THREE, room, host, group, site, state, player, c
     onEnd({ seconds, kills })
   }
 
+  const showStatus = () => {
+    const { tool } = room
+    hud.status({ health: player.health, name: room.arsenal.name(tool.def.id), loaded: tool.caliber ? tool.ammo : null, reserve: tool.reserve, kits, partner: partnerLine?.() ?? '' })
+  }
+
   /** What E does here now: the step's own thing, or what is left to take besides. */
   const actionHere = () => {
     const now = step()
@@ -405,6 +410,8 @@ export function createMission({ THREE, room, host, group, site, state, player, c
       isRunning = false
       release()
       hud.prompt(null)
+      // the last blow landed after the numbers of its frame
+      showStatus()
     },
     killed() { kills++ },
     update(/** @type {number} */ delta) {
@@ -438,8 +445,7 @@ export function createMission({ THREE, room, host, group, site, state, player, c
       if (!isRunning) return
       hud.detail(stepDetail())
       showMarker()
-      const { tool } = room
-      hud.status({ health: player.health, name: room.arsenal.name(tool.def.id), loaded: tool.caliber ? tool.ammo : null, reserve: tool.reserve, kits, partner: partnerLine?.() ?? '' })
+      showStatus()
       hud.update(delta)
     },
     dispose() {

@@ -176,6 +176,23 @@ describe.each(BODIES)('a shot at the "%s" body', (id) => {
     mannequin.dispose()
   })
 
+  it('goes through the head by the lips as by the skin beside them', () => {
+    const { mannequin, apply } = bodyOf(id)
+    apply(undefined)
+    for (const name of ['lip-upper', 'lip-lower']) {
+      const box = new THREE.Box3().setFromObject(mannequin.root.getObjectByName(name)!, true)
+      let met = 0
+      for (let i = 1; i < 12; i++) for (let j = 1; j < 8; j++) {
+        const hit = fire(mannequin, new THREE.Vector3(box.min.x + ((box.max.x - box.min.x) * i) / 12, box.min.y + ((box.max.y - box.min.y) * j) / 8, 0))
+        if (!hit?.anchor.mesh.startsWith(name)) continue
+        met++
+        expect(hit.pathLen, `${name} ${i}/${j}`).toBeGreaterThan(0.08)
+      }
+      expect(met, name).toBeGreaterThan(10)
+    }
+    mannequin.dispose()
+  })
+
   it('keeps the rest of every piece the pose deforms: anchors taken in any sequence land on their rest point of a body never posed', () => {
     const { skeleton, mannequin, apply } = bodyOf(id)
     const built = createMannequin(skeleton, { THREE })

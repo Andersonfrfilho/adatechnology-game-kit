@@ -161,9 +161,9 @@ describe('a punch with one of the two moving at the contact', () => {
     run([{ away: 0.6, degrees: 0, wait: 0, early: 3, keys: ['KeyD'] }], 'walk', 0.025)
   }, 300000)
 
-  // KNOWN LIMIT: the second palm up to 10.7 cm off the chest (19 to 26 before the first was read off the walking legs, 1.2 to 4.3 at most moments); it may not get worse
+  // (the second palm presses on the arm in its way: 2.3 and 2.6 cm off the skin; it stopped up to 10.7 cm off the chest when it only gave way to it)
   it('a walking shove from half a metre: read off the walking legs too, the first palm at the chest', () => {
-    run([0, 1].map((wait) => ({ away: 0.45, degrees: 0, wait, early: 3, keys: ['KeyA'], strike: 'shove' as const })), 'walk', 0.035, 0.11)
+    run([0, 1].map((wait) => ({ away: 0.45, degrees: 0, wait, early: 3, keys: ['KeyA'], strike: 'shove' as const })), 'walk', 0.035, 0.04)
   }, 300000)
 
   // KNOWN LIMIT: aimed at the head it lands on the chest, up to 6.6 cm off, as before: read off the crouched legs it stopped 22 to 26 cm short, so it is not (`mannequin-avatar.ts`)
