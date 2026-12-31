@@ -483,6 +483,8 @@ const VIEW_AIM = 0.7
 const PUMP_STROKE = -PUMP_TRAVEL
 /** The middle of a butt plate under the line of the bore, and the most the arms take it on toward what it strikes, metres. */
 const BUTT_UNDER = -0.06
+/** A long gun struck out of a guard or into one goes this much farther ahead half way, metres. */
+const GUARDED_BY = 0.08
 const BUTT_REACH = 0.3
 const VIEW_LIFT = { up: 0.08, ahead: 0.03 } as const
 /**
@@ -1030,7 +1032,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   /** 0..1: the hands have the body to hold up (going down to the belly, getting up, crawling): the head comes off the comb, and still looks where the gun points. */
   let propped = 0
   /** How much of a guard there is: a blow with the butt goes out of it and comes back into it, one taking over from the other. */
-  const inGuard = (share: number): number => eased(share) * (gestures?.active === 'whip' ? 1 - gestures.away : 1)
+  const inGuard = (share: number): number => eased(share) * (gestures?.active === 'whip' ? gestures.resting : 1)
   const layCheek = (body: HoldFrame): void => {
     cheek = null
     if (!longActions || !body.eye || (slingGun?.away ?? 0) > 0 || inGuard(raised) > 0 || inGuard(lowered) > 0) return
@@ -1736,7 +1738,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         }
         if (longActions.active || longActions.travel > 0 || !isLongGesture(action)) return false
         if (!gestures.active) knelt = !footed
-        return gestures.start(action, thrown === 'nothing', !view)
+        const starts = gestures.start(action, thrown === 'nothing', !view)
+        if (starts && action === 'whip' && (raised > 0 || lowered > 0)) gestures.guards('out')
+        return starts
       }
       if (magazineActions) {
         const isReload = action === 'reload' || action === 'reload_empty'
@@ -1857,6 +1861,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
         const isWorking = longActions ? Boolean(longActions.active || (gestures?.active && gestures.active !== 'whip') || longActions.travel > 0 || (slingGun?.away ?? 0) > 0) : Boolean(actions?.active && actions.active !== 'whip')
         const guard = !motion.reloading && held <= 0 && !isWorking ? (motion.guard ?? null) : null
         // a long gun's blow starts from where the gun is, and the guard it ends in comes once the butt has left what it met
+        if (guard && gestures?.comesBack && gestures.resting === 0) gestures.guards('back')
         const guards = gestures?.active === 'whip' && !gestures.comesBack ? 0 : dt / HANDGUN_UP.seconds
         raised = Math.max(0, Math.min(1, raised + (guard === 'high' ? guards : -guards)))
         leads = Math.max(0, Math.min(1, leads + ((lead !== null ? 1 : -1) * dt) / HANDGUN_UP.seconds))
@@ -1970,7 +1975,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (longActions) readLine()
       else toView(guarded * (1 - work) * (1 - (gestures?.away ?? 0)) * (1 - (slingGun?.away ?? 0)), body)
       moveLong(other)
-      // a blow goes out of the guard and back into it the short way, not by the shoulder
+      // a blow goes out of the guard and back into it without stopping at the shoulder
       const isStruckFromGuard = gestures?.active === 'whip' && (raised > 0 || lowered > 0)
       if (isStruckFromGuard) {
         inShoulder.position.copy(hand.position)
@@ -1988,8 +1993,10 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (longActions && !isStruckFromGuard && (raised > 0 || lowered > 0)) intoReach(body, 0)
       moveGesture(body)
       if (isStruckFromGuard) {
-        hand.position.lerp(guardAt.position, 1 - gestures!.away)
-        hand.quaternion.slerp(guardAt.quaternion, 1 - gestures!.away)
+        hand.position.lerp(guardAt.position, gestures!.resting)
+        hand.quaternion.slerp(guardAt.quaternion, gestures!.resting)
+        // half way it is before the chest: farther out by what the breast stands off
+        hand.position.addScaledVector(toStruck.set(0, 0, -1).applyQuaternion(turn.set(...body.quaternion)), GUARDED_BY * 4 * gestures!.resting * (1 - gestures!.resting))
         hand.updateMatrixWorld(true)
         intoReach(body, 0)
       }

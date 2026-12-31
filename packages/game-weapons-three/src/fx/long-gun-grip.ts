@@ -11,7 +11,7 @@ import { HAND_HOLD } from './hand-hold'
  * go round a sporter's wrist behind the guard: one that lies straight along it touches the guard's rear end and cannot close. Found by search on the drawn hands: the index at the trigger, the palm and the fingers on the wood, the wrist in the middle of its range.
  */
 export const LONG_GUN_GRIP: Record<StockStyle['grip'], { carry: readonly [turn: number, roll: number, ahead: number, up: number, out: number]; turn: number; cant: number; roll: number; up: number; off: number; along: number; thumb: { ahead: number; up: number; out: number } | null }> = {
-  sporter: { carry: [-0.1375, -0.3, -0.012, 0.003, -0.0044], turn: 1.0008, cant: 0.8007, roll: -0.2869, up: -0.0157, off: 0.0243, along: 0.058, thumb: { ahead: 0.0519, up: -0.0136, out: -0.0198 } },
+  sporter: { carry: [-0.1375, -0.3, -0.009, 0.003, -0.0044], turn: 1.0008, cant: 0.8007, roll: -0.2869, up: -0.0157, off: 0.0243, along: 0.058, thumb: { ahead: 0.0519, up: -0.0136, out: -0.0198 } },
   pistol: { carry: [0, 0, 0, 0, 0], turn: 0.1871, cant: 0.1931, roll: 0.1393, up: 0.0015, off: 0.0391, along: 0.0363, thumb: null },
 }
 

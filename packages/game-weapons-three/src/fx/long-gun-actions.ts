@@ -189,9 +189,9 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   /** The shell of the next round: the first left where the hand gets to as the body lies. A carrier emptied is full again. */
   const choose = (): void => {
     const { order, homes, shells } = carrier!
-    // lying, the first loop of the belt is round behind the flank: the last the hand goes to
+    // lying, the first loop of the belt is round behind the flank: the last the hand goes to; the one farthest round is between the body and the floor, and no hand gets to it
     const [behind, ...belt] = order.filter((at) => homes[at]!.socket === undefined)
-    const within = lain > 0.5 ? [...belt, behind!] : order
+    const within = lain > 0.5 ? [...belt.slice(0, -1), behind!] : order
     const next = within.find((at) => shells[at]!.visible)
     if (next === undefined) for (const at of within) shells[at]!.visible = true
     index = next ?? within[0]!

@@ -93,8 +93,10 @@ const TWIST_PASSES = 10
 /** The most the webbing twists from one row to the next, radians. */
 const MOST_TWIST = 0.35
 /** The share of its neighbour's way off a body that a row of the strap goes too: alone, one row pushed out left a corner. */
-const FOLLOWS = 0.6
+const FOLLOWS = 0.8
 const PASSES = 14
+/** How many times the strap is evened again once it has gone round a handle on the forend. */
+const HANDLE_PASSES = 4
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -607,7 +609,11 @@ export const createLongGunSling = (THREE: Three, model: WeaponModel, side: 'R' |
         for (let i = 1; i < POINTS - 1; i++) pushOut(points[i]!, off, under)
       }
       const grip = model.parts.forendGrip
-      if (grip && slung < 1) passHandle(grip, 1 - slung)
+      if (grip && slung < 1) {
+        passHandle(grip, 1 - slung)
+        // the handle is gone round after the webbing drew tight: it draws tight again, or it kept the corner where it was taken down and aside
+        for (let pass = 0; pass < HANDLE_PASSES; pass++) for (let i = 1; i < POINTS - 1; i++) points[i]!.lerp(along.addVectors(points[i - 1]!, points[i + 1]!).multiplyScalar(0.5), 0.45)
+      }
       chestPlace.setFromMatrixPosition(chestAt)
       spreadBreadths()
       // its edges are as much the strap as its middle: what one is pushed, the whole row goes, or the band narrowed there

@@ -42,6 +42,8 @@ const BODY_HOME = 0.75
 const GIVES_UP = 0.2
 /** How far through the way home a butt stroke is when it passes where it was drawn: the muzzle comes back the way it went, clear of the head. */
 const WHIP_BACK = 0.5
+/** The share of the way home from which it goes into the guard instead: sooner, the wrist of the grip is turned past its end. And that of the way to where it is drawn by which it is out of one. */
+const GUARD_FROM = 0.7, GUARD_TO = 0.5
 /** The trunk in a butt stroke, radians: turned back as the butt is drawn, round and ahead with the blow. */
 const STRIKE_TRUNK = { lean: 0.22, back: 0.18, round: 0.34 } as const
 
@@ -77,6 +79,10 @@ export interface LongGunHandling {
   readonly landed: boolean
   /** A blow is over what it met, or given up, and on its way back. */
   readonly comesBack: boolean
+  /** How much of a blow is still, or again, where the gun was held before it, 0..1. */
+  readonly resting: number
+  /** The blow is struck out of a guard (`out`), or ends in one: the gun goes from there or to there before it has turned, not by the shoulder. */
+  guards(way: 'out' | 'back'): void
   readonly trunk: { readonly lean: number; readonly turn: number }
   /** The forend has been worked by hand in this frame, once a stroke, with a round in the chamber or not. */
   readonly worked: boolean
@@ -128,6 +134,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   let lunging = false, knelt = false
   let pressesOwn = false
   let room = 1, height = 1, aside = 0
+  const guarded = { out: false, back: false }
   const button = { name: null as LongGunButton | null, reach: 0, turned: 0 }
 
   const lungeClear = (): typeof LUNGE_CLEAR => (knelt ? KNELT_CLEAR : LUNGE_CLEAR)
@@ -246,6 +253,15 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     get comesBack() {
       return active === 'whip' && (givenUp || time > def.butt!.off)
     },
+    get resting() {
+      if (active !== 'whip') return 0
+      const { raised, off, seconds } = def.butt!
+      const out = guarded.out ? 1 - eased(0, raised * GUARD_TO, time) : 0, back = guarded.back ? eased(off + (seconds - off) * GUARD_FROM, seconds, time) : 0
+      return Math.max(time < off ? (guarded.out ? out : 1 - awayAt()) : guarded.back ? back : 1 - awayAt(), 1 - weight)
+    },
+    guards(way) {
+      guarded[way] = true
+    },
     get worked() {
       return worked
     },
@@ -264,6 +280,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     start(gesture, isEmpty = false, lunges = false, own = false) {
       if (active) return false
       if (gesture === 'safety_on' ? safe : gesture === 'safety_off' ? !safe : false) return false
+      guarded.out = guarded.back = false
       active = gesture
       time = 0
       weight = 1

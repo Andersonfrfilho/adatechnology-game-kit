@@ -37,7 +37,7 @@ export const LONG_GUN_STANCE = {
 /** The same body with the gun off the shoulder (worked, loaded, in a guard, on its sling): more upright and more turned, the stance `LONG_GUN_POSES` were found in. */
 export const LONG_GUN_READY = { blade: 0.85, inward: 0.02, sweeps: 0, ahead: 0.055, boreAbove: 0.02, folds: 0, shrug: 0.5, lean: 0.2, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0.7, handOnForend: 0.025 } as const
 /** The same lying on the belly, up on the elbows: the trunk is the floor's, not the gun's. A centimetre farther in, the butt went 24 mm into the breast. */
-export const LONG_GUN_PRONE = { blade: 0.55, inward: 0.024, sweeps: 0, ahead: 0.075, boreAbove: 0.004, folds: 0, shrug: 0.2, lean: -0.15, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0, handOnForend: 0.08 } as const
+export const LONG_GUN_PRONE = { blade: 0.55, inward: 0.024, sweeps: 0, ahead: 0.085, boreAbove: 0.004, folds: 0, shrug: 0.2, lean: -0.15, reaching: 0, leanAlong: 0, aside: 0, leanPitch: 0, handOnForend: 0.08 } as const
 /** The same while the elbows carry the body along: off the comb, under and beside the head that swings with them, and turned to the support arm, whose shoulder goes from ahead to behind. */
 export const LONG_GUN_CRAWL = { ...LONG_GUN_PRONE, blade: 0.77, inward: -0.015, ahead: 0.015, boreAbove: -0.055 } as const
 const READY_KEYS = Object.keys(LONG_GUN_READY) as readonly (keyof typeof LONG_GUN_READY)[]
@@ -132,7 +132,7 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
   ejection: { across: 0.086, up: -0.08, ahead: 0.105, yaw: -0.045, pitch: -0.146, roll: 0.568 },
   // the other side of the receiver: rolled farther, the wrist of the grip is at its end on the way back and the stock is in a left-hander's support arm
   loading: { across: 0.028, up: -0.009, ahead: 0.139, yaw: -0.32, pitch: 0.055, roll: -0.125 },
-  check: { across: 0.026, up: 0.016, ahead: 0.075, yaw: -0.157, pitch: 0.627, roll: 0.2 },
+  check: { across: 0.008, up: 0.022, ahead: 0.083, yaw: -0.197, pitch: 0.63, roll: 0.236 },
   rack: { across: 0.033, up: 0.066, ahead: 0.096, yaw: -0.15, pitch: 0.427, roll: 0.033 },
   // the muzzle across to the support side and down, the switch near the support hand
   press: { across: 0, up: -0.08, ahead: 0, yaw: 0.5, pitch: 0, roll: 0 },
@@ -153,7 +153,7 @@ export const GRIP_LOOKS: Record<'under' | 'post' | 'fitted', Record<'outside' | 
   // the support hand under the handguard
   under: {
     outside: {
-      own: { across: -0.044, up: -0.056, ahead: -0.059, yaw: 0.866, pitch: 0.436, roll: 1.029 },
+      own: { across: -0.03, up: -0.052, ahead: -0.059, yaw: 0.866, pitch: 0.436, roll: 1.029 },
       far: { across: -0.044, up: -0.204, ahead: 0.099, yaw: -0.123, pitch: 0.466, roll: -0.773 },
     },
     // before its own eyes, which stay on the way ahead: that side of the receiver in the view

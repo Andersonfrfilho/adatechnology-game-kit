@@ -44,6 +44,8 @@ export type MannequinAvatarState = {
   readonly crouch: boolean
   /** No room round it to go down on a knee: it squats. */
   readonly tight?: boolean
+  /** Whether there is room on the floor within `radius` of (x, z) (world): the feet of its gait stay out of the walls beside it. Left out: there is everywhere. */
+  readonly hasRoom?: (x: number, z: number, radius: number) => boolean
   readonly down: boolean
   /** The feet are off the floor (a jump or a fall); left out, on the floor. */
   readonly airborne?: boolean
@@ -726,6 +728,11 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045 * (eyeRelease / 0.2)))
   }
   /**
+   * On one knee the eyes go round the knee a third of a metre from it. The settled eye stays where it was in the world as the body turns by `by` radians, and `paceViewEye` brings it after: carried round with the
+   * body, the view was at the full speed of the turn in its first frame.
+   */
+  const leaveEyeBehind = (by: number): void => void settledEye.applyAxisAngle(up, -by)
+  /**
    * How the view is held in a blow or a bump, if it is, where (`heldEye`), and `leftEye`, what the view drawn was off the one it changed to as the hold began or ended: it goes in `leftSeconds`. Both turned as the look is, not the body:
    * the view stays where the player has it while the body turns under it to what it strikes. `shownEye`: the view of the last frame, the body's frame, turned `shownOff` off the look.
    */
@@ -855,6 +862,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     const away = eyeCorrection.subVectors(settled, eye).length()
     return away > 1e-9 ? eye.addScaledVector(eyeCorrection, (VIEW_EYE_OFF * Math.tanh(away / VIEW_EYE_OFF)) / away) : eye
   }
+  /** Where the body faced in the last frame, radians. */
+  let faced = 0
   const ankles = [skeleton.index.get('ankleL')!, skeleton.index.get('ankleR')!]
   let choice: LocomotionChoice = { id: 'idle', rate: 1 }
   let playing: Playing = { id: 'idle', compiled: null, time: 0 }
@@ -963,7 +972,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   const kneePlace = createKneePlace()
   let isPlaceTaken = false
   const kneeRooms = new Map<string, KneeRoom>()
-  const footingView = { mode: 'other' as pure.FootingMode, crouched: false, toward: 0, slant: 0, knee: 'R' as pure.Side, place: null as { readonly x: number; readonly z: number } | null }
+  const footingView = { mode: 'other' as pure.FootingMode, crouched: false, toward: 0, slant: 0, knee: 'R' as pure.Side, place: null as { readonly x: number; readonly z: number } | null, hasRoom: undefined as MannequinAvatarState['hasRoom'] }
   /** Where the blow playing goes for its step, read every frame: what it lacks (metres), the unit way there (world), and for a stooping punch the distance over the floor it lands from. */
   const lack = { left: 0, way: [0, 1] as [number, number], from: 0 }
   /** The body's yaw as it was drawn last: the feet stand where that frame put them. */
@@ -1744,6 +1753,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     update(dt, told) {
       clock += dt
+      const facedBy = mannequin.root.rotation.y - faced
+      faced = mannequin.root.rotation.y
       landedAt.has = false
       // the step of a blow is the feet's own: no gait goes with the speed it gives the body
       const asked = stride.quiet || intoFeet > 0 ? { ...told, speed: 0 } : told
@@ -2119,8 +2130,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
       // a body that turns on its knee goes round by steps: the view goes round evenly, as it does over the steps of a gait
-      const isTurningOnKnee = footingView.mode === 'kneels' && footing.active
+      const isTurningOnKnee = isKneeling && footingView.mode === 'kneels' && (footing.active || facedBy !== 0)
       paceViewEye(groundedView ? dt : 0, groundedView && (isGait(playing.id) || isTurningOnKnee))
+      if (isTurningOnKnee) leaveEyeBehind(facedBy)
       // the camera does not shake at an own blow nor at a bump; a strong blow taken moves it
       const jolted = hurt !== null && hurt.share >= VIEW_BLOW_STRONG && hurt.t < VIEW_BLOW_JOLT
       const cut = jolted || air !== null || state.airborne === true || state.down || choice.id === 'prone'
@@ -2146,6 +2158,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         footingFrame.yaw = root.rotation.y - (holds?.tool?.blade ?? 0)
         footingView.mode = kneels ? 'kneels' : isOnBody ? 'down' : !isFree ? 'other' : isStanding ? (options.steps ? 'stands' : 'other') : 'walks'
         footingView.crouched = choice.id.startsWith('crouch')
+        footingView.hasRoom = told.hasRoom
         if (kneelAt) footingView.knee = kneelAt.side
         if (isPlaceTaken) {
           const knee = skeleton.index.get(`knee${footingView.knee}`)! * 3

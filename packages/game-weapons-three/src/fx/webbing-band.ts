@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 type Three = typeof THREE_NS
 
 /** Webbing, metres: half its breadth, its thickness, the most one edge of it is lifted over its middle to lie on a slope and the most an edge gives over a ridge: it hardly bends across, so an edge with nothing under it stays in line with the rest. */
-export const WEBBING = { half: 0.02, thick: 0.0025, tilt: 0.014, gives: 0.006 } as const
+export const WEBBING = { half: 0.02, thick: 0.0025, tilt: 0.014, gives: 0.006, reads: 2 } as const
 
 /** The corners of a row: one edge, the middle and the other edge. */
 export const ACROSS = [-1, 0, 1] as const
@@ -54,14 +54,14 @@ export interface StraightenRoom {
   readonly bend: THREE_NS.Vector3
 }
 
-/** The skin stretches, webbing does not: an edge its skin took further from the middle than half the breadth comes back along the curve through the three of them, which is how the skin goes under the row. */
+/** The skin stretches and draws together, webbing does not: an edge its skin took nearer or further from the middle than half the breadth goes back there along the curve through the three of them, which is how the skin goes under the row. At most `WEBBING.reads` times as far as it was held: past that the curve says nothing. */
 const drawIn = ([near, middle, far]: readonly [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3], slope: THREE_NS.Vector3, bend: THREE_NS.Vector3, spare: THREE_NS.Vector3): void => {
   slope.subVectors(far, near).multiplyScalar(0.5)
   bend.addVectors(near, far).multiplyScalar(0.5).sub(middle)
   for (const [edge, side] of [[near, -1], [far, 1]] as const) {
     let share = 1
-    for (let pass = 0; pass < 6; pass++) share = Math.min(1, WEBBING.half / spare.copy(slope).addScaledVector(bend, share * side).length())
-    if (share < 1) edge.copy(middle).addScaledVector(slope, share * side).addScaledVector(bend, share * share)
+    for (let pass = 0; pass < 6; pass++) share = Math.min(WEBBING.reads, WEBBING.half / spare.copy(slope).addScaledVector(bend, share * side).length())
+    edge.copy(middle).addScaledVector(slope, share * side).addScaledVector(bend, share * share)
   }
 }
 

@@ -138,7 +138,7 @@ export const createOwnLocomotion = (o: LocomotionContext, start: Vec3): Locomoti
       vy = 0
     },
     hold: () => undefined,
-    canStand: (x, z) => !blocked(x, z),
+    canStand: (x, z, radius) => !blocked(x, z, radius),
     moveBy: move,
     wayOf,
     takeWish() {

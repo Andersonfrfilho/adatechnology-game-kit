@@ -43,6 +43,8 @@ export const FINGER_WRAP = {
   jump: 0.05,
   /** Where the thing lies in the hand changes the wrap only past this (m, and the same for the turn in radians of a metre's lever). */
   moved: 0.002,
+  /** A thing that moved less than this in the hand since the last call lies still in it (the same measures). */
+  still: 0.0002,
   /** The closure of a hand that holds on (`ITEM_GRIP.open` of game-player, the loosest grip of a held thing): from it on, every finger goes to the touch. */
   holding: 0.35,
   /** How much of a finger's first bone, from its root, the touch leaves out (of the finger's radius): the root lies in the palm, which rests on the thing. */
@@ -316,8 +318,8 @@ export type FingerWrap = {
   wrap(hand: WrapHand, held: THREE_NS.Object3D | null, closure: number, slide?: readonly [number, number, number] | null): void
 }
 
-/** How much of the cost of a dear step of a search is still expected of each one after it. */
-const FADES = 0.95
+/** The most units of a step of a search, a bucket of triangles more or less: a whole bone against a pistol drawn as one mesh is up to 2,600, more than a frame's budget. */
+const STEP = 400
 
 export function createFingerWrap(THREE: Three): FingerWrap {
   const nearest = nearestOnSegment(THREE)
@@ -373,7 +375,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   /** A search under way: the pose it began at (and its key among the kept searches), what it found so far, the finger being searched and its search, paused between calls. */
   type Work = { readonly pose: Pose & { readonly pieces: Piece[] }; readonly key: string; cursor: number; search: Search | undefined; readonly paused: number[] }
   /** What a hand holds and the closures shown, each finger's with the pose it was searched at and whether its tip was clear there. */
-  type Kept = { held: THREE_NS.Object3D; relative: THREE_NS.Matrix4; closures: (number[] | undefined)[]; clear: boolean[]; solvedAt: (Pose | undefined)[]; age: number; work: Work | undefined; /** Where the thing lay at the last call, and for how many calls in a row it has gone a `jump` from one to the next. */ readonly last: THREE_NS.Matrix4; passing: number; /** The units a step of a search of it is expected to cost: the dearest of the last ones. */ step: number; /** The same of one finger held off it (`holdOff`). */ off: number }
+  type Kept = { held: THREE_NS.Object3D; relative: THREE_NS.Matrix4; closures: (number[] | undefined)[]; clear: boolean[]; solvedAt: (Pose | undefined)[]; age: number; work: Work | undefined; /** Where the thing lay at the last call, and for how many calls in a row it has gone a `jump` from one to the next. */ readonly last: THREE_NS.Matrix4; passing: number; /** The same of one finger held off it (`holdOff`). */ off: number }
   /** Per hand: the capsules of its fingers (and the ball of each tip), what it holds now, and the searches done for each thing it held, by where the thing lay in it. */
   type HandKept = { readonly capsules: Capsule[][]; readonly tips: Capsule[][]; state: Kept | undefined; readonly searches: WeakMap<THREE_NS.Object3D, Map<string, Found>>; readonly shown: number[] }
   const kept = new WeakMap<WrapHand, HandKept>()
@@ -400,14 +402,14 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       if (i >= first) joint.rotation.z = (finger.rest[i] ?? 0) + ((finger.full[i] ?? 0) - (finger.rest[i] ?? 0)) * k
     })
   }
-  const touchesAny = (cell: readonly number[], triangles: Float32Array, radius: number, midX: number, midY: number, midZ: number, span: number): boolean => {
+  const touchesAny = (cell: readonly number[], triangles: Float32Array, radius: number, midX: number, midY: number, midZ: number, spanX: number, spanY: number, spanZ: number): boolean => {
     FINGER_WRAP_WORK.units += cell.length
     for (const i of cell) {
       // a triangle whose corners all lie beyond the capsule's bounds on one side cannot meet it
       const t = triangles
-      if (Math.max(t[i]!, t[i + 3]!, t[i + 6]!) < midX - span || Math.min(t[i]!, t[i + 3]!, t[i + 6]!) > midX + span) continue
-      if (Math.max(t[i + 1]!, t[i + 4]!, t[i + 7]!) < midY - span || Math.min(t[i + 1]!, t[i + 4]!, t[i + 7]!) > midY + span) continue
-      if (Math.max(t[i + 2]!, t[i + 5]!, t[i + 8]!) < midZ - span || Math.min(t[i + 2]!, t[i + 5]!, t[i + 8]!) > midZ + span) continue
+      if (Math.max(t[i]!, t[i + 3]!, t[i + 6]!) < midX - spanX || Math.min(t[i]!, t[i + 3]!, t[i + 6]!) > midX + spanX) continue
+      if (Math.max(t[i + 1]!, t[i + 4]!, t[i + 7]!) < midY - spanY || Math.min(t[i + 1]!, t[i + 4]!, t[i + 7]!) > midY + spanY) continue
+      if (Math.max(t[i + 2]!, t[i + 5]!, t[i + 8]!) < midZ - spanZ || Math.min(t[i + 2]!, t[i + 5]!, t[i + 8]!) > midZ + spanZ) continue
       triangle.a.set(t[i]!, t[i + 1]!, t[i + 2]!)
       triangle.b.set(t[i + 3]!, t[i + 4]!, t[i + 5]!)
       triangle.c.set(t[i + 6]!, t[i + 7]!, t[i + 8]!)
@@ -433,14 +435,23 @@ export function createFingerWrap(THREE: Three): FingerWrap {
     let touching = false
     for (const capsule of capsules) {
       if (capsule.joint < first) continue
-      touching = touchesBone(capsule, pieces)
-      yield
+      for (let look: boolean | number = 0; typeof look === 'number'; ) {
+        look = lookAtBone(capsule, pieces, look, STEP)
+        touching = look === true
+        yield
+      }
       if (touching) break
     }
     return touching
   }
   /** Whether one bone of the finger, as turned now, comes within its skin of a triangle of the thing. */
   function touchesBone(capsule: Capsule, pieces: Piece[]): boolean {
+    return lookAtBone(capsule, pieces, 0, Infinity) === true
+  }
+  /** `touchesBone` from the bucket of triangles `from` on, for some `most` units: a number when there are more left, the bucket to go on from. */
+  function lookAtBone(capsule: Capsule, pieces: Piece[], from: number, most: number): boolean | number {
+    const stopAt = FINGER_WRAP_WORK.units + most
+    let bucketAt = 0
     inHandFrame(capsule.node)
     const scale = Math.cbrt(Math.abs(fromHand.determinant())) || 1
     a.copy(capsule.a).applyMatrix4(fromHand)
@@ -459,32 +470,43 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       localA.copy(a).applyMatrix4(piece.toLocal)
       localB.copy(b).applyMatrix4(piece.toLocal)
       const radius = handRadius * piece.scale
-      const span = localA.distanceTo(localB) / 2 + radius
+      // the box of the bone, not the cube of its length: a finger's bone is three times as long as it is thick
+      const spanX = Math.abs(localA.x - localB.x) / 2 + radius
+      const spanY = Math.abs(localA.y - localB.y) / 2 + radius
+      const spanZ = Math.abs(localA.z - localB.z) / 2 + radius
       const midX = (localA.x + localB.x) / 2
       const midY = (localA.y + localB.y) / 2
       const midZ = (localA.z + localB.z) / 2
       const { min, max } = piece.store
-      if (midX + span < min[0] || midX - span > max[0] || midY + span < min[1] || midY - span > max[1] || midZ + span < min[2] || midZ - span > max[2]) continue
-      if (piece.store.wide.length > 0 && touchesAny(piece.store.wide, piece.store.triangles, radius, midX, midY, midZ, span)) return true
+      if (midX + spanX < min[0] || midX - spanX > max[0] || midY + spanY < min[1] || midY - spanY > max[1] || midZ + spanZ < min[2] || midZ - spanZ > max[2]) continue
+      if (piece.store.wide.length > 0 && bucketAt++ >= from) {
+        if (FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
+        if (touchesAny(piece.store.wide, piece.store.triangles, radius, midX, midY, midZ, spanX, spanY, spanZ)) return true
+      }
       for (const { cell: side, grid } of piece.store.levels) {
-        const lowX = Math.max(cellOf(midX - span, side), cellOf(min[0], side))
-        const highX = Math.min(cellOf(midX + span, side), cellOf(max[0], side))
-        const lowY = Math.max(cellOf(midY - span, side), cellOf(min[1], side))
-        const highY = Math.min(cellOf(midY + span, side), cellOf(max[1], side))
-        const lowZ = Math.max(cellOf(midZ - span, side), cellOf(min[2], side))
-        const highZ = Math.min(cellOf(midZ + span, side), cellOf(max[2], side))
+        const lowX = Math.max(cellOf(midX - spanX, side), cellOf(min[0], side))
+        const highX = Math.min(cellOf(midX + spanX, side), cellOf(max[0], side))
+        const lowY = Math.max(cellOf(midY - spanY, side), cellOf(min[1], side))
+        const highY = Math.min(cellOf(midY + spanY, side), cellOf(max[1], side))
+        const lowZ = Math.max(cellOf(midZ - spanZ, side), cellOf(min[2], side))
+        const highZ = Math.min(cellOf(midZ + spanZ, side), cellOf(max[2], side))
         const cells = (highX - lowX + 1) * (highY - lowY + 1) * (highZ - lowZ + 1)
         // a bone that spans more cells than the mesh has triangles (a part shrunk to nothing to hide it is a speck under the bone) looks at each triangle once instead
         if (cells > piece.store.all.length) {
-          if (touchesAny(piece.store.all, piece.store.triangles, radius, midX, midY, midZ, span)) return true
+          if (bucketAt++ >= from) {
+            if (FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
+            if (touchesAny(piece.store.all, piece.store.triangles, radius, midX, midY, midZ, spanX, spanY, spanZ)) return true
+          }
           break
         }
-        FINGER_WRAP_WORK.units += cells
+        if (bucketAt >= from) FINGER_WRAP_WORK.units += cells
         for (let x = lowX; x <= highX; x++) {
           for (let y = lowY; y <= highY; y++) {
             for (let z = lowZ; z <= highZ; z++) {
               const bucket = grid.get(cellKey(x, y, z))
-              if (bucket && touchesAny(bucket, piece.store.triangles, radius, midX, midY, midZ, span)) return true
+              if (!bucket || bucketAt++ < from) continue
+              if (FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
+              if (touchesAny(bucket, piece.store.triangles, radius, midX, midY, midZ, spanX, spanY, spanZ)) return true
             }
           }
         }
@@ -519,6 +541,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
     a.copy(capsule.a).applyMatrix4(fromHand)
     b.copy(capsule.b).applyMatrix4(fromHand)
     onAxis.lerpVectors(a, b, i / FINGER_WRAP.samples)
+    if (shifted) onAxis.applyMatrix4(shift)
     const isIn = pieces.some((piece) => {
       localA.copy(onAxis).applyMatrix4(piece.toLocal)
       const { min, max } = piece.store
@@ -689,28 +712,28 @@ export function createFingerWrap(THREE: Three): FingerWrap {
     if (searches.size > FINGER_WRAP.remembered) searches.delete(searches.keys().next().value!)
     return made
   }
-  /** Goes on to the next finger; true when there is none left. */
+  /** Goes on to the next finger; true when this call is over: there is none left, or the thing has moved since the search began. */
   const finished = (hand: WrapHand, state: Kept, work: Work): boolean => {
     work.search = undefined
     work.cursor++
-    if (work.cursor < hand.fingers.length) return false
-    state.relative = work.pose.relative
+    // each finger is searched where the thing lies as its turn comes: a thumb takes some 30 frames, and one searched where the thing lay as the first finger began was in it where it came to rest
+    if (work.cursor < hand.fingers.length) return !sameAs(work.pose.relative, FINGER_WRAP.moved)
+    // where the first finger was searched: if the thing moved on since then, the fingers searched before it did are searched again
+    state.relative = state.solvedAt[0]?.relative ?? work.pose.relative
     state.age = 0
     state.work = undefined
     return true
   }
 
   /**
-   * Goes on with the hand's search for at most `budget` units of work, finishing the fingers it can; each finger is kept by where the thing lay. A step goes on only if what the
-   * dearest of the last ones cost still fits (`Kept.step`): a step of the search is a closure tried against the thing, 1,000 to 2,000 units on a gun, and running one more past a nearly spent budget
-   * gave frames of 4,400 units against 2,500. The first step of a frame always goes (`opensFrame`), so a search never waits on a step bigger than the budget.
+   * Goes on with the hand's search for at most `budget` units of work, finishing the fingers it can; each finger is kept by where the thing lay. A step goes on only if one more
+   * (`STEP`) still fits: running one past a nearly spent budget gave frames of 4,400 units against 2,500. The first step of a frame always goes (`opensFrame`), so a search never waits.
    */
   const search = (hand: WrapHand, handKept: HandKept, state: Kept, work: Work, budget: number, opensFrame: boolean): void => {
     const start = FINGER_WRAP_WORK.units
     for (;;) {
       const used = FINGER_WRAP_WORK.units - start
-      if (used >= budget || ((used > 0 || !opensFrame) && used + state.step > budget)) return
-      const stepStart = FINGER_WRAP_WORK.units
+      if (used >= budget || ((used > 0 || !opensFrame) && used + STEP > budget)) return
       const i = work.cursor
       const finger = hand.fingers[i]!
       const found = foundAt(handKept, state.held, work)
@@ -724,7 +747,6 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       if (work.search) put([finger], work.paused)
       else work.search = searchOf(finger, handKept.capsules[i]!, handKept.tips[i]!, piecesWithin(finger, handKept.capsules[i]!, work.pose.pieces), state.closures[i]?.[0])
       const step = work.search.next()
-      state.step = Math.max(state.step * FADES, FINGER_WRAP_WORK.units - stepStart)
       if (!step.done) {
         read([finger], work.paused)
         continue
@@ -772,7 +794,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       let state = handKept.state
       const isPassing = state?.held === held && state.passing < FINGER_WRAP.every && !sameAs(state.last, FINGER_WRAP.jump)
       if (!state || state.held !== held) {
-        state = { held, relative: relative.clone(), closures: hand.fingers.map(() => undefined), clear: [], solvedAt: [], age: 0, work: undefined, last: relative.clone(), passing: 0, step: 0, off: 0 }
+        state = { held, relative: relative.clone(), closures: hand.fingers.map(() => undefined), clear: [], solvedAt: [], age: 0, work: undefined, last: relative.clone(), passing: 0, off: 0 }
         handKept.state = state
         begin(state)
       } else if (isPassing) {
@@ -781,8 +803,9 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       } else if (!state.work) {
         if (!(sameAs(state.relative, FINGER_WRAP.moved) || (state.age < FINGER_WRAP.every && sameAs(state.relative, FINGER_WRAP.jump)))) begin(state)
         else state.age++
-      } else if (!sameAs(state.work.pose.relative, FINGER_WRAP.jump)) {
+      } else if (!sameAs(state.work.pose.relative, state.work.search && !sameAs(state.last, FINGER_WRAP.still) ? FINGER_WRAP.jump : FINGER_WRAP.moved)) {
         // a search begun where the thing lay before it moved far in the hand is of no use: the fingers left go on from where it lies now
+        // so is one begun a little before it came to rest: a thumb round a handguard was searched whole there, 23 frames, and then again where the thing lay
         begin(state, state.work.cursor)
       }
       if (!isPassing) state.passing = 0

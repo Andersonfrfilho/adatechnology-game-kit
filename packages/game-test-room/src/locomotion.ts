@@ -71,7 +71,7 @@ export interface Locomotion {
   setSeated(seated: boolean): void
   /** Afloat (swimming), the body is held in the water where the pose put its eye, the floor far under it or not: it does not fall nor stand on what is below. */
   setAfloat(afloat: boolean): void
-  canStand(x: number, z: number): boolean
+  canStand(x: number, z: number, radius?: number): boolean
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
   /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
   wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): [number, number]
