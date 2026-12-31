@@ -1965,8 +1965,8 @@
       "ms": 0.3925
     },
     "weapons/colt_m4a1": {
-      "ratio": 0.8005,
-      "ms": 0.7739
+      "ratio": 2.447,
+      "ms": 1.815
     },
     "weapons/colt_python": {
       "ratio": 0.7599,
@@ -1997,24 +1997,24 @@
       "ms": 0.233
     },
     "weapons/fn_m240b": {
-      "ratio": 0.7288,
-      "ms": 0.7045
+      "ratio": 2.538,
+      "ms": 1.882
     },
     "weapons/fn_m249": {
-      "ratio": 0.5048,
-      "ms": 0.488
+      "ratio": 1.5,
+      "ms": 1.112
     },
     "weapons/fn_mag": {
-      "ratio": 0.541,
-      "ms": 0.523
+      "ratio": 2.013,
+      "ms": 1.492
     },
     "weapons/fn_minimi": {
-      "ratio": 0.5298,
-      "ms": 0.5122
+      "ratio": 1.556,
+      "ms": 1.154
     },
     "weapons/fn_minimi_para": {
-      "ratio": 0.5167,
-      "ms": 0.4995
+      "ratio": 2.025,
+      "ms": 1.501
     },
     "weapons/fn_p90": {
       "ratio": 0.2904,
@@ -2069,16 +2069,16 @@
       "ms": 0.3213
     },
     "weapons/hk_mp5a3": {
-      "ratio": 0.3304,
-      "ms": 0.3194
+      "ratio": 1.359,
+      "ms": 1.008
     },
     "weapons/hk_mp5k": {
-      "ratio": 0.2459,
-      "ms": 0.2377
+      "ratio": 0.77,
+      "ms": 0.571
     },
     "weapons/hk_mp5sd3": {
-      "ratio": 0.3983,
-      "ms": 0.3851
+      "ratio": 0.765,
+      "ms": 0.567
     },
     "weapons/hk_mp7a1": {
       "ratio": 0.4446,
@@ -2153,16 +2153,16 @@
       "ms": 0.9349
     },
     "weapons/m24_sws": {
-      "ratio": 0.5543,
-      "ms": 0.5358
+      "ratio": 1.179,
+      "ms": 0.874
     },
     "weapons/m32_mgl": {
       "ratio": 0.5494,
       "ms": 0.5312
     },
     "weapons/m60": {
-      "ratio": 0.5383,
-      "ms": 0.5204
+      "ratio": 2.49,
+      "ms": 1.846
     },
     "weapons/m72_law": {
       "ratio": 0.1504,
@@ -2185,12 +2185,12 @@
       "ms": 0.4503
     },
     "weapons/mg3": {
-      "ratio": 0.5036,
-      "ms": 0.4869
+      "ratio": 2.533,
+      "ms": 1.878
     },
     "weapons/mg42": {
-      "ratio": 0.5479,
-      "ms": 0.5297
+      "ratio": 2.2,
+      "ms": 1.631
     },
     "weapons/mini_uzi": {
       "ratio": 0.204,
@@ -2217,8 +2217,8 @@
       "ms": 0.4763
     },
     "weapons/pkm": {
-      "ratio": 0.4559,
-      "ms": 0.4407
+      "ratio": 1.482,
+      "ms": 1.098
     },
     "weapons/pp19_bizon": {
       "ratio": 0.3786,
@@ -2249,8 +2249,8 @@
       "ms": 0.2854
     },
     "weapons/rpk": {
-      "ratio": 0.4872,
-      "ms": 0.471
+      "ratio": 1.001,
+      "ms": 0.742
     },
     "weapons/ruger_10_22": {
       "ratio": 0.2697,
