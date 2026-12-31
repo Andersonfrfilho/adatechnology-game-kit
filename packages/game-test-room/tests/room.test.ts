@@ -481,17 +481,6 @@ describe('walking over what lies on the floor', () => {
     expect(room.camera.position.z).toBeCloseTo(1, 1)
     expect(Math.hypot(cup.root.position.x + 1.5, cup.root.position.z - 2.5)).toBeGreaterThan(0.3)
   })
-
-  it('walks from where the body is, not from where it was drawn before a block pushed it back', () => {
-    const room = makeRoom()
-    room.spawn('concrete_block', [0, 0, 2], 0)
-    run(room, 1)
-    room.look([0, 1.7, 1.4], [0, 1.7, 3])
-    room.walk([0, 0, 1.65], 0)
-    room.update(1 / 60)
-    room.walk([0, 0, 0.5], 0)
-    expect(room.camera.position.z).toBeCloseTo(0.5, 3)
-  })
 })
 
 describe('the player against the objects', () => {

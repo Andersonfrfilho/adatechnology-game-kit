@@ -53,8 +53,6 @@ export type KitWorldFrame = {
   systems(): readonly SystemRecord[]
   /** Runs a synchronous frame; a live one (the display loop's clock) always takes the tick path, a `dt` that is not a tick keeps the legacy one. */
   runAt: SimulationPhases['runAt']
-  /** Whether the frame running has no ticks (`SimulationPhases.isPreTick`). */
-  isPreTick: SimulationPhases['isPreTick']
 }
 
 export type FrameDeps = {
@@ -119,7 +117,6 @@ export function createFrame(deps: FrameDeps): KitWorldFrame {
     on: step.onSlot,
     systems: () => records,
     runAt: phases.runAt,
-    isPreTick: phases.isPreTick,
   }
   return frame
 }

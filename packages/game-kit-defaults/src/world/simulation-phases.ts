@@ -22,8 +22,6 @@ export type SimulationHooks = {
 }
 
 export type SimulationPhases = {
-  /** Whether the frame running keeps the pre-tick path (`runAt`): the physics loop then steps by its own remainder (`loop.frame.alpha`), not by the scheduler's ticks. */
-  readonly isPreTick: () => boolean
   /** Runs a synchronous frame (a live one, from the display loop's clock, always takes the tick path); a `dt` that is not one tick keeps the pre-tick path: the whole simulation once, in `lateSimulate`, with that `dt`. */
   readonly runAt: (dt: number, run: (dt: number) => void, isLive?: boolean) => void
 }
@@ -70,7 +68,6 @@ export function registerSimulationPhases({ scheduler, tick, hooks }: { readonly 
   }, { phase: 'lateSimulate', order: -1000, id: 'room.simulate-frame' })
   scheduler.add((ctx) => hooks.frameEnd(ctx.dt), { phase: 'lateSimulate', order: 1000, id: 'room.simulate-end' })
   return {
-    isPreTick: () => isLegacyStep,
     runAt(dt, run, isLive = false) {
       isLegacyStep = !isLive && Math.abs(dt - tick) > TICK_TOLERANCE_SECONDS
       isSynchronousFrame = !isLive

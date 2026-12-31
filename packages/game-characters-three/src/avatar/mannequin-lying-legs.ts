@@ -22,7 +22,7 @@ const PLAN_A_FRAME = 2
 const SETTLES = 0.05
 const BACK_BY = 0.7
 /** The body stays there this long after the contact, seconds: the fist is read on the frame after it. CHOSEN. */
-export const LANDS = 0.04
+const LANDS = 0.04
 /** The most the body goes for an arm that would stop short, each way, metres. CHOSEN. */
 const GIVEN_MOST = 0.15
 /** The first numbers of a stance are the whole body's. */
@@ -49,11 +49,6 @@ export type LyingLegs = {
   plan(pose: Float64Array | null, frame?: pure.KickerFrame): void
   /** The arm of the punch about to land stops short, its shoulder (`x`, `y`, `z`) metres from where it goes (the body's frame) and `reach` its length: the body goes over the floor as far as the arm lacks, the feet where they are. Down only for what that does not give: bent as far as they go, the knees do not take it lower. */
   give(x: number, y: number, z: number, reach: number): void
-  /**
-   * The same before the arm is aimed, for what it lacks this very frame, laid on `pose` at once: read for the next frame alone, what is struck and the shoulder went on for one more, and a fist that lacked nothing the
-   * frame before its contact stopped short. The body goes on by what its speed leaves of the frame (`dt`), the feet where they are; whether it went.
-   */
-  giveNow(pose: Float64Array, stand: boolean, x: number, y: number, z: number, reach: number, dt: number): boolean
   /** How deep the legs of the body `posed` at `frame` are in `other`, metres (`leg`: that one alone). */
   depth(posed: pure.PosedSkeleton, other: pure.BodySkin, frame: pure.KickerFrame, leg?: pure.Side): number
   /** The body fell or left the floor: nothing of it is left. */
@@ -100,17 +95,6 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
   }
   /** Where the body goes for the arm to get there (x, z, up). */
   const given = new Float64Array(BODY)
-  /** How far the body went this frame, each way, and what `giveNow` adds to it. */
-  const went = new Float64Array(BODY)
-  const added = pure.createStance()
-  /** Reads `given` for an arm `reach` long, its shoulder (`x`, `y`, `z`) from where it goes. */
-  const readGiven = (x: number, y: number, z: number, reach: number): void => {
-    const flat = Math.hypot(x, z) || 1
-    const go = Math.max(0, flat - Math.sqrt(Math.max(0, reach * reach - y * y))) / flat
-    // (over the floor from where the legs took it, and back down toward where the punch was planned, half of it a frame while it lacks)
-    const to = [shown[0]! + x * go, shown[1]! + z * go, y + reach < 0 ? y + reach : shown[2]! / 2]
-    for (let k = 0; k < BODY; k++) given[k] = Math.max(-GIVEN_MOST, Math.min(GIVEN_MOST, to[k]!))
-  }
   return {
     lay(pose, stand, around, frame, contactIn, dt, swings = false, beside = false, backIn = 0) {
       const alone = typeof swings === 'string' ? swings : undefined
@@ -144,8 +128,7 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
         near[k] = bodyMost
         planned[k] = given[k]!
         const to = Math.max(given[k]! - bodyMost, Math.min(given[k]! + bodyMost, shown[k]!))
-        went[k] = -Math.max(-within[k]!, Math.min(within[k]!, shown[k]! - to))
-        shown[k] = shown[k]! + went[k]!
+        shown[k] = shown[k]! - Math.max(-within[k]!, Math.min(within[k]!, shown[k]! - to))
       }
       if (beside && other && isPosed(shown) && legs.depth(pose, stand, other, frame, ROOM) === 0) return false
       if (other && began) began = false
@@ -160,21 +143,12 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
       legs.lay(pose, stand, shown)
       return true
     },
-    give: readGiven,
-    giveNow(pose, stand, x, y, z, reach, dt) {
-      readGiven(x, y, z, reach)
-      // (not up yet: over what lies there the shoulder would be farther from it)
-      given[2] = Math.min(given[2]!, shown[2]!)
-      const most = BODY_SPEED * Math.min(dt, LONGEST_FRAME)
-      added.fill(0)
-      for (let k = 0; k < BODY; k++) added[k] = Math.max(-most - went[k]!, Math.min(most - went[k]!, given[k]! - shown[k]!))
-      if (isPosed(added)) return false
-      // (a foot is laid from the body: it stays by going back as far)
-      for (const foot of [BODY, BODY + LEG]) for (let k = 0; k < 2; k++) added[foot + k] = -added[k]!
-      legs.lay(pose, stand, added)
-      for (let k = 0; k < STANCE; k++) shown[k] = shown[k]! + added[k]!
-      for (let k = 0; k < BODY; k++) went[k] = went[k]! + added[k]!
-      return true
+    give(x, y, z, reach) {
+      const flat = Math.hypot(x, z) || 1
+      const go = Math.max(0, flat - Math.sqrt(Math.max(0, reach * reach - y * y))) / flat
+      // (over the floor from where the legs took it, and back down toward where the punch was planned, half of it a frame while it lacks)
+      const to = [shown[0]! + x * go, shown[1]! + z * go, y + reach < 0 ? y + reach : shown[2]! / 2]
+      for (let k = 0; k < BODY; k++) given[k] = Math.max(-GIVEN_MOST, Math.min(GIVEN_MOST, to[k]!))
     },
     plan(pose, frame) {
       given.fill(0)
@@ -188,7 +162,6 @@ export const createLyingLegs = (skeleton: pure.Skeleton): LyingLegs => {
     },
     depth: (body, other, frame, leg) => legs.depthOf(body, other, frame, leg),
     drop() {
-      went.fill(0)
       feet.fill(NaN)
       shown.fill(0)
       given.fill(0)

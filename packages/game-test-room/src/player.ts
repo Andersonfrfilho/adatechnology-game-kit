@@ -51,7 +51,7 @@ export interface PlayerOptions {
    * The physics world of the room's loop: the body is then a walker in it (`player-body.ts`) and the view stands where the feet are drawn between the last two
    * steps, set in the scheduler's `present` phase. Without it the room walks the player itself.
    */
-  engine?: EngineBody & { readonly scheduler: Pick<Scheduler, 'add' | 'timeScale'>; /** Whether the frame running steps the world by the loop's own remainder, with no tick of the scheduler. */ readonly isPreTick?: () => boolean }
+  engine?: EngineBody & { readonly scheduler: Pick<Scheduler, 'add'> }
   /**
    * Runs after the player moves the view between the room's own steps (the view standing on the drawn feet, the kick of a shot, a scripted walk): the view is then
    * at the player's own eye, and the room puts the body's eyes back where it wants the camera before anything (the weapon in the hands) is placed against it.
@@ -119,8 +119,6 @@ export interface Player {
   /** Where the body is drawn on the floor plane: `x` and `z`, or, on the engine path, the feet between the last two fixed steps. */
   readonly drawnX: number
   readonly drawnZ: number
-  /** Where this frame is going to draw it, for what is posed before the fixed steps run; what they stop it at is known only then (`drawnX`). */
-  comes(): { readonly x: number; readonly z: number }
   /** Feet position. */
   readonly position: Vec3
   /** Horizontal metres per second walked in the last update. */
@@ -376,32 +374,14 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     o.afterView?.()
   }
   apply()
-  // the view follows the feet as they are drawn between two fixed steps: the time waiting for one, the scheduler's or the loop's (`waiting`)
+  // the view follows the feet as they are drawn between two fixed steps: the scheduler's alpha, which `present` has and the loop's frame does not
   // ... and so does the body, before the modules read either one: left where the input phase had it, a frame behind the view, it jumps against the view at every frame longer or shorter than the last
   // moved by somebody else (`moveBy`: a blow's step, a shove) the body posed its feet on the floor from where it stood: it stays there until its next pose
   let isCarried = false
-  /** How far from the last step run this frame is drawn, seconds (null: it is drawn as it is). */
-  let aheadThen: number | null = null
-  /** The seconds that waited for a step as the last frame was drawn, and the time the world had run to as this one began. */
-  let ahead = 0
-  let ranTo = 0
-  /** The seconds waiting for a step: the scheduler's, or, in a frame with no ticks, what the last frame left and this one's steps did not take. */
-  const waiting = (context: { readonly alpha: number; readonly fixedDt: number }): number => (o.engine!.isPreTick?.() ? ahead : context.alpha * context.fixedDt)
-  const coming = { x: 0, z: 0 }
-  const stopComing = o.engine?.scheduler.add(
-    (context) => {
-      ranTo = o.engine!.services.loop.frame.time
-      aheadThen = context.scripted || context.paused || context.fixedFrozen ? null : waiting(context) + context.dt * o.engine!.scheduler.timeScale
-    },
-    { phase: 'input', order: -500, id: 'player.coming' },
-  )
   const stopDrawn = o.engine?.scheduler.add(
     (context) => {
-      if (aheadThen !== null) ahead = Math.max(0, aheadThen - (o.engine!.services.loop.frame.time - ranTo))
-      aheadThen = null
       if (context.scripted) return
-      ahead = waiting(context)
-      locomotion.present?.(ahead)
+      locomotion.present?.(context.alpha)
       if (!isCarried) o.onDrawn?.()
       isCarried = false
       applyMoved()
@@ -411,7 +391,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   const stopPresent = o.engine?.scheduler.add(
     (context) => {
       if (!context.simulated || context.scripted) return
-      locomotion.present?.(waiting(context))
+      locomotion.present?.(context.alpha)
       applyMoved()
     },
     { phase: 'present', order: -100, id: 'player.present' },
@@ -683,14 +663,6 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get drawnZ() {
       return locomotion.drawnZ
     },
-    comes() {
-      if (aheadThen !== null && locomotion.comes) locomotion.comes(aheadThen, coming)
-      else {
-        coming.x = locomotion.drawnX
-        coming.z = locomotion.drawnZ
-      }
-      return coming
-    },
     get position() {
       return [locomotion.x, locomotion.feet, locomotion.z] as Vec3
     },
@@ -880,7 +852,6 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       applyMoved()
     },
     dispose() {
-      stopComing?.()
       stopDrawn?.()
       stopPresent?.()
       locomotion.dispose()

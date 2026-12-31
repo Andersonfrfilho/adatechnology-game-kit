@@ -12,11 +12,9 @@ type Drawn = { readonly posed: pure.PosedSkeleton; readonly frame: { readonly x:
 type CarryParams = Drawn & { readonly pose: Float64Array; readonly hand: Side; /** The body's frame, metres. */ readonly way: ArrayLike<number>; readonly stand: Stand }
 
 /** The arm is asked to go no farther than this share of its length, as the arm of the blow (`pure.createStrikeArm`): past it the elbow snaps straight. */
-export const STRUCK_REACH = 0.99
+const REACH = 0.99
 /** How much of the way the fist goes when all of it takes the arm into somebody. */
 const SHARES = [1, 0.5, 0.25] as const
-/** The share of the spine's twist that may be used, so no joint is pressed against its end (as `FOOTING`). */
-const TWIST_SHARE = 0.93
 /** Where along the forearm it is kept out of the bodies (from the elbow to the wrist). */
 const FOREARM_AT = [0.25, 0.5, 0.75, 1] as const
 /** How much deeper in another body than it was the arm may be, and how deep in the player's own an arm only rests on it (as `pure.createArmClearance`), metres. */
@@ -24,13 +22,8 @@ const DEEPER = 1e-3
 const OWN_TOUCH = 0.005
 const OWN_PARTS = { torso: true, head: true } as const
 
-/** What the player's fist needs to end on the skin when its legs or the body it goes to move: it is thrown from the chest its legs carry, and goes on with the body struck. */
+/** What the player's fist needs to end on the skin when its legs or the body it goes to move: it is thrown from the pelvis its legs carry, and goes on with the body struck. */
 export type StruckFist = {
-  /**
-   * The trunk of a blow over legs that walk faces where its clip has it: the hips turn with the step and the loin takes it back, as far as it goes, `share` of it. Turned with them, the shoulders
-   * were up to 19 degrees off the clip's on every other step, and the second palm of a shove stopped 11 cm off the chest.
-   */
-  squareTrunk(pose: Float64Array, clip: Float64Array, share: number): void
   /**
    * `fist` (its clip's, on the clip's own legs) as the legs of `pose` carry it: walking, the pelvis is the gait's (`Fight.mask`), turned up to 13 degrees off the clip's, and with it the whole trunk. Aimed from
    * where the clip has it, the fist ended up to 10 cm from its goal. `clip` is the layer's pose, `weight` how much of it the body takes.
@@ -47,12 +40,6 @@ export type StruckFist = {
 
 export const createStruckFist = (skeleton: pure.Skeleton, legs: Uint8Array): StruckFist => {
   const pelvis = skeleton.index.get('pelvis')!
-  const chest = skeleton.index.get('thoracic')!
-  /** The slots of the turns about the vertical and their way: the hips', then the loin's and the chest's with the share each takes back. */
-  const turnOf = (j: number) => ({ at: skeleton.slot[j]! + 2, way: skeleton.axis[j * 9 + 7]!, most: skeleton.max[j * 3 + 2]! * TWIST_SHARE })
-  const hips = turnOf(pelvis)
-  const spine = [turnOf(skeleton.index.get('lumbar')!), turnOf(chest)] as const
-  const spineMost = spine[0].most + spine[1].most
   const drawn = pure.createPosedSkeleton(skeleton)
   const ownLegs = pure.createPosedSkeleton(skeleton)
   const onClip = pure.createPose(skeleton)
@@ -106,9 +93,9 @@ export const createStruckFist = (skeleton: pure.Skeleton, legs: Uint8Array): Str
     const { reference: r } = skeleton
     return (solvers[side] ??= pure.interaction.createReachSolver(skeleton, [`shoulder${side}.flexion`, `shoulder${side}.abduction`, `shoulder${side}.internalRotation`, `elbow${side}.flexion`], [{ joint, at: [r[j]!, r[j + 1]!, r[j + 2]!] }], [], false))
   }
-  /** `from`, a place of the body on the clip's legs, on the legs drawn: turned and moved with the chest. */
+  /** `from`, a place of the body on the clip's legs, on the legs drawn: turned and moved with the pelvis. */
   const carried = (from: ArrayLike<number>, out: Float64Array): Float64Array => {
-    const p = chest * 3
+    const p = pelvis * 3
     const x = from[0]! - ownLegs.position[p]!, y = from[1]! - ownLegs.position[p + 1]!, z = from[2]! - ownLegs.position[p + 2]!
     const qx = turn[0]!, qy = turn[1]!, qz = turn[2]!, qw = turn[3]!
     const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x)
@@ -118,20 +105,12 @@ export const createStruckFist = (skeleton: pure.Skeleton, legs: Uint8Array): Str
     return out
   }
   return {
-    squareTrunk(pose, clip, share) {
-      const turned = (pose[hips.at]! - clip[hips.at]!) * hips.way * share
-      for (const { at, way, most } of spine) {
-        const now = pose[at]!, to = now - turned * way * (most / spineMost)
-        // one the clip has past that already stays there
-        pose[at] = Math.max(Math.min(-most, now), Math.min(Math.max(most, now), to))
-      }
-    },
     onLegs(fist, pose, clip, weight, stand) {
-      for (let k = 0; k < pose.length; k++) onClip[k] = legs[k] || spine.some(({ at }) => at === k) ? pose[k]! + (clip[k]! - pose[k]!) * weight : pose[k]!
+      for (let k = 0; k < pose.length; k++) onClip[k] = legs[k] ? pose[k]! + (clip[k]! - pose[k]!) * weight : pose[k]!
       pure.poseSkeleton(skeleton, pose, drawn, stand)
       pure.poseSkeleton(skeleton, onClip, ownLegs, stand)
-      // the turn from the chest on the clip's legs to the one drawn: now * inverse(clip)
-      const o = chest * 4
+      // the turn from the pelvis of the clip's legs to the one drawn: now * inverse(clip)
+      const o = pelvis * 4
       const now = drawn.orientation, own = ownLegs.orientation
       const ax = now[o]!, ay = now[o + 1]!, az = now[o + 2]!, aw = now[o + 3]!
       const bx = own[o]!, by = own[o + 1]!, bz = own[o + 2]!, bw = own[o + 3]!
@@ -171,7 +150,7 @@ export const createStruckFist = (skeleton: pure.Skeleton, legs: Uint8Array): Str
           was += (from[c]! - shoulderAt[c]!) ** 2
         }
         // (an arm already straighter than that is not drawn back)
-        const most = Math.max(STRUCK_REACH * armLengthOf(skeleton, hand), Math.sqrt(was))
+        const most = Math.max(REACH * armLengthOf(skeleton, hand), Math.sqrt(was))
         const held = Math.min(1, most / Math.max(1e-6, Math.sqrt(far)))
         for (let c = 0; c < 3; c++) target[c] = shoulderAt[c]! + target[c]! * held
         solver.solve(pose, target, one, rest)

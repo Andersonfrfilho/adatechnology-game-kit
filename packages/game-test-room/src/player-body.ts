@@ -96,10 +96,6 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const mass = engine.mass ?? PLAYER_MASS_KG
   const now = new Float64Array(3)
   const drawn = new Float64Array(3)
-  /** The feet before the last step of the world and before the one before it: a step of the room is two of them, and the feet are drawn over the whole of it. */
-  const before = new Float64Array(3)
-  const older = new Float64Array(3)
-  const coming = new Float64Array(3)
   const manual = new Float64Array(3)
   const anchor = new Float64Array(3)
   const ghost = { x: 0, y: 0, z: 0 }
@@ -107,8 +103,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
   const lastFree = new Float64Array(3)
   let wantX = 0
   let wantZ = 0
-  /** Seconds waiting for the next step (`present`). */
-  let ahead = 0
+  let alpha = 0
   let stepLag = 0
   let walked = 0
   let running = false
@@ -136,8 +131,6 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       beforeStep: (h) => {
         if (walker.parked) return
         walker.read(now)
-        older.set(before)
-        before.set(now)
         watchFeet(h)
         if (!revertIfInside(h)) observeStep(h)
         if (wantX === 0 && wantZ === 0) return walker.setIntent(0, 0)
@@ -165,9 +158,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     shadow: 'agent',
   })
   walker.read(now)
-  before.set(now)
-  older.set(now)
-  drawn.set(now)
+  walker.drawn(0, drawn)
   lastStep.set(now)
   lastFree.set(now)
 
@@ -216,8 +207,6 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     if (inKnock && !slam && Math.max(speed, stepSpeed) >= SLAM_MIN_SPEED) slam = { speed: Math.max(speed, stepSpeed), x: x - (lastFree[0] as number), z: z - (lastFree[2] as number) }
     walker.teleport([lastFree[0] as number, now[1] as number, lastFree[2] as number])
     walker.read(now)
-    before.set(now)
-    older.set(now)
     lastStep.set(now)
     stepSpeed = 0
     lastDx = 0
@@ -249,9 +238,7 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
 
   const resync = (): void => {
     walker.read(now)
-    before.set(now)
-    older.set(now)
-    drawn.set(now)
+    walker.drawn(alpha, drawn)
     lastStep.set(now)
     lastFree.set(now)
     stepSpeed = 0
@@ -310,26 +297,8 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     if (!shouldPark && walker.parked && !tryUnpark()) pendingUnpark = true
   }
 
-  /**
-   * The feet `seconds` after the last step but one of the world began, into `out`; past the last, going on as asked. Drawn between the last two steps alone they went half their way in a whole step of the
-   * room and leapt the rest: 3 mm in a frame and 11 in the next, at 144 a second.
-   */
-  const feetAt = (seconds: number, out: Float64Array): void => {
-    walker.read(out)
-    const steps = seconds / loop.world.fixedStep
-    if (steps >= 2) {
-      out[0] = (out[0] as number) + wantX * (seconds - 2 * loop.world.fixedStep)
-      out[2] = (out[2] as number) + wantZ * (seconds - 2 * loop.world.fixedStep)
-      return
-    }
-    const from = steps < 1 ? older : before, share = steps < 1 ? steps : steps - 1
-    for (let axis = 0; axis < 3; axis++) {
-      const to = steps < 1 ? (before[axis] as number) : (out[axis] as number)
-      out[axis] = (from[axis] as number) + (to - (from[axis] as number)) * share
-    }
-  }
   const refreshDrawn = (): void => {
-    if (!walker.parked) feetAt(ahead, drawn)
+    if (!walker.parked) walker.drawn(alpha, drawn)
   }
   const parkedOrFlying = (): boolean => walker.parked
   const feetNow = (): Float64Array => {
@@ -528,21 +497,11 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
         lastJumpTime = loop.frame.time
         o.onFeet?.({ type: 'jump' })
       }
-      refreshDrawn()
+      walker.drawn(alpha, drawn)
     },
     present(next) {
-      ahead = next
+      alpha = next
       refreshDrawn()
-    },
-    comes(seconds, out) {
-      if (walker.parked) {
-        out.x = manual[0] as number
-        out.z = manual[2] as number
-        return
-      }
-      feetAt(seconds, coming)
-      out.x = coming[0] as number
-      out.z = coming[2] as number
     },
     shadowBody: () => engine.services.world.characterBody(walker.id),
     dispose() {

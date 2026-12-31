@@ -631,7 +631,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     // the first person only: seen from the shoulder, a body on the floor keeps the player's own look
     fallingOf: () => !thirdActive() && avatar?.falling?.() === true,
     atEyesOf: () => !thirdActive(),
-    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), onDrawn: () => bodyPlace.draw(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, isPreTick: () => kit.frame.isPreTick(), stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
+    crouchKeys: options.crouch?.keys, afterView: () => placeEye(), onDrawn: () => bodyPlace.draw(), ...(kit.physics.services ? { engine: { services: kit.physics.services, scheduler, stepHeight: STEP_UP, fall: { report: invariants.playerFell, tileAt: (x, z) => renderer.groundTileAt(x, z), frame: () => { const stats = scheduler.stats(); return { substeps: stats.substepsLastFrame, droppedSeconds: stats.droppedSeconds } } } } } : {}),
     onSlam: (event) => slamPlayer(event),
     onFeet: (event) => {
       const at = player.position
@@ -1792,6 +1792,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     Object.assign(avatarState, climbing.avatarPose())
     // on a ladder the body is where the climb has it (the player's own feet stay on the ground under it), facing the ladder
     if (climb) avatar.root.position.set(climb.feet[0], climb.feet[1], climb.feet[2])
+    else avatar.root.position.set(player.drawnX, player.drawnFeet, player.drawnZ)
     avatar.root.rotation.set(0, climbing.bodyYaw(seating.bodyYaw((cameraMode === 'third' ? bodyHeading?.()?.yaw : undefined) ?? player.yaw)) + Math.PI, 0) // seated, the body keeps the seat's facing while the view turns; the body's front is +z (the three.js way, as the catalogue items), the view looks down -z at yaw 0
     avatarState.clipRate = scheduler.timeScale
     avatarState.foam = roomItems.bodyFoam()
@@ -4093,7 +4094,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
   // fast-forward with fire only in the first, the fluids, the physics, the destruction renderer, the ground's fire, the water): the player's action
   kit.frame.beforeWorld((dt) => {
     simTime += dt
-    walkPlan = stepWalkPlan({ plan: walkPlan, dt, player })
+    walkPlan = stepWalkPlan({ plan: walkPlan, dt, player, camera })
     stepStrikes(dt)
     // the punch kept while the last one played goes in that one's window; down, seated or on a ladder the body throws nothing and the kept press is let go, and with
     // something else in the hands by then too
@@ -4840,7 +4841,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     try {
       for (const sc of all) {
         hardReset()
-        bodyPlace.put(() => player.look(arena.playerStart, [0, 1.5, arena.wallZ]))
+        player.look(arena.playerStart, [0, 1.5, arena.wallZ])
         useHeld = false
         const checks: Array<{ label: string; ok: boolean }> = []
         log.add({ channel: 'check', type: 'scenario', text: t('sc.start', { name: sc.name }), data: { id: sc.id } })
@@ -4961,7 +4962,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         room.waitUntilReady()
         return true
       },
-      look: (eye, target) => bodyPlace.put(() => lookAt(eye, target)),
+      look: (eye, target) => lookAt(eye, target),
       use: (hold) => room.use(hold),
       blastAt: (weapon, point) => {
         const def = arsenal.weapons.get(weapon)
@@ -5081,10 +5082,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     grab, heldGrip: () => (heldHands.seatHand ? (heldHands.grip?.local ?? null) : null),
     throwHeld,
     look(position, target) {
-      bodyPlace.put(() => lookAt(position, target))
+      lookAt(position, target)
     },
     placePlayer(position, target) {
-      bodyPlace.put(() => standAt(position, target))
+      standAt(position, target)
     },
     inspect() {
       const r = inspectTarget()
@@ -5129,7 +5130,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     },
     walk(to, seconds) {
       walkPlan = seconds > 0 ? { x: to[0], z: to[2], remaining: seconds } : null
-      if (!walkPlan) player.moveBy(to[0] - player.x, to[2] - player.z)
+      if (!walkPlan) player.moveBy(to[0] - camera.position.x, to[2] - camera.position.z)
     },
     setSlowMotion(on) {
       scheduler.timeScale = on ? 0.25 : 1

@@ -3,7 +3,6 @@ import { centreOfMass } from './interaction/check'
 import type { ReachPoint } from './interaction/reach'
 import { bodyShellOf, depthIn } from './interaction/shell'
 import type { Side } from './joints'
-import { createLegWithin, KNEE_MAX } from './leg-within'
 import { aimInConeOf, STRIKE_AIM_CONE, STRIKE_AIM_CONE_ACROSS, strikeTrunkTurnOf } from './strike-arm'
 import { createPose, createPosedSkeleton, multiply, poseJoints, poseSkeleton } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
@@ -78,6 +77,8 @@ const CHEST_DEPTH = 0.1
 /** How far to the side of the chest's front a target is before the chest turns to it, degrees: on the arm's own side, and across the chest, where a long arm ends sooner. */
 const CHEST_CONE = 50
 const CHEST_ACROSS = 5
+/** The knee is not folded past this, degrees (its range ends at 135). */
+const KNEE_MAX = 131
 /** The head looks at the target whole from this depth on; its pitch and yaw over the chest stop here, degrees. */
 const LOOK_DEPTH = 0.25
 const LOOK_PITCH = 40
@@ -507,7 +508,6 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
   const unfingered = Int32Array.from(skeleton.defs.flatMap(({ id }, j) => (/^(index|ring|little|thumb)/.test(id) ? [] : [j])))
   const limbs = new Set([joint('shoulderL'), joint('shoulderR'), joint('hipL'), joint('hipR')])
   const plantLegs = createPlantedLegs(skeleton)
-  const within = SIDES.map((side) => createLegWithin(skeleton, side))
   const base = createPosedSkeleton(skeleton)
   const now = createPosedSkeleton(skeleton)
   const contactPose = createPose(skeleton)
@@ -576,21 +576,8 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
     return pose[s]! - before
   }
 
-  /** The legs as they are drawn: one asked past its range is laid inside it, near the foot asked, from where the frame before had it. */
-  const drawLegs = (pose: Float64Array): number => {
-    let over = -1
-    for (let k = 0; k < 2; k++) {
-      const past = plantLegs(pose, base, now, raise, pivot, k)
-      const leg = within[k]!
-      if (past > 0) leg.lay(pose, base, now, (pose[slot[feet[k]!]!]! - base.angles[slot[feet[k]!]!]!) * DEG, pivot[k]!)
-      leg.keep(pose)
-      over = Math.max(over, past)
-    }
-    return over
-  }
-
   /** Lays the channels `c` on `pose`; `base` holds it as it was, `now` the body after; `posed`: `base` holds it already. Answers by which share the legs are past their range. */
-  const lay = (pose: Float64Array, c: Float64Array, stand: boolean, posed = false, drawn = false): number => {
+  const lay = (pose: Float64Array, c: Float64Array, stand: boolean, posed = false): number => {
     if (!posed) poseSkeleton(skeleton, pose, base, stand)
     const depth = c[DEPTH]!
     const eased = depth * (1.35 - 0.35 * depth)
@@ -633,7 +620,7 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       pivot[k] = smooth(depth / PIVOT_DEPTH) * (rear * (off - 2 * Math.PI * Math.round(off / (2 * Math.PI))) + out)
       raise[k] = kneel * rear * Math.max(0, KNEEL_TOES - base.angles[slot[feet[k]!]!]!) * DEG
     }
-    const over = drawn ? drawLegs(pose) : plantLegs(pose, base, now, raise, pivot)
+    const over = plantLegs(pose, base, now, raise, pivot)
     // the head: the neck and the head turned, between them, from where the pose has them to the line from the head to the target
     poseJoints(skeleton, pose, now, spine, 0, spine.length)
     poseJoints(skeleton, pose, now, headChain, 0, headChain.length)
@@ -1008,11 +995,8 @@ export const createStrikeStoop = (skeleton: Skeleton): StrikeStoop => {
       if (phase === 'down' || phase === 'held') rise(0)
     },
     apply(pose, stand) {
-      if (stand === 'airborne' || value[DEPTH]! < 1e-6) {
-        for (const leg of within) leg.forget()
-        return false
-      }
-      lay(pose, value, stand, false, true)
+      if (stand === 'airborne' || value[DEPTH]! < 1e-6) return false
+      lay(pose, value, stand)
       return true
     },
   }
