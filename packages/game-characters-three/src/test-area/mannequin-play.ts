@@ -1231,7 +1231,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const other: Other = { body, skeleton, mannequin, pose: pure.createPose(skeleton), rest: pure.createPose(skeleton), posed: pure.createPosedSkeleton(skeleton), place, walk: null, walkTime: 0, breath, shown: pure.createPose(skeleton), lids: 0, npc: standing ? newNpc(body, skeleton) : null, jolt: null, blows: pure.createBlowReactionLayer(skeleton), carry: pure.createPoseCarry(skeleton) }
     poseOther(other, 0)
     // what it goes down with, there before anybody strikes it (a few milliseconds a clip)
-    if (standing && options.host()?.workers) askGroundClips(skeleton, pure.FALL_CAUSES_MADE.flatMap((cause) => pure.fallClipIdsOf(cause)).filter(isFallDown), () => undefined, () => undefined, pure.groundKeysKind, true)
+    // (with no workers they are solved with the rest of the opening, between frames, and kept for the page: `ready` waits for them)
+    if (standing) askGroundClips(skeleton, pure.FALL_CAUSES_MADE.flatMap((cause) => pure.fallClipIdsOf(cause)).filter(isFallDown), () => undefined, () => undefined, pure.groundKeysKind, options.host()?.workers !== undefined)
     return other
   }
   /** The player's body as the arms of the bodies about keep out of it (its arms keep out of theirs: `armsAround`). */

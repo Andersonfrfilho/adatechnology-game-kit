@@ -43,6 +43,9 @@ const press = (type: 'keydown' | 'keyup', keys: readonly string[]): void => {
 const landingOf = ({ away, degrees, wait, early, keys = [], letGo, strike = 'punch_right' }: Moment) => {
   const { play, room, frames, standAt, placeOf, rested, avatar, posedOf, bodyOf, fistGap, fistOn, knuckleOf } = bench
   const region = strike === 'shove' ? 'chest' : 'head'
+  // felled by the shove of the moment before, it gets up first: its head leans out past where the player is put, who would be turned with its back to it
+  if (play.npcOf('elder_m')!.kick.down) frames(1800, () => play.npcOf('elder_m')!.kick.down === null)
+  expect(play.npcOf('elder_m')!.kick.down).toBeNull()
   rested('elder_m')
   frames(wait)
   standAt('elder_m', away, placeOf('elder_m', region))
