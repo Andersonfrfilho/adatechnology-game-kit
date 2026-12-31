@@ -2649,7 +2649,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         return false
       }
       // a fall made firm for want of its one-leg rises takes its rise's form now, or gets up firm (counted: `firmRises`)
-      if (riseAtLastOf(skeleton, down, planOf) === 'firm') firmRises++
+      const rise = riseAtLastOf(skeleton, down, planOf)
+      if (rise === 'firm') firmRises++
+      // the clip that came is not the one it would take now (it changed hands on the floor): it gets up by that one, none is solved in the frame
+      else if (rise === 'waits' && !pure.ground.groundKeysReady(skeleton, down.plan.up)) anyRiseOf(skeleton, down)
       down.phase = 'rise'
       down.t = 0
     } else if (down.phase === 'rise' && down.t >= downClipOf(skeleton, down.plan.up).animation.duration) return true
