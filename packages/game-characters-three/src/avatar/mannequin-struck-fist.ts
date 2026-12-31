@@ -12,7 +12,7 @@ type Drawn = { readonly posed: pure.PosedSkeleton; readonly frame: { readonly x:
 type CarryParams = Drawn & { readonly pose: Float64Array; readonly hand: Side; /** The body's frame, metres. */ readonly way: ArrayLike<number>; readonly stand: Stand }
 
 /** The arm is asked to go no farther than this share of its length, as the arm of the blow (`pure.createStrikeArm`): past it the elbow snaps straight. */
-const REACH = 0.99
+export const STRUCK_REACH = 0.99
 /** How much of the way the fist goes when all of it takes the arm into somebody. */
 const SHARES = [1, 0.5, 0.25] as const
 /** The share of the spine's twist that may be used, so no joint is pressed against its end (as `FOOTING`). */
@@ -171,7 +171,7 @@ export const createStruckFist = (skeleton: pure.Skeleton, legs: Uint8Array): Str
           was += (from[c]! - shoulderAt[c]!) ** 2
         }
         // (an arm already straighter than that is not drawn back)
-        const most = Math.max(REACH * armLengthOf(skeleton, hand), Math.sqrt(was))
+        const most = Math.max(STRUCK_REACH * armLengthOf(skeleton, hand), Math.sqrt(was))
         const held = Math.min(1, most / Math.max(1e-6, Math.sqrt(far)))
         for (let c = 0; c < 3; c++) target[c] = shoulderAt[c]! + target[c]! * held
         solver.solve(pose, target, one, rest)

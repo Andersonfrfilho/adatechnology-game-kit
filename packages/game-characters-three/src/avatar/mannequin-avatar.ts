@@ -14,7 +14,7 @@ import { createKneePlace, kneeRoomOf } from './knee-place'
 import type { KneeRoom, PlaceMove } from './knee-place'
 import { createDownView } from './mannequin-down-view'
 import { createLensRoom } from './mannequin-lens-room'
-import { createStruckFist } from './mannequin-struck-fist'
+import { STRUCK_REACH, createStruckFist } from './mannequin-struck-fist'
 import { createViewGuard } from './mannequin-view-guard'
 import type { ArmsAround } from './arms-around'
 import { createNeckLid } from './mannequin-neck-lid'
@@ -27,7 +27,7 @@ import type { THREE_NS, Three } from '../three'
 import { armLengthOf, nearestOf, toFrame, toWorld } from './mannequin-shove-palms'
 import { createFistStoop } from './mannequin-stoop'
 import type { FistStoop } from './mannequin-stoop'
-import { createLyingLegs } from './mannequin-lying-legs'
+import { LANDS, createLyingLegs } from './mannequin-lying-legs'
 import type { LyingLegs } from './mannequin-lying-legs'
 import { KICK_STEP_FROM, createBlowStride, kickStepSecondsOf } from './mannequin-stride'
 import type { StrideSource } from './mannequin-stride'
@@ -1743,7 +1743,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const { knuckle } = stoopedFist
       const settled = weight ** 8
       const from = skeleton.index.get(`shoulder${aim.hand}`)! * 3
-      for (let k = 0; k < 3; k++) SHORT_WAY[k] = aimLocal[k]! - posed.position[from + k]!
+      const readWay = (): void => {
+        for (let k = 0; k < 3; k++) SHORT_WAY[k] = aimLocal[k]! - posed.position[from + k]!
+      }
+      readWay()
+      const landsIn = contactInOf(timeline)
+      const arm = STRUCK_REACH * armLengthOf(skeleton, aim.hand)
+      if ((legsMoved || aim.point.least) && landsIn < GIVES_IN && landsIn > -LANDS && stand !== 'airborne' && Math.hypot(...SHORT_WAY) > arm && lyingLegs?.giveNow(pose, stand, SHORT_WAY[0]!, SHORT_WAY[1]!, SHORT_WAY[2]!, arm, dt)) {
+        pure.poseSkeleton(skeleton, pose, posed, stand)
+        readWay()
+      }
       for (let k = 0; k < 3; k++) ROUND_KNUCKLE[k] = knuckle[k]! + settled * (posed.position[at + k]! - knuckle[k]!)
       ROUND_FIST.settled = settled
       ROUND_FIST.hand = stoopedFist.hand
