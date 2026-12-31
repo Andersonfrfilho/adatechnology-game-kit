@@ -3,7 +3,7 @@
  * facts the criteria check (rate, channels, peak, length) and where each file came from. `sampleBankFromManifest` turns it into a `SoundBank`
  * of `SampleSound`s, with the bus and the numbers of each sound given by the caller.
  */
-import type { BusId, Falloff, SoundBank } from './recipe'
+import type { BusId, Falloff, SoundBank, SampleDuck } from './recipe'
 import type { SampleCrossover, SampleRef, SampleSound } from './sample'
 
 /** Licences the SDK accepts (the files are redistributed on npm): public domain or attribution only. */
@@ -52,6 +52,8 @@ export type SampleDefaults = {
   readonly priority?: number
   readonly choke?: { readonly voices: number; readonly fade?: number }
   readonly fallback?: string
+  readonly silentWhileLoading?: boolean
+  readonly ducks?: SampleDuck
 }
 
 export type SampleBankOptions = {
@@ -86,11 +88,12 @@ export type SfxManifestLike = {
   readonly sounds: readonly {
     readonly id: string
     readonly category: string
-    readonly layers: Partial<Readonly<Record<SfxLayer, readonly { readonly file: string; readonly source: string; readonly author: string; readonly license: string }[]>>>
+    readonly layers: Partial<Readonly<Record<SfxLayer, readonly { readonly file: string; readonly gain?: number; readonly source: string; readonly author: string; readonly license: string }[]>>>
   }[]
 }
 
-const refsOf = (entries: readonly { readonly file: string }[] | undefined, baseUrl: string): SampleRef[] => (entries ?? []).map((entry) => ({ url: `${baseUrl}${entry.file}` }))
+const refsOf = (entries: readonly { readonly file: string; readonly gain?: number }[] | undefined, baseUrl: string): SampleRef[] =>
+  (entries ?? []).map((entry) => ({ url: `${baseUrl}${entry.file}`, ...(entry.gain === undefined ? {} : { gain: entry.gain }) }))
 
 /** A bank of sample sounds from a manifest. */
 export function sampleBankFromManifest(manifest: SfxManifestLike, options: SampleBankOptions): SoundBank {
@@ -143,6 +146,8 @@ export function sampleBankFromManifest(manifest: SfxManifestLike, options: Sampl
       ...(numbers.priority === undefined ? {} : { priority: numbers.priority }),
       ...(numbers.choke ? { choke: numbers.choke } : {}),
       ...(numbers.fallback ? { fallback: numbers.fallback } : {}),
+      ...(numbers.silentWhileLoading ? { silentWhileLoading: true } : {}),
+      ...(numbers.ducks ? { ducks: numbers.ducks } : {}),
       sources: files.map((file) => `${file.file}: ${file.source} ${file.author} ${file.license}`),
     })
   }

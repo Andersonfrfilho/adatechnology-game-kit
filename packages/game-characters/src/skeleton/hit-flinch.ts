@@ -207,6 +207,8 @@ export type FlinchHit = {
   readonly down?: { readonly x: number; readonly z: number }
   /** It is down and pushes itself up with its hands on the floor: only its head is free to jerk. */
   readonly isBraced?: boolean
+  /** A body that feels no pain: only what the round itself throws moves; no knee gives, no arm guards, nothing curls over the place (a leg hit still gives under it). */
+  readonly isNumb?: boolean
   /** How hard, 0 to 1 (`flinchShareOf`). */
   readonly share: number
 }
@@ -239,6 +241,24 @@ export const buckleFlinch = (state: State, at: number, side: 'L' | 'R', share: n
   throwArm(dragFlinch, state, at, side === 'L' ? 'R' : 'L', -left * rules.armOfLeg * share, 0)
 }
 
+/** The hit part of a numb body, whipped loose by the momentum: the head snaps, the trunk is turned on its axis, an arm is flung; the rest of the body does nothing about it. */
+const hitNumb = (state: State, at: number, hit: FlinchHit): void => {
+  const clamp = (v: number): number => Math.max(-1, Math.min(1, v))
+  const x = hit.x * hit.share
+  const z = hit.z * hit.share
+  if (hit.region === 0) return throwPair(pushFlinch, state, at, FLINCH.HEAD_X, clamp(FLINCH_RULES.headGain * x), clamp(FLINCH_RULES.headGain * z))
+  if (hit.region === 2 || hit.region === 3) {
+    const arm = hit.region === 2 ? 'L' : 'R'
+    throwArm(pushFlinch, state, at, arm, x, z)
+    pushFlinch(state, at, FLINCH.TWIST, clamp(hit.twist * hit.share))
+    return
+  }
+  throwPair(pushFlinch, state, at, FLINCH.TRUNK_X, x, z)
+  pushFlinch(state, at, FLINCH.TWIST, clamp(2 * hit.twist * hit.share + hit.side * FLINCH_RULES.turnOfTrunk * hit.share))
+  // the slack head is left behind the trunk
+  throwPair(dragFlinch, state, at, FLINCH.HEAD_X, -x, -z)
+}
+
 /** Adds a hit to the flinch at `at` in `state`, settled to the moment of the hit (`settleFlinch`). */
 export const hitFlinch = (state: State, at: number, hit: FlinchHit): void => {
   const rules = FLINCH_RULES
@@ -254,6 +274,7 @@ export const hitFlinch = (state: State, at: number, hit: FlinchHit): void => {
     if (!hit.isBraced) throwPair(dragFlinch, state, at, FLINCH.TRUNK_X, clamp(x - down.x * off), clamp(z - down.z * off))
     return
   }
+  if (hit.isNumb && hit.region < 4) return hitNumb(state, at, hit)
   // a round straight from the front moves nothing across the view of who fired it: the body goes over to a side as well, and turns; less so the more the round itself goes across
   const over = side * share * (1 - Math.abs(hit.x))
   switch (hit.region) {
@@ -476,7 +497,11 @@ export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLi
   }
   if (up < 1 && low < from.low - FLOOR_OK) {
     // the most of it the floor lets: the pelvis coming down, then the head, the trunk and each arm on its own; none of it is the clip's own pose
-    const least = from.low - FLOOR_OK
+    const most = give
+    give = 0
+    // a pose between two samples, built again at its joints, is not to the millimetre where it was drawn: against that height the whole flinch went on and off from frame to frame
+    const least = Math.min(from.low, build(0)) - FLOOR_OK
+    give = most
     if (build(0) < least) {
       let open = 0
       let closed = give

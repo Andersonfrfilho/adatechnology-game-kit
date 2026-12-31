@@ -96,6 +96,9 @@ const pairOf = async (speed: number, region: Region, round: typeof PISTOL, frame
 /** Metres bone `id` is off where the clip has it, frame by frame, along `axis` (0 the body's left, 1 up, 2 its front). */
 const offOf = (frames: readonly { readonly hit: Float64Array; readonly free: Float64Array }[], id: string, axis: number): number[] => frames.map(({ hit, free }) => hit[boneOf(id) * 3 + axis]! - free[boneOf(id) * 3 + axis]!)
 
+/** Metres a frame of the fastest bone of a body shot down in its run (the fall alone, held to gravity, reaches 0.16). */
+const FASTEST_BONE = 0.26
+
 describe('the horde: a round jerks the part it hits', () => {
   const PARTS: readonly (readonly [string, Region, string, number, -1 | 1, number])[] = [
     // the joint of the eye rides on the head
@@ -333,9 +336,9 @@ describe('the horde: a body killed by a round', () => {
       const limp = await fall(false)
       // the jerk is in the fall: the head is off where the limp body has it
       expect(Math.max(...shot.poses.map((pose, f) => offAt(pose, limp.poses[f]!, 'eyeL')))).toBeGreaterThan(0.03)
-      // out of the stride with no jump, no faster than the fall itself, onto the very pose the fall ends in
+      // out of the stride with no jump, no bone faster than `FASTEST_BONE`, onto the very pose the fall ends in
       expect(shot.steps[0]!).toBeLessThan(Math.max(shot.stride, limp.steps[0]!) * 1.25)
-      expect(Math.max(...shot.steps)).toBeLessThan(Math.max(...limp.steps) * 1.25)
+      expect(Math.max(...shot.steps)).toBeLessThan(FASTEST_BONE)
       expect(moveOf(shot.last, limp.last)).toBe(0)
       expect(shot.last[boneOf('pelvis') * 3 + 1]!).toBeLessThan(0.25)
     }

@@ -10,9 +10,12 @@ const WITHIN = { core: 0.1, arm: 0.15 }
 const OTHERS = 0.35
 const LYING = 0.05
 const HZ = 30
+/** Seconds of the way up from its face in which the drawing fades from where it lay into the rise. */
+const FADES = 0.3
+type Placed = Pick<pure.PosedSkeleton, 'position' | 'orientation'>
 
 /** The middle of the head as the floor knows it (the ellipsoid of `GroundVolume`). */
-const headOf = (body: pure.Skeleton, posed: pure.PosedSkeleton): readonly number[] => {
+const headOf = (body: pure.Skeleton, posed: Placed): readonly number[] => {
   const { elements, count } = pure.ground.groundOf(body).volume
   let r = 0
   while (r < count * ELEMENT_STRIDE && elements[r + 13] !== partIndex('head')) r += ELEMENT_STRIDE
@@ -22,7 +25,7 @@ const headOf = (body: pure.Skeleton, posed: pure.PosedSkeleton): readonly number
   const [tx, ty, tz] = [2 * (b * z - c * y), 2 * (c * x - a * z), 2 * (a * y - b * x)]
   return [posed.position[j * 3]! + x + w * tx + b * tz - c * ty, posed.position[j * 3 + 1]! + y + w * ty + c * tx - a * tz, posed.position[j * 3 + 2]! + z + w * tz + a * ty - b * tx]
 }
-const pointOf = (body: pure.Skeleton, posed: pure.PosedSkeleton, id: string): readonly number[] => {
+const pointOf = (body: pure.Skeleton, posed: Placed, id: string): readonly number[] => {
   if (id === 'head') return headOf(body, posed)
   const j = body.index.get(id)! * 3
   return [posed.position[j]!, posed.position[j + 1]!, posed.position[j + 2]!]
@@ -75,6 +78,38 @@ describe('where a body knocked down is (`KNOCKOUT_BODIES`)', () => {
       }
     }
   }, 600_000)
+
+  it('face down (`PRONE_BODY`), is where the dead fall and rise', () => {
+    const body = pure.buildSkeleton(pure.bodyMeasuresOf({ sex: 'male', stature: pure.KNOCKOUT_BODY_STATURE, age: 30 }))
+    const lastOf = (id: string): pure.MixablePose => {
+      const clip = pure.ground.groundAnimationsOf(body).find((one) => one.id === id)!
+      const [pose, posed, at] = [pure.createPose(body), pure.createPosedSkeleton(body), clip.duration - 1e-6]
+      pure.samplePose(pure.compileSequence(body, clip), at, pose)
+      pure.poseSkeleton(body, pose, posed, false)
+      pure.ground.placeGroundFrame(pure.ground.groundOf(body).volume, clip, at, posed)
+      return pure.mixablePoseOf(body, posed)
+    }
+    const lying = { back: pure.limpFaceUp(body, lastOf('knockout_back')), left: pure.limpOnSide(body, lastOf('knockout_left'), 'L'), right: pure.limpOnSide(body, lastOf('knockout_right'), 'R'), prone: pure.limpFaceDown(body, lastOf('prone_idle')) }
+    const standing = pure.undeadStancesOf(body)[0]!
+    const said = new Float64Array(pure.KNOCKOUT_BODY_POINTS.length * 3)
+    const compare = (name: string, frame: pure.MixablePose, track: pure.BodyTrack, seconds: number): void => {
+      pure.bodyTrackAt(track, seconds, said)
+      pure.KNOCKOUT_BODY_POINTS.forEach((id, n) => {
+        const off = Math.hypot(...pointOf(body, frame, id).map((v, axis) => v - said[n * 3 + axis]!))
+        expect(off, `${name} for ${seconds.toFixed(2)} s: ${id}`).toBeLessThan(/elbow|wrist/.test(id) ? WITHIN.arm : WITHIN.core)
+      })
+    }
+    const fall = pure.undeadFrontFallOf(body, standing, lying.prone, 60)
+    const high = pointOf(body, fall.frames[0]!, 'pelvis')[1]!
+    const down = fall.frames.slice(fall.frames.findIndex((frame) => pointOf(body, frame, 'pelvis')[1]! < 0.9 * high))
+    down.forEach((frame, k) => compare('falling', frame, pure.PRONE_BODY.fall, (k * fall.duration) / (fall.frames.length - 1)))
+    const seconds = pure.undeadRiseSecondsOf('hauled')
+    const { frames } = pure.undeadRisesOf(body, lying, standing, Math.round(seconds * HZ)).front
+    frames.forEach((frame, k) => {
+      const at = (k * seconds) / (frames.length - 1)
+      if (at > FADES) compare('rising', frame, pure.PRONE_BODY.rise, at)
+    })
+  }, 120_000)
 
   it('lies head away from where it stood, the feet about there; to the right it is to the left across the body', () => {
     const { back, left, right } = pure.KNOCKOUT_BODIES

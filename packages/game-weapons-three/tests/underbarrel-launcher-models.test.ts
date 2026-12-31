@@ -8,7 +8,7 @@ const arsenal = createArsenal({ rules: { faults: false } })
 const kit = modelKit(THREE)
 
 // each launcher and the rifles the arsenal lets carry it
-const HOSTS: Readonly<Record<string, readonly string[]>> = { m203: ['colt_m4a1', 'colt_m16a2'], gp_25: ['ak_47', 'akm', 'ak_74', 'ak_12'], ag36: ['hk416'] }
+const HOSTS: Readonly<Record<string, readonly string[]>> = { m203: ['colt_m4a1', 'colt_m16a2'], gp_25: ['akm', 'ak_74', 'ak_12'], ag36: ['hk416'] }
 
 const fitted = (launcher: string, host: string): { box: THREE.Box3; muzzle: THREE.Vector3; frame: readonly [number, number, number] } => {
   const model = buildWeaponModelById(THREE, host)!
@@ -38,7 +38,7 @@ describe('the launchers under the barrel drawn from their photos', () => {
       const { box, frame } = fitted(launcher, host)
       return frame[1] - box.min.y
     }
-    expect(depth('gp_25', 'ak_47')).toBeGreaterThan(0.12)
+    expect(depth('gp_25', 'akm')).toBeGreaterThan(0.12)
     expect(depth('ag36', 'hk416')).toBeGreaterThan(0.14)
     expect(depth('m203', 'colt_m4a1')).toBeLessThan(0.1)
   })

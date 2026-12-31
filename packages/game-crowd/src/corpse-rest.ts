@@ -1,9 +1,15 @@
 import defaults from './data/defaults.json'
+import { rollOf } from './fall-side'
 import type { Corpse } from './types'
 
 /** Design value, no source: the friction of a clothed body sliding on a street. */
 const SLIDE_FRICTION = 0.6
 const GRAVITY = 9.81
+/** How fast the head of a rolling body goes round as it is turned to the way it is thrown, m/s (design value), and how far it is from the middle it turns about: half a body, m. */
+const ROLL_TIP_SPEED = 5.1
+const HALF_BODY = 0.85
+/** What is left of that turn goes at this rate, 1/s. */
+export const ROLL_SPIN = ROLL_TIP_SPEED / HALF_BODY
 /** How often a body's way is looked at for something in it (m): a fifth of the grid's cell, so the body stops within that of the obstacle. */
 const WAY_PROBE = 0.1
 
@@ -26,7 +32,14 @@ export const deathSlideOf = (speed: number, landing: number, age: number): { rea
  * Where the body of a corpse is `age` seconds after it died, written into `out`: it starts where it died (`slid` back from `x`, `z` along its velocity) and goes to where it lies.
  * Whoever shows the body or puts it in a world reads this; `x`, `z` alone are only where it ends. Nothing is allocated.
  */
-export const corpsePlaceAt = <TPlace extends { x: number; z: number }>(body: Pick<Corpse, 'x' | 'z' | 'vx' | 'vz' | 'slid'>, age: number, out: TPlace): TPlace => {
+export const corpsePlaceAt = <TPlace extends { x: number; z: number }>(body: Pick<Corpse, 'x' | 'z' | 'vx' | 'vz' | 'slid' | 'yaw' | 'roll'>, age: number, out: TPlace): TPlace => {
+  if (body.roll) {
+    const way = rollOf(body.roll.rolling, body.roll.side)
+    const left = (way.alongAt(way.seconds) - way.alongAt(Math.min(way.seconds, body.roll.from + age))) * way.ahead
+    out.x = body.x - Math.sin(body.yaw - way.turn) * left
+    out.z = body.z - Math.cos(body.yaw - way.turn) * left
+    return out
+  }
   const vx = body.vx ?? 0
   const vz = body.vz ?? 0
   const speed = Math.hypot(vx, vz)
@@ -36,6 +49,9 @@ export const corpsePlaceAt = <TPlace extends { x: number; z: number }>(body: Pic
   out.z = body.z - vz * left
   return out
 }
+
+/** The way the body of a corpse is turned `age` seconds after it died: as the ledger says, but for one that rolls on, whose frames turn it themselves (`skeleton.undeadRollFramesOf`). */
+export const corpseYawAt = (body: Pick<Corpse, 'yaw' | 'roll'>, age: number): number => (body.roll ? body.yaw - rollOf(body.roll.rolling, body.roll.side).turn - body.roll.spin * Math.exp(-age * ROLL_SPIN) : body.yaw)
 
 /** How much of `way` metres from `(x, z)` along the unit direction `(dirX, dirZ)` a body goes before the first cell `blocked` to a walker. */
 export const clearWayOf = (x: number, z: number, dirX: number, dirZ: number, way: number, blocked: (x: number, z: number) => boolean): number => {

@@ -4,6 +4,20 @@ import type { WeaponId } from './types'
  * What a handgun is made of where the hands work it. The drawing, the body and the room read it from here: a gun with an exposed hammer is drawn with one and moves it, a gun without a
  * safety lever offers no action for it.
  */
+/** The facts of a revolver's cylinder that the hands and the drawing need. A fact with no source is pending: it is still to be read in a manual. */
+export type CylinderFact = 'chambers' | 'calibers' | 'turns' | 'latch' | 'ejection'
+
+export interface CylinderContract {
+  /** Seen from behind the gun: which way the cylinder turns when the hammer goes back. */
+  readonly turns: 'clockwise' | 'counterclockwise'
+  /** Which way the thumbpiece goes to open the cylinder. */
+  readonly latch: 'push' | 'pull'
+  /** Whether the extractor takes out every case at once or only some. `partial` describes the drawing's current stroke, not a maker's fact. */
+  readonly ejection: 'full' | 'partial'
+  /** The URL, and the page of a manual, where each fact was read. Absent: pending. */
+  readonly sources: Readonly<Partial<Record<CylinderFact, string>>>
+}
+
 export interface HandgunContract {
   /** `exposed`: seen and thumbed behind the slide; `concealed`: inside it; `none`: a striker. */
   readonly hammer: 'exposed' | 'concealed' | 'none'
@@ -29,12 +43,14 @@ export interface HandgunContract {
   readonly size: 'full' | 'compact'
   /** What the hands close on: how it sounds when it is worked follows from it. */
   readonly frame: 'steel' | 'alloy' | 'polymer'
+  /** The revolver's cylinder; null for a gun without one. */
+  readonly cylinder: CylinderContract | null
   /** Where this was read; absent: from memory, still to be checked against the maker's manual. */
   readonly source?: string
 }
 
-const STRIKER = { size: 'full', frame: 'polymer', hammer: 'none', trigger: 'striker', ready: 'down', safety: null, safe: null, ambidextrous: false, decocker: null, selector: null } as const satisfies HandgunContract
-const DOUBLE_SINGLE = { size: 'full', frame: 'steel', hammer: 'exposed', trigger: 'double_single', ready: 'down', safety: null, safe: null, ambidextrous: false, decocker: null, selector: null } as const satisfies HandgunContract
+const STRIKER = { size: 'full', frame: 'polymer', hammer: 'none', trigger: 'striker', ready: 'down', safety: null, safe: null, ambidextrous: false, decocker: null, selector: null, cylinder: null } as const satisfies HandgunContract
+const DOUBLE_SINGLE = { size: 'full', frame: 'steel', hammer: 'exposed', trigger: 'double_single', ready: 'down', safety: null, safe: null, ambidextrous: false, decocker: null, selector: null, cylinder: null } as const satisfies HandgunContract
 
 /** Every handgun of the arsenal, by id. One without an entry fails the contract's test. */
 export const HANDGUNS: Readonly<Record<WeaponId, HandgunContract>> = {
@@ -55,17 +71,50 @@ export const HANDGUNS: Readonly<Record<WeaponId, HandgunContract>> = {
   hk_usp: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', decocker: 'safety', source: 'https://hk-usa.com/wp-content/uploads/USP-Operators-Manual.pdf', frame: 'polymer' },
   colt_m1911: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', safesOnlyCocked: true, locksSlide: true, source: 'https://ibiblio.org/hyperwar/USA/ref/FM/PDFs/FM23-35.pdf' },
   desert_eagle_mark_xix: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'slide', safe: 'down', ambidextrous: true, source: 'https://joturvmcygdmpnhfsslu.supabase.co/storage/v1/object/public/gun-manuals/magnum-research/desert-eagle-2019.pdf' },
-  fn_five_seven: { size: 'full', frame: 'polymer', hammer: 'concealed', trigger: 'single', ready: 'cocked', safety: 'guard', safe: 'up', ambidextrous: true, decocker: null, selector: null, source: 'https://fnamerica.wpenginepowered.com/wp-content/uploads/2020/06/2005_Five-seveN_OM_05.20201_V2.pdf' },
+  fn_five_seven: { size: 'full', frame: 'polymer', hammer: 'concealed', trigger: 'single', ready: 'cocked', safety: 'guard', safe: 'up', ambidextrous: true, decocker: null, selector: null, cylinder: null, source: 'https://fnamerica.wpenginepowered.com/wp-content/uploads/2020/06/2005_Five-seveN_OM_05.20201_V2.pdf' },
   // the arsenal's generic guns, drawn after the 92, the 1911, the CZ 75 and a service revolver
   pistol_9mm: { ...DOUBLE_SINGLE, safety: 'slide', safe: 'down', ambidextrous: true, decocker: 'safety', frame: 'polymer' },
   pistol_45: { ...DOUBLE_SINGLE, trigger: 'single', ready: 'cocked', safety: 'frame', safe: 'up', safesOnlyCocked: true, locksSlide: true },
   pistol_22: { ...DOUBLE_SINGLE, safety: 'frame', safe: 'up', safesOnlyCocked: true },
-  revolver_357: DOUBLE_SINGLE,
-  revolver_38: DOUBLE_SINGLE,
-  taurus_82: { ...DOUBLE_SINGLE, source: 'https://en.wikipedia.org/wiki/Taurus_Model_82' },
-  sw_686: { ...DOUBLE_SINGLE, source: 'https://www.handgunhero.com/compare/smith-wesson-model-686-4-vs-smith-wesson-model-29-6-5' },
-  sw_model_29: { ...DOUBLE_SINGLE, source: 'https://www.thefirearmblog.com/blog/2024/05/10/tfb-review-smith-wesson-model-29-classic-6-5/' },
-  colt_python: { ...DOUBLE_SINGLE, source: 'https://www.americanhunter.org/articles/2020/11/10/hardware-colt-python' },
+  revolver_357: { ...DOUBLE_SINGLE, cylinder: { turns: 'counterclockwise', latch: 'push', ejection: 'partial', sources: {} } },
+  revolver_38: { ...DOUBLE_SINGLE, cylinder: { turns: 'counterclockwise', latch: 'push', ejection: 'partial', sources: {} } },
+  taurus_82: {
+    ...DOUBLE_SINGLE,
+    cylinder: {
+      turns: 'counterclockwise', latch: 'push', ejection: 'partial',
+      sources: { chambers: 'https://www.taurususa.com/product/revolvers/medium-frame-revolvers/taurus-82/taurus-r-82-38-spl-p-matte-black-oxide-4-00-in-soft-rubber/', latch: 'https://www.taurususa.com/wp-content/uploads/2025/06/Taurus_Manual_Revolvers.pdf p. 5', calibers: 'https://www.taurususa.com/wp-content/uploads/2025/06/Taurus_Manual_Revolvers.pdf p. 11' },
+    },
+    source: 'https://en.wikipedia.org/wiki/Taurus_Model_82',
+  },
+  sw_686: {
+    ...DOUBLE_SINGLE,
+    cylinder: {
+      turns: 'counterclockwise', latch: 'push', ejection: 'partial',
+      sources: { latch: 'https://assets.contentstack.io/v3/assets/bltb61dcb3c40854cd9/bltde0363f919659521/636c0539f5f6d3155a6cfe22/S&W_JKLN_Revolver_Manual_112119_416560000.pdf p. 15', calibers: 'https://assets.contentstack.io/v3/assets/bltb61dcb3c40854cd9/bltde0363f919659521/636c0539f5f6d3155a6cfe22/S&W_JKLN_Revolver_Manual_112119_416560000.pdf p. 9' },
+    },
+    source: 'https://www.handgunhero.com/compare/smith-wesson-model-686-4-vs-smith-wesson-model-29-6-5',
+  },
+  sw_model_29: {
+    ...DOUBLE_SINGLE,
+    cylinder: {
+      turns: 'counterclockwise', latch: 'push', ejection: 'partial',
+      sources: { chambers: 'https://www.smith-wesson.com/product/n-frame-150254', latch: 'https://assets.contentstack.io/v3/assets/bltb61dcb3c40854cd9/bltde0363f919659521/636c0539f5f6d3155a6cfe22/S&W_JKLN_Revolver_Manual_112119_416560000.pdf p. 15', calibers: 'https://assets.contentstack.io/v3/assets/bltb61dcb3c40854cd9/bltde0363f919659521/636c0539f5f6d3155a6cfe22/S&W_JKLN_Revolver_Manual_112119_416560000.pdf p. 9' },
+    },
+    source: 'https://www.thefirearmblog.com/blog/2024/05/10/tfb-review-smith-wesson-model-29-classic-6-5/',
+  },
+  colt_python: {
+    ...DOUBLE_SINGLE,
+    cylinder: {
+      turns: 'clockwise', latch: 'pull', ejection: 'partial',
+      sources: { chambers: 'https://www.colt.com/wp-content/uploads/2023/02/2020pythonmanual.pdf p. 11', latch: 'https://www.colt.com/wp-content/uploads/2023/02/2020pythonmanual.pdf p. 12', calibers: 'https://www.colt.com/wp-content/uploads/2023/02/2020pythonmanual.pdf p. 7' },
+    },
+    source: 'https://www.americanhunter.org/articles/2020/11/10/hardware-colt-python',
+  },
 }
+
+/** Seconds from the pull of a revolver's trigger to the shot in double action: the pull takes the cylinder round and the hammer back, then lets it go. */
+export const DOUBLE_ACTION_SECONDS = 0.14
+/** Seconds its trigger takes to fire a gun whose hammer is down: a revolver that cocks with the pull has its pull; any other handgun fires at once (0). */
+export const doubleActionSecondsOf = (contract: HandgunContract | null): number => (contract?.cylinder && contract.trigger === 'double_single' ? DOUBLE_ACTION_SECONDS : 0)
 
 export const handgunOf = (id: WeaponId): HandgunContract | null => HANDGUNS[id] ?? null

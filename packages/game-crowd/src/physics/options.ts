@@ -50,6 +50,8 @@ export type CrowdBalanceOptions = {
   readonly shoveStagger?: number
   /** |Δpush| that knocks down, m/s, times stability (default 2.5). */
   readonly shoveFall?: number
+  /** How hard a body bumped by another jerks (0 to 1, at the shove that would fell it): drawn, not simulated (default 0: it only slides). */
+  readonly shoveFlinch?: number
   /** Seconds on the ground before trying to get up (default 1.5, plus reaction). */
   readonly fallenMin?: number
   /** P/P_crit under which a fallen one may get up (default 0.3). */
@@ -200,11 +202,12 @@ export const BALANCE_DEFAULTS: Required<CrowdBalanceOptions> = {
   fallRate: 1.5,
   shoveStagger: 1.2,
   shoveFall: 2.5,
+  shoveFlinch: 0,
   fallenMin: 1.5,
   releaseFactor: 0.3,
   getUpSeconds: skeleton.knockoutRiseSecondsOf(),
-  getUpExits: skeleton.KNOCKOUT_RISE_EXITS,
-  bodies: skeleton.KNOCKOUT_BODIES,
+  getUpExits: { ...skeleton.KNOCKOUT_RISE_EXITS, front: skeleton.PRONE_RISE_EXIT },
+  bodies: { ...skeleton.KNOCKOUT_BODIES, front: skeleton.PRONE_BODY },
   pressureTau: 0.3,
   maxFallsPerStep: 8,
   maxFallen: 300,

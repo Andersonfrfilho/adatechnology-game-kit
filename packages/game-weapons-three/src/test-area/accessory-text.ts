@@ -4,7 +4,7 @@ import type { AccessoryMenuText } from './accessory-menu'
 export interface AccessoryText {
   none: string
   mounts: Record<string, string>
-  actions: Record<'light' | 'laser' | 'dot' | 'stock' | 'underbarrel', { name: string; hint: string }>
+  actions: Record<'light' | 'laser' | 'dot' | 'legs' | 'stock' | 'underbarrel', { name: string; hint: string }>
   layers: Record<'attachments' | 'beams', string>
   supported: { name: string; hint: string }
   metrics: Record<'mass' | 'aim' | 'fitted' | 'suppressed', string>
@@ -18,6 +18,8 @@ export interface AccessoryText {
   noLight: string
   noLaser: string
   noDot: string
+  noLegs: string
+  legsNeedRest: string
   noStock: string
   noLauncher: string
   menu: AccessoryMenuText
@@ -46,6 +48,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     mounts: { muzzle: 'Muzzle', rail_top: 'Top rail', rail_left: 'Left rail', rail_right: 'Right rail', rail_bottom: 'Bottom rail', underbarrel: 'Under the barrel', magazine: 'Magazine', feed: 'Feed (backpack)', sling: 'Sling', barrel: 'Barrel', stock: 'Stock' },
     actions: {
       light: { name: 'Light on/off (L)', hint: 'Turns the weapon light on or off' },
+      legs: { name: 'Legs of the grip in/out (;)', hint: 'Lets the legs out of the grip, or folds them: the gun rests on them only when they are out' },
       laser: { name: 'Laser on/off (K)', hint: 'Turns the laser sight on or off' },
       dot: { name: 'Dot sight on/off (.)', hint: 'Turns the dot of a handgun sight on or off' },
       stock: { name: 'Fold or open the stock (V)', hint: 'Folds or slides the stock in, or opens it' },
@@ -79,6 +82,10 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
       pso_1: 'PSO-1 scope',
       fixed_scope_10x: 'Fixed 10x scope of the M24',
       vertical_grip: 'Vertical foregrip',
+      angled_grip: 'Angled foregrip',
+      grip_bipod: 'Vertical foregrip with bipod legs',
+      switchable_scope_1_4x: 'Switchable sight 1x/4x',
+      aiming_laser: 'Military aiming laser',
       forend_grip_shells: 'Forend with vertical grip and shells',
       forend_grip_shells_mossberg: 'Forend with vertical grip and shells',
       bipod: 'Bipod',
@@ -106,6 +113,8 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     broke: '{attachment} broke on {weapon}',
     noLight: 'No light on this weapon',
     noLaser: 'No laser on this weapon',
+    noLegs: 'No grip with legs on this weapon',
+    legsNeedRest: 'The legs open only lying down or with something to rest on',
     noDot: 'No dot sight that turns on or off on this weapon',
     noStock: 'This weapon has no stock that folds or slides',
     noLauncher: 'No launcher under the barrel of this weapon',
@@ -130,6 +139,7 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     mounts: { muzzle: 'Boca do cano', rail_top: 'Trilho superior', rail_left: 'Trilho esquerdo', rail_right: 'Trilho direito', rail_bottom: 'Trilho inferior', underbarrel: 'Sob o cano', magazine: 'Carregador', feed: 'Alimentação (mochila)', sling: 'Bandoleira', barrel: 'Cano', stock: 'Coronha' },
     actions: {
       light: { name: 'Ligar/desligar a lanterna (L)', hint: 'Liga ou desliga a lanterna da arma' },
+      legs: { name: 'Abrir/fechar as pernas do punho (;)', hint: 'Solta as pernas de dentro do punho ou recolhe: a arma só se apoia nelas abertas' },
       laser: { name: 'Ligar/desligar o laser (K)', hint: 'Liga ou desliga o laser da arma' },
       dot: { name: 'Ligar/desligar a mira red dot (.)', hint: 'Liga ou desliga o ponto da mira da pistola' },
       stock: { name: 'Dobrar ou abrir a coronha (V)', hint: 'Dobra ou recolhe a coronha, ou a abre' },
@@ -163,6 +173,10 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
       pso_1: 'Mira PSO-1',
       fixed_scope_10x: 'Luneta fixa 10×',
       vertical_grip: 'Empunhadura vertical',
+      angled_grip: 'Empunhadura angulada',
+      grip_bipod: 'Empunhadura vertical com bipé',
+      switchable_scope_1_4x: 'Mira de aumento trocável 1x/4x',
+      aiming_laser: 'Laser militar de pontaria',
       forend_grip_shells: 'Telha com cabo vertical e cartuchos',
       forend_grip_shells_mossberg: 'Telha com cabo vertical e cartuchos',
       bipod: 'Bipé',
@@ -190,6 +204,8 @@ export const ACCESSORY_TEXT: Record<string, AccessoryText> = {
     broke: '{attachment} quebrou em {weapon}',
     noLight: 'Esta arma não tem lanterna',
     noLaser: 'Esta arma não tem laser',
+    noLegs: 'Esta arma não tem punho com pernas',
+    legsNeedRest: 'As pernas só abrem deitado ou com algo para apoiar',
     noDot: 'Esta arma não tem mira red dot que liga e desliga',
     noStock: 'Esta arma não tem coronha que dobre ou recolha',
     noLauncher: 'Esta arma não tem lança-granada sob o cano',

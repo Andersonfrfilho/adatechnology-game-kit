@@ -7,9 +7,10 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { buildShieldModel, shieldSpec } from '../src'
+import { REVOLVERS } from './support/revolvers'
 
 /** A gun of each round, fired square at the panel, at the view port and at a wing from 5 m. What is stopped comes from the round against the layers. */
-const STOPPED = ['beretta_92fs', 'colt_m1911', 'sw_model_29', 'desert_eagle_mark_xix', 'fn_five_seven', 'colt_python'] as const
+const STOPPED = ['beretta_92fs', 'colt_m1911', 'desert_eagle_mark_xix', 'fn_five_seven', ...REVOLVERS]
 const PIERCES = ['colt_m4a1', 'ak_47', 'm24_sws'] as const
 const arsenal = createArsenal({ rules: { faults: false } })
 const ids = Object.keys(SHIELDS) as ShieldId[]
@@ -18,7 +19,8 @@ const shotOf = (weapon: string): Shot => {
   const tool = arsenal.create(weapon, { seed: 1 })
   tool.setSafety(false)
   for (let i = 0; i < 40; i++) {
-    const [shot] = tool.trigger([0, 0, 0], [-1, 0, 0], 0.05, true).shots
+    const pulled = tool.trigger([0, 0, 0], [-1, 0, 0], 0.05, true)
+    const [shot] = (tool.followPull() ?? pulled).shots
     if (shot) return shot
   }
   throw new Error(`${weapon} did not fire`)

@@ -1,5 +1,6 @@
 import type { KNOCKOUT_CLIPS } from './falls'
 import tracks from './knockout-bodies.json'
+import prone from './prone-body.json'
 
 /** The points a body knocked down is known by, three numbers each (x, y, z) in this order: the middle of the head, the base of the neck, the pelvis, the joints of each arm and of each leg. */
 export const KNOCKOUT_BODY_POINTS = ['head', 'neck', 'pelvis', 'shoulderL', 'elbowL', 'wristL', 'shoulderR', 'elbowR', 'wristR', 'kneeL', 'ankleL', 'kneeR', 'ankleR'] as const
@@ -17,6 +18,12 @@ export type KnockoutBody = { readonly fall: BodyTrack; readonly rise: BodyTrack 
  * `tests/skeleton-knockout-body.test.ts` solves the clips and fails when this is no longer where they are.
  */
 export const KNOCKOUT_BODIES: Readonly<Record<keyof typeof KNOCKOUT_CLIPS, KnockoutBody>> = tracks
+
+/**
+ * The same of a body that goes down onto its face and lies there, which no knockout does: the fall and the plain way up of a dead body (`undeadFrontFallOf`, `undeadRisesOf`). Its hips are over its
+ * place all the way down; the rise is drawn from a metre ahead of there, faded into in its first instants, and ends over the place. `tests/skeleton-knockout-body.test.ts` holds it to those motions.
+ */
+export const PRONE_BODY: KnockoutBody = prone
 
 /** The points of `track` at `seconds` (held before its first row and past its last) into `out`. Allocates nothing. */
 export const bodyTrackAt = (track: BodyTrack, seconds: number, out: Float64Array): void => {

@@ -1,5 +1,3 @@
-import { skeleton } from '@adatechnology/game-characters'
-
 import { clearWayOf } from '../corpse-rest'
 import { roomOf, roomySideOf } from '../down-body'
 import { fallSideOf } from '../fall-side'
@@ -10,6 +8,7 @@ import { takesPartInContact } from './contact'
 import type { ContactView } from './contact'
 import type { Balance } from './balance'
 import type { PhysicsContext } from './context'
+import { BALANCE_DEFAULTS } from './options'
 import type { CrowdThrownOptions } from './options'
 
 export const FREE_SLOT = -2
@@ -100,7 +99,7 @@ export function createThrown(ctx: PhysicsContext): Thrown {
   const size = Math.min(MAX_POOL, options.pool)
   const pool = createThrownPool(size)
   const identityOf = (i: number): number => store.identity[i]!
-  const room = roomOf(ctx.options.balance?.bodies ?? skeleton.KNOCKOUT_BODIES)
+  const room = roomOf(ctx.options.balance?.bodies ?? BALANCE_DEFAULTS.bodies)
 
   /** The side agent `i` flies on and lands on: the one it is thrown to if it has room where the flight ends (its arc, or the first thing in its way). It is drawn on that side from the start. */
   const landingSideOf = (i: number, { vx, vy, vz }: ThrownCandidate): number => {
@@ -260,6 +259,8 @@ export function createThrown(ctx: PhysicsContext): Thrown {
       store.y[agent] = ground
       store.vy[agent] = 0
       store.thrown[agent] = -1
+      store.rolling[agent] = 0
+      balance.rollOn(agent, pool.vx[slot]!, pool.vz[slot]!)
       const amount = Math.max(0, -pool.vy[slot]! - LANDING_DAMAGE_SPEED) * options.fallDamage
       if (amount > 0) ctx.damage(agent, { region: 1, amount, distance: 0 }, () => unit(store.identity[agent]!, ctx.step, SALT.JAW))
     } else {

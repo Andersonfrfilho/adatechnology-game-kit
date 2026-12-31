@@ -27,7 +27,18 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // 273d17bc: a body on its way down adds to the heap only what it has come down of its way (`lyingShareOf`), and its `y` in the heap is worked out in whole millimetres (`seatFallen`); a whole
     // body from the first instant it is e7ee9afb, and with the `y` of before as well a2c6201f again
     // 29dedf84: the same of a corpse that died on its feet or on its way down (`corpseShareOf`); a whole corpse from the first instant, it is 273d17bc again
-    expect(hashCrowdState(scene.crowd)).toBe('29dedf84')
+    // 41042d53: the two arm fields of the limb combat in the store (`strikeArm`, `grabArm`); left out of the hash this scene is still aa766af3
+    // 47bbfd7b: the four fields of a body going over a low wall in the store (`over`, `overHeight`, `overX`, `overZ`, zero here); left out of the hash this scene is still 41042d53
+    // a8962bc3: the way up drawn for a body in the store (`riseWay`, 0 here); left out of the hash this scene is still 47bbfd7b
+    // aa696357: whoever stands where a body is getting up steps aside while it rises (`risesTo`), on purpose
+    // d6c62957: whether a body rolls on from a hard fall in the store (`rolling`, 0 here); left out of the hash this scene is still aa696357
+    // cdffe247: the torn flesh by piece of each limb (`torn`, 0 here) and room for its bits in `missing`; hashed in the old layout this scene is still d6c62957
+    // 317c57c7: the torn flesh of each side of the chest in `torn` (two numbers more, 0 here); hashed without them this scene is still cdffe247
+    // efa08507: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still 317c57c7
+    // eb81a1fc: the two lines of changes above together, each recorded alone before over aa766af3 (where the body knocked down lies and what it adds to the heap: 29dedf84; the dead's fields and the
+    // step aside: efa08507), and a lying body once in a cell two of its parts share
+    // 704f4b33: the part that shares the cell of the hips is laid in the next one out instead of left out (`cellsOf`); left out it is eb81a1fc again
+    expect(hashCrowdState(scene.crowd)).toBe('704f4b33')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -47,6 +58,16 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // 4b7bdd5: the place of a lying body (above); with the old layout it is 54be18a again
     // 267a83d6: a body beside the wall goes down to a side where it has room (`roomySideOf`); left on the side it is thrown to, it is 4b7bdd5 again
     // 348670f6: what a falling body adds to the heap and its `y` in whole millimetres (above); a whole body from the first instant it is 8774bb99, and with the `y` of before as well 267a83d6 again
-    expect(hashCrowdState(crowd)).toBe('348670f6')
+    // 58f1dd8a: the two arm fields of the limb combat in the store (`strikeArm`, `grabArm`); left out of the hash this scene is still 54be18a
+    // 4c84be6f: the four fields of a body going over a low wall in the store (`over`, `overHeight`, `overX`, `overZ`, zero here); left out of the hash this scene is still 58f1dd8a
+    // 7189b591: the way up drawn for a body in the store (`riseWay`, 0 here); left out of the hash this scene is still 4c84be6f
+    // 31c15529: whoever stands where a body is getting up steps aside while it rises (`risesTo`), on purpose
+    // 84615e71: whether a body rolls on from a hard fall in the store (`rolling`, 0 here); left out of the hash this scene is still 31c15529
+    // 20bdbc29: the torn flesh by piece of each limb (`torn`, 0 here) and room for its bits in `missing`; hashed in the old layout this scene is still 84615e71
+    // a0272229: the torn flesh of each side of the chest in `torn` (two numbers more, 0 here); hashed without them this scene is still 20bdbc29
+    // e4be4cc9: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still a0272229
+    // 63920e: the two lines of changes above together, each recorded alone before over 54be18a (348670f6; e4be4cc9), and a lying body once in a cell two of its parts share
+    // c3b37c53: the part that shares the cell of the hips is laid in the next one out (above); left out it is 63920e again
+    expect(hashCrowdState(crowd)).toBe('c3b37c53')
   })
 })

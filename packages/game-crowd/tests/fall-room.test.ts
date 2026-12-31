@@ -8,7 +8,8 @@ import { STEP, physicsOptions } from './physics/scenes'
 
 /** A body goes down where it has room (owner: nothing goes through a wall): to the side it is thrown to when it can lie there, else to one where it can. */
 const pack = undeadCrowdPack() as unknown as CrowdPack
-const SIDES = Object.keys(FALL_SIDE) as (keyof typeof FALL_SIDE)[]
+/** The sides a throw takes a body to (nothing but a low wall lays one on its face). */
+const SIDES = ['back', 'left', 'right'] as const
 const TURNS = Array.from({ length: 8 }, (_, k) => (k * Math.PI) / 4)
 const PUSH = 3
 
@@ -37,7 +38,7 @@ const pointsInside = (grid: NavGrid, side: number, x: number, z: number, yaw: nu
   return inside
 }
 /** Each side's push, in the world, of a body turned `yaw`. */
-const pushTo = (side: keyof typeof FALL_SIDE, yaw: number): { x: number; z: number } => {
+const pushTo = (side: (typeof SIDES)[number], yaw: number): { x: number; z: number } => {
   const [x, z] = { back: [0, -PUSH], left: [PUSH, 0], right: [-PUSH, 0] }[side] as [number, number]
   return { x: Math.cos(yaw) * x + Math.sin(yaw) * z, z: Math.cos(yaw) * z - Math.sin(yaw) * x }
 }

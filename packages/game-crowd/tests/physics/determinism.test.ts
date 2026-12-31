@@ -41,9 +41,14 @@ describe('the same seed gives the same result at 30, 60 and 144 frames per secon
   })
 })
 
+/** What each agent is by its birth (its build, pace, identity...): drawn in the order they are born, so the queue born backwards had other people in the same places, and that was compared too. */
+const PERSON = ['yaw', 'renderYaw', 'phase', 'age', 'outfit', 'height', 'build', 'mass', 'chaseSpeed', 'wanderSpeed', 'hp', 'hpMax', 'helmet', 'attackTimer', 'color', 'skin', 'variant', 'identity'] as const
+
 describe('the order the agents were born in does not matter', () => {
   const fallsAfter = (reversed: boolean): { total: number; tail: number } => {
     const scene = createQueueScene({ columns: 8, rows: 30, physics: { ...FASTEST_FIRST, personality: false }, reversed })
+    // the same person in each place, whichever was born first
+    if (reversed) for (const field of PERSON) scene.crowd.store[field].subarray(0, scene.crowd.store.n).reverse()
     runSteps(scene, COMPRESS_STEPS)
     const tail = Math.max(...Array.from({ length: scene.crowd.store.n }, (_, i) => scene.crowd.store.z[i]!))
     scene.crowd.blast(mortarAt(scene.crowd))

@@ -1,9 +1,12 @@
 import { barrelMassOf, decayHeat } from './heat'
 import { isReloadable } from './reload'
-import { KEEPS_CHAMBERED } from './reload-stages'
+import { magazineGunOf } from './magazine-gun-of'
+import type { Magazine, MagazineBelt, OldMagazine } from './magazine-belt'
+import { magazineSpecOf } from './magazines'
+import { CHANGES_MAGAZINES, KEEPS_CHAMBERED } from './reload-stages'
 import { defaultMeleeHands } from './melee-grip'
 import { createRng } from './rng'
-import type { AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
+import type { FirearmAction, AmmoDef, AmmoKind, AmmoQualityDef, CaliberDef, ConditionDef, ExplosiveDef, FaultId, FireMode, ReloadKind, TriggerResult, Vec3, WeaponAction, WeaponDef, WeaponEvent, WeaponPhase, WeaponRules } from './types'
 import { EPS, FAULT_RNG_SALT, FUSE_RNG_SALT, findById } from './weapon-shared'
 import type { Scheduled, WeaponStateInit } from './weapon-shared'
 
@@ -14,6 +17,9 @@ export abstract class WeaponCore {
   readonly def: WeaponDef
   readonly caliber: CaliberDef | null
   reserve: number
+  oldMagazine: OldMagazine = 'keep'
+  protected belt: MagazineBelt | null = null
+  protected inGun: Magazine | null = null
   mode: FireMode
   protected _ammo: number
   protected _capacity: number
@@ -54,6 +60,8 @@ export abstract class WeaponCore {
   /** Seconds of the action worked after the last round of an empty tube. */
   protected reloadTail = 0
   protected _locked = false
+  /** The bolt was left behind by hand, in the notch of its handle (`holdOpen`). */
+  protected _heldOpen = false
   protected reloadKind: ReloadKind = 'tactical'
   protected drawEnd = 0
   protected _phase: WeaponPhase | null = null
@@ -61,6 +69,10 @@ export abstract class WeaponCore {
   protected _clearing = false
   protected _safety: boolean
   protected _hammerCocked = false
+  /** A double-action pull on its way to the shot (`trigger` answered `pulling`), with the aim the shot will leave along and the seconds it takes. */
+  protected pull: { readonly due: number; readonly seconds: number; origin: Vec3; direction: Vec3; readonly source: string | undefined } | null = null
+  /** What that pull did, until the host takes it (`followPull`). */
+  protected pullDone: TriggerResult | null = null
   protected _heat = 0
   protected _condition: ConditionDef
   protected _ammoQuality: AmmoQualityDef
@@ -131,9 +143,9 @@ export abstract class WeaponCore {
   get reloading(): boolean {
     return this._reloading
   }
-  /** A round is in the chamber: false with the weapon empty, and with a tube loaded whose stroke is still owed. */
+  /** A round is in the chamber: false with the weapon empty, with a tube loaded whose stroke is still owed, and in a gun that fires from an open bolt. */
   get chambered(): boolean {
-    return this._ammo > 0 && !this._unchambered
+    return this._ammo > 0 && !this._unchambered && magazineGunOf(this.def.id)?.bolt !== 'open'
   }
 
   get locked(): boolean {
@@ -159,6 +171,17 @@ export abstract class WeaponCore {
   /** Whether the hammer is thumbed back for a single-action shot (a revolver only). */
   get hammerCocked(): boolean {
     return this._hammerCocked
+  }
+  /** How far a double-action pull has gone, 0 to 1 at the shot; null when the trigger has nothing on its way. */
+  get pulling(): number | null {
+    const pull = this.pull
+    return pull ? Math.min(1, Math.max(0, 1 - (pull.due - this.clock) / pull.seconds)) : null
+  }
+  /** Loses the pull on its way, and what it did that nobody took: the gun left the hand (put away, dropped, taken) or is at other work. */
+  dropPull(): void {
+    this.pull = null
+    this.pullDone = null
+    this.scheduled = this.scheduled.filter((item) => item.tag !== 'pull')
   }
   /** Kg of steel that heat up with the shots. */
   protected get barrelMass(): number {
@@ -260,18 +283,79 @@ export abstract class WeaponCore {
         this._ammo = Math.min(this._capacity, this._ammo + 1)
         this.finishReload(doneAt)
       } else {
-        const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
-        this._ammo += take
-        this.reserve -= take
+        this.fillFrom(doneAt)
         this.finishReload(doneAt)
       }
     }
   }
 
+  /** Rounds in the chamber that stay there while the magazine is out. */
+  protected inChamber(): number {
+    return this.roomFor(this._ammo) - this._capacity
+  }
+
+  /** The magazine in the gun as it is now; null: none, or its magazines are not counted one by one. */
+  get magazine(): Magazine | null {
+    return this.inGun && { ...this.inGun, rounds: Math.max(0, this._ammo - this.inChamber()) }
+  }
+
+  /** From now on its magazines are those of `belt`, each with its number, and `reserve` is the rounds in them; null: loose rounds again. The one in the gun gets a number too. Only a gun that changes magazines. */
+  carry(belt: MagazineBelt | null): boolean {
+    const a = this.action
+    if (belt && (a.kind !== 'firearm' || !a.family || !CHANGES_MAGAZINES.has(a.family) || this._reloading)) return false
+    this.belt = belt
+    const spec = this.caliber ? magazineSpecOf([this.def.id], this.caliber, this._capacity) : { fits: [this.def.id], capacity: this._capacity }
+    // a gun restored from a snapshot has its magazine, number and all
+    this.inGun = belt && belt.number({ ...spec, ...this.inGun, rounds: Math.max(0, this._ammo - this.inChamber()) })
+    this.countBelt()
+    return true
+  }
+
+  protected countBelt(): void {
+    if (this.belt) this.reserve = this.belt.carried.reduce((sum, { rounds, fits }) => sum + (fits.includes(this.def.id) ? rounds : 0), 0)
+  }
+
+  /** The magazine in the gun comes out: on the belt or on the ground, with what is left in it. */
+  protected takeOut(at: number): void {
+    const old = this.magazine
+    this._ammo = this.inChamber()
+    this.inGun = null
+    if (!old || !this.belt) return
+    const to = this.oldMagazine === 'keep' && old.rounds > 0 ? 'belt' : 'ground'
+    if (to === 'belt') this.belt.put(old)
+    this.emit({ type: 'magazine_out', magazine: old, to, at })
+  }
+
+  /** The reload puts its rounds in: loose ones from the reserve, or the next magazine of the belt in the place of the one in the gun. */
+  protected fillFrom(at: number): void {
+    if (!this.belt) {
+      const take = Math.min(this.roomFor(this._ammo) - this._ammo, this.reserve)
+      this._ammo += take
+      this.reserve -= take
+      return
+    }
+    // chosen before the old one is back on the belt, or it could be the fullest there
+    const next = this.belt.next(this.def.id)
+    if (next) {
+      this.belt.take(next.number)
+      this.takeOut(at)
+      this.inGun = next
+      this._capacity = next.capacity
+      this._ammo += next.rounds
+    }
+    this.countBelt()
+  }
+
+  /** The slide or the bolt stays behind after the last round: every pistol's, and a long gun's whose contract says so. */
+  protected staysOpen(action: FirearmAction): boolean {
+    return action.family === 'pistol' || magazineGunOf(this.def.id)?.holdsOpen === true
+  }
+
   /** The most rounds in it with `loaded` in it now: its magazine, and the one in the chamber where that stays in it. */
   protected roomFor(loaded: number): number {
     const { action } = this
-    return this._capacity + (loaded > 0 && action.kind === 'firearm' && action.family !== undefined && KEEPS_CHAMBERED.has(action.family) ? 1 : 0)
+    const isKept = action.kind === 'firearm' && action.family !== undefined && (KEEPS_CHAMBERED.has(action.family) || magazineGunOf(this.def.id)?.bolt === 'closed') && !this._heldOpen
+    return this._capacity + (loaded > 0 && isKept ? 1 : 0)
   }
 
   protected finishReload(at: number): void {
@@ -279,7 +363,7 @@ export abstract class WeaponCore {
     // a round put in from the hand does not work the action
     if (this.reloadKind !== 'in_hand') this._unchambered = false
     this._chambering = false
-    this._locked = false
+    this._locked = this._heldOpen = false
     this.emit({ type: 'reload', phase: 'end', kind: this.reloadKind, at })
   }
 

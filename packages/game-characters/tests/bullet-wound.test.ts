@@ -22,7 +22,8 @@ describe('what a bullet does to flesh', () => {
   it('a .50 AE leaves larger holes than a 9 mm, more so where it comes out', () => {
     const nine = bulletWoundOf(NINE, TRUNK)
     const fifty = bulletWoundOf(FIFTY, TRUNK)
-    expect(fifty.entry / nine.entry).toBeGreaterThan(1.5)
+    // an entry is the bullet across: 12.7 over 9 mm
+    expect(fifty.entry / nine.entry).toBeCloseTo(12.7 / 9, 9)
     expect(fifty.exit! / nine.exit!).toBeGreaterThan(2)
     expect(fifty.given).toBeGreaterThan(nine.given)
   })
@@ -39,5 +40,21 @@ describe('what a bullet does to flesh', () => {
       expect(given).toBeGreaterThan(0)
       expect(given).toBeLessThanOrEqual(NINE.energy)
     }
+  })
+
+  it('leaves an entry no wider than the bullet, however much energy it brings', () => {
+    // 9 mm, .38, .357, .44 and 5.56: millimetres, grams, metres a second
+    for (const [mm, grams, speed] of [[9, 7.5, 365], [9.1, 10.2, 247], [9.1, 10.2, 396], [10.9, 15.6, 440], [5.7, 4, 935]] as const) {
+      const energy = 0.5 * (grams / 1000) * speed * speed
+      expect(bulletWoundOf({ calibre: mm / 1000, grams, energy }, 0.25).entry * 2).toBeCloseTo(mm / 1000, 9)
+    }
+  })
+
+  it('tears a wider way out the more energy the round keeps', () => {
+    const exitOf = (calibre: number, grams: number, speed: number, ammo: string): number => bulletWoundOf({ calibre, grams, energy: energyOf(grams, speed), ammo }, TRUNK).exit!
+    const special = exitOf(0.0091, 10.2, 247, 'fmj')
+    const magnum = exitOf(0.0091, 10.2, 396, 'hp')
+    expect(magnum).toBeGreaterThan(special)
+    expect(exitOf(0.0109, 15.6, 440, 'fmj')).toBeGreaterThan(magnum)
   })
 })

@@ -10,6 +10,7 @@ import { STEP, physicsOptions } from './physics/scenes'
 /** A body knocked down is hit, aimed at and stood on where it lies, not where it stood (owner: "o tiro acerta o que é desenhado"). */
 const pack = undeadCrowdPack() as unknown as CrowdPack
 const SIDES = Object.keys(FALL_SIDE) as (keyof typeof FALL_SIDE)[]
+const BODIES = { ...skeleton.KNOCKOUT_BODIES, front: skeleton.PRONE_BODY }
 const YAWS = [0, 0.7, 2.4, -1.9]
 const LYING = 5
 const [X, Z] = [3.2, -4.1]
@@ -73,7 +74,7 @@ describe.each(SIDES)('a round at a body lying as the knockout to the %s leaves i
 
   it('follows the body down and up again: the head is met at every instant of the fall and of the rise', () => {
     for (const [balance, track] of [[BALANCE.FALLEN, 'fall'], [BALANCE.GETTING_UP, 'rise']] as const) {
-      const rows = skeleton.KNOCKOUT_BODIES[side][track]
+      const rows = BODIES[side][track]
       const last = rows[rows.length - 1]![0]!
       for (let seconds = 0; seconds <= last; seconds += last / 40) {
         const crowd = lyingCrowd(side, 0.7)

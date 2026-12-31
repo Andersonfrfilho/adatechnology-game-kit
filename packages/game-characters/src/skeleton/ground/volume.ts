@@ -161,7 +161,7 @@ export function groundVolumeOf(skeleton: Skeleton): GroundVolume {
 const V = new Float64Array(3)
 
 /** Rotates the vector at `v[k..k+2]` by the joint's posed orientation into `V` (read from the array: numbers passed to a call that is not inlined are boxed). */
-const rotate = (posed: PosedSkeleton, j: number, v: Float64Array, k: number): void => {
+const rotate = (posed: Pick<PosedSkeleton, 'position' | 'orientation'>, j: number, v: Float64Array, k: number): void => {
   const q = posed.orientation
   const qx = q[j * 4]!, qy = q[j * 4 + 1]!, qz = q[j * 4 + 2]!, qw = q[j * 4 + 3]!
   const x = v[k]!, y = v[k + 1]!, z = v[k + 2]!
@@ -177,13 +177,13 @@ const rotate = (posed: PosedSkeleton, j: number, v: Float64Array, k: number): vo
  * The lowest point of element `e` of the posed body into `out` at `o` (x, y, z): the centre less each half axis by its share of the downward reach (an ellipsoid of world half
  * axes A, B, C reaches sqrt(Ay^2 + By^2 + Cy^2) below its centre, at C - sum(A Ay) / reach). Returns its y.
  */
-export function lowestPointOf(volume: GroundVolume, posed: PosedSkeleton, e: number, out: Float64Array, o: number): number {
+export function lowestPointOf(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>, e: number, out: Float64Array, o: number): number {
   lowestInto(volume, posed, e, out, o)
   return out[o + 1]!
 }
 
 /** `lowestPointOf` without the returned number: the per-frame path reads the point from `out` (a number returned from a call that is not inlined is boxed: 16 bytes an element). */
-function lowestInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: Float64Array, o: number): void {
+function lowestInto(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>, e: number, out: Float64Array, o: number): void {
   const s = volume.elements
   const r = e * ELEMENT_STRIDE
   const j = s[r]!
@@ -210,7 +210,7 @@ function lowestInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: 
  * Writes the lowest y of the elements `elements` (every one when null) of the posed body into `lows`, one number per element of the volume: `lowestPointOf`'s y (the same bytes)
  * without the point. No allocation.
  */
-export function lowsInto(volume: GroundVolume, posed: PosedSkeleton, elements: Int32Array | null, lows: Float64Array): void {
+export function lowsInto(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>, elements: Int32Array | null, lows: Float64Array): void {
   const s = volume.elements
   const q = posed.orientation
   const count = elements ? elements.length : volume.count
@@ -301,7 +301,7 @@ export function axisOf(volume: GroundVolume, posed: PosedSkeleton): number {
 }
 
 /** The lowest y of the posed body (every element), metres. */
-export function lowestOf(volume: GroundVolume, posed: PosedSkeleton): number {
+export function lowestOf(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>): number {
   let lowest = Infinity
   for (let e = 0; e < volume.count; e++) {
     lowestInto(volume, posed, e, LOW, 0)

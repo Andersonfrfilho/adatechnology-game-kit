@@ -104,27 +104,9 @@ const skinJointOf = (group: string, map: GroupMap): string => (group === 'radius
 export const buildMuscles = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, lowerFold?: LowerFold, restSkin?: RestSkin): MusclesBuilt =>
   buildSkinned(THREE, skeleton, root, material, loaded, { layer: 'muscle', maps: registerGroups(skeleton, loaded.asset, muscleScaleOf(skeleton.measures)), lowerFold, restSkin, neckShares: neckSharesOf(skeleton, restSkin) })
 
-/** A layer of pieces skinned to the joints, one mesh for the body (the muscles above; the organs, organs.ts). */
-export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, spec: SkinnedLayer): MusclesBuilt => {
-  const { asset, data } = loaded
-  const { maps, layer, lowerFold, restSkin, neckShares } = spec
-  const { index, reference } = skeleton
-  const jointIndex = (joint: string): number => {
-    const i = index.get(joint)
-    if (i === undefined) throw new Error(`anatomy: no joint "${joint}"`)
-    return i
-  }
-  const positions: number[] = []
-  const indices: number[] = []
-  const jointA: number[] = []
-  const jointB: number[] = []
-  const weights: number[] = []
-  const colors: number[] = []
-  const breaths: number[] = []
-  let breathes = false
-  const pieces: AnatomyPieceInfo[] = []
-  const owner: number[] = []
-  const depths: number[] = []
+/** Registered rest vertices, also used for partial exposures on the crowd. */
+export function placeSkinnedPieces({ asset, data }: LoadedAnatomy, spec: Pick<SkinnedLayer, 'maps' | 'layer' | 'include'>): PlacedPiece[] {
+  const { maps, layer } = spec
   const placedPieces: PlacedPiece[] = []
   const placed = new Float32Array(6)
   const coords = new Float64Array(3)
@@ -179,6 +161,30 @@ export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_
     }
     placedPieces.push({ piece, rest, triangles, first, second, weight })
   }
+  return placedPieces
+}
+
+/** A layer of pieces skinned to the joints, one mesh for the body (the muscles above; the organs, organs.ts). */
+export const buildSkinned = (THREE: Three, skeleton: pure.Skeleton, root: THREE_NS.Object3D, material: THREE_NS.Material, loaded: LoadedAnatomy, spec: SkinnedLayer): MusclesBuilt => {
+  const { maps, layer, lowerFold, restSkin, neckShares } = spec
+  const { index, reference } = skeleton
+  const jointIndex = (joint: string): number => {
+    const i = index.get(joint)
+    if (i === undefined) throw new Error(`anatomy: no joint "${joint}"`)
+    return i
+  }
+  const positions: number[] = []
+  const indices: number[] = []
+  const jointA: number[] = []
+  const jointB: number[] = []
+  const weights: number[] = []
+  const colors: number[] = []
+  const breaths: number[] = []
+  let breathes = false
+  const pieces: AnatomyPieceInfo[] = []
+  const owner: number[] = []
+  const depths: number[] = []
+  const placedPieces = placeSkinnedPieces(loaded, spec)
   spec.adjust?.(placedPieces)
   for (const placedPiece of placedPieces) {
     const { piece, rest, triangles, first, second, weight } = placedPiece

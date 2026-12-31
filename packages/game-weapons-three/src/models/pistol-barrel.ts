@@ -1,6 +1,7 @@
 import { CALIBERS } from '@adatechnology/game-weapons'
 import type * as THREE_NS from 'three'
 
+import { BORE_NAME, boreLiner } from './bore'
 import { sharedGeometry } from './geometry-cache'
 import type { ModelKit } from './kit'
 import { heatify } from './kit'
@@ -29,10 +30,16 @@ type OpenMuzzle = { readonly from: number; readonly front: number; readonly y: n
 export const openMuzzle = (kit: ModelKit, parent: THREE_NS.Object3D, { from, front, y, radius, bore, metal, solids, segments = 24 }: OpenMuzzle): THREE_NS.Mesh => {
   const { THREE } = kit
   const flare = Math.min(0.0005, (radius - CROWN - bore) / 2)
-  const profile = [[radius, from], [radius, front - CROWN], [radius - CROWN, front], [bore + flare, front], [bore, front - CROWN], [bore, front - BORE_DEPTH - 0.0005]] as const
+  const profile = [[radius, from], [radius, front - CROWN], [radius - CROWN, front], [bore + flare, front], [bore, front - CROWN]] as const
   const tube = drawn(kit, parent, sharedGeometry(kit, `muzzle:${segments}:${profile.join(';')}`, () => new THREE.LatheGeometry(profile.map(([across, along]) => new THREE.Vector2(across, along)), segments).rotateZ(-Math.PI / 2)), metal, solids)
   tube.position.y = y
-  kit.cylinderX(parent, bore + 0.0002, 0.001, kit.M.hole, front - BORE_DEPTH - 0.0005, y, 0, 16)
+  const depth = BORE_DEPTH - CROWN
+  const liner = new THREE.Mesh(sharedGeometry(kit, `muzzle-bore:${segments}:${bore}`, () => boreLiner(THREE, { radius: bore, depth, segments })), kit.M.bore)
+  liner.name = BORE_NAME
+  // inside the barrel: nothing for a finger to go round
+  liner.userData.solids = []
+  liner.position.set(front - CROWN, y, 0)
+  parent.add(liner)
   return tube
 }
 

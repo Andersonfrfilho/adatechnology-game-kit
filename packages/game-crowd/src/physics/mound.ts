@@ -1,4 +1,5 @@
 import { LIE_PARTS, LIE_PELVIS, agentLiesAt, corpseLiesAt, corpseShareOf, descentsOf, liesOf, lyingShareOf } from '../down-body'
+import { wearDown } from '../limb-damage'
 import { mix32 } from '../identity'
 import { BALANCE, STATE } from '../types'
 import type { Corpse } from '../types'
@@ -53,22 +54,35 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
   const descents = descentsOf(bodies)
   const place = { x: 0, z: 0 }
 
-  const agentCell = (i: number, part: number): number => {
-    agentLiesAt(store, i, lies, part, place)
+  const trunkCellOf = (i: number): number => {
+    agentLiesAt(store, i, lies, LIE_PELVIS, place)
     return grid.cellOf(place.x, place.z)
   }
-  const trunkCellOf = (i: number): number => agentCell(i, LIE_PELVIS)
   /** What lying agent `i` adds to the heap (mm): a body still coming down is not a whole body on the floor yet. */
   const thicknessOf = (i: number): number => Math.round(options.bodyThickness * store.build[i]! * 1000 * lyingShareOf(store, i, bodies, descents))
-  const cellsOfAgent = (i: number): void => {
-    for (let part = 0; part < CELLS_PER_BODY; part++) cells[part] = agentCell(i, part)
-  }
-  const cellsOfCorpse = (data: Corpse): void => {
+  const hips = { x: 0, z: 0 }
+  /**
+   * The cells of a lying body, by the places of its parts (`lay`). Two parts in one cell would have it lie on itself, and the body goes on past its neck and its knees: one that shares the cell of
+   * the hips is taken further out the same way, into the next.
+   */
+  const cellsOf = (lay: (part: number, out: { x: number; z: number }) => void): void => {
+    lay(LIE_PELVIS, hips)
+    const middle = grid.cellOf(hips.x, hips.z)
     for (let part = 0; part < CELLS_PER_BODY; part++) {
-      corpseLiesAt(data, bodies, lies, part, place)
-      cells[part] = grid.cellOf(place.x, place.z)
+      if (part === LIE_PELVIS) {
+        cells[part] = middle
+        continue
+      }
+      lay(part, place)
+      const [dx, dz] = [place.x - hips.x, place.z - hips.z]
+      const long = Math.hypot(dx, dz)
+      let cell = grid.cellOf(place.x, place.z)
+      for (let out = grid.cell / 4; cell === middle && long > 0 && out <= 2 * grid.cell; out += grid.cell / 4) cell = grid.cellOf(place.x + (dx / long) * out, place.z + (dz / long) * out)
+      cells[part] = cell === middle || (part > LIE_PELVIS && cell === cells[0]) ? -1 : cell
     }
   }
+  const cellsOfAgent = (i: number): void => cellsOf((part, out) => agentLiesAt(store, i, lies, part, out))
+  const cellsOfCorpse = (data: Corpse): void => cellsOf((part, out) => corpseLiesAt(data, bodies, lies, part, out))
 
   /** Lays the body in `cells`. */
   const addBody = (millimetres: number, identity: number, agent: number): void => {
@@ -231,8 +245,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       if (store.band[i] !== 0 || (state !== BALANCE.FALLEN && state !== BALANCE.GETTING_UP)) continue
       const mass = weightOn(i)
       if (!mass) continue
-      store.hp[i]! -= balance.trampleDps * (mass / NEUTRAL_MASS) * ctx.h
-      if (store.hp[i]! <= 0) ctx.deferKill(i)
+      if (wearDown(store, i, balance.trampleDps * (mass / NEUTRAL_MASS) * ctx.h, ctx.typeOf(i).traits?.limbCombat === true)) ctx.deferKill(i)
     }
   }
 

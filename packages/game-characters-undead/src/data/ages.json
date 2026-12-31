@@ -10,7 +10,7 @@
       "speed": 1.1,
       "health": 1,
       "limbDamage": 0.8,
-      "freshBloodColor": "8A0A0A",
+      "freshBloodColor": "7A0A0E",
       "dryBloodColor": "3B1D14",
       "perception": {}
     },
@@ -69,10 +69,10 @@
     "8C7C5E"
   ],
   "bloodTones": [
-    "9E1B12",
-    "6E1410",
-    "4A2A18",
-    "1C1612"
+    "7A0A0E",
+    "5A0C10",
+    "3A1C12",
+    "1A1612"
   ],
   "clothTones": [
     "4A6F96",

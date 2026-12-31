@@ -6,6 +6,7 @@ import { furnitureSpec, wallPiece } from '@adatechnology/game-floorplan-three'
 import type { DestructibleSpec } from '@adatechnology/game-destruction'
 import type { TestableModule } from '@adatechnology/game-contracts'
 import type { ScenarioContext, TestRoom } from '../src'
+import type { RoomAvatar, RoomAvatarState, RoomVaultWall } from '../src/avatar'
 import { makeRoom } from './helpers'
 import { fakeDocument } from './support/fake-document'
 import { householdArea } from './support/household-room'
@@ -17,7 +18,7 @@ const run = (room: TestRoom, seconds: number): void => {
   for (let t = 0; t < seconds; t += STEP) room.update(STEP, { live: true })
 }
 
-const walls = { low: wallPiece(THREE, { w: 3, h: 1.8, house: { document: fakeDocument as unknown as Document } }), high: wallPiece(THREE, { w: 3, h: 3.5, house: { document: fakeDocument as unknown as Document } }) }
+const walls = { garden: wallPiece(THREE, { w: 3, h: 0.95, house: { document: fakeDocument as unknown as Document } }), low: wallPiece(THREE, { w: 3, h: 1.8, house: { document: fakeDocument as unknown as Document } }), high: wallPiece(THREE, { w: 3, h: 3.5, house: { document: fakeDocument as unknown as Document } }) }
 const wallModule: TestableModule<ScenarioContext> = {
   id: 'climb_walls',
   name: 'Climb walls',
@@ -44,7 +45,7 @@ const jump = (room: TestRoom): void => {
 }
 
 /** The room with the wall laid at z = -3 across the way, the player 0.6 m in front of its face looking at it. */
-function roomWithWall(id: 'wall_low' | 'wall_high'): { room: TestRoom; dispose: () => void } {
+function roomWithWall(id: 'wall_garden' | 'wall_low' | 'wall_high'): { room: TestRoom; dispose: () => void } {
   const room = makeRoom({ scenery: { table: null, shelf: null, target_wall: null } as never })
   room.loadModule(wallModule)
   const piece = room.spawn(id, [0, 0, -3], 0)
@@ -52,6 +53,61 @@ function roomWithWall(id: 'wall_low' | 'wall_high'): { room: TestRoom; dispose: 
   walkUpTo(room, piece.root)
   return { room, dispose: () => room.dispose() }
 }
+
+/** A body that goes over a low wall in one second, its place 1.4 m on. */
+const VAULTER = (walls: RoomVaultWall[], times: number[]): RoomAvatar =>
+  ({
+    root: new THREE.Group(),
+    vault: (wall: RoomVaultWall) => (walls.push(wall), wall.height < 1.05 ? { front: 0.6, span: () => ({ from: 0, to: 1 }), along: (time: number) => 1.4 * time } : null),
+    update: (_dt: number, state: RoomAvatarState) => void (state.vault && times.push(state.vault.time)),
+    dispose: () => undefined,
+  }) as unknown as RoomAvatar
+
+describe('a low wall in front of a body that vaults', () => {
+  it('is gone over in one move, measured as it stands, and the player is on its feet past it', { timeout: 120000 }, () => {
+    const { room, dispose } = roomWithWall('wall_garden')
+    const measured: RoomVaultWall[] = []
+    const times: number[] = []
+    try {
+      const avatar = VAULTER(measured, times)
+      room.setAvatar(avatar)
+      run(room, 0.2)
+      jump(room)
+      let highest = 0
+      for (let t = 0; t < 1.6; t += STEP) {
+        room.update(STEP, { live: true })
+        highest = Math.max(highest, avatar.root.position.y)
+      }
+      expect(room.log.entries({ type: 'wall_vault' })).toHaveLength(1)
+      expect(room.log.entries({ type: 'ledge_climb' })).toHaveLength(0)
+      expect(measured[0]!.height).toBeGreaterThan(0.8)
+      expect(measured[0]!.height).toBeLessThan(1.05)
+      expect(measured[0]!.depth).toBeLessThan(0.3)
+      expect(times.length).toBeGreaterThan(40)
+      // carried level: the body's own move takes it over the wall
+      expect(highest).toBeLessThan(0.1)
+      const [, y, z] = room.playerPosition
+      expect(z).toBeLessThan(-3.2)
+      expect(y).toBeLessThan(0.2)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('a wall the body cannot vault is climbed as any edge', { timeout: 120000 }, () => {
+    const { room, dispose } = roomWithWall('wall_low')
+    try {
+      room.setAvatar(VAULTER([], []))
+      run(room, 0.2)
+      jump(room)
+      run(room, 1)
+      expect(room.log.entries({ type: 'wall_vault' })).toHaveLength(0)
+      expect(room.log.entries({ type: 'ledge_climb' })).toHaveLength(1)
+    } finally {
+      dispose()
+    }
+  })
+})
 
 describe('jump, take the edge and climb', () => {
   it('in front of a wall of 1.8 m a jump takes its edge and the player is up on it (or past it) within 3 s', { timeout: 120000 }, () => {

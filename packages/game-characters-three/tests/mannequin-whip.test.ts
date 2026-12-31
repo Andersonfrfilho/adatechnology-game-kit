@@ -74,6 +74,23 @@ describe('the blow with the butt on a target', () => {
     expect(body.down).toBe(true)
   })
 
+  it('takes whoever has a body to aim at, a crowd\'s too, and forgets who is gone', () => {
+    const aim = createWhipAim(WHIP.regions), body = make()
+    const struck: string[] = []
+    let isGone = false
+    const other = { down: false, aimBody: () => (isGone ? null : { ...body.aimBody(), id: 7 }), struck: ({ region }: { region: string }) => void struck.push(region) }
+    const lock = aim.lock([other], line([0, 1.65]))!
+    lock.target.struck({ ...STRUCK, region: lock.region })
+    expect(struck).toEqual(['head'])
+    const point = new THREE.Vector3()
+    aim.follow(lock, SHOULDER, point)
+    const held = point.clone()
+    isGone = true
+    aim.follow(lock, SHOULDER, point)
+    expect(point).toEqual(held)
+    expect(aim.lock([other], line([0, 1.65]))).toBeNull()
+  })
+
   it('a region a little past the arm is stepped to, not changed for a nearer one', () => {
     const aim = createWhipAim(WHIP.regions), body = make()
     for (const [region, x] of [['ribsR', -0.14], ['ribsL', 0.14]] as const) {

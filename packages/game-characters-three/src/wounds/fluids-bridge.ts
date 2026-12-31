@@ -71,7 +71,7 @@ export type FluidsBridge = {
   /** A wound that does not cut anything off (the `wound` change of the `body` event): drops of blood in the film, thrown along `direction` (default straight down). Returns how many found a grid. */
   wound(point: Vec3, look?: BloodLook, direction?: Vec3): number
   /** Blood from the engine's own bleeders: `litersPerSecond` over `dt` seconds at `point`. */
-  bleed(point: Vec3, litersPerSecond: number, dt: number, direction?: Vec3, pressurized?: boolean): void
+  bleed(point: Vec3, litersPerSecond: number, dt: number, direction?: Vec3, pressurized?: boolean, look?: BloodLook): void
 }
 
 const BURST_LITERS = { severed: 0.35, destroyed: 0.6, split: 0.9 } as const
@@ -97,11 +97,11 @@ export const createFluidsBridge = ({ sink, film, spray, burstDrops = BURST_DROPS
         })
       : 0
   }
-  const bleed: FluidsBridge['bleed'] = (point, litersPerSecond, dt, direction = [0, -1, 0], pressurized = false) => {
-    const liters = litersPerSecond * dt
+  const bleed: FluidsBridge['bleed'] = (point, litersPerSecond, dt, direction = [0, -1, 0], pressurized = false, look) => {
+    const liters = litersPerSecond * dt * (look?.amount ?? 1)
     if (liters <= 0) return
     const speed = pressurized ? spurtSpeed : 0.15
-    sink.splash(liquid, point, liters, [direction[0] * speed, direction[1] * speed, direction[2] * speed])
+    sink.splash(look?.liquid ?? liquid, point, liters, [direction[0] * speed, direction[1] * speed, direction[2] * speed])
   }
   return {
     bleed,
@@ -109,7 +109,8 @@ export const createFluidsBridge = ({ sink, film, spray, burstDrops = BURST_DROPS
       if (event.type === 'leak' && event.fluid === 'blood') bleed(event.point, event.rate, 1, event.direction, event.pressurized)
     },
     burst(change, point, look, direction) {
-      sink.splash(look?.liquid ?? liquid, point, BURST_LITERS[change])
+      const liters = BURST_LITERS[change] * (look?.amount ?? 1)
+      if (liters > 0) sink.splash(look?.liquid ?? liquid, point, liters)
       throwDrops(point, burstDrops[change], look, direction)
     },
     wound: (point, look, direction) => throwDrops(point, spray?.count ?? 3, look, direction, spray?.speed, spray?.radius),

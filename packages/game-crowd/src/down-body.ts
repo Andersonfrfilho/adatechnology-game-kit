@@ -1,13 +1,13 @@
 import { skeleton } from '@adatechnology/game-characters'
 
-import { FALL_SIDE, FALL_SIDES, fallSideOf } from './fall-side'
+import { FALL_SIDE, FALL_SIDES, fallSideOf, liesOf as sideOfRoll, rollOf } from './fall-side'
 import type { CrowdStore } from './store'
 import { BALANCE } from './types'
 import type { Corpse, Region } from './types'
 
 /**
  * Where the parts of a body on the ground are, for whoever hits it or stands on it: its place in the store is where it stood, and it lies with its pelvis 0.6 to 0.7 m from there and its head
- * twice as far. Read from constant tracks by the side it went down to and the seconds since (`DownBodies`): no clip, no draw, nothing kept, so it is the same on every thread and in every run.
+ * twice as far. One that rolls on (`store.rolling`), or that a roll left there (`ON_HIPS`), has its hips over its place. Read from constant tracks by the side it went down to and the seconds since (`DownBodies`): no clip, no draw, nothing kept, so it is the same on every thread and in every run.
  */
 export type DownBodies = Readonly<Record<keyof typeof FALL_SIDE, skeleton.KnockoutBody>>
 
@@ -17,14 +17,28 @@ export const DOWN_BODY_SIZE = skeleton.KNOCKOUT_BODY_POINTS.length * 3
 /** Whether agent `i` is on the ground, or on its way there or up from it (one that crawls has a body of its own, and so has one in the air). */
 export const isKnockedDown = (store: CrowdStore, i: number): boolean => store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP
 
+/** The way agent `i` rolls on by (`rollOf`), or null. */
+const rollingOf = (store: CrowdStore, i: number): ReturnType<typeof rollOf> | null => (store.rolling[i] && store.balance[i] === BALANCE.FALLEN ? rollOf(store.rolling[i]!, store.fallSide[i]!) : null)
+
 /** The points of agent `i`, knocked down, as metres from its place in the axes of the world (`KNOCKOUT_BODY_POINTS`), into `out` (`DOWN_BODY_SIZE`). */
 export const downBodyOf = (store: CrowdStore, i: number, bodies: DownBodies, out: Float64Array): void => {
-  const body = bodies[FALL_SIDES[store.fallSide[i]!] ?? 'back']
-  // one that came down from a flight lies from the landing
-  const seconds = store.balance[i] === BALANCE.FALLEN && store.landed[i] ? Infinity : store.balanceTimer[i]!
-  skeleton.bodyTrackAt(store.balance[i] === BALANCE.GETTING_UP ? body.rise : body.fall, Math.min(seconds, LATEST), out)
-  const c = Math.cos(store.renderYaw[i]!)
-  const s = Math.sin(store.renderYaw[i]!)
+  const way = rollingOf(store, i)
+  const body = bodies[FALL_SIDES[way ? sideOfRoll(way) : store.fallSide[i]!] ?? 'back']
+  // one that came down from a flight lies from the landing, one that rolls on from when its trunk is down
+  const isDown = store.balance[i] === BALANCE.FALLEN && (way ? store.balanceTimer[i]! >= way.down : store.landed[i] !== 0)
+  skeleton.bodyTrackAt(store.balance[i] === BALANCE.GETTING_UP ? body.rise : body.fall, isDown ? LATEST : store.balanceTimer[i]!, out)
+  const yaw = way ? store.yaw[i]! + way.turn : store.renderYaw[i]!
+  if (way || isOnHips(store, i)) {
+    if (!way) skeleton.bodyTrackAt(body.fall, LATEST, lain)
+    const from = way ? out : lain
+    const [x, z] = [from[AT.pelvis]!, from[AT.pelvis + 2]!]
+    for (let k = 0; k < DOWN_BODY_SIZE; k += 3) {
+      out[k]! -= x
+      out[k + 2]! -= z
+    }
+  }
+  const c = Math.cos(yaw)
+  const s = Math.sin(yaw)
   const scale = store.height[i] || 1
   for (let k = 0; k < DOWN_BODY_SIZE; k += 3) {
     const x = out[k]! * scale
@@ -36,6 +50,7 @@ export const downBodyOf = (store: CrowdStore, i: number, bodies: DownBodies, out
 }
 /** Past every track (seconds). */
 const LATEST = 1e6
+const lain = new Float64Array(DOWN_BODY_SIZE)
 
 /** The middle of the trunk in `points` (`downBodyOf`), into `out`: what is aimed at. */
 export const downTrunkOf = (points: Float64Array, out: [number, number, number]): void => {
@@ -101,10 +116,14 @@ const rodAlong = (o: Float64Array, d: Float64Array, a: Float64Array, b: Float64A
 
 const from = new Float64Array(3)
 const to = new Float64Array(3)
-/** The first part of the body of `points` (`downBodyOf`; `height` its store's) the ray meets, from an origin given from the body's place: how far along it, and the region, into `hit`; false when it meets none. */
-export const rayMeetsDownBody = (points: Float64Array, height: number, origin: Float64Array, direction: Float64Array, hit: { distance: number; region: Region }): boolean => {
+/**
+ * The first part of the body of `points` (`downBodyOf`; `height` its store's) the ray meets, from an origin given from the body's place: how far along it, and the region, into `hit`; false when it
+ * meets none. `isGone`: the regions it has lost.
+ */
+export const rayMeetsDownBody = (points: Float64Array, height: number, origin: Float64Array, direction: Float64Array, hit: { distance: number; region: Region }, isGone?: (region: Region) => boolean): boolean => {
   hit.distance = Infinity
   for (const part of PARTS) {
+    if (isGone?.(part.region)) continue
     for (let axis = 0; axis < 3; axis++) {
       from[axis] = points[part.from[0] + axis]! + (points[part.from[1] + axis]! - points[part.from[0] + axis]!) * part.from[2]
       to[axis] = points[part.to[0] + axis]! + (points[part.to[1] + axis]! - points[part.to[0] + axis]!) * part.to[2]
@@ -150,6 +169,8 @@ export const roomOf = (bodies: DownBodies): readonly Lie[] =>
   })
 
 const probe = { x: 0, z: 0 }
+/** The sides a knockout throws a body to, added up: the third of them is what the other two leave of it. */
+const KNOCKED_SIDES = FALL_SIDE.back + FALL_SIDE.left + FALL_SIDE.right
 /**
  * The side (`FALL_SIDE`) a body that would go down to `side` at `(x, z)`, turned `yaw`, does go down to: that one when it can lie there, else one where it can, else the one with the least of the
  * body in something `blocked` (a wall, a car, a closed door). `odd` says which side a body with no room behind it looks at first; one with no room beside it falls back before it falls against its push.
@@ -158,7 +179,7 @@ export const roomySideOf = (room: readonly Lie[], side: number, x: number, z: nu
   const other = side === FALL_SIDE.back ? (odd ? FALL_SIDE.left : FALL_SIDE.right) : FALL_SIDE.back
   let best = side
   let least = Infinity
-  for (const candidate of [side, other, FALL_SIDES.length - side - other]) {
+  for (const candidate of [side, other, KNOCKED_SIDES - side - other]) {
     const points = room[candidate]!
     let inside = 0
     for (let k = 0; k < points.length; k += 2) {
@@ -188,9 +209,30 @@ const placed = (atX: number, atZ: number, yaw: number, x: number, z: number, out
  * a heap of bodies is not three bodies high under one that is still coming down (how much of it is there yet: `lyingShareOf`, `corpseShareOf`).
  */
 export const agentLiesAt = (store: CrowdStore, i: number, lies: readonly Lie[], n: number, out: Place): void => {
+  const scale = store.height[i] || 1
+  const way = rollingOf(store, i)
+  if (way) return fromHips(lies[sideOfRoll(way)]!, n, store.x[i]!, store.z[i]!, store.yaw[i]! + way.turn, scale, out)
+  const lie = (lies[store.fallSide[i]!] ?? lies[0])!
+  if (isOnHips(store, i)) return fromHips(lie, n, store.x[i]!, store.z[i]!, store.renderYaw[i]!, scale, out)
+  placed(store.x[i]!, store.z[i]!, store.renderYaw[i]!, lie[n * 2]! * scale, lie[n * 2 + 1]! * scale, out)
+}
+/** Part `n` of a body that lies as `lie` with its hips at `(x, z)`, into `out`. */
+const fromHips = (lie: Lie, n: number, x: number, z: number, yaw: number, scale: number, out: Place): void =>
+  placed(x, z, yaw, (lie[n * 2]! - lie[LIE_PELVIS * 2]!) * scale, (lie[n * 2 + 1]! - lie[LIE_PELVIS * 2 + 1]!) * scale, out)
+/** `store.landed` of a body that lies with its hips over its place, as a roll or the way over a wall leaves it (1: it came down from a flight and its place is where it stood). */
+export const ON_HIPS = 2
+/** Whether agent `i` lies, or rises, with its hips over its place (`ON_HIPS`). */
+const isOnHips = (store: CrowdStore, i: number): boolean => store.landed[i] === ON_HIPS && isKnockedDown(store, i)
+/** Where agent `i` stood for its fall to leave it as it lies, into `out`: its place, but for one that lies about its hips (`ON_HIPS`). It is where its fall and its rise are drawn from. */
+export const stoodPlaceOf = (store: CrowdStore, i: number, lies: readonly Lie[], out: Place): void => {
+  if (!isOnHips(store, i)) {
+    out.x = store.x[i]!
+    out.z = store.z[i]!
+    return
+  }
   const lie = (lies[store.fallSide[i]!] ?? lies[0])!
   const scale = store.height[i] || 1
-  placed(store.x[i]!, store.z[i]!, store.renderYaw[i]!, lie[n * 2]! * scale, lie[n * 2 + 1]! * scale, out)
+  placed(store.x[i]!, store.z[i]!, store.renderYaw[i]!, -lie[LIE_PELVIS * 2]! * scale, -lie[LIE_PELVIS * 2 + 1]! * scale, out)
 }
 
 const falling = new Float64Array(DOWN_BODY_SIZE)
@@ -218,13 +260,18 @@ const descentShareAt = (side: number, seconds: number, bodies: DownBodies, desce
 }
 /** How much of its thickness agent `i`, knocked down, lies with (0 to 1): what its pelvis has come down of its way to the floor. All of it once it is down, until it is on its feet again. */
 export const lyingShareOf = (store: CrowdStore, i: number, bodies: DownBodies, descents: readonly Descent[]): number =>
-  store.balance[i] !== BALANCE.FALLEN || store.landed[i] ? 1 : descentShareAt(store.fallSide[i]!, store.balanceTimer[i]!, bodies, descents)
+  store.rolling[i] && store.balance[i] === BALANCE.FALLEN
+    ? Math.min(1, store.balanceTimer[i]! / rollOf(store.rolling[i]!, store.fallSide[i]!).down)
+    : store.balance[i] !== BALANCE.FALLEN || store.landed[i]
+      ? 1
+      : descentShareAt(store.fallSide[i]!, store.balanceTimer[i]!, bodies, descents)
 /**
  * The same of a corpse that died `age` seconds ago (fixed steps): on its feet it falls from there, on its way down it goes on with the fall it was in. One that landed, was getting up, was moved by
  * the host's engine or was not an agent lies whole.
  */
 export const corpseShareOf = (data: Corpse, age: number, bodies: DownBodies, descents: readonly Descent[]): number => {
   if (data.isMoved) return 1
+  if (data.roll) return Math.min(1, (data.roll.from + age) / rollOf(data.roll.rolling, data.roll.side).down)
   if (data.balance === BALANCE.STANDING || data.balance === BALANCE.STAGGERING) return descentShareAt(corpseSideOf(data), age, bodies, descents)
   if (data.balance === BALANCE.FALLEN) return descentShareAt(corpseSideOf(data), (data.balanceSeconds ?? 0) + age, bodies, descents)
   return 1
@@ -238,6 +285,7 @@ export const corpseLiesAt = (data: Corpse, bodies: DownBodies, lies: readonly Li
   if (data.isMoved) return placed(data.x, data.z, data.yaw, 0, (1 - n) * MOVED_SPACING, out)
   const side = corpseSideOf(data)
   const lie = (lies[side] ?? lies[0])!
+  if (data.roll) return fromHips(lie, n, data.x, data.z, data.yaw, data.height || 1, out)
   let x = lie[n * 2]!
   let z = lie[n * 2 + 1]!
   if (data.balance === BALANCE.GETTING_UP) {

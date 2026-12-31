@@ -20,7 +20,8 @@ const FADING = 0.15
 
 type Drawn = { readonly head: readonly number[]; readonly pelvis: readonly number[]; readonly chest: readonly number[] }
 
-describe.each(Object.keys(FALL_SIDE) as (keyof typeof FALL_SIDE)[])('a body of the horde knocked down to the %s', (side) => {
+// the sides a knockout throws a body to: face down is only the end of a dead body's own ways down (`game-crowd`, tests/down-body.test.ts)
+describe.each(['back', 'left', 'right'] as const)('a body of the horde knocked down to the %s', (side) => {
   it('is hit in the head, the trunk and the pelvis where they are drawn, falling, lying and rising', async () => {
     const crowd = createCrowd({ pack: undeadCrowdPack(), seed: 5, grid: createNavGrid({ size: 64 }), capacity: 3, flow: { cellsPerStep: 20000, clock: () => 0 }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off', personality: false } })
     const { store } = crowd
