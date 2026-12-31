@@ -34,20 +34,20 @@ const AROUND = 0.12
 /** Lying on the belly: the share of the way between the belt and the port the hand takes to join the arm's own way round the flank, and to leave it. */
 const FLANK_JOINS = 0.25
 /** Lying, the palm comes to a shell on the flank turned this far about it, radians: from outside and above, not from under the hip. */
-const FLANK_TURN = 2.8
+const FLANK_TURN = 3.1
 /**
  * The arm with its hand on a shell of the belt lying, degrees (the order of `ArmIk.led`), at the loop behind the flank and at the one farthest round to the front: the wrist is bent back over the shell, where
  * the way round the flank has it bent the other way. Given to that way as its end, the arm turns between the two; left to the hand alone, it was asked for turns no wrist has and changed over in one frame.
  */
 const BELT_ARM = [[-57, -12, -24, 95, -29, 71, 7], [-10, 20, 55, 71, -39, 77, 4]] as const
 /** The same standing, radians: where the wrist gets nearest to it at every loop of the belt. */
-const BELT_TURN = 1.2
+const BELT_TURN = 1.35
 /** The palm comes to a shell on the chest turned this far about it, radians, the wrist off the chest: flat on it, the forearm lies in the shells of the other band. */
 const CHEST_TURN = 0.3
 /** A shell drawn from its loop is as the hand holds it after this share of the way to the port: later, the forearm of who lies swung through a shell still on its way into the hand. */
 const INTO_HAND = 0.3
-/** On the shell in its loop the palm is pressed this much nearer than it carries it, metres: the wrist does not get to every loop's turn, and a finger was left off the shell. */
-const PRESSED = 0.003
+/** On the shell in its loop the palm is pressed this much nearer than it carries it, metres: the wrist does not get to every loop's turn, and a finger was left off the shell. Standing, and lying, where the arm has less way left. */
+const PRESSED = [0.005, 0.003] as const
 /** Back from the port to the forend when the reload is over, seconds. */
 const BACK = 0.22
 /** The hand goes back to the forend under the gun, this share of the way below the straight line: straight, the hand and its forearm go through the forend. */
@@ -143,7 +143,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
     return into
   }
   const hand = { position: anchor.offset, quaternion: anchor.quaternion }
-  const pressed = { position: anchor.offset.clone().setY(PRESSED - PALM_UNDER), quaternion: anchor.quaternion }
+  const pressed = { position: anchor.offset.clone(), quaternion: anchor.quaternion }
   const between = (a: Frame, b: Frame, share: number, into: Frame): Frame => {
     into.position.lerpVectors(a.position, b.position, share)
     into.quaternion.slerpQuaternions(a.quaternion, b.quaternion, share)
@@ -368,6 +368,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         const turned = BELT_TURN + (FLANK_TURN - BELT_TURN) * lain
         shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? turned - Math.PI : -turned))
       } else shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? -CHEST_TURN : CHEST_TURN))
+      pressed.position.y = PRESSED[0] + (PRESSED[1] - PRESSED[0]) * lain - PALM_UNDER
       compose(shellAt, pressed, beltHand)
       const inPort = (push: number): Frame => {
         // the shell along the barrel, into the port under the receiver

@@ -486,6 +486,8 @@ const GUARDED_BY = 0.08
 /** The middle of a butt plate under the line of the bore, and the most the arms take it on toward what it strikes, metres. */
 const BUTT_UNDER = -0.06
 const BUTT_REACH = 0.3
+/** From the skin of who is struck to the middle of the trunk, metres. */
+const STRUCK_DEEP = 0.12
 const VIEW_LIFT = { up: 0.08, ahead: 0.03 } as const
 /**
  * A butt stroke seen from its own eyes: the gun a little farther out and turned up by only this share of the pose, so that the arms fill less of the view (64% of the screen before). Turning it less about the
@@ -752,7 +754,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const scratch = createTargetsScratch(THREE)
   let loads: Readonly<Record<'down' | 'ahead' | 'across' | 'yaw' | 'pitch' | 'tube', number>> = fed ? FED_GUN_LOADING : LONG_GUN_LOADING
   const looksOf = fed ? { post: fedHandled(side, 'post'), under: fedHandled(side, 'under', support ? Math.abs(support.offset.x - working.offset.x) : 0, built.parts.grip ? -built.parts.grip.rotation.z : undefined), fitted: fedHandled(side, 'fitted') } : null
-  const gestures = long || looksOf ? createLongGunHandling(long ?? { ...looksOf!.under, get looks() {
+  const gestures = long || looksOf ? createLongGunHandling(long ? { ...long, upright: (built.parts.frames?.stockHold?.grip ?? 'pistol') === 'pistol' } : { ...looksOf!.under, get looks() {
     return looksOf![heldNow()].looks!
   } }, options.sound) : null
   const supportSide = side === 'L' ? 'R' : 'L'
@@ -1180,7 +1182,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     gazeFrom.fromArray(body.eye)
     // a blow of the whole body: on who is struck, or ahead along the aim
     if (gestures.footwork) {
-      if (whipAt) gazeAt.copy(whipAt)
+      // the step takes the eyes so near the point that it is the body behind it they are on; from the knee they stay where they were
+      if (whipAt) gazeAt.copy(whipAt).addScaledVector(plateWay.set(Math.sin(blade), 0, Math.cos(blade)), knelt ? 0 : STRUCK_DEEP)
       else gazeAt.set(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(turn.set(...body.quaternion)).applyAxisAngle(yAxis, blade).add(gazeFrom)
     } else proxy.localToWorld(gazeAt.copy(under ? loadMark : ejectMark))
     gazeAt.sub(gazeFrom).normalize()

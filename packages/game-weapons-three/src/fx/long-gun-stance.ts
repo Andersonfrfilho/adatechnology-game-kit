@@ -129,11 +129,11 @@ export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly acr
 
 /** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */
 export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 'press' | 'pressOwn' | 'drawn' | 'struck' | 'high' | 'low', LongGunPose> = {
-  ejection: { across: 0.076, up: -0.085, ahead: 0.108, yaw: -0.053, pitch: 0.016, roll: 0.441 },
+  ejection: { across: 0.075, up: -0.08, ahead: 0.114, yaw: -0.049, pitch: -0.005, roll: 0.418 },
   // the other side of the receiver: rolled farther, the wrist of the grip is at its end on the way back and the stock is in a left-hander's support arm
-  loading: { across: 0.016, up: -0.031, ahead: 0.143, yaw: -0.304, pitch: 0.057, roll: -0.212 },
-  check: { across: 0.02, up: -0.018, ahead: 0.056, yaw: -0.096, pitch: 0.638, roll: 0.218 },
-  rack: { across: 0.047, up: 0, ahead: 0.044, yaw: -0.007, pitch: 0.635, roll: 0.16 },
+  loading: { across: 0.022, up: -0.023, ahead: 0.146, yaw: -0.304, pitch: 0.057, roll: -0.173 },
+  check: { across: 0.019, up: -0.018, ahead: 0.056, yaw: -0.087, pitch: 0.643, roll: 0.22 },
+  rack: { across: 0.044, up: 0, ahead: 0.046, yaw: -0.02, pitch: 0.65, roll: 0.2 },
   // the muzzle across to the support side and down, the switch near the support hand
   press: { across: 0, up: -0.08, ahead: 0, yaw: 0.5, pitch: 0, roll: 0 },
   // on the support hand's own side: farther out, that side turned up to the hand and the eyes

@@ -45,6 +45,8 @@ const BANDOLIER = { off: [0.006, 0.01], arm: 0.006, cap: 0.09, shoulder: 0.11, w
 const SHELLS_GIVE = 0.025
 /** The same into the shells of the belt, on leather close to the hip: less. */
 const BELT_GIVE = 0.006
+/** The least a loop of the belt is over the floor its body lies on, metres. */
+const OVER_FLOOR = 0.002
 
 type Profile = readonly (readonly [number, number])[]
 
@@ -185,33 +187,59 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
       shells[i]!.userData.bend = shells[i]!.quaternion.clone()
       shells[i]!.quaternion.multiply(upright)
     }
-    rideOn()
+    rideOn(body)
   }
-  /** Each loop goes with the piece of the belt or of the vest it was laid on: that is pushed out where the hips and the belly fold. */
-  const rideOn = (): void => {
+  /** Each loop goes with the piece of the belt or of the vest it was laid on: that is pushed out where the hips and the belly fold. None goes into the floor `body` lies on. */
+  const rideOn = (body: THREE_NS.Object3D): void => {
     const socket = root.parent
     const worn = socket?.parent?.children.find(({ name }) => name === (/Waist|Front/.test(socket.name) ? 'carry:belt' : 'carry:vest'))
     const ride = worn?.userData.ride as ((point: THREE_NS.Vector3) => void) | undefined
+    const outAt = worn?.userData.outAt as ((angle: number) => number) | undefined
     if (!socket || !ride) return
+    const seat = (socket.userData.seat ?? socket) as { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+    /** How far off the belt a point of the socket's is. */
+    const offBelt = (point: THREE_NS.Vector3): number => {
+      const { x, z } = point.clone().applyQuaternion(seat.quaternion).add(seat.position)
+      return outAt ? Math.hypot(x, z) - outAt(Math.atan2(x, z)) : 0
+    }
+    // half the size of a piece of the band, of a loop and of a shell, each along its own axes
+    const halves = [new THREE.Vector3(pitch / 2, CARRIER.band / 2, CARRIER.thick / 2), new THREE.Vector3(pitch * 0.48, CARRIER.band * 0.3, CARRIER.thick / 4), new THREE.Vector3(length / 2, radius, radius)]
     // each piece by its two ends, the shell's rim and mouth: laid on a fold it bridges it, as anything stiff does
     const pieces = [...bands, ...loops, ...shells.slice(0, CARRIER.count)].map((part, i) => {
       const [from, to] = i < CARRIER.count ? [-CARRIER.band / 2, CARRIER.band / 2] : i < CARRIER.count * 2 ? [-CARRIER.band * 0.3, CARRIER.band * 0.3] : [0, length]
       const way = new THREE.Vector3(i < CARRIER.count * 2 ? 0 : 1, i < CARRIER.count * 2 ? 1 : 0, 0).applyQuaternion(part.quaternion)
-      return { part, turn: part.quaternion.clone(), way, low: part.position.clone().addScaledVector(way, from), high: part.position.clone().addScaledVector(way, to), share: -from / (to - from) }
+      const low = part.position.clone().addScaledVector(way, from), high = part.position.clone().addScaledVector(way, to)
+      return { part, turn: part.quaternion.clone(), way, low, high, off: [offBelt(low), offBelt(high)] as const, share: -from / (to - from), half: halves[Math.floor(i / CARRIER.count)]! }
     })
-    const seat = (socket.userData.seat ?? socket) as { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), turned = new THREE.Quaternion(), back = new THREE.Quaternion()
-    const moved = (point: THREE_NS.Vector3): void => {
-      ride(point.applyQuaternion(seat.quaternion).add(seat.position))
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), turned = new THREE.Quaternion(), back = new THREE.Quaternion(), toBody = new THREE.Matrix4(), upward = new THREE.Vector3()
+    const moved = (point: THREE_NS.Vector3, off: number): void => {
+      point.applyQuaternion(seat.quaternion).add(seat.position)
+      // the socket slides to the hip of a body that lies down: each loop stays as far off the belt as it was, which bends another way there
+      const out = outAt ? (outAt(Math.atan2(point.x, point.z)) + off) / Math.hypot(point.x, point.z) : 1
+      ride(point.set(point.x * out, point.y, point.z * out))
       point.sub(socket.position).applyQuaternion(back)
     }
     followWith(root, () => {
       back.copy(socket.quaternion).invert()
-      for (const { part, turn, way, low, high, share } of pieces) {
-        moved(a.copy(low))
-        moved(b.copy(high))
+      for (const { part, turn, way, low, high, off, share } of pieces) {
+        moved(a.copy(low), off[0])
+        moved(b.copy(high), off[1])
         part.position.lerpVectors(a, b, share)
         part.quaternion.copy(turn).premultiply(turned.setFromUnitVectors(way, b.sub(a).normalize()))
+      }
+      // the floor presses a loop, with its shell and its piece of the band, back to the body
+      const { elements } = toBody.copy(body.matrixWorld).invert().multiply(root.matrixWorld)
+      const up = upward.set(elements[1]!, elements[5]!, elements[9]!)
+      for (let i = 0; i < CARRIER.count; i++) {
+        let sunk = 0
+        for (let k = i; k < pieces.length; k += CARRIER.count) {
+          const { part, half } = pieces[k]!
+          // a shell is placed by its rim, the rest by the middle
+          const middle = part.position.dot(up) + (k >= CARRIER.count * 2 ? a.set(half.x, 0, 0).applyQuaternion(part.quaternion).dot(up) : 0)
+          b.copy(up).applyQuaternion(back.copy(part.quaternion).invert())
+          sunk = Math.max(sunk, OVER_FLOOR - elements[13]! - middle + Math.abs(b.x) * half.x + Math.abs(b.y) * half.y + Math.abs(b.z) * half.z)
+        }
+        if (sunk > 0) for (let k = i; k < pieces.length; k += CARRIER.count) pieces[k]!.part.position.addScaledVector(up, sunk)
       }
     })
   }

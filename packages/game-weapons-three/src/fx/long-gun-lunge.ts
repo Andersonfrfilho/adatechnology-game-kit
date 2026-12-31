@@ -5,8 +5,8 @@ import type { LongGunPose } from './long-gun-stance'
 
 /**
  * The butt stroke of a long gun as the whole body does it, seen from outside: the horizontal butt stroke and the smash of "Marine Bayonet Training" (USMC, FMFM 1-1, 1965, 303 to 305). The foot behind
- * steps ahead about 20 in while the other one is the pivot, the butt comes round in an arc about the hand on the forend with the arm of the grip almost straight, the step, the pivot and the blow
- * together. The hips start it, the chest follows and the arms come last. The moments of the blow are the contract's (`LongGunDef.butt`); the angles are this kit's, found by search on the drawn body.
+ * steps ahead about 20 in while the other one is the pivot, the butt comes round in an arc about the hand on the forend, which draws back by its own shoulder with the elbow low and bent, the step, the
+ * pivot and the blow together. The hips start it, the chest follows and the arms come last. The moments of the blow are the contract's (`LongGunDef.butt`); the angles are this kit's, found by search on the drawn body.
  */
 export interface LungeFootwork {
   /** The pelvis: radians, positive with the working side ahead; metres along the aim and down. */
@@ -22,21 +22,26 @@ export interface LungeFootwork {
   kneels: boolean
 }
 
-/** The butt drawn back by the working hip with the muzzle over the other shoulder's line, and driven ahead with the muzzle back over that shoulder: at the height of the face, at the shoulder's own (a short arm that ends right for the one is folded into the stock in the other) and at that of the belly. */
+/**
+ * The butt drawn by the working hip with the gun aslant before the chest, the muzzle up on the other side, and driven ahead with the muzzle back over that shoulder: at the height of the face, at the
+ * shoulder's own and at that of the belly.
+ */
 export type LungePoses = Record<'drawn' | 'high' | 'level' | 'low', LongGunPose>
 export const LUNGE_POSES: LungePoses = {
   drawn: { across: 0.003, up: 0.091, ahead: -0.289, yaw: 1.742, pitch: 0.774, roll: 2.341 },
-  high: { across: -0.185, up: 0.169, ahead: -0.526, yaw: 2.817, pitch: -0.383, roll: 3.823 },
-  level: { across: -0.073, up: 0.185, ahead: -0.325, yaw: 2.762, pitch: 0.1, roll: 3.496 },
+  high: { across: -0.211, up: 0.147, ahead: -0.548, yaw: 2.846, pitch: -0.156, roll: 3.96 },
+  level: { across: -0.081, up: 0.187, ahead: -0.33, yaw: 2.721, pitch: 0.396, roll: 3.568 },
   low: { across: -0.195, up: 0.173, ahead: -0.324, yaw: 2.388, pitch: 0.959, roll: 1.904 },
 }
 /** The butt's way off the shoulder before the gun turns, for this blow (`LONG_GUN_WHIP_CLEAR` is the other's). */
-export const LUNGE_CLEAR = { across: 0.345, up: 0.144, ahead: 0.24, yaw: -0.172, pitch: 0.955, roll: 0.802, straight: 0.95, hold: 0.082, early: 0.907 }
+export const LUNGE_CLEAR = { across: 0.35, up: 0.143, ahead: 0.245, yaw: -0.117, pitch: 1.01, roll: 0.797, straight: 0.95, hold: 0.255, early: 0.905 }
+/** The same with the hand round a pistol grip: its wrist stands 32 degrees more upright, and the shoulder is at the end of its turn before it gets round as far as along the wrist of a stock. */
+export const LUNGE_CLEAR_UPRIGHT: typeof LUNGE_CLEAR = { across: 0.27, up: 0.165, ahead: 0.31, yaw: -0.324, pitch: 0.897, roll: 0.772, straight: 0.95, hold: 0.17, early: 0.891 }
 /** The same from the knee, where the shoulders go less far round and ahead. */
 export const KNELT_POSES: LungePoses = {
   drawn: { across: -0.071, up: -0.006, ahead: -0.212, yaw: 1.176, pitch: 0.588, roll: 2.121 },
   high: { across: -0.075, up: 0.167, ahead: -0.405, yaw: 3.964, pitch: -0.582, roll: 2.782 },
-  level: { across: 0.143, up: 0.359, ahead: -0.256, yaw: 1.794, pitch: 0.303, roll: 3.47 },
+  level: { across: 0.149, up: 0.367, ahead: -0.246, yaw: 1.791, pitch: 0.356, roll: 3.485 },
   low: { across: -0.059, up: 0.064, ahead: -0.263, yaw: 2.83, pitch: 0.958, roll: 3.658 },
 }
 export const KNELT_CLEAR = { across: -0.048, up: 0.071, ahead: 0.213, yaw: -0.489, pitch: -0.389, roll: 0.843, straight: 0.95, hold: 0.079, early: 0.88 }
@@ -84,8 +89,8 @@ export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], tim
 }
 
 /**
- * On the knee no foot steps: the pelvis goes ahead and round over the knee by these shares of its standing way (`hips`), and the trunk takes the turn it cannot (`turns`), bows less than standing (`bows`,
- * radians a metre of that way) and is drawn farther back.
+ * On the knee no foot steps: the pelvis goes ahead and round over the knee by these shares of its standing way (`hips`), and the trunk takes the turn it cannot (`turns`), is kept from bowing as it does
+ * standing (`bows`, radians a metre of that way) and is drawn farther back (`back`).
  */
 export const KNELT = { hips: { ahead: 0, turn: 0.25 }, turns: 1.348, bows: -0.699, back: 0.8 }
 /** A blow struck from the knee: what the legs and the trunk do standing (`lungeAt`), made what they do there. */

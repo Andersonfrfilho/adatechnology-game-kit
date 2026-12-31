@@ -2,9 +2,9 @@ import type { THREE_NS } from '../three'
 
 /**
  * A belt on the drawn skin, metres: `rise`: the most it rides up over a thigh that comes up under it; `step`: between the heights the skin is read at; `off` and `thick`: how far off the skin it lies and its own
- * thickness; `leans` and `climbs`: how much less it goes out and up one section away.
+ * thickness; `floor`: the least it is over the floor a body lies on; `climbs`: how much less it goes up one section away.
  */
-const ON_SKIN = { rise: 0.06, step: 0.002, off: 0.002, thick: 0.0045, leans: 0.006, climbs: 0.004 } as const
+const ON_SKIN = { rise: 0.06, step: 0.002, off: 0.002, thick: 0.0045, climbs: 0.004, floor: 0.002 } as const
 const ROUND = Math.PI * 2
 
 /** Round a closed band, there and back: none lower than the one beside it less `less`. */
@@ -15,10 +15,38 @@ const easeRound = (values: Float64Array, less: number): void => {
 }
 
 /**
- * Lays a belt again on the skin as it is drawn now. It is one stiff strip that goes with the pelvis (`sections`, evenly round its y from +z toward +x, in the frame of `group`: under and over at the low edge, over and under at
- * the high one): it keeps its breadth, whatever the skin under each edge does. Where the skin comes out it is pushed out by it at the height it lies at, and a thigh drawn up under it takes it up, if that is the shorter way out.
+ * A buckled belt is taut and does not stretch: from what pushes it out to the next thing that holds it, it runs straight. For one edge whose sections stood `stood` out, gives how far out each goes from how far it is pushed
+ * (`pushes`, in place): the pushed ones are joined to their neighbours on the hull round all of them, and what no such stretch runs over stays where it stood.
  */
-export const beltOnSkin = (THREE: typeof THREE_NS, group: THREE_NS.Object3D, sections: readonly (readonly THREE_NS.Vector3[])[], skins: readonly THREE_NS.Mesh[]): (() => void) => {
+const tautRound = (stood: Float64Array): ((pushes: Float64Array) => void) => {
+  const count = stood.length, turn = ROUND / count
+  const outs = new Float64Array(count), hull = new Int32Array(count + 1)
+  /** Twice the area between the centre and two sections. */
+  const area = (a: number, b: number): number => outs[a % count]! * outs[b % count]! * Math.sin((b - a) * turn)
+  return (pushes) => {
+    let first = 0, held = 0
+    for (let i = 0; i < count; i++) {
+      outs[i] = stood[i]! + pushes[i]!
+      if (outs[i]! > outs[first]!) first = i
+    }
+    for (let i = first; i <= first + count; i++) {
+      while (held > 1 && area(hull[held - 2]!, hull[held - 1]!) + area(hull[held - 1]!, i) <= area(hull[held - 2]!, i)) held--
+      hull[held++] = i
+    }
+    for (let k = 1; k < held; k++) {
+      const from = hull[k - 1]!, to = hull[k]!, start = outs[from % count]!, end = outs[to % count]!
+      if (start === stood[from % count]! && end === stood[to % count]!) continue
+      for (let i = from + 1; i < to; i++) pushes[i % count] = area(from, to) / (start * Math.sin((i - from) * turn) + end * Math.sin((to - i) * turn)) - stood[i % count]!
+    }
+  }
+}
+
+/**
+ * Lays a belt again on the skin as it is drawn now. It is one stiff strip that goes with the pelvis (`sections`, evenly round its y from +z toward +x, in the frame of `group`: under and over at the low edge, over and under at
+ * the high one): it keeps its breadth, whatever the skin under each edge does. Where the skin comes out it is pushed out by it at the height it lies at, and runs taut from there (`tautRound`), and a thigh drawn up under it takes it up, if that is the shorter way out.
+ * The floor under a body that lies (`root`: its feet's plane) presses it back into the belly.
+ */
+export const beltOnSkin = (THREE: typeof THREE_NS, root: THREE_NS.Object3D, group: THREE_NS.Object3D, sections: readonly (readonly THREE_NS.Vector3[])[], skins: readonly THREE_NS.Mesh[]): (() => void) => {
   const { rise, step, off, thick } = ON_SKIN
   const count = sections.length
   const stood = sections.map((section) => section.map((corner) => corner.clone()))
@@ -32,6 +60,7 @@ export const beltOnSkin = (THREE: typeof THREE_NS, group: THREE_NS.Object3D, sec
     const position = mesh.geometry.getAttribute('position'), index = mesh.geometry.index
     return { mesh, at: new Float32Array(position.count * 3), corners: index ? Uint32Array.from(index.array) : Uint32Array.from({ length: position.count }, (_, i) => i) }
   })
+  const toRoot = new THREE.Matrix4(), up = new THREE.Vector3()
   const toGroup = new THREE.Matrix4(), point = new THREE.Vector3()
   const cut = [0, 0, 0, 0]
   /** Marks where the skin's cut at a height, from one point of the plane to the other with its outside on the right, crosses the ways out of the sections. */
@@ -90,6 +119,7 @@ export const beltOnSkin = (THREE: typeof THREE_NS, group: THREE_NS.Object3D, sec
     edges[1] = over + more
   }
   const ups = new Float64Array(count), lows = new Float64Array(count), highs = new Float64Array(count)
+  const tautLow = tautRound(lies), tautHigh = tautRound(Float64Array.from(stood, (section) => Math.hypot(section[3]!.x, section[3]!.z)))
   return () => {
     readSkin()
     for (let i = 0; i < count; i++) {
@@ -108,11 +138,19 @@ export const beltOnSkin = (THREE: typeof THREE_NS, group: THREE_NS.Object3D, sec
       lows[i] = edges[0]!
       highs[i] = edges[1]!
     }
-    easeRound(lows, ON_SKIN.leans)
-    easeRound(highs, ON_SKIN.leans)
+    tautLow(lows)
+    tautHigh(highs)
     for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) {
       const { x, y, z } = stood[i]![k]!, out = 1 + (k === 0 || k === 1 ? lows[i]! : highs[i]!) / Math.hypot(x, z)
       sections[i]![k]!.set(x * out, y + ups[i]!, z * out)
+    }
+    toRoot.copy(root.matrixWorld).invert().multiply(group.matrixWorld)
+    // the way up from the floor, in the belt's frame
+    up.set(toRoot.elements[1]!, toRoot.elements[5]!, toRoot.elements[9]!)
+    for (const section of sections) {
+      let sunk = 0
+      for (const corner of section) sunk = Math.max(sunk, ON_SKIN.floor - corner.dot(up) - toRoot.elements[13]!)
+      if (sunk > 0) for (const corner of section) corner.addScaledVector(up, sunk)
     }
   }
 }

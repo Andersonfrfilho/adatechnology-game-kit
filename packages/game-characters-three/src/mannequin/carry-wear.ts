@@ -18,6 +18,8 @@ export type SlingEnd = { readonly at: THREE_NS.Vector3; readonly across: THREE_N
 export type SlingWear = CarryWear & { readonly joint: string; readonly ends: { readonly R: SlingEnd; readonly L: SlingEnd }; /** How far ahead (z of that frame) a strap lies on the chest and the belly at `x`, `y`; -Infinity off them. */ readonly frontAt: (x: number, y: number) => number }
 /** Takes a point lying on what is worn, as it was fitted (the frame of the joint it is worn on), to where that is now. */
 export type WornRide = (point: THREE_NS.Vector3) => void
+/** How far from its joint the outside of a belt was fitted, metres, by the angle round it (`userData.outAt`). */
+export type BeltOut = (angle: number) => number
 export type CarryWear = { readonly root: THREE_NS.Mesh | THREE_NS.Group; dispose(): void }
 
 const TRUNK = /pelvis|lumbar|thoracic|hip/
@@ -30,8 +32,8 @@ const AROUND = 72
 const BELT = { height: 0.044, inner: 0.002, outer: 0.0065, color: 0x17181a } as const
 /** How far a plate carrier stands off the flank it is worn on, metres: only its cummerbund is there (`VEST.girth`). */
 export const VEST_AT_FLANK = 0.0065
-/** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres (no more than `ofTrunk` of the way to the belt: a short trunk takes a smaller plate, or it stands on the thighs of a squat); the plates' half breadth as an angle about the trunk; the layers off the skin; `strapSewn`: over how many of its sections a shoulder strap leaves the plate it is sewn to for the skin; `strapEases`: how many times what the skin does to it is eased along it; `strapAbout`: the sections to each side of one what lies under it is looked for in; `strapReads`: how far from it the skin is read, metres; `strapSteps`: how much less it is lifted a section away. The webbing stands 2 mm off the plate all along its chords (§13) and no more: 0.4 mm farther out the arm that looks a pump gun over jumped at the elbow. */
-const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, columns: 25, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, strapSewn: 6, strapEases: 6, strapAbout: 2, strapReads: 0.06, strapSteps: 0.002, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0338, columns: 21 }, color: 0x3a3f33, dark: 0x2b2f27, /** The letters across it, metres: how far under its top, how tall, how many of the plate's columns across and how far they stand out. */ label: { high: 0.062, tall: 0.05, columns: 19, outer: 0.0385 } } as const
+/** The plate carrier: how far its plate's top is under the collar bones' joints and how tall it is, metres (no more than `ofTrunk` of the way to the belt: a short trunk takes a smaller plate, or it stands on the thighs of a squat); the plates' half breadth as an angle about the trunk; the layers off the skin; `strapSewn`: over how many of its sections a shoulder strap leaves the plate it is sewn to for the skin; `strapEases`: how many times what the skin does to it is eased along it; `strapAbout`: the sections to each side of one what lies under it is looked for in. The webbing stands 2 mm off the plate all along its chords (§13) and no more: 0.4 mm farther out the arm that looks a pump gun over jumped at the elbow. */
+const VEST = { underClavicle: 0.035, tall: 0.29, ofTrunk: 0.7, half: 0.72, columns: 25, plate: [0.008, 0.03], girth: [0.003, VEST_AT_FLANK], girthTall: 0.15, girthRows: 4, strap: [0.004, 0.012], strapHalf: 0.024, strapAt: 0.082, strapSewn: 6, strapEases: 6, strapAbout: 2, corner: [0.28, 0.13], webbing: { rows: 4, tall: 0.024, every: 0.05, outer: 0.0338, columns: 21 }, color: 0x3a3f33, dark: 0x2b2f27, /** The letters across it, metres: how far under its top, how tall, how many of the plate's columns across and how far they stand out. */ label: { high: 0.062, tall: 0.05, columns: 19, outer: 0.0385 } } as const
 /**
  * A sling over the shoulders, metres: half its breadth; its layers off the skin (`overVest` more over a vest's straps); where it leaves the body, radians from straight ahead; how high over the
  * joint of the neck its middle runs `before` the collar bones, at the `side` and `behind`; the heights the skin is read at.
@@ -41,7 +43,7 @@ const STRAP = { height: 0.032, inner: 0.0015, outer: 0.0038 } as const
 
 /**
  * A plate is pushed out by the belly folded up under it: the squares the skin is read in (round the trunk and up the plate), and how much less the plate gives a square away, metres. A thigh drawn up under it takes its
- * foot up instead, and what is on the plate the less the higher it is: `rise` is the most, `rises` how much less a square aside, `under` and `over` how far in and out of the innermost layer the thigh is met (what is worn on the plate too).
+ * foot up instead, and what is on the plate the less the higher it is: `rise` is the most, `rises` how much less a square aside, `under` and `over` how far in and out of the plate's inner layer the thigh is met (what is worn on the plate too).
  */
 const PUSHED = { round: 32, up: 10, eases: 0.006, rise: 0.08, rises: 0.02, under: 0.01, over: 0.075 } as const
 
@@ -181,7 +183,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
   /** Lays the walls of a plate out of the lower trunk's skin where that is now, the push easing off about it: a plate does not dent. */
   const pushedOut = (group: THREE_NS.Group, walls: readonly Wall[], skins: readonly THREE_NS.Mesh[]): (() => void) => {
     const { round, up, eases } = PUSHED
-    const corners = walls.flatMap(({ sections, feet }) => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]!, isSewn: feet !== undefined }))))
+    const corners = walls.flatMap(({ sections, feet, isSoft }) => sections.flatMap((section) => [[0, 1], [3, 2]].map(([under, over]) => ({ under: section[under!]!, over: section[over!]!, isSewn: feet !== undefined, isPlate: !isSoft }))))
     let low = Infinity, high = -Infinity
     for (const { under } of corners) {
       low = Math.min(low, under.y)
@@ -196,7 +198,9 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
       const cell = rowOf(under.y) * round + columnOf(under.x, under.z)
       wall[cell] = Math.min(wall[cell]!, Math.hypot(under.x, under.z))
     }
-    const inmost = Float64Array.from({ length: round }, (_, column) => Math.min(...Array.from({ length: up }, (_row, row) => wall[row * round + column]!)))
+    // the plate stands off a waist: a thigh meets it, and what is worn on it, by its own layer
+    const plate = new Float64Array(round)
+    for (const { under, isPlate } of corners) if (isPlate) plate[columnOf(under.x, under.z)] = Math.max(plate[columnOf(under.x, under.z)]!, Math.hypot(under.x, under.z))
     const most = new Float64Array(round * up), lifts = new Float64Array(round)
     /** How far the foot of a plate is taken up at `x`, `z`, between the middles of the two squares about it. */
     const liftAt = (x: number, z: number): number => {
@@ -231,7 +235,7 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
           point.fromBufferAttribute(position, i).applyMatrix4(toGroup)
           const lift = Math.min(PUSHED.rise, point.y - low + VEST.girth[0])
           if (lift <= 0) continue
-          const column = columnOf(point.x, point.z), far = Math.hypot(point.x, point.z) - inmost[column]!
+          const column = columnOf(point.x, point.z), far = Math.hypot(point.x, point.z) - plate[column]!
           if (far < -PUSHED.under || far > PUSHED.over || lift <= lifts[column]!) continue
           lifts[column] = lift
           isLifted = true
@@ -240,8 +244,9 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
       if (isLifted) {
         for (let k = 1; k < round * 2; k++) lifts[k % round] = Math.max(lifts[k % round]!, lifts[(k - 1) % round]! - PUSHED.rises)
         for (let k = round * 2 - 2; k >= 0; k--) lifts[k % round] = Math.max(lifts[k % round]!, lifts[(k + 1) % round]! - PUSHED.rises)
-        for (const { under, over, isSewn } of corners) {
-          if (isSewn) continue
+        // the webbing round the waist lies on the skin and goes with it, behind the plate
+        for (const { under, over, isPlate } of corners) {
+          if (!isPlate) continue
           const lift = liftAt(under.x, under.z) * Math.min(1, Math.max(0, (high - under.y) / (high - low)))
           under.y += lift
           over.y += lift
@@ -286,54 +291,15 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
     })
     for (const { sections } of walls) for (const section of sections) for (const corner of section) corner.applyMatrix4(toJoint)
     const held = edges.map(({ under, over, isFlat, seat, gives }, i) => ({ hold: holds[i], isFlat, seat, gives, under, over, stood: under.clone(), thick: over.clone().sub(under), way: over.clone().sub(under).normalize() }))
-    const belts = walls.filter(({ isBelt }) => isBelt).map(({ sections }) => beltOnSkin(THREE, group, sections, skins))
+    const belts = walls.filter(({ isBelt }) => isBelt).map(({ sections }) => beltOnSkin(THREE, root, group, sections, skins))
     const drawnOn = [...new Set(belts.length ? skins : held.flatMap(({ hold }) => (hold ? [hold.mesh] : [])))].map((mesh) => ({ mesh, version: -1 }))
     const point = new THREE.Vector3(), out = new THREE.Vector3(), moved = new THREE.Vector3()
     for (const { seat } of held) if (seat) for (const end of [seat.low, seat.high]) end.stood.copy(end.at)
     const pair = (): readonly [THREE_NS.Vector3, THREE_NS.Vector3] => [new THREE.Vector3(), new THREE.Vector3()]
     const straps = walls.filter(({ feet }) => feet).map(({ sections }) => sections.flatMap((section) => {
       const [low, high] = [0, 3].map((k) => held.find(({ under }) => under === section[k]))
-      return low && high ? [{ low, high, breadth: low.under.distanceTo(high.under), went: pair(), eased: pair(), lift: 0 }] : []
+      return low && high ? [{ low, high, breadth: low.under.distanceTo(high.under), went: pair(), eased: pair() }] : []
     }))
-    // the skin a strap may come to lie on, from corner to corner of it
-    const byStraps = straps.length ? skins.map((mesh) => {
-      const position = mesh.geometry.getAttribute('position'), into = group.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
-      const isNear = (i: number): boolean => {
-        point.fromBufferAttribute(position, i).applyMatrix4(into)
-        return straps.some((strap) => strap.some(({ low, high }) => Math.min(low.under.distanceTo(point), high.under.distanceTo(point)) < VEST.strapReads))
-      }
-      return { mesh, vertices: Uint32Array.from({ length: position.count }, (_, i) => i).filter(isNear) }
-    }) : []
-    const along = new THREE.Vector3(), across = new THREE.Vector3(), toGroup = new THREE.Matrix4()
-    /** Takes the straps as they were eased off every corner of the skin that is over their inner face, a section less than the one beside it by no more than `strapSteps`. */
-    const offSkin = (): void => {
-      for (const strap of straps) for (const each of strap) each.lift = 0
-      for (const { mesh, vertices } of byStraps) {
-        const position = mesh.geometry.getAttribute('position')
-        toGroup.copy(group.matrixWorld).invert().multiply(mesh.matrixWorld)
-        for (const vertex of vertices) {
-          point.fromBufferAttribute(position, vertex).applyMatrix4(toGroup)
-          for (const strap of straps) for (let i = 1; i < strap.length; i++) {
-            const from = strap[i - 1]!, to = strap[i]!, [near, far] = from.eased
-            out.subVectors(point, near)
-            if (out.lengthSq() > VEST.strapReads ** 2) continue
-            along.subVectors(to.eased[0], near)
-            across.subVectors(far, near)
-            const on = out.dot(along) / along.lengthSq(), over = out.dot(across) / across.lengthSq()
-            if (on < 0 || on > 1 || over < 0 || over > 1) continue
-            const lift = out.addScaledVector(along, -on).addScaledVector(across, -over).dot(from.low.way)
-            from.lift = Math.max(from.lift, lift)
-            to.lift = Math.max(to.lift, lift)
-          }
-        }
-      }
-      for (const strap of straps) {
-        for (let i = 1; i < strap.length; i++) strap[i]!.lift = Math.max(strap[i]!.lift, strap[i - 1]!.lift - VEST.strapSteps)
-        for (let i = strap.length - 2; i >= 0; i--) strap[i]!.lift = Math.max(strap[i]!.lift, strap[i + 1]!.lift - VEST.strapSteps)
-        // what is sewn to a plate stays under it
-        for (const { low, eased, lift } of strap) for (const one of eased) one.addScaledVector(low.way, lift * low.gives)
-      }
-    }
     const pushed = isStiff ? pushedOut(group, walls.filter(({ sewn }) => !sewn), skins.filter(({ name }) => name === LOWER_SKIN)) : null
     // how far up its column of the piece under it each corner of what is sewn on is
     const ridden = walls.flatMap(({ sections, sewn }) => sewn ? sections.flatMap((section, i) => {
@@ -360,6 +326,15 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
       const share = Math.min(1, Math.max(0, out.subVectors(at, low).dot(across) / across.lengthSq()))
       at.add(out.subVectors(section[1]!, low).multiplyScalar(1 - share)).add(out.subVectors(section[2]!, low).sub(across).multiplyScalar(share))
     }) satisfies WornRide
+    // how far from the joint the outside of a belt was fitted, `angle` radians round from straight ahead: what slides round it stays on it
+    const belt = walls.find(({ isBelt }) => isBelt)
+    if (belt) {
+      const outs = belt.sections.map(([, over]) => Math.hypot(over!.x, over!.z)), count = outs.length
+      group.userData.outAt = ((angle) => {
+        const at = (angle / (Math.PI * 2) + 1) * count, before = Math.floor(at)
+        return outs[before % count]! + (outs[(before + 1) % count]! - outs[before % count]!) * (at - before)
+      }) satisfies BeltOut
+    }
     followWith(group, () => {
       let isMoved = false
       for (const each of drawnOn) {
@@ -421,11 +396,10 @@ export const createCarryWear = (THREE: Three, mannequin: Mannequin, look: CarryL
             eased[k]!.copy(went[k]!).addScaledVector(edge.way, Math.max(lift, under))
           }
         })
-      }
-      offSkin()
-      for (const strap of straps) for (const { low, high, eased } of strap) for (const [edge, k] of [[low, 0], [high, 1]] as const) {
-        edge.under.copy(eased[k]!)
-        edge.over.copy(edge.under).add(edge.thick)
+        for (const { low, high, eased } of strap) for (const [edge, k] of [[low, 0], [high, 1]] as const) {
+          edge.under.copy(eased[k]!)
+          edge.over.copy(edge.under).add(edge.thick)
+        }
       }
       for (const { geometry, sections, drawn } of walls) {
         const position = geometry.getAttribute('position') as THREE_NS.BufferAttribute
