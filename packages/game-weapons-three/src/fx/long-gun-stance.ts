@@ -89,7 +89,7 @@ export const FED_GUN_CHECK = {
     L: { down: 0.12, ahead: 0.011, across: -0.201, yaw: 0.053, pitch: 0.049, tube: -0.537 },
   },
   view: {
-    R: { down: 0.067, ahead: -0.004, across: 0.014, yaw: 0.279, pitch: 0.118, tube: 1.538 },
+    R: { down: 0.067, ahead: 0.006, across: -0.01, yaw: 0.279, pitch: 0.118, tube: 1.538 },
     L: { down: -0.014, ahead: 0.127, across: -0.262, yaw: 0.454, pitch: 0.052, tube: -0.272 },
   },
 } as const

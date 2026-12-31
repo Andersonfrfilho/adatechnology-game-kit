@@ -481,10 +481,10 @@ const KICK = { back: 0.025, up: 0.05, decay: 1e-6, most: 3 }
 const VIEW_AIM = 0.7
 /** The stroke of a pump's forend, metres. */
 const PUMP_STROKE = -PUMP_TRAVEL
-/** The middle of a butt plate under the line of the bore, and the most the arms take it on toward what it strikes, metres. */
-const BUTT_UNDER = -0.06
 /** A long gun struck out of a guard or into one goes this much farther ahead half way, metres. */
 const GUARDED_BY = 0.08
+/** The middle of a butt plate under the line of the bore, and the most the arms take it on toward what it strikes, metres. */
+const BUTT_UNDER = -0.06
 const BUTT_REACH = 0.3
 const VIEW_LIFT = { up: 0.08, ahead: 0.03 } as const
 /**
