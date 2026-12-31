@@ -69,6 +69,9 @@ export const AVATAR_CLIPS: readonly string[] = ['walk', 'run', 'crouch_idle', 'c
 export const SIDE_CLIPS = { walk: { left: 'side_step', right: 'side_step_right' }, run: { left: 'side_run', right: 'side_run_right' } } as const
 /** The furthest the view of the body's own eyes is from the eyes of the head, metres. */
 const VIEW_EYE_OFF = 0.045
+/** Seconds the view takes to gather the speed of a turn on one knee, and to lose it, and the turn under which it has (radians a second). */
+const VIEW_TURN_FOLLOW = 0.14
+const VIEW_TURN_OVER = 1e-3
 /**
  * How the view goes with the head in a blow of the player's own or a bump, metres and seconds: the head goes `free` from it without moving it at all; farther, it draws the view after it (`lag`), which
  * gathers speed by `gathers` (m/s^2: started at once, it jolted with the step of a jab) and ends `most` away.
@@ -728,10 +731,16 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     eyeShare = !eyeReady || eyeRelease === 0 ? 1 : -Math.expm1(-dt / (gait ? 0.14 : 0.045 * (eyeRelease / 0.2)))
   }
   /**
-   * On one knee the eyes go round the knee a third of a metre from it. The settled eye stays where it was in the world as the body turns by `by` radians, and `paceViewEye` brings it after: carried round with the
-   * body, the view was at the full speed of the turn in its first frame.
+   * On one knee the eyes go round the knee a third of a metre from it: at the full speed of a turn from its first frame, the view jolted as it began and as it ended. The settled eye gathers that speed and
+   * loses it over `VIEW_TURN_FOLLOW` (`eyeTurn`, radians a second); what the body turns (`by`, this frame) past it is left where it was in the world. A turn that goes on evenly leaves nothing behind.
    */
-  const leaveEyeBehind = (by: number): void => void settledEye.applyAxisAngle(up, -by)
+  let eyeTurn = 0
+  const followTurn = (by: number, dt: number): number => {
+    if (dt <= 0) return 0
+    eyeTurn += (by / dt - eyeTurn) * -Math.expm1(-dt / VIEW_TURN_FOLLOW)
+    if (Math.abs(eyeTurn) < VIEW_TURN_OVER) eyeTurn = 0
+    return by - eyeTurn * dt
+  }
   /**
    * How the view is held in a blow or a bump, if it is, where (`heldEye`), and `leftEye`, what the view drawn was off the one it changed to as the hold began or ended: it goes in `leftSeconds`. Both turned as the look is, not the body:
    * the view stays where the player has it while the body turns under it to what it strikes. `shownEye`: the view of the last frame, the body's frame, turned `shownOff` off the look.
@@ -1753,7 +1762,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
     },
     update(dt, told) {
       clock += dt
-      const facedBy = mannequin.root.rotation.y - faced
+      const facedBy = pure.wrapAngle(mannequin.root.rotation.y - faced)
       faced = mannequin.root.rotation.y
       landedAt.has = false
       // the step of a blow is the feet's own: no gait goes with the speed it gives the body
@@ -2130,9 +2139,10 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // the tool in the hands: the arms reach for its grips from the shoulders as they stand now (a body down or lying lets it go)
       const groundedView = !air && !state.airborne && !move && !state.down && choice.id !== 'prone'
       // a body that turns on its knee goes round by steps: the view goes round evenly, as it does over the steps of a gait
-      const isTurningOnKnee = isKneeling && footingView.mode === 'kneels' && (footing.active || facedBy !== 0)
+      const leftBehind = followTurn(facedBy, dt)
+      const isTurningOnKnee = isKneeling && footingView.mode === 'kneels' && (footing.active || facedBy !== 0 || eyeTurn !== 0)
       paceViewEye(groundedView ? dt : 0, groundedView && (isGait(playing.id) || isTurningOnKnee))
-      if (isTurningOnKnee) leaveEyeBehind(facedBy)
+      if (isTurningOnKnee) settledEye.applyAxisAngle(up, -leftBehind)
       // the camera does not shake at an own blow nor at a bump; a strong blow taken moves it
       const jolted = hurt !== null && hurt.share >= VIEW_BLOW_STRONG && hurt.t < VIEW_BLOW_JOLT
       const cut = jolted || air !== null || state.airborne === true || state.down || choice.id === 'prone'

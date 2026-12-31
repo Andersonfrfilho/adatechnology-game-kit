@@ -54,13 +54,19 @@ export interface StraightenRoom {
   readonly bend: THREE_NS.Vector3
 }
 
-/** The skin stretches and draws together, webbing does not: an edge its skin took nearer or further from the middle than half the breadth goes back there along the curve through the three of them, which is how the skin goes under the row. At most `WEBBING.reads` times as far as it was held: past that the curve says nothing. */
+/** The skin stretches and draws together, webbing does not: an edge its skin took further from the middle than half the breadth comes back along the curve through the three of them, which is how the skin goes under the row; one it took nearer goes straight on, for past it the curve says nothing. */
 const drawIn = ([near, middle, far]: readonly [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3], slope: THREE_NS.Vector3, bend: THREE_NS.Vector3, spare: THREE_NS.Vector3): void => {
   slope.subVectors(far, near).multiplyScalar(0.5)
   bend.addVectors(near, far).multiplyScalar(0.5).sub(middle)
   for (const [edge, side] of [[near, -1], [far, 1]] as const) {
+    spare.subVectors(edge, middle)
+    const length = spare.length()
+    if (length <= WEBBING.half) {
+      edge.copy(middle).addScaledVector(spare, Math.min(WEBBING.reads, WEBBING.half / length))
+      continue
+    }
     let share = 1
-    for (let pass = 0; pass < 6; pass++) share = Math.min(WEBBING.reads, WEBBING.half / spare.copy(slope).addScaledVector(bend, share * side).length())
+    for (let pass = 0; pass < 6; pass++) share = Math.min(1, WEBBING.half / spare.copy(slope).addScaledVector(bend, share * side).length())
     edge.copy(middle).addScaledVector(slope, share * side).addScaledVector(bend, share * share)
   }
 }

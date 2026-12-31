@@ -89,7 +89,7 @@ export const FED_GUN_CHECK = {
     L: { down: 0.12, ahead: 0.011, across: -0.201, yaw: 0.053, pitch: 0.049, tube: -0.537 },
   },
   view: {
-    R: { down: 0.067, ahead: -0.014, across: 0.009, yaw: 0.279, pitch: 0.118, tube: 1.538 },
+    R: { down: 0.067, ahead: -0.004, across: 0.014, yaw: 0.279, pitch: 0.118, tube: 1.538 },
     L: { down: -0.014, ahead: 0.127, across: -0.262, yaw: 0.454, pitch: 0.052, tube: -0.272 },
   },
 } as const
@@ -111,7 +111,7 @@ export interface LongGunPose {
  * The butt comes off the shoulder before the gun is turned, and goes back into it straight: the pose (`LongGunPose`) at the end of the way out of the pocket, and the shares of the leg to or from the shoulder
  * taken by that straight move (`straight`) and left before the turn starts, or after it ends (`hold`).
  */
-export const LONG_GUN_CLEAR = { across: 0.013, up: 0.131, ahead: 0.2, yaw: 0.826, pitch: 0.552, roll: -0.36, straight: 0.95, hold: 0.05 }
+export const LONG_GUN_CLEAR = { across: 0.015, up: 0.117, ahead: 0.197, yaw: 0.675, pitch: 0.508, roll: -0.4, straight: 0.95, hold: 0.05 }
 
 /**
  * The butt stroke's own way out of the pocket: the butt is taken off the chest before the gun turns about the grip, without carrying it as far ahead as the other gestures do (a short body's support arm ends there).
@@ -129,11 +129,11 @@ export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly acr
 
 /** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */
 export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 'press' | 'pressOwn' | 'drawn' | 'struck' | 'high' | 'low', LongGunPose> = {
-  ejection: { across: 0.086, up: -0.08, ahead: 0.105, yaw: -0.045, pitch: -0.146, roll: 0.568 },
+  ejection: { across: 0.076, up: -0.085, ahead: 0.108, yaw: -0.053, pitch: 0.016, roll: 0.441 },
   // the other side of the receiver: rolled farther, the wrist of the grip is at its end on the way back and the stock is in a left-hander's support arm
-  loading: { across: 0.028, up: -0.009, ahead: 0.139, yaw: -0.32, pitch: 0.055, roll: -0.125 },
+  loading: { across: 0.016, up: -0.031, ahead: 0.143, yaw: -0.304, pitch: 0.057, roll: -0.212 },
   check: { across: 0.008, up: 0.022, ahead: 0.083, yaw: -0.197, pitch: 0.63, roll: 0.236 },
-  rack: { across: 0.033, up: 0.066, ahead: 0.096, yaw: -0.15, pitch: 0.427, roll: 0.033 },
+  rack: { across: 0.042, up: 0.002, ahead: 0.046, yaw: -0.008, pitch: 0.642, roll: 0.22 },
   // the muzzle across to the support side and down, the switch near the support hand
   press: { across: 0, up: -0.08, ahead: 0, yaw: 0.5, pitch: 0, roll: 0 },
   // on the support hand's own side: farther out, that side turned up to the hand and the eyes

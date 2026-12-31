@@ -44,6 +44,8 @@ const BELT_ARM = [[-57, -12, -24, 95, -29, 71, 7], [-10, 20, 55, 71, -39, 77, 4]
 const BELT_TURN = 1.2
 /** The palm comes to a shell on the chest turned this far about it, radians, the wrist off the chest: flat on it, the forearm lies in the shells of the other band. */
 const CHEST_TURN = 0.3
+/** A shell drawn from its loop is as the hand holds it after this share of the way to the port: later, the forearm of who lies swung through a shell still on its way into the hand. */
+const INTO_HAND = 0.3
 /** On the shell in its loop the palm is pressed this much nearer than it carries it, metres: the wrist does not get to every loop's turn, and a finger was left off the shell. */
 const PRESSED = 0.003
 /** Back from the port to the forend when the reload is over, seconds. */
@@ -374,20 +376,19 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         return compose(shellAt, hand, portHand)
       }
       const seconds = perRound * pace
-      const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort
+      const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort, takes = (atBelt + leaves) / 2
+      inLoop = 1 - eased(takes, leaves + (arrives - leaves) * INTO_HAND, time)
       /** How far from the belt the hand is, 1 at the gun. */
       let along = 0
       if (time < leaves) {
         // it leaves the loop once the fingers have closed on it, not as the hand arrives
-        if (time >= (atBelt + leaves) / 2) takeHeld()
+        if (time >= takes) takeHeld()
         between(from, beltHand, eased(0, atBelt, time), target)
         share = eased(0, atBelt, time)
-        inLoop = 1
         along = 1 - share
       } else {
         takeHeld()
         const go = eased(leaves, arrives, time)
-        inLoop = 1 - go
         between(beltHand, inPort(eased(arrives, seconds, time)), go, target)
         // a shell on the chest is above the gun: out of the body, the forearm would go down through the barrel
         if (home.socket === undefined) target.position.addScaledVector(v.set(0, 0, 1).applyQuaternion((chest ? sockets[chest]! : belt).quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))

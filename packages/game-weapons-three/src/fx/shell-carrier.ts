@@ -39,7 +39,7 @@ const CARRIER = { count: 8, gap: 0.004, skin: 0.0035, out: 0.003, band: 0.03, th
  * the shoulder of the hand on the grip, -1 from the other; the loops are at shares of the way down the front, clear of the crossing and of where the butt goes. Over the shoulder (`bend` under its
  * top and up) the band turns to run at `over` from the middle, on the trapezius, out of the way of the arm's cap.
  */
-const BANDOLIER = { off: [0.006, 0.01], arm: 0.006, cap: 0.09, shoulder: 0.11, waist: 0.114, loin: 0.095, under: 0.035, low: 0.03, flank: 0.052, bend: 0.06, over: 0.095, overVest: 0.094, roof: 0.012, curve: 0.06, lean: 0.009, step: 0.012, smooth: 3, loops: [{ across: -1, at: [0.34, 0.43] }, { across: 1, at: [0.3, 0.4, 0.65, 0.75, 0.85] }], turn: -Math.PI * 0.64 } as const
+const BANDOLIER = { off: [0.006, 0.01], arm: 0.006, cap: 0.09, shoulder: 0.11, waist: 0.114, loin: 0.095, under: 0.035, low: 0.03, flank: 0.052, bend: 0.06, over: 0.095, overVest: 0.094, roof: 0.012, curve: 0.06, lean: 0.009, step: 0.012, smooth: 6, about: 2, loops: [{ across: -1, at: [0.34, 0.43] }, { across: 1, at: [0.3, 0.4, 0.65, 0.75, 0.85] }], turn: -Math.PI * 0.64 } as const
 
 /** How far an arm presses into shells held in loops on webbing, metres: the loop and the strap give and the shell rolls, a plate does not. */
 const SHELLS_GIVE = 0.025
@@ -97,23 +97,15 @@ const spread = (position: THREE_NS.BufferAttribute, push: Float32Array, i: numbe
   push[i * 3 + 2] = z * k
 }
 
-/** The edges of a band turn little by little from a row to the next: held to a strap at one row and to the skin beside it at the next, they jumped. `from`: room for how far each corner is from the middle of its row. */
-const smoothEdges = (position: THREE_NS.BufferAttribute, from: Float32Array, rows: number): void => {
+/**
+ * How far each corner of a band went from where it was laid (`went`, three numbers a corner), eased along the band: held to a strap at one row and to a fold of the skin at the next, they went each its own way.
+ * The line is closed: its last row is its first.
+ */
+const easeAlong = (went: Float32Array, spare: Float32Array): void => {
+  const row = ACROSS.length * 3, around = went.length - row
   for (let pass = 0; pass < BANDOLIER.smooth; pass++) {
-    for (let i = 0; i < rows * 3; i++) {
-      const middle = i - (i % 3) + 1
-      from[i * 3] = position.getX(i) - position.getX(middle)
-      from[i * 3 + 1] = position.getY(i) - position.getY(middle)
-      from[i * 3 + 2] = position.getZ(i) - position.getZ(middle)
-    }
-    // the line is closed: its last row is its first
-    for (let i = 0; i < rows * 3; i++) {
-      const middle = i - (i % 3) + 1, row = (i - (i % 3)) / 3, k = i % 3
-      if (k === 1) continue
-      const before = (((row + rows - 2) % (rows - 1)) * 3 + k) * 3, after = (((row + 1) % (rows - 1)) * 3 + k) * 3
-      const at = (axis: number): number => (from[before + axis]! + from[i * 3 + axis]! * 2 + from[after + axis]!) / 4
-      position.setXYZ(i, position.getX(middle) + at(0), position.getY(middle) + at(1), position.getZ(middle) + at(2))
-    }
+    spare.set(went)
+    for (let i = 0; i < went.length; i++) went[i] = (spare[(i + around - row) % around]! + spare[i]! * 2 + spare[(i + row) % around]!) / 4
   }
 }
 
@@ -438,7 +430,7 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
         const way = new THREE.Vector3().fromBufferAttribute(position, i).sub(shoulders)
         return way.dot(up) > 0 ? way.normalize() : null
       })
-      return { geometry, rows, position, normal, holds, ways, rest: Float32Array.from(position.array), push: new Float32Array(corners.length * 3), edges: new Float32Array(corners.length * 3) }
+      return { geometry, rows, position, normal, holds, ways, rest: Float32Array.from(position.array), push: new Float32Array(corners.length * 3), went: new Float32Array(corners.length * 3), eased: new Float32Array(corners.length * 3) }
     })
     const edge = new THREE.Vector3(), frame = new THREE.Matrix4()
     /** Where a band is at one of its rows, and which way it lies there. */
@@ -489,7 +481,7 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
     const seat = bandolier.parent!, stood = seat.matrix.clone()
     followWith(bandolier, () => {
       slid.copy(seat.matrix).invert().multiply(stood)
-      for (const { geometry, rows, position, normal, holds, ways, rest, push, edges } of held) {
+      for (const { geometry, rows, position, normal, holds, ways, rest, push, went, eased } of held) {
         for (let i = 0; i < holds.length; i++) {
           const hold = holds[i]
           if (!hold) {
@@ -531,7 +523,23 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
         // one band: a corner lifted takes the ones about it up with it, less each step away
         for (let i = 3; i < holds.length; i++) spread(position, push, i, i - 3)
         for (let i = holds.length - 4; i >= 0; i--) spread(position, push, i, i + 3)
-        smoothEdges(position, edges, rows.length)
+        for (let i = 0; i < holds.length; i++) point.fromBufferAttribute(position, i).sub(local.fromArray(rest, i * 3).applyMatrix4(slid)).toArray(went, i * 3)
+        easeAlong(went, eased)
+        for (let i = 0; i < holds.length; i++) {
+          // never lower than what is under it took it, nor than what is under the place it is eased to
+          way.copy(rows[(i - (i % 3)) / 3]!.normal).transformDirection(slid)
+          local.fromArray(rest, i * 3).applyMatrix4(slid).add(own.fromArray(went, i * 3))
+          let lift = Math.max(0, point.fromBufferAttribute(position, i).sub(local).dot(way)), least = Infinity, under = 0
+          for (let k = Math.max(0, i - (i % 3) - BANDOLIER.about * 3); k < Math.min(holds.length, i - (i % 3) + (BANDOLIER.about + 1) * 3); k++) {
+            const up = point.fromBufferAttribute(position, k).sub(local).dot(way), aside = point.lengthSq() - up * up
+            if (aside >= least) continue
+            least = aside
+            under = up
+          }
+          lift = Math.max(lift, under)
+          local.addScaledVector(way, lift).toArray(eased, i * 3)
+        }
+        for (let i = 0; i < holds.length; i++) position.setXYZ(i, eased[i * 3]!, eased[i * 3 + 1]!, eased[i * 3 + 2]!)
         rows.forEach((row, i) => lineUp(position, normal, i, row, rows.length))
         position.needsUpdate = normal.needsUpdate = true
         geometry.boundingSphere = geometry.boundingBox = null
