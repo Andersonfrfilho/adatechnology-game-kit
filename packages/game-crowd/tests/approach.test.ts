@@ -33,7 +33,8 @@ describe('the dead come in each in a way of its own', () => {
 
   it('without the trait they come on a line', () => {
     expect(Math.max(...comeIn(true).map(({ off }) => off))).toBeLessThan(0.1)
-  })
+    // forty walks of up to 90 s each: 5 s on a machine with nothing else to do
+  }, 60_000)
 
   it('every one of them arrives', () => {
     expect(Math.max(...ways.map(({ seconds }) => seconds))).toBeLessThan(60)

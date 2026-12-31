@@ -176,6 +176,26 @@ describe('a shield goes with the arm that has it', () => {
     expect(most.offBar).toBeLessThan(ON_BAR)
     gunner.dispose()
   })
+  it('of the player, knocked down', () => {
+    const { gunner, most, stand, wear } = benchOf({ shield: true })
+    wear({ main: inHand('glock_17') })
+    stand(60)
+    most.offBar = 0
+    const { skeleton } = gunner.avatar
+    const lie = pure.ground.groundAnimationsOf(skeleton).find(({ id }) => id === 'knockout_back')!
+    const falling = pure.compileSequence(skeleton, lie)
+    let t = 0
+    gunner.avatar.setDown((pose, dt) => {
+      // (at its very end a sequence is at its start again)
+      t = Math.min(lie.duration - 0.001, t + dt)
+      pure.sampleSequence(falling, t, pose)
+      return { animation: lie, t, lids: 0 }
+    })
+    stand(60)
+    expect(gunner.avatar.mannequin.nodes.get('pelvis')!.getWorldPosition(new THREE.Vector3()).y).toBeLessThan(0.4)
+    expect(most.offBar).toBeLessThan(ON_BAR)
+    gunner.dispose()
+  })
   it('of the player, hung from its sling over a wall: it stays before the chest', () => {
     const { gunner, carried, stand, step, wear } = benchOf({ shield: true })
     gunner.hangShield()
