@@ -61,28 +61,32 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
   /** What lying agent `i` adds to the heap (mm): a body still coming down is not a whole body on the floor yet. */
   const thicknessOf = (i: number): number => Math.round(options.bodyThickness * store.build[i]! * 1000 * lyingShareOf(store, i, bodies, descents))
   const hips = { x: 0, z: 0 }
+  /** Where part `part` of a lying body is, into `out`: a corpse of the ledger, or agent `i` when `data` is null. */
+  const partAt = (i: number, data: Corpse | null, part: number, out: { x: number; z: number }): void => {
+    if (data) corpseLiesAt(data, bodies, lies, part, out)
+    else agentLiesAt(store, i, lies, part, out)
+  }
   /**
-   * The cells of a lying body, by the places of its parts (`lay`). Two parts in one cell would have it lie on itself, and the body goes on past its neck and its knees: one that shares the cell of
+   * The cells of a lying body (`partAt`), by the places of its parts. Two parts in one cell would have it lie on itself, and the body goes on past its neck and its knees: one that shares the cell of
    * the hips is taken further out the same way, into the next.
    */
-  const cellsOf = (lay: (part: number, out: { x: number; z: number }) => void): void => {
-    lay(LIE_PELVIS, hips)
+  const cellsOf = (i: number, data: Corpse | null): void => {
+    partAt(i, data, LIE_PELVIS, hips)
     const middle = grid.cellOf(hips.x, hips.z)
     for (let part = 0; part < CELLS_PER_BODY; part++) {
       if (part === LIE_PELVIS) {
         cells[part] = middle
         continue
       }
-      lay(part, place)
-      const [dx, dz] = [place.x - hips.x, place.z - hips.z]
+      partAt(i, data, part, place)
+      const dx = place.x - hips.x
+      const dz = place.z - hips.z
       const long = Math.hypot(dx, dz)
       let cell = grid.cellOf(place.x, place.z)
       for (let out = grid.cell / 4; cell === middle && long > 0 && out <= 2 * grid.cell; out += grid.cell / 4) cell = grid.cellOf(place.x + (dx / long) * out, place.z + (dz / long) * out)
       cells[part] = cell === middle || (part > LIE_PELVIS && cell === cells[0]) ? -1 : cell
     }
   }
-  const cellsOfAgent = (i: number): void => cellsOf((part, out) => agentLiesAt(store, i, lies, part, out))
-  const cellsOfCorpse = (data: Corpse): void => cellsOf((part, out) => corpseLiesAt(data, bodies, lies, part, out))
 
   /** Lays the body in `cells`. */
   const addBody = (millimetres: number, identity: number, agent: number): void => {
@@ -105,7 +109,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
     for (let i = 0; i < store.n; i++) {
       const state = store.balance[i]
       if (store.band[i] !== 0 || (state !== BALANCE.FALLEN && state !== BALANCE.GETTING_UP)) continue
-      cellsOfAgent(i)
+      cellsOf(i, null)
       addBody(thicknessOf(i), store.identity[i]!, i)
     }
     const reach = options.corpseRadius * options.corpseRadius
@@ -114,7 +118,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
       if (entries.count + CELLS_PER_BODY > entryCapacity) break
       if ((data.x - ctx.centre.x) ** 2 + (data.z - ctx.centre.z) ** 2 > reach) continue
       // a sinking body is lower in the heap by as much as it has sunk, and one that died on its feet or on its way down is still coming down
-      cellsOfCorpse(data)
+      cellsOf(-1, data)
       addBody(Math.round(options.corpseThickness * data.build * 1000 * (1 - sink) * corpseShareOf(data, ctx.corpseAge(id), bodies, descents)), mix32(Math.floor(data.seed * BODY_IDENTITY_SCALE)), -1)
     }
   }
@@ -259,7 +263,7 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
   }
 
   const weightOn = (i: number): number => {
-    cellsOfAgent(i)
+    cellsOf(i, null)
     let mass = 0
     for (const cell of cells) if (cell >= 0) mass += standMass[cell]!
     return mass

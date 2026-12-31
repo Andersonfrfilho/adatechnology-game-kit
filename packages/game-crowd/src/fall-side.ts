@@ -11,7 +11,7 @@ export const FALL_SIDES = ['back', 'left', 'right', 'front'] as const satisfies 
 /** What agent `i` of a store does while `rolling` is not 0: the roll of its side, or hurled. */
 export const rollOf = (rolling: number, side: number): skeleton.UndeadRoll | skeleton.UndeadDrop => (rolling >= DROPS ? skeleton.UNDEAD_DROPS[rolling - DROPS]! : skeleton.UNDEAD_ROLLS[rolling === HURLED ? 'hurled' : FALL_SIDES[side]!])
 /** The side (`FALL_SIDE`) a body lies on once it has gone down that way. */
-export const liesOf = ({ lies }: { readonly lies: 'back' | 'left' | 'right' | 'prone' }): number => FALL_SIDE[lies === 'prone' ? 'front' : lies]
+export const sideOfRoll = ({ lies }: { readonly lies: 'back' | 'left' | 'right' | 'prone' }): number => FALL_SIDE[lies === 'prone' ? 'front' : lies]
 /** `store.rolling` of a body that rolls, of one that is hurled, and from which on it is one switched off where it stood: `DROPS + n`, drop `n` of `skeleton.UNDEAD_DROPS`. */
 export const [ROLLS, HURLED, DROPS] = [1, 2, 3] as const
 

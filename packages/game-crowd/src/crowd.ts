@@ -4,9 +4,9 @@ import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
-import { LIE_PELVIS, ON_HIPS, agentLiesAt, corpseLiesAt, corpseSideOf, liesOf, stoodPlaceOf, roomOf, roomySideOf } from './down-body'
+import { LIE_PELVIS, ON_HIPS, agentLiesAt, corpseLiesAt, corpseSideOf, isOnHips, liesOf, stoodPlaceOf, roomOf, roomySideOf } from './down-body'
 import type { DownBodies } from './down-body'
-import { FALL_SIDE, fallSideOf, liesOf as sideOfRoll, rollOf } from './fall-side'
+import { FALL_SIDE, fallSideOf, sideOfRoll, rollOf } from './fall-side'
 import { deathBlowOf, HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
 import type { HitReactionRules } from './hit-reaction'
 import defaults from './data/defaults.json'
@@ -1235,6 +1235,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       balance: balance === BALANCE.FALLEN && Z.landed[i] ? BALANCE.THROWN : balance,
       balanceSeconds: Z.balanceTimer[i]!,
       ...(flinch ? { flinch } : {}),
+      ...(isOnHips(Z, i) && !Z.rolling[i] ? { hips: { dx: Z.x[i]! - hips.x, dz: Z.z[i]! - hips.z } } : {}),
       ...(Z.rolling[i] ? rolledOut(i) : {}),
     }
   }

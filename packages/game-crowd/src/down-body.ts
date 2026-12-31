@@ -1,6 +1,6 @@
 import { skeleton } from '@adatechnology/game-characters'
 
-import { FALL_SIDE, FALL_SIDES, fallSideOf, liesOf as sideOfRoll, rollOf } from './fall-side'
+import { FALL_SIDE, FALL_SIDES, fallSideOf, sideOfRoll, rollOf } from './fall-side'
 import type { CrowdStore } from './store'
 import { BALANCE } from './types'
 import type { Corpse, Region } from './types'
@@ -222,7 +222,7 @@ const fromHips = (lie: Lie, n: number, x: number, z: number, yaw: number, scale:
 /** `store.landed` of a body that lies with its hips over its place, as a roll or the way over a wall leaves it (1: it came down from a flight and its place is where it stood). */
 export const ON_HIPS = 2
 /** Whether agent `i` lies, or rises, with its hips over its place (`ON_HIPS`). */
-const isOnHips = (store: CrowdStore, i: number): boolean => store.landed[i] === ON_HIPS && isKnockedDown(store, i)
+export const isOnHips = (store: CrowdStore, i: number): boolean => store.landed[i] === ON_HIPS && isKnockedDown(store, i)
 /** Where agent `i` stood for its fall to leave it as it lies, into `out`: its place, but for one that lies about its hips (`ON_HIPS`). It is where its fall and its rise are drawn from. */
 export const stoodPlaceOf = (store: CrowdStore, i: number, lies: readonly Lie[], out: Place): void => {
   if (!isOnHips(store, i)) {

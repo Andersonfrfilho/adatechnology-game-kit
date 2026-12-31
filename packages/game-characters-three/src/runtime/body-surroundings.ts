@@ -96,16 +96,16 @@ export const createBodySurroundings = ({ walls, groundAt }: SurroundingsOptions)
       return true
     },
     /**
-     * Looks at body `id`, whose middle the crowd has at (x, z), in the pose it is drawn in: what it is moved by goes to what takes it off the walls, or back to nothing (`isKept` false: it
+     * Looks at body `id`, in the pose it is drawn in from `from` (its place before `move`), whose middle the crowd has at (x, z), on the side of the wall it is kept to: what it is moved by goes to what takes it off the walls, or back to nothing (`isKept` false: it
      * is held, or on its way over one). The next frame draws it there. True while it is on the way.
      */
-    look(id: number, skeleton: pure.Skeleton, pose: pure.MixablePose, x: number, z: number, yaw: number, off: LimbsOff, isKept: boolean, dt: number, frame: number): boolean {
+    look(id: number, skeleton: pure.Skeleton, pose: pure.MixablePose, from: Placed, x: number, z: number, off: LimbsOff, isKept: boolean, dt: number, frame: number): boolean {
       const known = moved.get(id)
       if (!walls || (!isKept && !known)) return false
       push.x = push.z = 0
       if (isKept) {
         const { joints } = slotsOf(skeleton)
-        const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
+        const [s, c] = [Math.sin(from.yaw), Math.cos(from.yaw)]
         for (const box of walls()) {
           const [x0, z0, x1, z1] = box.rect
           if (x < x0 - REACH || x > x1 + REACH || z < z0 - REACH || z > z1 + REACH) continue
@@ -114,7 +114,7 @@ export const createBodySurroundings = ({ walls, groundAt }: SurroundingsOptions)
             if (isOff(limb, off)) continue
             const at = joints[n]! * 3
             const [px, py, pz] = [pose.position[at]!, pose.position[at + 1]!, pose.position[at + 2]!]
-            pushOut(box, x, z, x + c * px + s * pz, py, z - s * px + c * pz, r + (TIPS[name] ?? 0))
+            pushOut(box, x, z, from.x + c * px + s * pz, py, from.z - s * px + c * pz, r + (TIPS[name] ?? 0))
           }
         }
       }

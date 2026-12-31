@@ -2,7 +2,7 @@ import { skeleton } from '@adatechnology/game-characters'
 
 import { ROLL_SPIN, clearWayOf } from '../corpse-rest'
 import { LIE_PELVIS, ON_HIPS, agentLiesAt, liesOf, stoodPlaceOf, roomOf, roomySideOf } from '../down-body'
-import { DROPS, FALL_SIDE, FALL_SIDES, HURLED, ROLLS, fallSideOf, liesOf as sideOfRoll, rollOf } from '../fall-side'
+import { DROPS, FALL_SIDE, FALL_SIDES, HURLED, ROLLS, fallSideOf, sideOfRoll, rollOf } from '../fall-side'
 import { hitFallSideOf, jerkOfShove } from '../hit-reaction'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'

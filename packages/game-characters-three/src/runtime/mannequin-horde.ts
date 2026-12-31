@@ -343,6 +343,8 @@ const TURNING_CLIP = 14
 const FEEDING_CLIP = 15
 const ROLL_CLIP = 16
 const LUNGE_CLIP = 17
+/** Whether that clip has a body going down or lying: the knockout's fall, or the way down of one that turns. */
+const isFalling = (clip: number): boolean => clip === 5 || clip === TURNING_CLIP
 /** Metres the hips are under those of a body on its feet from which a fall begins lower down. */
 const LOW_BY = 0.15
 /** The place of the hurled fall among `Kind.rolls`, after the four sides. */
@@ -1003,6 +1005,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     return fitted(pose ?? null, skeleton)
   }
   const place: Placed = { x: 0, y: 0, z: 0, yaw: 0 }
+  /** `place` before the walls moved it (`surroundings.move`). */
+  const unmoved: Placed = { x: 0, y: 0, z: 0, yaw: 0 }
   let frameNo = 0
   let drawn = 0
 
@@ -1558,7 +1562,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const kept = (from[i] = fitted(from[i]!, kind.skeleton))
         if (before !== kept) copyPose(before, kept)
         // the crowd has stood it where the rise left it: the same body, seen from there
-        if (was === RISE_CLIP || was === OVER_CLIP || was === ROLL_CLIP || (was === THROWN_CLIP && next === ROLL_CLIP) || (was === 5 && next === 9) || isArriving[i] === 1) seenFrom(kind.skeleton, kept, drawnAt[i]!, place)
+        if (was === RISE_CLIP || was === OVER_CLIP || was === ROLL_CLIP || (was === THROWN_CLIP && next === ROLL_CLIP) || (was === 5 && next === 9) || (isFalling(was) && next === THROWN_CLIP) || isArriving[i] === 1) seenFrom(kind.skeleton, kept, drawnAt[i]!, place)
         fade[i] = 0
         isArriving[i] = 0
       } else fade[i] = FADE_DONE
@@ -1840,6 +1844,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           turning.seconds = turning.seconds + dt > turning.turnsIn && turning.seconds < turning.turnsIn ? turning.turnsIn : turning.seconds + dt
         }
         stoodPlaceOf(store, i, lies, place)
+        copyPlace(place, unmoved)
         surroundings.move(owner[i]!, place)
         // a flight's height is in its pose
         const flies = slotOf(i) >= 0 && kind.fall !== null
@@ -1890,7 +1895,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const isDown = isGrounded && (store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) && !bites.has(owner[i]!)
         const flat = isGrounded && d2 <= full2 ? onFloor(kind.skeleton, brokenPose, store.missing[i]!, ownPose) : brokenPose
         const drawnPose = (drawnPoses[i] = isDown && d2 <= full2 ? surroundings.settle(kind.skeleton, flat, place, ownPose, copyPose) : flat)
-        surroundings.look(owner[i]!, kind.skeleton, drawnPose, store.x[i]!, store.z[i]!, place.yaw, limbsOffOf(store.missing[i]!), isGrounded && !bites.has(owner[i]!), dt, frameNo)
+        unmoved.yaw = place.yaw
+        surroundings.look(owner[i]!, kind.skeleton, drawnPose, unmoved, store.x[i]!, store.z[i]!, limbsOffOf(store.missing[i]!), isGrounded && !bites.has(owner[i]!), dt, frameNo)
         if (undead && clip[i] === RISE_CLIP && options.onBodySound && d2 <= full2) soundRise(kind, i, dt, drawnPose)
         wounds?.draw(kind.skeleton, drawnPose, place, store.missing[i])
         if (lostBy[i] !== store.identity[i]) lostBy[i] = store.identity[i]!
@@ -1914,6 +1920,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           flight.shown = null
           continue
         }
+        place.x = x
+        place.z = z
+        place.y = groundAt ? groundAt(x, z) : 0
+        place.yaw = data.yaw
         if (!flight.body) {
           flight.body = gpu.add(kind.skeleton, decayAt(kind, data.infectionAge), store.capacity)
           if (!flight.body) continue
@@ -1922,7 +1932,11 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           const l = takeLeaver(thrown!.identity[slot]!)
           // one that was already drawn flying goes on as it was; else it leaves the ground from the pose it showed
           flight.fade = l >= 0 && leaver.clip[l] !== THROWN_CLIP ? 0 : FADE_DONE
-          if (l >= 0) copyPose(leaver.pose[l]!, (flight.from = fitted(flight.from, kind.skeleton)))
+          if (l >= 0) {
+            copyPose(leaver.pose[l]!, (flight.from = fitted(flight.from, kind.skeleton)))
+            // one that lay was drawn from where it stood, its flight from where the crowd had it
+            if (flight.fade === 0) seenFrom(kind.skeleton, flight.from, leaverAt[l]!, place)
+          }
         } else if (flight.fade < FADE_DONE) flight.fade += dt
         let pose = flightPose(kind, slot, corpseSideOf(data), dt)
         if (flight.fade < fadeSecondsOf(true)) {
@@ -1934,10 +1948,6 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         flight.shown = pose
         pose = withBrokenFoot(kind.skeleton, corpseIdentityOf(data), data.missing, pose)
         drawn++
-        place.x = x
-        place.z = z
-        place.y = groundAt ? groundAt(x, z) : 0
-        place.yaw = data.yaw
         wounds?.draw(kind.skeleton, pose, place, data.missing)
         gpu.set(flight.body, pose, place, 0, bitsOf(decayAt(kind, data.infectionAge), data.identity, data.missing, data.helmet === true))
       }
@@ -1949,7 +1959,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         let held = corpseBodies.get(entry.id)
         // the ledger's place is where the body ends; it is drawn, and seen, where it is now on the way there from where it died
         corpsePlaceAt(data, entry.age, place)
-        const [lies, liesZ] = [place.x, place.z]
+        copyPlace(place, unmoved)
         if (data.identity !== undefined) surroundings.move(data.identity, place)
         const d2 = seen(place.x, place.z)
         if (d2 < 0 || !kind.ready || !kind.fall) {
@@ -2000,9 +2010,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const t = rolls ? data.roll!.from + entry.age : held.start + entry.age * held.pace
         const sample = held.rest ?? (d2 <= full2 ? poseAt(kind.skeleton, fall, t, held.sampled) : frameAt(fall, t))
         // past the fall, the slide and the fade the pose holds: its bones are written again only when it is new, still falling, sliding or sinking
-        const still = held.last === sample && entry.sink === 0 && t >= fall.duration && held.x === lies && held.z === liesZ && lies === data.x && liesZ === data.z && !held.isMoving
-        held.x = lies
-        held.z = liesZ
+        const still = held.last === sample && entry.sink === 0 && t >= fall.duration && held.x === unmoved.x && held.z === unmoved.z && unmoved.x === data.x && unmoved.z === data.z && !held.isMoving
+        held.x = unmoved.x
+        held.z = unmoved.z
         place.y = (groundAt ? groundAt(place.x, place.z) : 0) - entry.sink * CORPSE_SINK_DEPTH
         place.yaw = corpseYawAt(data, entry.age)
         if (still && !held.struck) {
@@ -2039,7 +2049,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           const laid = (held.laid ??= takePose(kind.skeleton))
           pose = surroundings.settle(kind.skeleton, onFloor(kind.skeleton, pose, data.missing, laid), place, laid, copyPose)
         }
-        held.isMoving = data.identity !== undefined && surroundings.look(data.identity, kind.skeleton, pose, lies, liesZ, place.yaw, limbsOffOf(data.missing), true, dt, frameNo)
+        unmoved.yaw = place.yaw
+        held.isMoving = data.identity !== undefined && surroundings.look(data.identity, kind.skeleton, pose, unmoved, unmoved.x + (data.hips?.dx ?? 0), unmoved.z + (data.hips?.dz ?? 0), limbsOffOf(data.missing), true, dt, frameNo)
         wounds?.draw(kind.skeleton, pose, place, data.missing)
         gpu.set(held.body, pose, place, 0, bitsOf(decayAt(kind, data.infectionAge), data.identity, data.missing, data.helmet === true))
       }

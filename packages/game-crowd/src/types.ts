@@ -279,6 +279,8 @@ export type Corpse = {
   readonly vz?: number
   /** Metres it slid from where it died to `x`, `z`, along its velocity (absent: it lies where it died, or where a blast left it). */
   readonly slid?: number
+  /** From `x`, `z` to its hips (m), of a body that lay with them over its place (`ON_HIPS`): the hips are what the crowd kept out of the walls. Absent: `x`, `z` are that place. */
+  readonly hips?: { readonly dx: number; readonly dz: number }
   /** The host's engine carried the body and laid it here (`relocateCorpse`): `x`, `z` are the middle of its trunk, not where it stood. */
   readonly isMoved?: boolean
   /** Whose body it was (`store.identity`). Absent for a body that was not an agent. */
