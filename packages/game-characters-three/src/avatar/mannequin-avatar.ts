@@ -2212,7 +2212,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         const pressing = shovesLying() && timeline !== null && (shoveWeight >= 1 || toLand <= 0) && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
         const coming = shovesLying() && !pressing
         if (coming) layShove()
-        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined)
+        clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined, timeline !== null && !aim?.point.lay && fight.fistOf(fight.strike ?? '')?.other !== undefined)
         // the shove's palms belong on the skin: the clearance gives way to them
         if (!coming) layShove()
       }
