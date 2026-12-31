@@ -11,6 +11,8 @@ const WAYS = Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4), M
 const STUCK = 0.2
 const SPEED_FOLLOW = 15
 const STANDS = 0.02
+/** The player put nearer than this to where it is has not left its place (the view alone was set), metres. */
+const PUT_FROM = 1e-3
 
 export type BodyPlaceOptions = {
   readonly player: Pick<Player, 'x' | 'z' | 'drawnX' | 'drawnZ' | 'drawnFeet' | 'comes' | 'grounded' | 'walkIntent' | 'canStand' | 'moveBy'>
@@ -31,6 +33,8 @@ export type BodyPlace = {
   speed(dt: number, isCrouched: boolean): number
   /** After it: the player goes to the place the body asks for (`RoomAvatar.settlePlace`). */
   settle(): void
+  /** Has `move` put the player somewhere else: that is no stride, however near it is and whatever the speed it looks like. */
+  put(move: () => void): void
   /** The next place is not a stride from this one. */
   forget(): void
 }
@@ -101,6 +105,13 @@ export const createBodyPlace = ({ player, avatar, isClimbing, isHeld }: BodyPlac
     },
     settle() {
       if (!isHeld()) avatar()?.settlePlace?.(move)
+    },
+    put(move) {
+      const { x, z } = player
+      move()
+      if (Math.hypot(player.x - x, player.z - z) <= PUT_FROM) return
+      was = null
+      speed = 0
     },
     forget() {
       was = null

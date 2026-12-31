@@ -4840,7 +4840,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     try {
       for (const sc of all) {
         hardReset()
-        player.look(arena.playerStart, [0, 1.5, arena.wallZ])
+        bodyPlace.put(() => player.look(arena.playerStart, [0, 1.5, arena.wallZ]))
         useHeld = false
         const checks: Array<{ label: string; ok: boolean }> = []
         log.add({ channel: 'check', type: 'scenario', text: t('sc.start', { name: sc.name }), data: { id: sc.id } })
@@ -4961,7 +4961,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
         room.waitUntilReady()
         return true
       },
-      look: (eye, target) => lookAt(eye, target),
+      look: (eye, target) => bodyPlace.put(() => lookAt(eye, target)),
       use: (hold) => room.use(hold),
       blastAt: (weapon, point) => {
         const def = arsenal.weapons.get(weapon)
@@ -5081,10 +5081,10 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     grab, heldGrip: () => (heldHands.seatHand ? (heldHands.grip?.local ?? null) : null),
     throwHeld,
     look(position, target) {
-      lookAt(position, target)
+      bodyPlace.put(() => lookAt(position, target))
     },
     placePlayer(position, target) {
-      standAt(position, target)
+      bodyPlace.put(() => standAt(position, target))
     },
     inspect() {
       const r = inspectTarget()

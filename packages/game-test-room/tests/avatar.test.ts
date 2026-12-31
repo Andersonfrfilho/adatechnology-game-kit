@@ -289,6 +289,24 @@ describe('room avatar', () => {
     expect(a.calls.at(-1)!.state.speed).toBe(0)
   })
 
+  it.each([
+    ['look', (r: TestRoom, z: number) => r.look([0, 1.7, z], [0, 1.7, 0])],
+    ['placePlayer', (r: TestRoom, z: number) => r.placePlayer([0, 1.7, z], [0, 1.7, 0])],
+  ] as const)('nor is one as near as a stride (%s)', (_, put) => {
+    const r = room()
+    const a = fakeAvatar()
+    r.setAvatar(a)
+    r.look([0, 1.7, 3], [0, 1.7, 0])
+    r.update(1 / 60)
+    r.update(1 / 60)
+    put(r, 3.1)
+    for (let i = 0; i < 4; i++) {
+      r.update(1 / 60)
+      expect(a.calls.at(-1)!.state.speed).toBe(0)
+    }
+    expect(a.root.position.z).toBeCloseTo(3.1, 3)
+  })
+
   it('V goes round the three views (eyes, over the shoulder, from the front) when a body is set, logs it and tells the listeners; without a body V stays the kick', () => {
     const r = room()
     const seen: unknown[] = []
