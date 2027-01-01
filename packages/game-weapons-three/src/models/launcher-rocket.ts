@@ -78,7 +78,7 @@ function buildM72(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(group, 0.004, 0.025, 0.024, M.dark, 0.38, 0.049, 0)
   parts.aperture = peep(kit, group, 0.38, 0.066, 0, 0.004)
   parts.trigger = box(group, 0.05, 0.016, 0.024, M.rubber, 0.5, 0.042, 0)
-  buttonCheeks(kit, group, { x: 0.5, top: 0.047, length: 0.04, breadth: 0.024 })
+  buttonCheeks(kit, group, { x: 0.5, top: 0.047, length: 0.036, breadth: 0.024 })
   box(group, 0.1, 0.01, 0.03, M.dark, 0.47, 0.036, 0)
   box(group, 0.02, 0.03, 0.01, M.dark, 0.66, -0.035, 0.03)
   box(group, 0.008, 0.03, 0.008, M.metal, 0.25, -0.04, 0.03)

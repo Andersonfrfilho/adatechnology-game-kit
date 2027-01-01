@@ -22,11 +22,13 @@ const RAIL_PROUD = 0.003
 
 /** The top of the chassis under a round receiver, a share of the receiver's height: inside the round action and under the ejection port. */
 const CHASSIS_TOP = -0.04
+/** How far inside the ends of the round action the chassis stops, metres: in one plane with them it flickered (§13). */
+const CHASSIS_SHORT = 0.002
 
 /** The chassis a round action is bedded in when no wooden stock runs under it: the trigger, its guard, the grip and the magazine come out of its underside. */
 function buildChassis({ kit, group, furniture, receiverStart, receiverLength, receiverHeight, receiverWidth }: RifleContext): void {
   const height = receiverHeight * (0.5 + CHASSIS_TOP)
-  kit.box(group, receiverLength, height, receiverWidth, furniture, receiverStart + receiverLength / 2, (height - receiverHeight) / 2, 0)
+  kit.box(group, receiverLength - CHASSIS_SHORT * 2, height, receiverWidth, furniture, receiverStart + receiverLength / 2, (height - receiverHeight) / 2, 0)
 }
 
 /** Receiver by kind (round, AR, plain), the AK and G3 extras, the ejection port, the bolt and its charging handle. */
