@@ -1037,9 +1037,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   let propped = 0
   /** How much of a guard there is: a blow with the butt goes out of it and comes back into it, one taking over from the other. */
   const inGuard = (share: number): number => eased(share) * (gestures?.active === 'whip' ? gestures.resting : 1)
-  /** Where the comb had the eye, and the way of the sights there, as the gun last lay in the shoulder (body space). */
+  /** Where the comb had the eye, from the working shoulder, and the way of the sights there, as the gun last lay in it: the body goes down and up with it. Never in it yet (`hasLain`), where it is now. */
   const combAt = new THREE.Vector3(), combWay = new THREE.Vector3(0, 0, -1), faceWay = new THREE.Vector3(), combNow = new THREE.Vector3(), combAxis = new THREE.Vector3(), combTurn = new THREE.Quaternion()
-  let combPitch = 0
+  let combPitch = 0, hasLain = false
   const layCheek = (body: HoldFrame): void => {
     cheek = null
     if (!longActions || !body.eye) return
@@ -1053,14 +1053,15 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     gazeAt.y += LONG_GUN_STANCE.eyeAbove * (1 - lying)
     gazeAt.addScaledVector(eyeFrom.crossVectors(yAxis, lineWay).normalize(), (side === 'L' ? -1 : 1) * LONG_GUN_STANCE.eyeAside * (1 - lying))
     // it goes from where the comb had it, not from where the gun is by now: pulled along by a gun on its way up, down or back, the face went to the floor and came up again
-    if (leaves === 0) {
-      combAt.copy(gazeAt)
+    if (leaves === 0 || !hasLain) {
+      combAt.copy(gazeAt).sub(combAxis.fromArray(body.position))
       combWay.copy(lineWay)
       combPitch = pitch
+      hasLain ||= leaves === 0
     }
     // the aim raised or lowered since takes the comb round the shoulder with it
     combTurn.setFromAxisAngle(combAxis.set(1, 0, 0).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)), pitch - combPitch)
-    combNow.copy(combAt).sub(combAxis.fromArray(body.position)).applyQuaternion(combTurn).add(combAxis)
+    combNow.copy(combAt).applyQuaternion(combTurn).add(combAxis.fromArray(body.position))
     gazeAt.lerp(combNow, leaves).lerp(eyeFrom.fromArray(body.eye), off).toArray(cheekAt)
     faceWay.copy(lineWay).lerp(combNow.copy(combWay).applyQuaternion(combTurn), leaves)
     // loading, the head comes off the comb and goes on looking where the shot goes: the hand finds the port by itself, and the gun is turned aside under the look

@@ -21,7 +21,7 @@ const CASES = [...Object.keys(LONG_GUNS).map((weapon) => ({ weapon, side: 'R', s
 
 describe('the head of who holds a long gun, seen from outside', () => {
   it.each(CASES)('$weapon $side $sex, aimed $pitch: it turns at no frame farther than a neck does, and the face stays on the way of the shot', { timeout: 120_000 }, async ({ weapon, side, sex, pitch }) => {
-    const { gunner, step, aim } = scene(weapon, side, 'third', sex)
+    const { gunner, step, aim, goes } = scene(weapon, side, 'third', sex)
     aim(pitch)
     step(40)
     const head = gunner.avatar.root.getObjectByName('head')!
@@ -75,8 +75,34 @@ describe('the head of who holds a long gun, seen from outside', () => {
       aim(pitch + ((to - pitch) * frame) / 30)
       await play('the aim moved in the guard', 1)
     }
+    ahead.set(0, Math.sin(to), -Math.cos(to))
     gunner.guard = null
     await play('back to another aim', 45)
+    // the body goes down and up in the guard, and with the gun on the back: the comb goes with it
+    for (const crouch of [true, false]) {
+      await takes('high', Infinity)
+      goes.crouch = crouch
+      await play(crouch ? 'down in the guard' : 'up in the guard', 130)
+      gunner.guard = null
+      await play(crouch ? 'to the aim, down' : 'to the aim, up', 45)
+    }
+    expect(gunner.act('holster')).toBe(true)
+    await play('to the back again', 130)
+    goes.crouch = true
+    await play('down with it on the back', 130)
+    expect(gunner.act('draw')).toBe(true)
+    await play('from the back, down', 130)
+    goes.crouch = false
+    await play('up at the aim', 130)
+    // taken up in the guard, never yet in the shoulder
+    gunner.guard = 'high'
+    gunner.hold(weapon === 'remington_870' ? 'mossberg_500' : 'remington_870')
+    step(5)
+    gunner.hold(weapon)
+    step(60)
+    head.getWorldQuaternion(before)
+    gunner.guard = null
+    await play('to the aim for the first time', 45)
     expect(wrong).toEqual([])
     gunner.dispose()
   })
