@@ -10,6 +10,7 @@ import { createWeaponsTestModule } from '../../src'
 import { TRIGGER_FINGER } from '../../src/fx/viewmodel'
 import { buildWeaponModelById } from '../../src/models'
 import { auditWeapons } from './weapon-audit'
+import { yieldToRunner } from './yield-to-runner'
 import type { WeaponAudit } from './weapon-audit'
 
 /** One cell of the checklist: ✓ (true), ✗ (false) or not applicable (null), with what was measured. */
@@ -120,9 +121,6 @@ const reloadChecks = (row: WeaponAudit): Pick<WeaponChecks, 'tactical' | 'empty'
 }
 
 /** Runs every check on every weapon with a model: the hands and the trigger finger and the wall in the room with the weapon in the hands, the reload and the sound from the clips the audit plays. */
-// a pause between weapons: the whole arsenal takes over a minute on CI, and a worker that never yields misses vitest's calls (Timeout calling "onTaskUpdate")
-const yieldToVitest = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
-
 export const checkWeapons = async (): Promise<WeaponChecks[]> => {
   const arsenal = createArsenal({ seed: 1, rules: { faults: false } })
   const audit = auditWeapons(arsenal)
@@ -141,7 +139,7 @@ export const checkWeapons = async (): Promise<WeaponChecks[]> => {
 
   const results: WeaponChecks[] = []
   for (const row of audit) {
-    await yieldToVitest()
+    await yieldToRunner()
     const reload = reloadChecks(row)
     const checks: WeaponChecks = {
       id: row.id,

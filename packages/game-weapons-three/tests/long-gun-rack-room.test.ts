@@ -11,8 +11,11 @@ import { roomPhysics } from './support/room-physics'
 
 // Owner, 2026-12-27: racking the 12 gauge (F) threw a shell only the first time, not after a reload. The sequence through the room, the rule and the mannequin's hands.
 
+/** Frames looked at after an F: the stroke by hand (1.25 s) and a little more. Every one is a whole frame of the room, some 15 ms: the test is 30 s of play. */
+const STROKE = 80
+
 describe('the pump of the 12 gauge worked by hand in the range room', () => {
-  it.each(Object.keys(LONG_GUNS))('%s: throws one round at every F, empties, and throws again after a reload', (weapon) => {
+  it.each(Object.keys(LONG_GUNS))('%s: throws one round at every F, empties, and throws again after a reload', { timeout: 240_000 }, (weapon) => {
     const dom = document.createElement('canvas')
     const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
     const arsenal = createArsenal({ seed: 1, rules: { faults: false } })
@@ -52,7 +55,7 @@ describe('the pump of the 12 gauge worked by hand in the range room', () => {
     const rack = (): { ammo: number; thrown: boolean } => {
       press('KeyF')
       let low = Infinity, high = -Infinity
-      for (let frame = 0; frame < 96; frame++) {
+      for (let frame = 0; frame < STROKE; frame++) {
         room.update(1 / 60)
         const { y } = thrownRound().getWorldPosition(new THREE.Vector3())
         low = Math.min(low, y)
@@ -65,7 +68,10 @@ describe('the pump of the 12 gauge worked by hand in the range room', () => {
     for (let left = full - 1; left >= 0; left--) expect(rack()).toEqual({ ammo: left, thrown: true })
     expect(rack()).toEqual({ ammo: 0, thrown: false })
     press('KeyR')
-    run(9)
+    run(0.5)
+    // to the end of the reload and the hands back, not a fixed 9 s
+    for (let left = 9 * 60; room.tool.reloading && left > 0; left--) room.update(1 / 60)
+    run(1)
     expect(room.tool.reloading).toBe(false)
     const again = room.tool.ammo
     expect(again).toBeGreaterThan(0)

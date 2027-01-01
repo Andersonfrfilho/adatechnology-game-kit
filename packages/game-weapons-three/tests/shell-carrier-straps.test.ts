@@ -183,6 +183,22 @@ describe('the straps on a body with a long gun', () => {
   })
 })
 
+// 2026-12-29: over a vest each edge went with the skin or the strap under it on its own, and by the neck a band was half as wide as it is drawn.
+describe('a band over the strap of a vest', () => {
+  it.each((['male', 'female'] as const).flatMap((sex) => (['R', 'L'] as const).map((side) => ({ sex, side }))))('$sex $side: keeps its breadth all the way', ({ sex, side }) => {
+    const on = scene(side, sex, { vest: true, holster: 'waist', pouch: 'waist' })
+    const corner = new THREE.Vector3(), middle = new THREE.Vector3()
+    for (const band of strapsOf(on.root).bandolier!) {
+      const position = band.geometry.getAttribute('position')
+      let least = Infinity
+      for (let i = 0; i < position.count; i++) if (i % 3 !== 1) least = Math.min(least, corner.fromBufferAttribute(position, i).distanceTo(middle.fromBufferAttribute(position, i - (i % 3) + 1)))
+      // half its breadth is 20 mm: four fifths of it at its narrowest
+      expect(least, 'half its breadth').toBeGreaterThan(0.016)
+    }
+    on.gunner.dispose()
+  })
+})
+
 // Owner, 2026-12-26: with the plate carrier on, a pistol and the 12 gauge at once, nothing goes through the vest, the holster, the magazines or the body.
 describe('the straps over a plate carrier, with a pistol as the third gun', () => {
   it.each((['male', 'female'] as const).flatMap((sex) => (['waist', 'chest'] as const).map((place) => ({ sex, place }))))('$sex gear at the $place', async ({ sex, place }) => {

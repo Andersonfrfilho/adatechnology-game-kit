@@ -3,7 +3,7 @@ import type * as THREE_NS from 'three'
 type Three = typeof THREE_NS
 
 /** Webbing, metres: half its breadth, its thickness, the most one edge of it is lifted over its middle to lie on a slope and the most an edge gives over a ridge: it hardly bends across, so an edge with nothing under it stays in line with the rest. */
-export const WEBBING = { half: 0.02, thick: 0.0025, tilt: 0.014, gives: 0.006 } as const
+export const WEBBING = { half: 0.02, thick: 0.0025, tilt: 0.014, gives: 0.006, reads: 2 } as const
 
 /** The corners of a row: one edge, the middle and the other edge. */
 export const ACROSS = [-1, 0, 1] as const
@@ -47,12 +47,37 @@ export const layRow = (into: readonly THREE_NS.Vector3[], { middle, across, norm
   ACROSS.forEach((edge, k) => into[k]!.copy(middle).addScaledVector(normal, out[k]!).addScaledVector(across, edge * flat))
 }
 
+/** What `straighten` works in: it allocates nothing, a row a frame. */
+export interface StraightenRoom {
+  readonly spare: THREE_NS.Vector3
+  readonly slope: THREE_NS.Vector3
+  readonly bend: THREE_NS.Vector3
+}
+
+/** The skin stretches and draws together, webbing does not: an edge its skin took further from the middle than half the breadth comes back along the curve through the three of them, which is how the skin goes under the row; one it took nearer goes straight on, for past it the curve says nothing. */
+const drawIn = ([near, middle, far]: readonly [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3], slope: THREE_NS.Vector3, bend: THREE_NS.Vector3, spare: THREE_NS.Vector3): void => {
+  slope.subVectors(far, near).multiplyScalar(0.5)
+  bend.addVectors(near, far).multiplyScalar(0.5).sub(middle)
+  for (const [edge, side] of [[near, -1], [far, 1]] as const) {
+    spare.subVectors(edge, middle)
+    const length = spare.length()
+    if (length <= WEBBING.half) {
+      edge.copy(middle).addScaledVector(spare, Math.min(WEBBING.reads, WEBBING.half / length))
+      continue
+    }
+    let share = 1
+    for (let pass = 0; pass < 6; pass++) share = Math.min(1, WEBBING.half / spare.copy(slope).addScaledVector(bend, share * side).length())
+    edge.copy(middle).addScaledVector(slope, share * side).addScaledVector(bend, share * share)
+  }
+}
+
 /**
  * Takes back in line a row whose corners each went with the skin right under them: an edge the skin lifts stays where that took it, one it left (the shoulder came down under the edge of a
  * vest) goes on from the other edge and the middle. Leaves in `row` how it lies now.
  */
-export const straighten = (corners: readonly THREE_NS.Vector3[], row: BandRow, spare: THREE_NS.Vector3): void => {
+export const straighten = (corners: readonly THREE_NS.Vector3[], row: BandRow, { spare, slope, bend }: StraightenRoom): void => {
   const [near, middle, far] = corners as [THREE_NS.Vector3, THREE_NS.Vector3, THREE_NS.Vector3]
+  drawIn([near, middle, far], slope, bend, spare)
   row.middle.copy(middle)
   row.low = spare.subVectors(near, middle).dot(row.normal)
   row.high = spare.subVectors(far, middle).dot(row.normal)
@@ -63,8 +88,14 @@ export const straighten = (corners: readonly THREE_NS.Vector3[], row: BandRow, s
     return line - own <= WEBBING.gives ? own : line - givesTo(line - own)
   }
   const low = lined(row.low, row.high), high = lined(row.high, row.low)
-  if (low !== row.low) near.copy(row.middle).addScaledVector(row.normal, low).addScaledVector(row.across, -reachOf(Math.min(WEBBING.tilt, Math.abs(low))))
-  if (high !== row.high) far.copy(row.middle).addScaledVector(row.normal, high).addScaledVector(row.across, reachOf(Math.min(WEBBING.tilt, Math.abs(high))))
+  // it comes in line by as much as it is lifted, as far from the middle as it was: where the skin draws together, further out is the next rise of it
+  const lay = (edge: THREE_NS.Vector3, own: number, height: number, side: number): void => {
+    const flat = Math.sqrt(Math.max(0, edge.distanceToSquared(row.middle) - height ** 2))
+    spare.copy(row.middle).addScaledVector(row.normal, height).addScaledVector(row.across, side * flat)
+    edge.addScaledVector(row.normal, height - own).lerp(spare, Math.min(1, Math.abs(height - own) / WEBBING.gives))
+  }
+  if (low !== row.low) lay(near, row.low, low, -1)
+  if (high !== row.high) lay(far, row.high, high, 1)
   middle.addScaledVector(row.normal, row.raise)
   row.tilt = Math.min(WEBBING.tilt, Math.max(-WEBBING.tilt, (high - low) / 2))
 }

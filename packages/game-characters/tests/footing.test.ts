@@ -186,3 +186,43 @@ describe('the way the legs carry a body turned from where it goes', () => {
     expect(Math.abs(out.slant)).toBeLessThan(1e-9)
   })
 })
+
+/** A crouched body walked in place by its gait, `way` radians aside of its trunk, a wall `away` metres from its middle on its left: how deep a foot goes into it, how fast one goes, metres (a second), and the last pose. */
+const walkedBeside = (sex: 'male' | 'female', way: number, away: number, isFelt: boolean) => {
+  const skeleton = bodyOf(sex)
+  const pose = pure.createPose(skeleton), posed = pure.createPosedSkeleton(skeleton), footing = pure.createFooting(skeleton)
+  const clip = pure.compileSequence(skeleton, pure.bodyAnimationsOf(skeleton).find((animation) => animation.id === 'crouch_walk')!)
+  const view = { mode: 'walks' as const, crouched: true, toward: 0, slant: 0, hasRoom: isFelt ? (x: number, _z: number, radius: number) => x + radius <= away : undefined }
+  const points = ['L', 'R'].flatMap((side) => [[posed.end, skeleton.index.get(`toes${side}`)! * 3], [posed.position, skeleton.index.get(`ankle${side}`)! * 3]] as const)
+  const was = points.map(() => [0, 0])
+  let deepest = 0, fastest = 0
+  for (let i = 0; i < 180; i++) {
+    pure.walkOf(way, footing.turned, view)
+    pure.samplePose(clip, (i * FRAME) % clip.sequence.duration, pose)
+    pure.poseSkeleton(skeleton, pose, posed)
+    const frame = { x: 0, z: 0, yaw: 0 }, lower = footing.step(posed, frame, view, FRAME)
+    pose[1] = posed.angles[1]! - lower
+    pure.poseSkeleton(skeleton, pose, posed, false)
+    footing.lay(pose, posed, frame)
+    points.forEach(([from, j], k) => {
+      const x = from[j]!, z = from[j + 2]!
+      deepest = Math.max(deepest, x - away)
+      if (i > 0) fastest = Math.max(fastest, Math.hypot(x - was[k]![0]!, z - was[k]![1]!) / FRAME)
+      was[k] = [x, z]
+    })
+  }
+  return { deepest, fastest, pose }
+}
+
+describe('the feet of a gait beside a wall', () => {
+  it.each([['male', 0.9], ['female', 0.9], ['male', -2.4], ['female', -2.4]] as const)('%s, walking %f rad aside of its trunk: no foot goes into it', (sex, way) => {
+    const blind = walkedBeside(sex, way, 0.31, false), felt = walkedBeside(sex, way, 0.31, true)
+    expect(blind.deepest, 'the wall is in the way of the stride').toBeGreaterThan(0.01)
+    expect(felt.deepest).toBeLessThan(0.001)
+    expect(felt.fastest, 'and none jumps').toBeLessThan(blind.fastest * 1.5)
+  })
+
+  it('leaves the gait as it is where there is room, to the bit', () => {
+    expect(walkedBeside('male', 0.9, 5, true).pose).toEqual(walkedBeside('male', 0.9, 5, false).pose)
+  })
+})

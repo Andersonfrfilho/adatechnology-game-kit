@@ -117,3 +117,12 @@ O teste do dono passa a ser com as 12 armas. Cada uma precisa do que a 870 tem: 
 - As mudanças do código que os cobrem são as pedidas: cano aberto por dentro (`muzzle-bore.ts`, todas as armas longas, lançadores e silenciadores), gatilho preso ao corpo (`rifle-controls.ts`), pés das miras encostados (`details.ts`) e as 12 redesenhadas.
 - Regravar uma vez só, com Node 22, depois da pegada da telha (V3b/V3c), e listar no PR. Antes disso, rever os prints das que mais mudaram fora da 12 (Barrett MRAD, CheyTac, AK-12, AWM).
 - F1 liberado: o PR #1045 entrou na main. Trazer a main depois que os agentes terminarem (13 arquivos em comum).
+
+## PR #1048 (aberto em 2026-12-28 a pedido do dono; ele mescla)
+- [x] Conflitos com a main: `ad6b72adf` (feito em `../calibre-12-merge`, branch `merge/calibre-12-main`; remover o worktree no fim)
+- [x] CI `architecture`: 3 ciclos de tipos quebrados com `fx/hold-types.ts` e `fx/hand-digit.ts` (na árvore, falta enviar)
+- [ ] CI `shapes-bench`: custo de desenho das peças novas
+- [ ] CI `game-characters-three 1/12`: ver o registro quando a rodada acabar
+- [x] Telha com cabo aprovada pelo dono na sala; cabo igual para os dois corpos
+
+- [ ] V7 Luneta com o manequim, primeira pessoa: o `near` da câmera ainda sobe para 1,14–1,8 m e some com parede ou zumbi colado. Esconder só a arma e o corpo no vidro (`optic-view.ts`), como já feito na camada de primeira pessoa.

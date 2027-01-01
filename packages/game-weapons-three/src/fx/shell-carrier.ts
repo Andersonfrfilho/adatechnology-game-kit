@@ -39,12 +39,14 @@ const CARRIER = { count: 8, gap: 0.004, skin: 0.0035, out: 0.003, band: 0.03, th
  * the shoulder of the hand on the grip, -1 from the other; the loops are at shares of the way down the front, clear of the crossing and of where the butt goes. Over the shoulder (`bend` under its
  * top and up) the band turns to run at `over` from the middle, on the trapezius, out of the way of the arm's cap.
  */
-const BANDOLIER = { off: [0.006, 0.01], arm: 0.006, cap: 0.09, shoulder: 0.11, waist: 0.114, loin: 0.095, under: 0.035, low: 0.03, flank: 0.052, bend: 0.06, over: 0.095, overVest: 0.094, roof: 0.012, curve: 0.06, lean: 0.009, step: 0.012, loops: [{ across: -1, at: [0.34, 0.43] }, { across: 1, at: [0.3, 0.4, 0.65, 0.75, 0.85] }], turn: -Math.PI * 0.64 } as const
+const BANDOLIER = { off: [0.006, 0.01], arm: 0.006, cap: 0.09, shoulder: 0.11, waist: 0.114, loin: 0.095, under: 0.035, low: 0.03, flank: 0.052, bend: 0.06, over: 0.095, overVest: 0.094, roof: 0.012, curve: 0.06, lean: 0.009, step: 0.012, smooth: 6, about: 2, loops: [{ across: -1, at: [0.34, 0.43] }, { across: 1, at: [0.3, 0.4, 0.65, 0.75, 0.85] }], turn: -Math.PI * 0.64 } as const
 
 /** How far an arm presses into shells held in loops on webbing, metres: the loop and the strap give and the shell rolls, a plate does not. */
 const SHELLS_GIVE = 0.025
 /** The same into the shells of the belt, on leather close to the hip: less. */
 const BELT_GIVE = 0.006
+/** The least a loop of the belt is over the floor its body lies on, metres. */
+const OVER_FLOOR = 0.002
 
 type Profile = readonly (readonly [number, number])[]
 
@@ -95,6 +97,18 @@ const spread = (position: THREE_NS.BufferAttribute, push: Float32Array, i: numbe
   push[i * 3] = x * k
   push[i * 3 + 1] = y * k
   push[i * 3 + 2] = z * k
+}
+
+/**
+ * How far each corner of a band went from where it was laid (`went`, three numbers a corner), eased along the band: held to a strap at one row and to a fold of the skin at the next, they went each its own way.
+ * The line is closed: its last row is its first.
+ */
+const easeAlong = (went: Float32Array, spare: Float32Array): void => {
+  const row = ACROSS.length * 3, around = went.length - row
+  for (let pass = 0; pass < BANDOLIER.smooth; pass++) {
+    spare.set(went)
+    for (let i = 0; i < went.length; i++) went[i] = (spare[(i + around - row) % around]! + spare[i]! * 2 + spare[(i + row) % around]!) / 4
+  }
 }
 
 /** The meshes shown on `body`, whether or not the body itself is: seen through its own eyes it is hidden, and it is still what the gear is fitted to. */
@@ -173,33 +187,59 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
       shells[i]!.userData.bend = shells[i]!.quaternion.clone()
       shells[i]!.quaternion.multiply(upright)
     }
-    rideOn()
+    rideOn(body)
   }
-  /** Each loop goes with the piece of the belt or of the vest it was laid on: that is pushed out where the hips and the belly fold. */
-  const rideOn = (): void => {
+  /** Each loop goes with the piece of the belt or of the vest it was laid on: that is pushed out where the hips and the belly fold. None goes into the floor `body` lies on. */
+  const rideOn = (body: THREE_NS.Object3D): void => {
     const socket = root.parent
     const worn = socket?.parent?.children.find(({ name }) => name === (/Waist|Front/.test(socket.name) ? 'carry:belt' : 'carry:vest'))
     const ride = worn?.userData.ride as ((point: THREE_NS.Vector3) => void) | undefined
+    const outAt = worn?.userData.outAt as ((angle: number) => number) | undefined
     if (!socket || !ride) return
+    const seat = (socket.userData.seat ?? socket) as { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
+    /** How far off the belt a point of the socket's is. */
+    const offBelt = (point: THREE_NS.Vector3): number => {
+      const { x, z } = point.clone().applyQuaternion(seat.quaternion).add(seat.position)
+      return outAt ? Math.hypot(x, z) - outAt(Math.atan2(x, z)) : 0
+    }
+    // half the size of a piece of the band, of a loop and of a shell, each along its own axes
+    const halves = [new THREE.Vector3(pitch / 2, CARRIER.band / 2, CARRIER.thick / 2), new THREE.Vector3(pitch * 0.48, CARRIER.band * 0.3, CARRIER.thick / 4), new THREE.Vector3(length / 2, radius, radius)]
     // each piece by its two ends, the shell's rim and mouth: laid on a fold it bridges it, as anything stiff does
     const pieces = [...bands, ...loops, ...shells.slice(0, CARRIER.count)].map((part, i) => {
       const [from, to] = i < CARRIER.count ? [-CARRIER.band / 2, CARRIER.band / 2] : i < CARRIER.count * 2 ? [-CARRIER.band * 0.3, CARRIER.band * 0.3] : [0, length]
       const way = new THREE.Vector3(i < CARRIER.count * 2 ? 0 : 1, i < CARRIER.count * 2 ? 1 : 0, 0).applyQuaternion(part.quaternion)
-      return { part, turn: part.quaternion.clone(), way, low: part.position.clone().addScaledVector(way, from), high: part.position.clone().addScaledVector(way, to), share: -from / (to - from) }
+      const low = part.position.clone().addScaledVector(way, from), high = part.position.clone().addScaledVector(way, to)
+      return { part, turn: part.quaternion.clone(), way, low, high, off: [offBelt(low), offBelt(high)] as const, share: -from / (to - from), half: halves[Math.floor(i / CARRIER.count)]! }
     })
-    const seat = (socket.userData.seat ?? socket) as { readonly position: THREE_NS.Vector3; readonly quaternion: THREE_NS.Quaternion }
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), turned = new THREE.Quaternion(), back = new THREE.Quaternion()
-    const moved = (point: THREE_NS.Vector3): void => {
-      ride(point.applyQuaternion(seat.quaternion).add(seat.position))
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), turned = new THREE.Quaternion(), back = new THREE.Quaternion(), toBody = new THREE.Matrix4(), upward = new THREE.Vector3()
+    const moved = (point: THREE_NS.Vector3, off: number): void => {
+      point.applyQuaternion(seat.quaternion).add(seat.position)
+      // the socket slides to the hip of a body that lies down: each loop stays as far off the belt as it was, which bends another way there
+      const out = outAt ? (outAt(Math.atan2(point.x, point.z)) + off) / Math.hypot(point.x, point.z) : 1
+      ride(point.set(point.x * out, point.y, point.z * out))
       point.sub(socket.position).applyQuaternion(back)
     }
     followWith(root, () => {
       back.copy(socket.quaternion).invert()
-      for (const { part, turn, way, low, high, share } of pieces) {
-        moved(a.copy(low))
-        moved(b.copy(high))
+      for (const { part, turn, way, low, high, off, share } of pieces) {
+        moved(a.copy(low), off[0])
+        moved(b.copy(high), off[1])
         part.position.lerpVectors(a, b, share)
         part.quaternion.copy(turn).premultiply(turned.setFromUnitVectors(way, b.sub(a).normalize()))
+      }
+      // the floor presses a loop, with its shell and its piece of the band, back to the body
+      const { elements } = toBody.copy(body.matrixWorld).invert().multiply(root.matrixWorld)
+      const up = upward.set(elements[1]!, elements[5]!, elements[9]!)
+      for (let i = 0; i < CARRIER.count; i++) {
+        let sunk = 0
+        for (let k = i; k < pieces.length; k += CARRIER.count) {
+          const { part, half } = pieces[k]!
+          // a shell is placed by its rim, the rest by the middle
+          const middle = part.position.dot(up) + (k >= CARRIER.count * 2 ? a.set(half.x, 0, 0).applyQuaternion(part.quaternion).dot(up) : 0)
+          b.copy(up).applyQuaternion(back.copy(part.quaternion).invert())
+          sunk = Math.max(sunk, OVER_FLOOR - elements[13]! - middle + Math.abs(b.x) * half.x + Math.abs(b.y) * half.y + Math.abs(b.z) * half.z)
+        }
+        if (sunk > 0) for (let k = i; k < pieces.length; k += CARRIER.count) pieces[k]!.part.position.addScaledVector(up, sunk)
       }
     })
   }
@@ -418,7 +458,7 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
         const way = new THREE.Vector3().fromBufferAttribute(position, i).sub(shoulders)
         return way.dot(up) > 0 ? way.normalize() : null
       })
-      return { geometry, rows, position, normal, holds, ways, rest: Float32Array.from(position.array), push: new Float32Array(corners.length * 3) }
+      return { geometry, rows, position, normal, holds, ways, rest: Float32Array.from(position.array), push: new Float32Array(corners.length * 3), went: new Float32Array(corners.length * 3), eased: new Float32Array(corners.length * 3) }
     })
     const edge = new THREE.Vector3(), frame = new THREE.Matrix4()
     /** Where a band is at one of its rows, and which way it lies there. */
@@ -430,12 +470,13 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
       into.turn.setFromRotationMatrix(frame.makeBasis(along, across, edge.crossVectors(along, across)))
     }
     const corners = ACROSS.map(() => new THREE.Vector3()), laid = { middle: new THREE.Vector3(), across: new THREE.Vector3(), normal: new THREE.Vector3(), raise: 0, tilt: 0, low: 0, high: 0 }
+    const room = { spare: new THREE.Vector3(), slope: new THREE.Vector3(), bend: new THREE.Vector3() }
     /** Webbing does not bend across: each corner went with the skin right under it, and where a shoulder came down the one past the edge of a vest hung from the band in a point. */
     const lineUp = (position: THREE_NS.BufferAttribute, normal: THREE_NS.BufferAttribute, row: number, stood: Band['rows'][number], count: number): void => {
       corners.forEach((corner, k) => corner.fromBufferAttribute(position, row * 3 + k))
       laid.across.copy(stood.across).transformDirection(slid)
       laid.normal.copy(stood.normal).transformDirection(slid)
-      straighten(corners, laid, edge)
+      straighten(corners, laid, room)
       const out = faceOf(edge, laid)
       corners.forEach(({ x, y, z }, k) => {
         const i = row * 3 + k, under = count * 3 + i
@@ -468,7 +509,7 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
     const seat = bandolier.parent!, stood = seat.matrix.clone()
     followWith(bandolier, () => {
       slid.copy(seat.matrix).invert().multiply(stood)
-      for (const { geometry, rows, position, normal, holds, ways, rest, push } of held) {
+      for (const { geometry, rows, position, normal, holds, ways, rest, push, went, eased } of held) {
         for (let i = 0; i < holds.length; i++) {
           const hold = holds[i]
           if (!hold) {
@@ -510,6 +551,23 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
         // one band: a corner lifted takes the ones about it up with it, less each step away
         for (let i = 3; i < holds.length; i++) spread(position, push, i, i - 3)
         for (let i = holds.length - 4; i >= 0; i--) spread(position, push, i, i + 3)
+        for (let i = 0; i < holds.length; i++) point.fromBufferAttribute(position, i).sub(local.fromArray(rest, i * 3).applyMatrix4(slid)).toArray(went, i * 3)
+        easeAlong(went, eased)
+        for (let i = 0; i < holds.length; i++) {
+          // never lower than what is under it took it, nor than what is under the place it is eased to
+          way.copy(rows[(i - (i % 3)) / 3]!.normal).transformDirection(slid)
+          local.fromArray(rest, i * 3).applyMatrix4(slid).add(own.fromArray(went, i * 3))
+          let lift = Math.max(0, point.fromBufferAttribute(position, i).sub(local).dot(way)), least = Infinity, under = 0
+          for (let k = Math.max(0, i - (i % 3) - BANDOLIER.about * 3); k < Math.min(holds.length, i - (i % 3) + (BANDOLIER.about + 1) * 3); k++) {
+            const up = point.fromBufferAttribute(position, k).sub(local).dot(way), aside = point.lengthSq() - up * up
+            if (aside >= least) continue
+            least = aside
+            under = up
+          }
+          lift = Math.max(lift, under)
+          local.addScaledVector(way, lift).toArray(eased, i * 3)
+        }
+        for (let i = 0; i < holds.length; i++) position.setXYZ(i, eased[i * 3]!, eased[i * 3 + 1]!, eased[i * 3 + 2]!)
         rows.forEach((row, i) => lineUp(position, normal, i, row, rows.length))
         position.needsUpdate = normal.needsUpdate = true
         geometry.boundingSphere = geometry.boundingBox = null
