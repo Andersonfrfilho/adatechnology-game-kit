@@ -39,16 +39,19 @@ const FLANK_JOINS = 0.25
 const FLANK_TURN = 3.1
 /**
  * The arm lying on the belly as a shell is fetched, degrees (the order of `ArmIk.led`), by what the loops hang on: the `belt` of the trousers, or the `vest`, a hand and a half nearer the shoulder, where the elbow is bent
- * 50 degrees more. `hand`: on a shell, at the loop behind the flank and at the one farthest round to the front; the wrist is bent back over the shell, where the way round the flank has it bent the other way.
+ * 50 degrees more. `hand`: on a shell, at the loop behind the flank and at the one farthest round to the front, those between shared out from the two; the wrist is bent back over the shell, where the way round the
+ * flank has it bent the other way.
  * Behind the flank the shoulder is at the end of its way back: a few degrees off this the palm stops 3 cm short of the shell and the arm leaps about it. At the front the elbow is turned 15 degrees up about the line
  * from the shoulder to the wrist: hanging, the forearm lay 2 cm deep in the shells by the one it takes.
+ * `behind`: on the shell behind the flank itself, where the loops before it ask for another end than it does (null: the same). On the vest the shoulder and the elbow are both near their ends there: led to a posture past
+ * them (the elbow at 155 degrees of the 150 it has), each solve began in that corner, and the hand was 6 cm off the shell in one frame and on it in the next.
  * Left to the hand alone, it was asked for turns no wrist has and changed over in one frame; led by the belt's with the shells on the vest, it was sent 22 cm off them and the arm leapt between there and the shell.
- * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `PORT_ARM`), found by a search for the least the hand and the elbow go in any frame, the arm clear of the floor and the ribs.
+ * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `PORT_ARM`), found by a search for the least the hand and the elbow go in any frame, the arm clear of the floor and the ribs; the vest's starts with the elbow opened and lifted off the flank, or the forearm went 2 cm into the shells of the belt next to the one it takes.
  * The way to a magazine ends with the palm turned 100 degrees from a shell at the port, and bends the wrist back in its first third: the hand went once round and back, 480 degrees in 15 frames.
  */
 const FETCH_ARM = {
-  belt: { hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-71, 46, -13, 183, -81, 72, -27], [15, 89, -48, 146, -57, 27, -4], [99, 105, -18, 103, -43, 27, -7]] },
-  vest: { hand: [[-65, 87, 49, 155, -35, 68, 13], [-23, 20, -10, 118, -58, 74, -2]], way: [[-16, 72, -42, 152, -136, 89, -1], [28, 26, 43, 160, -11, 31, -67], [137, 93, -26, 98, -114, -113, 35]] },
+  belt: { behind: null, hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-71, 46, -13, 183, -81, 72, -27], [15, 89, -48, 146, -57, 27, -4], [99, 105, -18, 103, -43, 27, -7]] },
+  vest: { behind: [-47, 69, 70, 141, -30, 42, 10], hand: [[-49, 78, 56, 150, -46, 46, 2], [-23, 20, -10, 118, -58, 74, -2]], way: [[-46, 107, -62, 72, -136, 89, -1], [28, 26, 43, 160, -11, 31, -67], [137, 93, -26, 98, -114, -113, 35]] },
 } as const
 /** The arm with its hand at the port, the same way. */
 const PORT_ARM = [123, -16, 12, 45, -84, -17, -25] as const
@@ -255,7 +258,8 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
     if (next === undefined) for (const at of within) shells[at]!.visible = true
     index = next ?? within[0]!
     toFront = (belt.indexOf(index) + 1) / belt.length
-    for (let k = 0; k < beltArm.length; k++) beltArm[k] = fetchArm.hand[0][k]! + (fetchArm.hand[1][k]! - fetchArm.hand[0][k]!) * toFront
+    const nearest = index === behind ? fetchArm.behind ?? fetchArm.hand[0] : fetchArm.hand[0]
+    for (let k = 0; k < beltArm.length; k++) beltArm[k] = nearest[k]! + (fetchArm.hand[1][k]! - nearest[k]!) * toFront
   }
   const putBack = (): void => {
     if (holding) carrier!.shells[index]!.visible = true
