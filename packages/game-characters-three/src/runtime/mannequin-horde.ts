@@ -1502,7 +1502,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   }
   /** How much of its balance each has to fight for: all of it at a run, none on its feet. */
   const unsteady = new Float32Array(crowd.store.capacity)
-  const balanceNow = new Float64Array(6)
+  const balanceNow = new Float64Array(pure.UNDEAD_BALANCE_SIZE)
   /** Agent `i` at a run, its trunk lost to one side and brought back by its hips (`skeleton.undeadBalanceAt`), each at its own moments. */
   const balancedPose = (kind: Kind, i: number, dt: number, pose: pure.MixablePose): pure.MixablePose => {
     if (!undead) return pose

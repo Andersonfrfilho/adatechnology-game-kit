@@ -161,7 +161,7 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
     ...[7, 42].map((id) => {
       // the run with the balance of one of them laid over it, for six seconds
       const run = pure.compileSequence(body, pure.DEMO_SEQUENCES.find((clip) => clip.id === 'undead_run')!)
-      const [angles, posed, balance] = [pure.createPose(body), pure.createPosedSkeleton(body), new Float64Array(6)]
+      const [angles, posed, balance] = [pure.createPose(body), pure.createPosedSkeleton(body), new Float64Array(pure.UNDEAD_BALANCE_SIZE)]
       const frames = Array.from({ length: 6 * SAMPLES_PER_SECOND }, (_, n) => {
         pure.samplePose(run, (n / SAMPLES_PER_SECOND) % run.sequence.duration, angles)
         pure.poseSkeleton(body, angles, posed, pure.standOf(run.sequence))

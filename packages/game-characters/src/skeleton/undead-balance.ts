@@ -19,6 +19,10 @@ const [LOST, LATER, STEADY] = [0.12, 0.16, 0.95]
 const GOES = 0.2
 export const UNDEAD_HIPS_LATE = 0.07
 const HEAD_LATE = 0.11
+/** Seconds after the trunk its arms come, hung loose from it, and their forearms after them. */
+const [ARMS_LATE, FOREARMS_LATE] = [0.15, 0.23]
+/** Numbers `undeadBalanceAt` writes. */
+export const UNDEAD_BALANCE_SIZE = 10
 /** Degrees it folds ahead (it leans that way already), back and to a side, and the least share of them. */
 const [AHEAD, BACK, ASIDE, LEAST_SHARE] = [18, 28, 28, 0.65]
 /** How far past upright it comes back, of what it was off. */
@@ -46,17 +50,21 @@ const fallInto = (id: number, seconds: number, out: Float64Array, at: number): v
   out[at + 1] = ahead * (ahead > 0 ? AHEAD : BACK) * far
 }
 
-/** How the balance of body `id` is at `seconds`, into `out`: degrees of the trunk to its left and ahead, then of the hips', which answer it, then of the head's. */
+/** How the balance of body `id` is at `seconds`, into `out`: degrees of the trunk to its left and ahead, then of the hips', which answer it, then of the head's, the arms' and the forearms' (`UNDEAD_BALANCE_SIZE` numbers). */
 export const undeadBalanceAt = (id: number, seconds: number, out: Float64Array): void => {
   fallInto(id, seconds, out, 0)
   fallInto(id, seconds - UNDEAD_HIPS_LATE, out, 2)
   fallInto(id, seconds - HEAD_LATE, out, 4)
+  fallInto(id, seconds - ARMS_LATE, out, 6)
+  fallInto(id, seconds - FOREARMS_LATE, out, 8)
 }
 
 /** Metres the hips go the other way, and degrees they tip the trunk's way (its joints alone have no more than half of it), for a degree of the trunk: hardly back, where the leg behind it is near its end. */
 const [HIPS_GO, HIPS_TIP, HIPS_TIP_BACK] = [0.0028, 0.25, 0.1]
 /** What the loins and the chest take of the fold, and how much of it the neck takes back, its eyes on its prey. What one of them has no room for goes to the other. */
 const [LOINS, CHEST, NECK] = [0.55, 0.75, 0.55]
+/** What an arm keeps of where the trunk was as it goes, how much of it towards the trunk, which is in its way, and what the elbow bends of what the forearm is behind. */
+const [ARM_HANGS, ARM_INWARD, FOREARM_HANGS] = [1.2, 0.35, 1.1]
 /** Share of a leg's length past which it does not straighten: the hips come down by what is missing. */
 const STRAIGHTEST = 0.999
 /** Times a leg is solved: its bones are not quite in one plane, and a heel that had to come up moves the ankle. */
@@ -65,7 +73,8 @@ const DEG = 180 / Math.PI
 
 type Bend = { readonly lumbar: number; readonly thoracic: number; readonly neck: number }
 type Leg = { readonly hip: number; readonly knee: number; readonly ankle: number; readonly toes: number; /** The end of its ankle, degrees, and the axis it bends about in the frame of the shin. */ readonly bends: number; readonly axis: readonly [number, number, number] }
-type Carried = { readonly upper: readonly number[]; readonly legs: readonly Leg[]; readonly ahead: Bend; readonly aside: Bend; readonly delta: Float64Array; readonly bent: MixablePose }
+type Arm = { readonly flexion: number; readonly abduction: number; readonly elbow: number; /** 1 the left one, -1 the right. */ readonly out: number }
+type Carried = { readonly upper: readonly number[]; readonly legs: readonly Leg[]; readonly arms: readonly Arm[]; readonly ahead: Bend; readonly aside: Bend; readonly delta: Float64Array; readonly bent: MixablePose }
 const CARRIED = new WeakMap<Skeleton, Carried>()
 const carriedOf = (skeleton: Skeleton): Carried => {
   let carried = CARRIED.get(skeleton)
@@ -80,6 +89,7 @@ const carriedOf = (skeleton: Skeleton): Carried => {
         const ankle = at(`ankle${side}`)
         return { hip: at(`hip${side}`), knee: at(`knee${side}`), ankle, toes: at(`toes${side}`), bends: skeleton.max[ankle * 3]!, axis: [skeleton.axis[ankle * 9]!, skeleton.axis[ankle * 9 + 1]!, skeleton.axis[ankle * 9 + 2]!] }
       }),
+      arms: (['L', 'R'] as const).map((side) => ({ flexion: poseSlot(skeleton, `shoulder${side}`, 'flexion'), abduction: poseSlot(skeleton, `shoulder${side}`, 'abduction'), elbow: poseSlot(skeleton, `elbow${side}`, 'flexion'), out: side === 'L' ? 1 : -1 })),
       ahead: bendOf('flexion'), aside: bendOf('lateralFlexion'), delta: createPose(skeleton), bent: createMixablePose(skeleton),
     }
     CARRIED.set(skeleton, carried)
@@ -192,7 +202,7 @@ const share2 = (skeleton: Skeleton, angles: ArrayLike<number>, delta: Float64Arr
  * down when a leg would not reach, and a heel comes up when its ankle is at its end. `share` 0 to 1 of it. Nothing is allocated after a skeleton's first call; of the angles, the trunk's are written.
  */
 export const tipBalance = (skeleton: Skeleton, pose: MixablePose, balance: ArrayLike<number>, share = 1): void => {
-  const { upper, legs, ahead, aside, delta, bent } = carriedOf(skeleton)
+  const { upper, legs, arms, ahead, aside, delta, bent } = carriedOf(skeleton)
   const { position: p, orientation: q } = pose
   legs.forEach(({ hip, knee, ankle }, n) => {
     for (let c = 0; c < 3; c++) TURN[c] = -q[knee * 4 + c]!
@@ -212,6 +222,15 @@ export const tipBalance = (skeleton: Skeleton, pose: MixablePose, balance: Array
   share2(skeleton, pose.angles, delta, aside, foldsAside * LOINS, foldsAside * CHEST)
   delta[ahead.neck] = -(balance[5]! * cos + balance[4]! * sin) * NECK
   delta[aside.neck] = -(balance[4]! * cos - balance[5]! * sin) * NECK
+  // the arms, loose: each stays where the trunk had it a moment ago, and its forearm longer still
+  const armsAhead = (balance[1]! - balance[7]!) * cos + (balance[0]! - balance[6]!) * sin, armsAside = (balance[0]! - balance[6]!) * cos - (balance[1]! - balance[7]!) * sin
+  const foreAhead = (balance[7]! - balance[9]!) * cos + (balance[6]! - balance[8]!) * sin, foreAside = (balance[6]! - balance[8]!) * cos - (balance[7]! - balance[9]!) * sin
+  for (const { flexion, abduction, elbow, out } of arms) {
+    const away = armsAside * out
+    delta[flexion] = armsAhead * ARM_HANGS
+    delta[abduction] = away * ARM_HANGS * (away > 0 ? 1 : ARM_INWARD)
+    delta[elbow] = (foreAhead + foreAside * out) * FOREARM_HANGS
+  }
   bendPose(skeleton, pose, delta, 0, 0, bent)
   for (const joint of upper) {
     for (let c = 0; c < 3; c++) p[joint * 3 + c] = bent.position[joint * 3 + c]!
