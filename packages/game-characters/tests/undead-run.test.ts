@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { skeleton as pure } from '../src'
 
-const { DEMO_SEQUENCES, UNDEAD_RUNS, compileSequence, createPose, createPosedSkeleton, buildSkeleton, bodyMeasuresOf, poseSkeleton, samplePose, standOf } = pure
+const { DEMO_SEQUENCES, UNDEAD_CHARGES, UNDEAD_RUNS, compileSequence, createPose, createPosedSkeleton, buildSkeleton, bodyMeasuresOf, poseSkeleton, samplePose, standOf } = pure
 const FRAMES = 60
 const BODIES = [[1.76, 'male', 30], [1.95, 'male', 30], [1.6, 'female', 30], [1.5, 'female', 70]] as const
 
@@ -19,7 +19,7 @@ describe.each(BODIES)('the run of a dead body of %s m, %s, %s', (stature, sex, a
     })
   }
 
-  it.each(UNDEAD_RUNS.map(({ id }) => id))('%s: no foot snaps, the head is ahead of the hips, and it closes', (id) => {
+  it.each([...UNDEAD_RUNS, ...UNDEAD_CHARGES].map(({ id }) => id))('%s: no foot snaps, the head is ahead of the hips, and it closes', (id) => {
     const frames = framesOf(id)
     const step = 0.6 / FRAMES
     for (let k = 1; k < frames.length; k++) {

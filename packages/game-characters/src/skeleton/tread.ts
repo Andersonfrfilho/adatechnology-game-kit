@@ -32,6 +32,8 @@ export type Tread = {
   readonly bob: number
   /** How far the pelvis goes to each side, over the foot that carries it (default 0). */
   readonly sway?: number
+  /** The heel comes up as far as the ankle cannot bend under it, the ball of the foot where it is (a run on bent legs); left out, the ankle stays at its end. */
+  readonly isHeelFree?: boolean
 }
 
 const SIDES: readonly Side[] = ['L', 'R']
@@ -44,6 +46,10 @@ const HEEL_SHARE = 0.35
 const DAMPING = 1e-7
 /** Metres (a leg a little short of its place misses by less) the foot may miss its place by before the leg is asked from another start, and the starts (hip, knee, ankle, degrees): under the body, folded before it, behind it. */
 const MISSED = 0.08
+/** Degrees the heel comes up at a time and at the most, and what the foot may be off its place by for it. */
+const [HEEL_STEP, HEEL_MOST, HEEL_MISS] = [5, 40, 0.01]
+/** Degrees short of its end at which the ankle of a foot in the air is let go of. */
+const HEEL_HANGS = 10
 const WAYS_IN = [[20, 30, 5], [60, 90, 0], [-5, 50, -10]] as const
 const smooth = (x: number): number => x * x * (3 - 2 * x)
 const wrap = (x: number): number => ((x % 1) + 1) % 1
@@ -82,7 +88,9 @@ export const treadLegs = (skeleton: Skeleton, tread: Tread, phases: readonly num
       return { slot, lo: skeleton.min[n]!, hi: skeleton.max[n]! }
     })
     const toes = poseSlot(skeleton, `toes${side}`, 'extension')
-    const ball = skeleton.index.get(`toes${side}`)! * 3
+    const toesAt = skeleton.index.get(`toes${side}`)!
+    const toesEnd = skeleton.max[toesAt * 3 + toes - skeleton.slot[toesAt]!]!
+    const ball = toesAt * 3
     const foot = skeleton.index.get(`ankle${side}`)! * 4
     const read = (pose: Float64Array, out: Float64Array): void => {
       poseSkeleton(skeleton, pose, posed, false)
@@ -122,12 +130,14 @@ export const treadLegs = (skeleton: Skeleton, tread: Tread, phases: readonly num
         joints.forEach(({ slot }, n) => (pose[slot] = start[n]!))
         for (let round = 0; round < ROUNDS; round++) {
           read(pose, now)
-          const jacobian = joints.map(({ slot }) => {
+          const jacobian = joints.map(({ slot, hi }) => {
             const saved = pose[slot]!
-            pose[slot] = saved + PROBE
+            // a joint at its end is asked the other way: past it the body does not move, and it would never leave there
+            const by = saved + PROBE > hi ? -PROBE : PROBE
+            pose[slot] = saved + by
             read(pose, probe)
             pose[slot] = saved
-            return Array.from(probe, (value, m) => (value - now[m]!) / PROBE)
+            return Array.from(probe, (value, m) => (value - now[m]!) / by)
           })
           const step = leastSquares(jacobian, Array.from(target, (value, m) => value - now[m]!))
           joints.forEach(({ slot, lo, hi }, n) => (pose[slot] = Math.min(hi, Math.max(lo, pose[slot]! + Math.max(-12, Math.min(12, step[n]!))))))
@@ -146,6 +156,21 @@ export const treadLegs = (skeleton: Skeleton, tread: Tread, phases: readonly num
           kept = joints.map(({ slot }) => pose[slot]!)
         }
         joints.forEach(({ slot }, n) => (pose[slot] = kept[n]!))
+      }
+      if (tread.isHeelFree) {
+        const ankle = joints[2]!
+        // under its weight an ankle goes to its end; in the air nothing bends it that far
+        const end = ankle.hi - (wrap(phases[i]! - leg.touchdown) > leg.duty ? HEEL_HANGS : 1)
+        for (let more = HEEL_STEP; more <= HEEL_MOST && pose[ankle.slot]! > end; more += HEEL_STEP) {
+          const kept = joints.map(({ slot }) => pose[slot]!)
+          target[2] = -0.1 * (place.pitch + more) * DEG
+          pose[toes] = Math.min(toesEnd, place.pitch + more)
+          const miss = solveFrom(kept)
+          if (miss <= best + HEEL_MISS) continue
+          joints.forEach(({ slot }, n) => (pose[slot] = kept[n]!))
+          pose[toes] = Math.min(toesEnd, place.pitch + more - HEEL_STEP)
+          break
+        }
       }
       joints.forEach(({ slot }, n) => (answer[n] = pose[slot]!))
     }

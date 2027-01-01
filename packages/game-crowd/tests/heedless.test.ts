@@ -20,11 +20,15 @@ const rush = (type: string, high: number) => {
     store.yaw[i] = store.renderYaw[i] = Math.PI
   }
   const [over, fell] = [new Map<number, number>(), new Set<number>()]
-  let [mostDown, highest] = [0, 0]
+  let [mostDown, highest, leap] = [0, 0, 0]
+  const was = new Map<number, readonly [number, number]>()
   for (let k = 0; k < 10 / STEP; k++) {
     crowd.update(STEP)
     let down = 0
     for (let i = 0; i < store.n; i++) {
+      const [x, z] = was.get(i) ?? [store.x[i]!, store.z[i]!]
+      if (store.over[i]! > 0) leap = Math.max(leap, Math.hypot(store.x[i]! - x, store.z[i]! - z))
+      was.set(i, [store.x[i]!, store.z[i]!])
       if (store.over[i]! > 0 && !over.has(i)) over.set(i, k)
       if (store.balance[i] === BALANCE.FALLEN) {
         fell.add(i)
@@ -36,17 +40,19 @@ const rush = (type: string, high: number) => {
   }
   let across = 0
   for (let i = 0; i < store.n; i++) if (store.z[i]! < WALL_AT - 0.2) across++
-  return { over, fell, mostDown, highest, across, ways: new Set([...over.keys()].map((i) => store.overWay[i])) }
+  return { over, fell, leap, mostDown, highest, across, ways: new Set([...over.keys()].map((i) => store.overWay[i])) }
 }
 
 describe('a pack that runs without a thought', () => {
   it('goes over a low wall in a heap: most of them fall, several lie on one another, and they get across', () => {
-    const { over, fell, mostDown, highest, across, ways } = rush('runner', 0.95)
+    const { over, fell, leap, mostDown, highest, across, ways } = rush('runner', 0.95)
     expect(over.size).toBeGreaterThan(7)
     expect(fell.size).toBeGreaterThan(9)
     expect(mostDown).toBeGreaterThan(3)
     expect(highest).toBeGreaterThan(0.5)
     expect(across).toBeGreaterThan(7)
+    // thrown over it, never put there: no faster than a fall
+    expect(leap / STEP).toBeLessThan(8)
     // not as one, nor all of them the same way
     expect(new Set(over.values()).size).toBeGreaterThan(5)
     expect(ways.size).toBe(2)

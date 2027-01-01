@@ -2,12 +2,12 @@ import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import { describe, expect, it } from 'vitest'
 
 import { BALANCE, CELL, CROWD_PHYSICS_DEFAULTS, STATE, createCrowd, createNavGrid } from '../src'
-import type { CrowdPack, CrowdTarget } from '../src'
+import type { CrowdPack, CrowdTarget, NavGrid } from '../src'
 
 const STEP = 1 / 60
 const WALL_AT = 4
 /** A pack at a run against a wall between them and who they are after, closed at both ends. */
-const against = (type: string, high: number, count: number, seconds: number) => {
+const against = (type: string, high: number, count: number, seconds: number, each: (at: { readonly seconds: number; readonly state: { z: number }; readonly grid: NavGrid; readonly steps: number }) => void = () => {}) => {
   const grid = createNavGrid({ size: 60 })
   const wall = (x0: number, z0: number, x1: number, z1: number, top: number) => grid.fillRect(x0, z0, x1, z1, top > 1.2 ? CELL.SOLID : CELL.LOW_WALL, top)
   wall(-4, WALL_AT - 0.1, 4, WALL_AT + 0.1, high)
@@ -26,6 +26,7 @@ const against = (type: string, high: number, count: number, seconds: number) => 
   const was = new Float32Array(store.capacity)
   for (let k = 0; k < seconds / STEP; k++) {
     crowd.update(STEP)
+    each({ seconds: k * STEP, state, grid, steps: crowd.pileCount() })
     for (let i = 0; i < store.n; i++) {
       if (store.over[i]! > 0 && !over.has(i)) over.set(i, k * STEP)
       // (who lies is as high as the heap it lies on)
@@ -57,6 +58,25 @@ describe('a pack that runs against a wall too high for it', () => {
 
   it('takes a pack: three do not make a pile', () => {
     expect(against('runner', 2.7, 3, 20).across).toBe(0)
+  }, 60_000)
+
+  it('comes down when the wall does, and when who they are after is on their side of it', () => {
+    const changes = {
+      'the wall falls': (_: { z: number }, grid: NavGrid) => grid.fillRect(-4, WALL_AT - 0.1, 4, WALL_AT + 0.1, CELL.FREE, 0),
+      'the prey comes round': (state: { z: number }) => void (state.z = WALL_AT + 14),
+    }
+    for (const [name, change] of Object.entries(changes)) {
+      let changed = -1
+      let left = -1
+      against('runner', 2.9, 30, 20, ({ seconds, state, grid, steps }) => {
+        if (changed < 0 && steps > 2) {
+          changed = seconds
+          change(state, grid)
+        } else if (changed >= 0 && seconds < changed + 1.5) left = steps
+      })
+      expect(changed, name).toBeGreaterThan(0)
+      expect(left, name).toBe(0)
+    }
   }, 60_000)
 
   it('is not what the slow ones do', () => {

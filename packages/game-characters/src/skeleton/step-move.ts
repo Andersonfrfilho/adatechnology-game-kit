@@ -15,6 +15,12 @@ export type StepMove = {
   readonly left: Track
   readonly right: Track
   readonly keys: readonly StepKey[]
+  /** Goes round and round: what comes behind the hips goes on from the end of the last one. */
+  readonly isCyclic?: boolean
+  /** A heel that is up leaves the ball of the foot and the toes flat on the floor, and comes up by itself before the ankle is at its end; left out, the foot goes up on its tip. */
+  readonly isOnBall?: boolean
+  /** The forearm goes after the upper arm, and the hand after both; left out, the arm goes as one. */
+  readonly isLooseArmed?: boolean
 }
 type Angles = Readonly<Record<string, number>>
 /** Each foot: where its ankle is ahead, how high over standing, and how far its heel is up (degrees), by the second. */
@@ -22,10 +28,20 @@ export type Track = readonly (readonly [at: number, ahead: number, up: number, h
 type Part = 'trunk' | 'head' | 'arms'
 /** Seconds each part comes behind the hips. */
 const BEHIND: Readonly<Record<Part, number>> = { trunk: 0, arms: 0.03, head: 0.05 }
+/** And what of a loose arm comes behind its shoulder. */
+const FOREARM = 0.05
+const HAND = 0.1
+const looseOf = (joint: string): number => (/^(elbow|forearm)/.test(joint) ? FOREARM : /^wrist/.test(joint) ? HAND : 0)
 export type StepKey = { readonly at: number; readonly part: Part; readonly angles: Angles }
 /** A leg of this length lifts its feet as high as the keys say; another's by its own. */
 const LEG = 0.86
 const STRADDLE = 5
+/** How many times a leg is solved again for the heel its ankle had to lift. */
+const ANKLE_PASSES = 6
+/** Degrees short of its end at which an ankle has the heel come up. */
+const ANKLE_EASE = 5
+/** Metres from the ball of the foot to the tip of the toes, and how high a foot is (m) once they are in line with it. */
+const [TOES, TOES_LEAVE] = [0.07, 0.1]
 /** Metres from the ankle to the tip of the foot, which stays on the floor as the heel goes up. */
 const BALL = 0.17
 const DEG = 180 / Math.PI
@@ -37,7 +53,7 @@ const reachOf = (far: number, length: number): number => {
 }
 
 /** The frames of `move`, the hips over the body's place. `isMirrored`: its left is its right. */
-export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, right, keys }: StepMove, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } => {
+export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, right, keys, isCyclic = false, isOnBall = false, isLooseArmed = false }: StepMove, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } => {
   const count = Math.ceil(seconds * samplesPerSecond) + 1
   const { min, max } = limitsOf(skeleton)
   const posed = createPosedSkeleton(skeleton)
@@ -50,6 +66,9 @@ export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, r
   const [hip, knee, ankle, root] = [placeOf('hipL'), placeOf('kneeL'), placeOf('ankleL'), placeOf('pelvis')]
   const [thigh, shank] = [hip[1] - knee[1], knee[1] - ankle[1]]
   const scale = (thigh + shank) / LEG
+  // how high the ankle goes over standing as the heel lifts by an angle, the ball of the foot on the floor
+  const [ball, instep] = isOnBall ? [placeOf('toesL')[2] - ankle[2], ankle[1] - placeOf('toesL')[1]] : [BALL * scale, 0]
+  const tipped = (heel: number): number => ball * Math.sin(heel / DEG) - instep * (1 - Math.cos(heel / DEG))
   const sideOf = (joint: string): string => (isMirrored && /[LR]$/.test(joint) ? `${joint.slice(0, -1)}${joint.endsWith('L') ? 'R' : 'L'}` : joint)
   const slotOf = (name: string): number => {
     const [joint, axis] = name.split('.') as [string, string]
@@ -59,21 +78,21 @@ export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, r
     const own = keys.filter((key) => key.part === part)
     return Object.keys(own[0]!.angles).map((name) => ({
       slot: slotOf(name),
-      behind: BEHIND[part],
+      behind: BEHIND[part] + (isLooseArmed ? looseOf(name) : 0),
       valueAt: curveThrough(own.map(({ at }) => at), own.map(({ angles }) => angles[name]! * (isMirrored && /\.(twist|lateralFlexion)$/.test(name) ? -1 : 1))),
     }))
   })
   const hipsAt = curveThrough(hips.map(([at]) => at), hips.map(([, share]) => share))
   const feet = ([['L', left], ['R', right]] as const).map(([side, track]) => {
     const curve = (n: 1 | 2 | 3) => curveThrough(track.map(([at]) => at), track.map((key) => key[n]))
-    return { joint: sideOf(`hip${side}`), ahead: curve(1), up: curve(2), heel: curve(3), hip: slotOf(`hip${side}.flexion`), spread: slotOf(`hip${side}.abduction`), knee: slotOf(`knee${side}.flexion`), ankle: slotOf(`ankle${side}.dorsiflexion`) }
+    return { joint: sideOf(`hip${side}`), ahead: curve(1), up: curve(2), heel: curve(3), hip: slotOf(`hip${side}.flexion`), spread: slotOf(`hip${side}.abduction`), knee: slotOf(`knee${side}.flexion`), ankle: slotOf(`ankle${side}.dorsiflexion`), toes: slotOf(`toes${side}.extension`) }
   })
   const pelvis = slotOf('pelvis.flexion')
   const fitted = (slot: number, value: number): number => (max[slot]! > min[slot]! ? Math.min(max[slot]!, Math.max(min[slot]!, value)) : value)
   const frames = Array.from({ length: count }, (_, k): MixablePose => {
     const t = Math.min(seconds, k / samplesPerSecond)
     const angles = createPose(skeleton)
-    for (const { slot, behind, valueAt } of tracks) angles[slot] = fitted(slot, valueAt(Math.max(0, t - behind)))
+    for (const { slot, behind, valueAt } of tracks) angles[slot] = fitted(slot, valueAt(isCyclic ? (t - behind + seconds) % seconds : Math.max(0, t - behind)))
     for (const { spread } of feet) angles[spread] = STRADDLE
     // the trunk alone first, for where it leaves the hips
     poseSkeleton(skeleton, angles, posed, false)
@@ -81,14 +100,26 @@ export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, r
     const high = ankle[1] + (root[1] - ankle[1]) * hipsAt(t)
     for (const foot of feet) {
       const from = placeOf(foot.joint)
-      const down = high + from[1] - pelvisAt[1] - ankle[1] - Math.max(foot.up(t), BALL * Math.sin(Math.max(0, foot.heel(t)) / DEG)) * scale
-      const ahead = foot.ahead(t) - alongAt(t) - (from[2] - pelvisAt[2])
-      const reach = reachOf(Math.hypot(down, ahead), thigh + shank)
-      const bend = Math.PI - Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shank * shank - reach * reach) / (2 * thigh * shank))))
-      const forward = Math.atan2(ahead, down) + Math.asin((shank * Math.sin(bend)) / reach)
-      angles[foot.hip] = fitted(foot.hip, forward * DEG + angles[pelvis]!)
-      angles[foot.knee] = fitted(foot.knee, bend * DEG)
-      angles[foot.ankle] = fitted(foot.ankle, (bend - forward) * DEG - foot.heel(t))
+      // an ankle that bends no farther lifts the heel, the ball of the foot stays where it is
+      let heel = foot.heel(t)
+      // the toes are flat under a heel that is up, and go back in line as the foot leaves the floor or is laid on its back: by then they hang under it
+      const flatOf = (at: number, tip: number): number => (tip > 90 ? 0 : Math.max(0, tip) * Math.max(0, 1 - foot.up(at) / TOES_LEAVE))
+      const hangs = (at: number, tip: number): number => (isOnBall ? TOES * scale * Math.sin(Math.max(0, tip - Math.min(max[foot.toes]!, flatOf(at, tip))) / DEG) : 0)
+      for (let pass = 0; pass < ANKLE_PASSES; pass++) {
+        const down = high + from[1] - pelvisAt[1] - ankle[1] - (heel > 90 ? tipped(heel) + foot.up(t) * scale : Math.max(foot.up(t) * scale, tipped(Math.max(0, heel)) + hangs(t, heel)))
+        const ahead = foot.ahead(t) - alongAt(t) - (from[2] - pelvisAt[2])
+        const reach = reachOf(Math.hypot(down, ahead), thigh + shank)
+        const bend = Math.PI - Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shank * shank - reach * reach) / (2 * thigh * shank))))
+        const forward = Math.atan2(ahead, down) + Math.asin((shank * Math.sin(bend)) / reach)
+        angles[foot.hip] = fitted(foot.hip, forward * DEG + angles[pelvis]!)
+        angles[foot.knee] = fitted(foot.knee, bend * DEG)
+        const asks = (bend - forward) * DEG - heel
+        angles[foot.ankle] = fitted(foot.ankle, asks)
+        const over = asks - (isOnBall ? max[foot.ankle]! - ANKLE_EASE : angles[foot.ankle]!)
+        if (over < 0.2) break
+        heel += over
+      }
+      if (isOnBall) angles[foot.toes] = fitted(foot.toes, flatOf(t, heel))
     }
     poseSkeleton(skeleton, angles, posed, false)
     const frame = mixablePoseOf(skeleton, posed)

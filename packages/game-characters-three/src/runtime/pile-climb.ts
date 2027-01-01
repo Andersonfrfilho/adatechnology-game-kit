@@ -8,31 +8,33 @@ export const CLIMB_WAYS: readonly pure.UndeadClimb[] = ['crushed', 'reaches', 's
 const [CRUSHED, REACHES, SCRAMBLES] = [0, 1, 2]
 /** How high its feet are (m) from which on a body that goes over the others is on all fours, and under which it is on its feet again. */
 const [GETS_ON, GETS_OFF] = [0.3, 0.16]
-/** Seconds a body keeps at one of them at least, and the speed (m/s) under which one on the others' backs is stopped. */
-const [KEEPS_AT, STOPPED] = [0.35, 0.3]
+/** Higher than this over the ones that lie there (m), it is on something else. */
+const ON_THEM = 0.35
+/** Seconds a body keeps at one of them, or at none, at least; and the speeds (m/s) under which one that goes is stopped and over which one that is stopped goes. */
+const [KEEPS_AT, STOPPED, GOES] = [0.35, 0.3, 0.65]
 
 export type PileClimb = {
   /** What agent `i` does on the pile, by its place in `CLIMB_WAYS`; -1: it is not on it. Once a frame. */
   wayOf(i: number, was: number, dt: number): number
-  /** Whether agent `i` stands as high as the crowd has it, on the pile, not on the bodies drawn under it. */
-  isOnPile(i: number): boolean
+  /** How high agent `i` stands over the ground (m) by the crowd and not by the bodies that lie under it, which are drawn at their own height: on a slab, a pile, in the air; 0: on the ground. `hasGround`: the slabs are in the ground it is drawn on. */
+  standsAt(i: number, hasGround: boolean): number
 }
 
 /** Who of `crowd` is at the foot, in the middle or on top of a pile against a wall: from the steps the crowd made of them (`traits.scales`). */
 export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
-  const since = new Float32Array(crowd.store.capacity)
-  const { store, grid, pile, numbers } = crowd
-  if (!grid || !pile || !numbers) return { isOnPile: (i) => store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE, wayOf: () => -1 }
+  const since = new Float32Array(crowd.store.capacity).fill(KEEPS_AT)
+  const { store, grid, pile, numbers, mound } = crowd
+  const isRaised = (i: number): boolean => store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
+  if (!grid || !pile || !numbers) return { standsAt: (i, hasGround) => (!hasGround || isRaised(i) ? store.y[i]! : 0), wayOf: () => -1 }
   const climbs = (i: number): boolean => crowd.pack?.types[store.type[i]!]?.traits?.scales !== undefined
   const isOnPile = (i: number): boolean => {
-    if (store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE) return true
-    if (!climbs(i)) return false
+    if (isRaised(i)) return true
     const cell = grid.cellOf(store.x[i]!, store.z[i]!)
     return cell >= 0 && pile[cell]! > 0
   }
   /** Stopped with a high wall or the others' steps before it: it claws at them. */
-  const isHeld = (i: number): boolean => {
-    if (store.renderSpeed[i]! >= STOPPED) return false
+  const isHeld = (i: number, was: number): boolean => {
+    if (store.renderSpeed[i]! >= (was === REACHES ? GOES : STOPPED)) return false
     const [x, z] = [store.x[i]! + Math.sin(store.yaw[i]!) * 0.6, store.z[i]! + Math.cos(store.yaw[i]!) * 0.6]
     const cell = grid.cellOf(x, z)
     return cell >= 0 && (grid.occ[cell] === CELL.SOLID || pile[cell]! > 0)
@@ -51,16 +53,25 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
       return isWallAhead(i) ? REACHES : SCRAMBLES
     }
     if (store.state[i] !== STATE.CHASE) return -1
-    if (isHeld(i)) return REACHES
+    if (isHeld(i, was)) return REACHES
     if (store.y[i]! < (was >= 0 ? GETS_OFF : GETS_ON) || !isOnPile(i)) return -1
     return SCRAMBLES
   }
   return {
-    isOnPile,
+    standsAt(i, hasGround) {
+      const y = store.y[i]!
+      if (y <= 0) return 0
+      if (isOnPile(i)) return y
+      if (hasGround) return 0
+      const cell = grid.cellOf(store.x[i]!, store.z[i]!)
+      const lies = mound && cell >= 0 ? (mound[cell] ?? 0) / 1000 : 0
+      return y > lies + ON_THEM ? y : 0
+    },
     wayOf(i, was, dt) {
       const next = wanted(i, was)
-      since[i] = was < 0 && next >= 0 ? 0 : since[i]! + dt
-      if (next === was || (was >= 0 && next >= 0 && since[i]! < KEEPS_AT)) return was
+      since[i] = since[i]! + dt
+      // (one the others stand on is under them at once)
+      if (next === was || (since[i]! < KEEPS_AT && store.state[i] !== STATE.PILE_STEP)) return was
       since[i] = 0
       return next
     },

@@ -48,7 +48,6 @@ export const createBodyHeap = (capacity: number): BodyHeap => {
     for (let n = head[bucketOf(key)]!; n >= 0; n = next[n]!) if (keys[n] === key && turnAt[n]! < turn && tops[n]! > high) high = tops[n]!
     return high
   }
-  const byTurn = (a: number, b: number): number => turns[a]! - turns[b]!
   return {
     begin() {
       for (let n = 0; n < stamps; n++) head[bucketOf(keys[n]!)] = -1
@@ -71,16 +70,24 @@ export const createBodyHeap = (capacity: number): BodyHeap => {
       order[count] = count++
     },
     stack() {
-      order.subarray(0, count).sort(byTurn)
+      // as good as in order from one frame to the next
+      for (let k = 1; k < count; k++) {
+        const body = order[k]!
+        let at = k
+        for (; at > 0 && turns[order[at - 1]!]! > turns[body]!; at--) order[at] = order[at - 1]!
+        order[at] = body
+      }
       for (let k = 0; k < count; k++) {
         const body = order[k]!
-        const [s, c] = [Math.sin(yaws[body]!), Math.cos(yaws[body]!)]
+        const s = Math.sin(yaws[body]!)
+        const c = Math.cos(yaws[body]!)
         const turn = turns[body]!
         let base = 0
         for (const along of ALONG) if (Math.abs(along) <= BEARS) for (const across of ACROSS) base = Math.max(base, heightBefore(turn, xs[body]! + s * along + c * across, zs[body]! + c * along - s * across))
         bases[body] = base = Math.min(HIGHEST, base)
         for (const along of ALONG) for (const across of ACROSS) {
-          const [x, z] = [xs[body]! + s * along + c * across, zs[body]! + c * along - s * across]
+          const x = xs[body]! + s * along + c * across
+          const z = zs[body]! + c * along - s * across
           const hangs = HEAP_DROOP * Math.abs(along)
           const lies = Math.min(base + hangs, Math.max(base - hangs, heightBefore(turn, x, z)))
           const key = keyOf(x, z)

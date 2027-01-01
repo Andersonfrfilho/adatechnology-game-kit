@@ -75,6 +75,19 @@ describe('the charge of a runner', () => {
     }
   }, 30_000)
 
+  it('ends against who it ran into, never inside them', () => {
+    for (const seed of seeds) {
+      const at = scene(seed)
+      at.add('runner', 0, 9)
+      let nearest = Infinity
+      for (let k = 0; k < 8 / STEP; k++) {
+        at.crowd.update(STEP)
+        if (at.store.brake[0]! > 0 && at.rams.length) nearest = Math.min(nearest, Math.hypot(at.store.x[0]! - at.state.x, at.store.z[0]! - at.state.z))
+      }
+      expect(nearest, `${seed}`).toBeGreaterThan(0.4)
+    }
+  }, 30_000)
+
   it('only brushes whoever is half out of its way', () => {
     const charges = all((seconds, { state }) => { if (seconds > rules.warns) state.x = Math.min(0.42, state.x + 3 * STEP) })
     expect(charges.some(({ rams }) => rams.some(({ isSquare }) => !isSquare))).toBe(true)

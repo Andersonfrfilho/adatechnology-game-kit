@@ -42,9 +42,9 @@ const KEYS: readonly StepKey[] = [
   { at: 0.24, part: 'arms', angles: { 'shoulderL.flexion': 24, 'shoulderL.abduction': 40, 'elbowL.flexion': 36, 'wristL.flexion': -8, 'shoulderR.flexion': 62, 'shoulderR.abduction': 38, 'elbowR.flexion': 48, 'wristR.flexion': -14 } },
   { at: 0.44, part: 'arms', angles: { 'shoulderL.flexion': 56, 'shoulderL.abduction': 44, 'elbowL.flexion': 24, 'wristL.flexion': 6, 'shoulderR.flexion': 44, 'shoulderR.abduction': 48, 'elbowR.flexion': 30, 'wristR.flexion': 12 } },
   { at: 0.74, part: 'arms', angles: { 'shoulderL.flexion': 40, 'shoulderL.abduction': 20, 'elbowL.flexion': 20, 'wristL.flexion': 34, 'shoulderR.flexion': 22, 'shoulderR.abduction': 24, 'elbowR.flexion': 26, 'wristR.flexion': 36 } },
-  { at: 1.02, part: 'arms', angles: { 'shoulderL.flexion': 18, 'shoulderL.abduction': 14, 'elbowL.flexion': 32, 'wristL.flexion': 28, 'shoulderR.flexion': 30, 'shoulderR.abduction': 16, 'elbowR.flexion': 44, 'wristR.flexion': 24 } },
+  { at: 1.02, part: 'arms', angles: { 'shoulderL.flexion': 18, 'shoulderL.abduction': 14, 'elbowL.flexion': 32, 'wristL.flexion': 28, 'shoulderR.flexion': 30, 'shoulderR.abduction': 28, 'elbowR.flexion': 44, 'wristR.flexion': 24 } },
   { at: 1.35, part: 'arms', angles: { 'shoulderL.flexion': 14, 'shoulderL.abduction': 12, 'elbowL.flexion': 28, 'wristL.flexion': 24, 'shoulderR.flexion': 24, 'shoulderR.abduction': 14, 'elbowR.flexion': 38, 'wristR.flexion': 30 } },
 ]
-/** The frames of it, the hips over the body's place, which `undeadBrakeAt` moves on. `isMirrored`: it digs in the other foot first. */
+/** The frames of it, the hips over the body's place, which `undeadBrakeAt` moves on. `isMirrored`: it digs in the other foot first, and comes into it with its left ahead. */
 export const undeadBrakeOf = (skeleton: Skeleton, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } =>
-  stepMoveOf(skeleton, { seconds: UNDEAD_BRAKE.seconds, alongAt: undeadBrakeAt, hips: HIPS, left: LEFT, right: RIGHT, keys: KEYS }, samplesPerSecond, isMirrored)
+  stepMoveOf(skeleton, { seconds: UNDEAD_BRAKE.seconds, alongAt: undeadBrakeAt, hips: HIPS, left: LEFT, right: RIGHT, keys: KEYS, isOnBall: true, isLooseArmed: true }, samplesPerSecond, isMirrored)

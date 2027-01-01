@@ -6,7 +6,7 @@ import type { HordeCrowd } from '../src/runtime/mannequin-horde'
 
 const STEP = 0.48
 /** One of them a hand from a high wall, in a cell where the steps stand `pile` m high. */
-const standing = (pile: number, own: { state: number; y: number; speed: number }, isClimber = true) => {
+const placed = (pile: number, own: { state: number; y: number; speed: number }, isClimber = true, lies = 0) => {
   const grid = createNavGrid({ size: 20 })
   grid.fillRect(-3, 1, 3, 1.5, CELL.SOLID, 2.7)
   const cell = grid.cellOf(0.2, 0.8)
@@ -14,9 +14,12 @@ const standing = (pile: number, own: { state: number; y: number; speed: number }
   heights[cell] = pile
   const one = (value: number) => Float32Array.of(value)
   const store = { capacity: 1, n: 1, type: one(0), state: one(own.state), x: one(0.2), z: one(0.8), y: one(own.y), yaw: one(0), crawl: one(0), renderSpeed: one(own.speed), stepCell: one(own.state === STATE.PILE_STEP ? cell : -1) }
-  const climb = createPileClimb({ store, grid, pile: heights, numbers: { pileStep: STEP }, pack: { types: [{ traits: isClimber ? { scales: {} } : {} }] } } as unknown as HordeCrowd)
-  return CLIMB_WAYS[climb.wayOf(0, -1, 1 / 60)] ?? null
+  const mound = new Float32Array(grid.n * grid.n)
+  mound[cell] = lies * 1000
+  const climb = createPileClimb({ store, grid, mound, pile: heights, numbers: { pileStep: STEP }, pack: { types: [{ traits: isClimber ? { scales: {} } : {} }] } } as unknown as HordeCrowd)
+  return { climb, store }
 }
+const standing = (...of: Parameters<typeof placed>) => CLIMB_WAYS[placed(...of).climb.wayOf(0, -1, 1 / 60)] ?? null
 
 describe('what a body of the pile at a wall does', () => {
   it('is folded under the others at the bottom, and reaches up the wall on top', () => {
@@ -27,6 +30,26 @@ describe('what a body of the pile at a wall does', () => {
   it('goes over the backs of the others on all fours, and claws at the wall where it stops', () => {
     expect(standing(STEP * 2, { state: STATE.CHASE, y: STEP, speed: 1.5 })).toBe('scrambles')
     expect(standing(0, { state: STATE.CHASE, y: 0, speed: 0 })).toBe('reaches')
+  })
+
+  it('keeps at what it does while its speed goes up and down about a stop', () => {
+    const { climb, store } = placed(STEP * 2, { state: STATE.CHASE, y: STEP, speed: 1.5 })
+    let [was, changes] = [-1, 0]
+    for (let k = 0; k < 180; k++) {
+      store.renderSpeed[0] = 0.45 + 0.17 * Math.sin(k * 1.7)
+      const way = climb.wayOf(0, was, 1 / 60)
+      if (way !== was) changes++
+      was = way
+    }
+    expect(changes).toBeLessThan(4)
+  })
+
+  it('is drawn as high as it stands: on a slab or on the pile, and not twice on those that lie there', () => {
+    const on = (y: number, pile: number, lies: number, hasGround: boolean) => placed(pile, { state: STATE.CHASE, y, speed: 1 }, true, lies).climb.standsAt(0, hasGround)
+    expect(on(3, 0, 0, false)).toBe(3)
+    expect(on(3, 0, 0, true)).toBe(0)
+    expect(on(STEP, STEP, 0, true)).toBeCloseTo(STEP)
+    expect(on(0.4, 0, 0.4, false)).toBe(0)
   })
 
   it('is none of it for one that runs on the floor, nor for a kind that does not climb', () => {

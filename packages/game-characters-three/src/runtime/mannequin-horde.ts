@@ -92,6 +92,8 @@ export type HordeCrowd = {
   /** Where the walls are and how high the living steps against them stand (`traits.scales`); left out, nobody is drawn climbing on the others. */
   readonly grid?: NavGrid
   readonly pile?: ArrayLike<number>
+  /** How high the ones on the floor lie by the cell, thousandths of a metre (`Crowd.mound`): the drawing has its own height for them. */
+  readonly mound?: ArrayLike<number>
   readonly numbers?: Pick<CrowdNumbers, 'pileStep'>
 }
 
@@ -344,6 +346,8 @@ const LUNGE_CLIP = 17
 const DROPS_FROM = 0.6
 /** Metres a second at most up onto the bodies under one, and down off them. */
 const [HEAP_UP, HEAP_DOWN] = [1.6, 2.6]
+/** How soon it gets there, one a second: a critically damped spring. */
+const HEAP_SPRING = 14
 const CHARGE_CLIP = 18
 const BRAKE_CLIP = 19
 /** At the foot of a wall or on the others' backs (`pile-climb.ts`). */
@@ -970,6 +974,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     return row >= 0 && bodies[row] ? row : -1
   }
   const leaverHeaped = new Float32Array(LEAVERS)
+  const leaverWay = new Int8Array(LEAVERS)
   const leaverAt = Array.from({ length: LEAVERS }, (): Placed => ({ x: 0, y: 0, z: 0, yaw: 0 }))
   let lastN = 0
   type CorpseDrawn = {
@@ -1226,21 +1231,33 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     heap.stack()
   }
   const pileClimb = createPileClimb(crowd)
-  const climbWay = new Int8Array(crowd.store.capacity)
+  /** Which of its clip's ways each body goes: what it does on a pile, or the foot it brakes with. */
+  const ownWay = new Int8Array(crowd.store.capacity)
+  const isLeftAhead = (skeleton: pure.Skeleton, pose: pure.MixablePose): boolean => pose.position[skeleton.index.get('ankleL')! * 3 + 2]! > pose.position[skeleton.index.get('ankleR')! * 3 + 2]!
+  /** How fast each goes up or down onto the others, m/s. */
+  const heapPace = new Float32Array(crowd.store.capacity)
   const heapedAt = (i: number, dt: number, isNew: boolean): number => {
     const store = crowd.store
     const id = store.identity[i]!
     const isOver = store.over[i]! > 0
-    const high = isLying(i) ? heap.baseOf(id)
+    // on a slab, on the water, on the living steps: the crowd has it there, whoever lies round it
+    const stands = pileClimb.standsAt(i, groundAt !== undefined)
+    const high = isLying(i) ? stands + heap.baseOf(id)
       // over a high wall from the others' backs: it drops as the crowd has it
       : isOver && store.y[i]! > DROPS_FROM ? store.y[i]!
       : isOver ? (store.over[i]! > pure.OVER_WALL_DOWN / 2 ? heap.top(store.x[i]!, store.z[i]!) : 0)
-      : pileClimb.isOnPile(i) ? store.y[i]!
+      : stands > 0 ? stands
       // who kneels to eat or holds somebody has its knees on the floor beside them
       : meals.has(id) || bites.has(id) ? 0 : heap.top(store.x[i]!, store.z[i]!)
     const off = high - heaped[i]!
-    const most = (off > 0 ? HEAP_UP : HEAP_DOWN) * dt
-    heaped[i] = isNew || (isOver && store.y[i]! > DROPS_FROM) ? high : heaped[i]! + Math.max(-most, Math.min(most, off))
+    if (isNew || (isOver && store.y[i]! > DROPS_FROM) || (stands > 0 && store.state[i] === STATE.AIRBORNE)) {
+      heapPace[i] = 0
+      return (heaped[i] = high)
+    }
+    // its legs take it up and give as it comes down: it sets off and arrives by degrees
+    const pace = Math.max(-HEAP_DOWN, Math.min(HEAP_UP, (heapPace[i]! + HEAP_SPRING * HEAP_SPRING * off * dt) / (1 + HEAP_SPRING * dt) ** 2))
+    heapPace[i] = pace
+    heaped[i] = heaped[i]! + pace * dt
     return heaped[i]!
   }
 
@@ -1288,6 +1305,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     if (l < 0) return
     copyPlace(drawnAt[i]!, leaverAt[l]!)
     leaverHeaped[l] = heaped[i]!
+    leaverWay[l] = ownWay[i]!
     leaver.clipT[l] = clipT[i]!
     leaver.attackOn[l] = attackOn[i]!
     leaver.runOn[l] = runOn[i]!
@@ -1316,6 +1334,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       copyPose(leaver.pose[l]!, was)
       copyPlace(leaverAt[l]!, drawnAt[i]!)
       heaped[i] = leaverHeaped[l]!
+      ownWay[i] = leaverWay[l]!
       shown[i] = was
       fade[i] = 0
       return
@@ -1575,7 +1594,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const bitten = bites.size > 0 && balance === BALANCE.STANDING ? bites.get(id) : undefined
     // one that crawls has only the bite of its own floor
     const held = bitten && (!store.crawl[i] || bitten.isLying) ? bitten : undefined
-    const climbWas = was === CLIMB_CLIP ? climbWay[i]! : -1
+    const climbWas = was === CLIMB_CLIP ? ownWay[i]! : -1
     const climbs = undead && kind.climbs.length > 0 && balance === BALANCE.STANDING ? pileClimb.wayOf(i, climbWas, dt) : -1
     if (store.over[i]! > 0 && kind.over.length > 0) next = OVER_CLIP
     else if (store.lunge[i]! > 0 && kind.lunges.length > 0) next = LUNGE_CLIP
@@ -1638,8 +1657,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       const gait = isGait(next)
       // a gait goes on from where the other was (walk and run share the phase), else it starts at the agent's own phase; a strike at its own moment; a fall and a get-up
       // from as far as the crowd has them (their start, when the drawing saw them begin)
+      // the foot it has ahead is the one it digs in
+      if (next === BRAKE_CLIP) ownWay[i] = before && isLeftAhead(kind.skeleton, before) ? 1 : 0
       if (next === CLIMB_CLIP) {
-        climbWay[i] = climbs
+        ownWay[i] = climbs
         clipT[i] = unit(id, climbs, SALT.PHASE) * kind.climbs[climbs * 2]!.duration
       } else if (gait && !isGait(was)) clipT[i] = unit(id, 0, SALT.PHASE)
       else if (next === 4) {
@@ -1708,14 +1729,14 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         return read(table, clipT[i]! * table.duration)
       }
       case CLIMB_CLIP: {
-        const table = kind.climbs[climbWay[i]! * 2 + (id % 2)]!
+        const table = kind.climbs[ownWay[i]! * 2 + (id % 2)]!
         // each at its own pace, and one that gets nowhere claws slower than one that goes up
-        const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[climbWay[i]!] === 'scrambles' ? Math.min(1.25, Math.max(0.45, speed / 1.2)) : 1)
+        const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[ownWay[i]!] === 'scrambles' ? Math.min(1.25, Math.max(0.45, speed / 1.2)) : 1)
         clipT[i] = (clipT[i]! + dt * pace) % table.duration
         return read(table, clipT[i]!)
       }
       case BRAKE_CLIP:
-        return read(kind.brakes[shortSideOf(id) === 0 ? 0 : 1]!, (clipT[i] = store.brake[i]!))
+        return read(kind.brakes[ownWay[i]!]!, (clipT[i] = store.brake[i]!))
       case LUNGE_CLIP:
         return read(kind.lunges[id % 2]!, (clipT[i] = store.lunge[i]!))
       case TURNING_CLIP:
