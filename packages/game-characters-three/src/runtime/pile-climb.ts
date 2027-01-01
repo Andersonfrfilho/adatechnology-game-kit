@@ -1,5 +1,5 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
-import { CELL, STATE } from '@adatechnology/game-crowd'
+import { CELL, STATE, SWARM_PHASE } from '@adatechnology/game-crowd'
 
 import type { HordeCrowd } from './horde-crowd'
 
@@ -8,6 +8,8 @@ export const CLIMB_WAYS: readonly pure.UndeadClimb[] = ['crushed', 'reaches', 's
 const [CRUSHED, REACHES, SCRAMBLES, HAULS] = [0, 1, 2, 3]
 /** How high its feet are (m) from which on a body that goes over the others is on all fours, and under which it is on its feet again. */
 const [GETS_ON, GETS_OFF] = [0.3, 0.16]
+/** How high its feet are at most (m) at the foot of a tower, and the bodies it carries from which it kneels. */
+const [AT_FOOT, KNEELS] = [0.3, 2.5]
 /** Higher than this over the ones that lie there (m), it is on something else. */
 const ON_THEM = 0.35
 /** A body lower than the frame before by more than this (m) is coming down. */
@@ -27,9 +29,10 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
   const since = new Float32Array(crowd.store.capacity).fill(KEEPS_AT)
   /** How high each was the frame before (m). */
   const before = new Float32Array(crowd.store.capacity)
-  const { store, grid, pile, numbers, mound, hauling } = crowd
+  const { store, grid, pile, numbers, mound, hauling, swarms } = crowd
   const isHauling = (i: number): boolean => (hauling?.[i] ?? 0) > 0
-  const isRaised = (i: number): boolean => isHauling(i) || store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
+  const swarmOf = (i: number): number => swarms?.phase[i] ?? SWARM_PHASE.NONE
+  const isRaised = (i: number): boolean => isHauling(i) || swarmOf(i) !== SWARM_PHASE.NONE || store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
   if (!grid || !pile || !numbers) return { standsAt: (i, hasGround) => (!hasGround || isRaised(i) ? store.y[i]! : 0), wayOf: () => -1 }
   const climbs = (i: number): boolean => crowd.pack?.types[store.type[i]!]?.traits?.scales !== undefined
   const isOnPile = (i: number): boolean => {
@@ -59,6 +62,8 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
   const wanted = (i: number, was: number): number => {
     if (store.crawl[i] || !climbs(i)) return -1
     if (isHauling(i)) return HAULS
+    // on a tower it is upright against the ones before it; down on its knees at the foot of it, under more than it stands
+    if (swarmOf(i) !== SWARM_PHASE.NONE) return swarmOf(i) === SWARM_PHASE.HOLDS && store.y[i]! < AT_FOOT && swarms!.carries[i]! > (was === CRUSHED ? KNEELS - 1 : KNEELS) ? CRUSHED : REACHES
     const isStep = store.state[i] === STATE.PILE_STEP
     if (isStep) {
       const on = pile[store.stepCell[i]!] ?? 0

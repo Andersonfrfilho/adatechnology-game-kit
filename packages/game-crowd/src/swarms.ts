@@ -53,7 +53,7 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
   const carries = new Float32Array(store.capacity)
   const on: (SwarmTower | null)[] = Array.from({ length: store.capacity }, () => null)
   const list: SwarmTower[] = []
-  const at: SwarmPlace = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 }
+  const at: SwarmPlace = { turn: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 }
   let isForgetting = false
   const isFree = (i: number): boolean => store.state[i] === STATE.CHASE && !store.crawl[i] && !store.limp[i] && (!hasBalance || store.balance[i] === BALANCE.STANDING)
   const offOf = ({ anchor }: SwarmTower, x: number, z: number): number => (x - anchor.x) * anchor.nx + (z - anchor.z) * anchor.nz
@@ -112,7 +112,7 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
       store.renderSpeed[i] = Math.hypot(at.vx, at.vy, at.vz)
       store.dvx[i] = -tower.anchor.nx
       store.dvz[i] = -tower.anchor.nz
-      store.yaw[i] = Math.atan2(-tower.anchor.nx, -tower.anchor.nz)
+      store.yaw[i] = Math.atan2(-tower.anchor.nx, -tower.anchor.nz) + at.turn
       return true
     },
     join(i) {

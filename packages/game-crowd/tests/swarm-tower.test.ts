@@ -5,7 +5,7 @@ import type { SwarmLeave, SwarmPlace } from '../src'
 
 const STEP = 1 / 60
 const ANCHOR = { x: 3, z: -2, nx: 0, nz: 1, y: 0, top: 3.9, half: 6 }
-const place = (): SwarmPlace => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 })
+const place = (): SwarmPlace => ({ turn: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 })
 /** `count` bodies that come one after another, and come again a while after they fall. */
 const world = (count: number, numbers = {}, top = ANCHOR.top) => {
   const left: { i: number; why: SwarmLeave; y: number; at: number }[] = []
@@ -57,7 +57,7 @@ describe('a tower of bodies up a wall', () => {
       }
     })
     expect(fastest).toBeLessThan(2)
-    expect(nearest).toBeGreaterThan(0.38)
+    expect(nearest).toBeGreaterThan(0.25)
   })
 
   it('comes down from where its foot is taken, the rest stands', () => {

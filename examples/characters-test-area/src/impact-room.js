@@ -641,7 +641,7 @@ function createBench(room, host, lent, area) {
     crowd.corpses.clear()
     building.close()
     stage.lay(SCENES[scene].layout)
-    if (scene === 'building') building.open(crowd)
+    if (scene === 'building') building.open(crowd, Number(panel.values.count))
     watch.set(scene === 'building' && bench.isWatching)
     if (STAND[scene]) room.placePlayer(...STAND[scene])
     if (scene === 'moves') moves.open()
@@ -759,10 +759,11 @@ function createBench(room, host, lent, area) {
     walls.sync()
     // watched from outside, they are after the ones in the building, not the player
     const isLured = building.isOpen && watch.camera !== null
-    const own = { x: state.x, z: state.z }
+    const own = { x: state.x, y: state.y, z: state.z }
     if (isLured) Object.assign(state, building.lure)
     building.update(delta)
     crowd.update(delta)
+    building.settle()
     Object.assign(state, own)
     bite.settle(delta)
     people.settle(delta)

@@ -25,6 +25,9 @@ export type SwarmTowerNumbers = {
   /** Bodies one holds up before it tires, the weakest and the strongest; and the seconds to give way under one too many. */
   readonly bears: readonly [least: number, most: number]
   readonly tires: number
+  /** Metres each is off its place at the most, whichever way, and radians it is turned to a side: no two hold the same way. */
+  readonly strays: number
+  readonly turns: number
   /** Share of what it carries that the wall takes off one against it. */
   readonly wall: number
   /** Seconds one is left hanging by its hands once what was under it goes, at least and at most; and the share of them that get hold of another beside it. */
@@ -38,7 +41,7 @@ export type SwarmTowerNumbers = {
 }
 export const SWARM_TOWER_DEFAULTS: SwarmTowerNumbers = Object.freeze({
   beside: 0.52, rise: 0.56, layer: 0.4, against: 0.3, widens: 2.5, deepens: 4, pace: [0.9, 1.5], apart: 0.5,
-  bears: [2.4, 5.5], tires: 3.5, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.35, sways: 0.03, shakes: 0.05,
+  bears: [2.4, 5.5], tires: 3.5, strays: 0.13, turns: 0.6, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.35, sways: 0.03, shakes: 0.05,
 } as const)
 
 export const SWARM_PHASE = { NONE: 0, CLIMBS: 1, HOLDS: 2, HANGS: 3 } as const
@@ -57,8 +60,8 @@ export type SwarmTowerOptions = {
   /** Agent `i` left it; where it was and how fast it goes, in the world. Read at once. */
   readonly onLeave: (i: number, why: SwarmLeave, at: SwarmPlace) => void
 }
-/** In the world; `vx, vy, vz` m/s; `carries`: bodies on it. */
-export type SwarmPlace = { x: number; y: number; z: number; vx: number; vy: number; vz: number; carries: number }
+/** In the world; `vx, vy, vz` m/s; `carries`: bodies on it; `turn`: radians it is turned from facing the wall. */
+export type SwarmPlace = { turn: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; carries: number }
 
 export type SwarmTower = {
   readonly anchor: SwarmAnchor
@@ -83,13 +86,15 @@ export type SwarmTower = {
   clear(): void
 }
 
-const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705, DRAGS: 706 } as const
+const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705, DRAGS: 706, STRAYS: 707, TURNS: 708 } as const
 /** Share of a second its swing keeps, and how stiff it is (1/s²). */
 const [SWING_KEEPS, SWING_STIFF] = [0.25, 30]
 /** Metres out of the bodies under it that one that climbs over them is. */
 const OVER = 0.32
 /** Metres from its foot from which one gets on. */
 const STARTS = 0.6
+/** Radians a second one turns to how it holds. */
+const TURNS_BY = 2.2
 /** Metres one may be from where it goes to be there. */
 const THERE = 0.02
 
@@ -143,12 +148,13 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
   const strain = new Float32Array(capacity)
   const carries = new Float32Array(capacity)
   const timer = new Float32Array(capacity)
+  const turn = new Float32Array(capacity)
   /** The step each was last taken on by: who leaves has the last of the list take its place in it. */
   const stepped = new Uint32Array(capacity)
   const on: number[] = []
   let steps = 0
   let [held, swing, swingSpeed, clock, lastStep] = [0, 0, 0, 0, 1 / 60]
-  const leaving: SwarmPlace = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 }
+  const leaving: SwarmPlace = { turn: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 }
 
   const isHeld = (p: number): boolean => p >= 0 && holder[p]! >= 0 && phase[holder[p]!] === SWARM_PHASE.HOLDS
   const hasUnder = (p: number): boolean => p < wide * depth || isHeld(under[p * 2]!) || isHeld(under[p * 2 + 1]!)
@@ -183,6 +189,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     out.vz = anchor.nz * doff - anchor.nx * du
     out.vy = dy
     out.carries = carries[i]!
+    out.turn = turn[i]!
     return out
   }
   const forget = (i: number): void => {
@@ -217,6 +224,11 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
   }
   const draw = (range: readonly [number, number], identity: number, n: number, salt: number): number => range[0] + (range[1] - range[0]) * unit(identity, n, salt)
 
+  /** How far agent `i` holds from the middle of place `p`, along `axis`. */
+  const strayOf = (i: number, p: number, axis: number): number => (unit(known[i]!, p * 3 + axis, SALT.STRAYS) * 2 - 1) * N.strays
+  const turnTo = (i: number, to: number, dt: number): void => {
+    turn[i]! += Math.max(-TURNS_BY * dt, Math.min(TURNS_BY * dt, to - turn[i]!))
+  }
   /** What each carries: from the top down, half to each of the two under it, all of it to one that is alone; who goes over them weighs on the one it is on. */
   const weigh = (): void => {
     for (const i of on) carries[i] = 0
@@ -275,10 +287,13 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     const p = place[i]!
     // nowhere left to hold: up to the top and in
     const goal = p >= 0 ? rowOf(p) : rows
-    const u = p >= 0 ? uOf(goal, columnOf(p)) : 0
-    if (y >= goal * N.rise - THERE) {
+    const u = p >= 0 ? uOf(goal, columnOf(p)) + strayOf(i, p, 0) : 0
+    const high = p >= 0 && goal > 0 ? goal * N.rise + strayOf(i, p, 1) : goal * N.rise
+    // to a side as it goes, then to the other
+    turnTo(i, Math.sin(y * 4 + known[i]! % 7) * N.turns * 0.5, dt)
+    if (y >= high - THERE) {
       if (p < 0) return leave(i, 'top')
-      if (towards(i, u, goal * N.rise, offOf(layerOf(p)), by) > THERE) return
+      if (towards(i, u, high, offOf(layerOf(p)) + Math.abs(strayOf(i, p, 2)), by) > THERE) return
       bound[p] = -1
       holder[p] = i
       held++
@@ -290,8 +305,8 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     const own = Math.min(rows - 1, row)
     const over = N.against + Math.max(layersAt(own, at[i * 3]!), layersAt(Math.min(rows - 1, own + 1), at[i * 3]!)) * N.layer - N.layer + OVER
     const out = Math.max(N.against, over)
-    const climbs = at[i * 3 + 2]! < out - 0.12 ? y : Math.min(goal * N.rise, y + by)
-    const share = Math.min(1, by / Math.max(0.05, goal * N.rise - y + 0.05))
+    const climbs = at[i * 3 + 2]! < out - 0.12 ? y : Math.min(high, y + by)
+    const share = Math.min(1, by / Math.max(0.05, high - y + 0.05))
     towards(i, at[i * 3]! + (u - at[i * 3]!) * share * 1.6, climbs, out, by)
   }
 
@@ -315,7 +330,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
       at[i * 3] = was[i * 3] = u
       at[i * 3 + 1] = was[i * 3 + 1] = y - anchor.y
       at[i * 3 + 2] = was[i * 3 + 2] = off
-      strain[i] = carries[i] = timer[i] = 0
+      strain[i] = carries[i] = timer[i] = turn[i] = 0
       return true
     },
     phaseOf: (i) => phase[i]!,
@@ -344,6 +359,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
       strain[to] = strain[from]!
       carries[to] = carries[from]!
       timer[to] = timer[from]!
+      turn[to] = turn[from]!
       stepped[to] = stepped[from]!
       at.copyWithin(to * 3, from * 3, from * 3 + 3)
       was.copyWithin(to * 3, from * 3, from * 3 + 3)
@@ -364,6 +380,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
         stepped[i] = steps
         if (phase[i] === SWARM_PHASE.CLIMBS) climb(i, dt)
         else if (phase[i] === SWARM_PHASE.HOLDS) {
+          turnTo(i, (unit(known[i]!, place[i]!, SALT.TURNS) * 2 - 1) * N.turns, dt)
           if (!hasUnder(place[i]!)) {
             phase[i] = SWARM_PHASE.HANGS
             timer[i] = draw(N.hangs, known[i]!, place[i]!, SALT.HANGS)
