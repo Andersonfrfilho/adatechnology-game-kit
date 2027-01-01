@@ -1,3 +1,4 @@
+import { sharedExtrusion } from './geometry-cache'
 import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
@@ -80,9 +81,7 @@ function buildAction(build: Build): void {
   // the action between them: the left wall and the floor, seen from behind, the opening from over the top to a little under the bolt on the right
   const arc = (radius: number, from: number, to: number): THREE_NS.Vector2[] => Array.from({ length: 21 }, (_, i) => new THREE.Vector2(-radius * Math.cos(from + ((to - from) * i) / 20), radius * Math.sin(from + ((to - from) * i) / 20)))
   const [from, to] = [PI * 0.44, PI * 1.9]
-  const wall = new THREE.ExtrudeGeometry(new THREE.Shape([...arc(ACTION, from, to), ...arc(WAY, to, from)]), { depth: X(PORT[1]) - X(PORT[0]), bevelEnabled: false })
-  wall.rotateY(PI / 2)
-  wall.translate(X(PORT[0]), 0, 0)
+  const wall = sharedExtrusion(kit, new THREE.Shape([...arc(ACTION, from, to), ...arc(WAY, to, from)]), { depth: X(PORT[1]) - X(PORT[0]), bevelEnabled: false }, { turnY: PI / 2, move: [X(PORT[0]), 0, 0] })
   kit.torus(group, wall as unknown as THREE_NS.TorusGeometry, M.metal, 0, 0, 0)
   // the bases, their screws, and the grooves the rings are clamped in
   for (const [rear, front] of [[697, 787], [940, 1008]] as const) {

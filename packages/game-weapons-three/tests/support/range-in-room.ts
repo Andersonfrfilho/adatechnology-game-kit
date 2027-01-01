@@ -85,5 +85,5 @@ export const openRangeRoom = async ({ weapon = 'beretta_92fs', camera = 'third' 
     room.dispose()
     container.remove()
   }
-  return { room, bench, run, key, loose, waits, close, shots }
+  return { room, bench, run, key, loose, waits, close, shots, dom }
 }

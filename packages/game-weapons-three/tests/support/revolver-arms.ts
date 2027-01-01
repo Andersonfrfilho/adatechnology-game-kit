@@ -4,6 +4,7 @@ import { CYLINDER_CHECK, CYLINDER_SWAP, roundsReload } from '../../src/fx/sidear
 import { workBench } from './revolver-work'
 import type { CylinderWork, WorkFrame } from './revolver-work'
 import { REVOLVERS } from './revolvers'
+import { yieldToRunner } from './yield-to-runner'
 
 /** The other guards of the arms (`arm-joints-*`, `handgun-reload-arms`) reload in the room with the page's own first-person arms: the work of the mannequin's hands on a cylinder is measured here. */
 const ROUNDS = 3
@@ -62,7 +63,7 @@ export const describeRevolverArms = (stance: 'standing' | 'lying'): void => {
   describe(`the arms working the cylinder of a revolver, ${stance}`, () => {
     it('has revolvers to work', () => expect(REVOLVERS.length).toBeGreaterThanOrEqual(6))
 
-    it.each(cases)('$weapon in the $side hand, $sex: hands on it, nothing through the body, the same work from both cameras', { timeout: 240000 }, ({ weapon, side, sex }) => {
+    it.each(cases)('$weapon in the $side hand, $sex: hands on it, nothing through the body, the same work from both cameras', { timeout: 240000 }, async ({ weapon, side, sex }) => {
       const benches = { first: workBench({ weapon, side, sex, mode: 'first', lying: isLying }), third: workBench({ weapon, side, sex, mode: 'third', lying: isLying }) }
       const faults: string[] = []
       const heldOf = (mode: 'first' | 'third'): ReadonlyMap<string, number> => new Map(benches[mode].pressedNow().map(({ pair, depth }) => [pair, depth]))
@@ -73,6 +74,7 @@ export const describeRevolverArms = (stance: 'standing' | 'lying'): void => {
           expect(frames[mode].length, `${work} in ${mode} person was played`).toBeGreaterThan(60)
           faults.push(...faultsOf(`${work}, ${mode}`, frames[mode], isLying, isLying && side === 'L' && work === 'rounds' ? PENDING_LYING_LEFT : LIMITS.otherTurned, held[mode]))
           benches[mode].rest(30)
+          await yieldToRunner()
         }
         const near = Math.min(...frames.first.map(({ elbow }) => elbow))
         if (near < LIMITS.elbow) faults.push(`${work}: the elbow ${near.toFixed(3)} m from the eye`)

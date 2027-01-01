@@ -54,7 +54,8 @@ function buildLower(kit: ModelKit, group: Parent, parts: ModelParts): void {
   for (let i = 0; i < 3; i++) box(grip, 0.004, 0.01, 0.032, M.dark, 0.026, -0.005 - i * 0.02, 0)
   box(group, 0.004, 0.036, 0.01, M.poly, 0.405, BOTTOM - 0.018, 0)
   box(group, 0.05, 0.005, 0.01, M.poly, 0.38, BOTTOM - 0.036, 0)
-  parts.trigger = box(group, 0.004, 0.016, 0.006, M.dark, 0.378, BOTTOM - 0.016, 0, 0.15)
+  // its root is in the receiver
+  parts.trigger = box(group, 0.004, 0.0255, 0.006, M.dark, 0.378, BOTTOM - 0.0115, 0, 0.15)
   box(group, 0.06, 0.02, 0.034, M.poly, 0.455, BOTTOM - 0.008, 0)
   const foregrip = kit.pivot(group, 0.455, -0.078, 0)
   foregrip.rotation.z = 0.12

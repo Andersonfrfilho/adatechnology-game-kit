@@ -1,3 +1,4 @@
+import { sharedGeometry } from './geometry-cache'
 import type { ModelKit, Parent } from './kit'
 
 /** The letters stamped on a receiver, five rows of three (or five) dots each. Only what the guns carry; a new letter is a new row here. */
@@ -24,14 +25,16 @@ export interface RaisedText {
 export const raisedText = (kit: ModelKit, parent: Parent, { text, x, y, z, side, height }: RaisedText): void => {
   const { THREE, M } = kit
   const dot = height / 5, depth = 0.0002
-  const rows = [0, 1, 2, 3, 4].map((row) => [...text].map((letter) => LETTERS[letter]![row]!).join('.'))
-  const wide = rows[0]!.length
-  const shapes = rows.flatMap((row, down) => [...row.matchAll(/#+/g)].map(({ index, 0: run }) => {
-    const from = (index - wide / 2) * dot * side, to = (index + run.length - wide / 2) * dot * side
-    const [left, right] = from < to ? [from, to] : [to, from], top = height / 2 - down * dot
-    return new THREE.Shape([[left, top - dot], [right, top - dot], [right, top], [left, top]].map(([across, up]) => new THREE.Vector2(across, up)))
-  }))
-  const geometry = new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false })
-  geometry.translate(0, 0, side > 0 ? 0 : -depth)
+  // the word, the side it is read from and its height are all that shape it
+  const geometry = sharedGeometry(kit, `raised:${side}:${height}:${text}`, () => {
+    const rows = [0, 1, 2, 3, 4].map((row) => [...text].map((letter) => LETTERS[letter]![row]!).join('.'))
+    const wide = rows[0]!.length
+    const shapes = rows.flatMap((row, down) => [...row.matchAll(/#+/g)].map(({ index, 0: run }) => {
+      const from = (index - wide / 2) * dot * side, to = (index + run.length - wide / 2) * dot * side
+      const [left, right] = from < to ? [from, to] : [to, from], top = height / 2 - down * dot
+      return new THREE.Shape([[left, top - dot], [right, top - dot], [right, top], [left, top]].map(([across, up]) => new THREE.Vector2(across, up)))
+    }))
+    return new THREE.ExtrudeGeometry(shapes, { depth, bevelEnabled: false }).translate(0, 0, side > 0 ? 0 : -depth)
+  })
   kit.torus(parent, geometry as never, M.steelL, x, y, z)
 }

@@ -6,6 +6,13 @@ import { heatify } from './kit'
 import { buildRecoillessRound, buildRocketGrenade } from './launcher-rounds'
 import type { ModelParts } from './types'
 
+/** How tall and thick the two cheeks beside a push-button trigger are, and how far they go into it, metres. */
+const CHEEK = { height: 0.012, thickness: 0.0055, into: 0.0003 } as const
+/** The housing's cheeks on both sides of a trigger pushed down from above: it slides between them and is not pressed by a knock. */
+const buttonCheeks = (kit: ModelKit, group: THREE.Group, button: { readonly x: number; readonly top: number; readonly length: number; readonly breadth: number }): void => {
+  for (const side of [-1, 1]) kit.box(group, button.length, CHEEK.height, CHEEK.thickness, kit.M.dark, button.x, button.top - CHEEK.height / 2, side * (button.breadth / 2 - CHEEK.into + CHEEK.thickness / 2))
+}
+
 /** The RPG-7: tube, wooden heat shield, two grips, optic and the grenade in the muzzle. */
 function buildRpg(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   const { M, box, cylinderX, tubeX } = kit
@@ -27,7 +34,9 @@ function buildRpg(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(rearGrip, 0.03, 0.1, 0.03, M.wood, 0, -0.05, 0)
   box(group, 0.06, 0.004, 0.012, M.metal, 0.53, -0.05, 0)
   box(group, 0.004, 0.025, 0.012, M.metal, 0.56, -0.04, 0)
-  parts.trigger = box(group, 0.004, 0.018, 0.004, M.dark, 0.535, -0.045, 0, 0.15)
+  // the grip frame goes on ahead of the grip, over the trigger that hangs from it
+  box(group, 0.06, 0.008, 0.02, M.metal, 0.53, -0.031, 0)
+  parts.trigger = box(group, 0.004, 0.015, 0.004, M.dark, 0.535, -0.0405, 0, 0.15)
   const hammer = kit.pivot(group, 0.44, -0.012, 0)
   parts.hammer = hammer
   box(hammer, 0.012, 0.02, 0.01, M.dark, 0, 0, 0)
@@ -69,6 +78,7 @@ function buildM72(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(group, 0.004, 0.025, 0.024, M.dark, 0.38, 0.049, 0)
   parts.aperture = peep(kit, group, 0.38, 0.066, 0, 0.004)
   parts.trigger = box(group, 0.05, 0.016, 0.024, M.rubber, 0.5, 0.042, 0)
+  buttonCheeks(kit, group, { x: 0.5, top: 0.047, length: 0.036, breadth: 0.024 })
   box(group, 0.1, 0.01, 0.03, M.dark, 0.47, 0.036, 0)
   box(group, 0.02, 0.03, 0.01, M.dark, 0.66, -0.035, 0.03)
   box(group, 0.008, 0.03, 0.008, M.metal, 0.25, -0.04, 0.03)
@@ -89,6 +99,7 @@ function buildAt4(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(group, 0.16, 0.026, 0.05, M.dark, 0.42, 0.058, 0)
   box(group, 0.03, 0.012, 0.016, M.red, 0.47, 0.075, 0)
   parts.trigger = box(group, 0.022, 0.012, 0.018, M.rubber, 0.5, 0.074, 0)
+  buttonCheeks(kit, group, { x: 0.5, top: 0.077, length: 0.018, breadth: 0.018 })
   // the pop-up sights, on the left of the tube: the rear aperture the eye looks through and the front post (`sightLineOf`)
   const rear = kit.pivot(group, 0.35, 0, -0.035)
   box(rear, 0.012, 0.046, 0.02, M.dark, 0, 0.078, 0)
@@ -119,7 +130,8 @@ function buildCarlGustaf(kit: ModelKit, group: THREE.Group, parts: ModelParts): 
   const foreGrip = kit.pivot(group, 0.62, -0.05, 0)
   foreGrip.rotation.z = -0.2
   box(foreGrip, 0.035, 0.11, 0.034, M.dark, 0, -0.05, 0)
-  parts.trigger = box(group, 0.004, 0.018, 0.004, M.dark, 0.66, -0.06, 0, 0.15)
+  // its root is in the tube, its tip over the guard
+  parts.trigger = box(group, 0.004, 0.022, 0.004, M.dark, 0.66, -0.0535, 0, 0.15)
   box(group, 0.06, 0.004, 0.012, M.metal, 0.66, -0.07, 0)
   const rearGrip = kit.pivot(group, 0.4, -0.05, 0)
   rearGrip.rotation.z = -0.25

@@ -56,7 +56,11 @@ const open = (side: 'R' | 'L', mode: 'first' | 'third', walls: readonly Wall[] =
     name: 'Walls',
     group: 'walls',
     items: () => [],
-    attach: (host) => host.addBlocker!((x, z, radius) => walls.some((wall) => (x - stood.x) * wall.x + (z - stood.z) * wall.z + radius > (wall.away ?? LEANS))),
+    attach: (host) => host.addBlocker!((x, z, radius) => walls.some((wall) => (x - stood.x) * wall.x + (z - stood.z) * wall.z + radius > (wall.away ?? LEANS)), () => walls.map((wall) => {
+      // a wall is solid: a box a metre thick behind its face, its own x out through it
+      const off = (wall.away ?? LEANS) + 0.5, half = Math.atan2(-wall.z, wall.x) / 2
+      return { center: [stood.x + wall.x * off, 1.25, stood.z + wall.z * off], half: [0.5, 1.25, 4], rotation: [0, Math.sin(half), 0, Math.cos(half)] }
+    })),
   })
   return {
     room,

@@ -13,11 +13,6 @@ const FRAME = 1 / 60
 /** How far from the working shoulder the point struck is (`MANNEQUIN_WHIP.reach`), metres. */
 const REACH = 0.62
 const LIMIT = { butt: 0.03, hand: 0.03, body: 15, turn: 35 }
-/**
- * Still open, only to go down: on the knee and not on the heel the wrist of the grip does not get round to where the blow has the gun (measured up to 70 mm, the worst the woman's; the arm is solved from
- * where it was, and stays on the wrong side of it), and on the heel the butt brushes the chest at the height of the ribs (20 mm).
- */
-const OPEN = { hand: 0.072, body: 21 }
 
 const kneeling = (weapon: string, side: 'R' | 'L', sex: 'male' | 'female', onHeel: boolean) => {
   const guns = createBodyGuns(), camera = new THREE.PerspectiveCamera()
@@ -80,8 +75,8 @@ describe('the butt stroke of a long gun from the knee', () => {
         if (found.depth > deepest) [deepest, part] = [found.depth, `${found.part} at ${i}`]
       }
       expect.soft(off, `${place}: the butt off the point`).toBeLessThan(LIMIT.butt)
-      expect.soft(hand, `${place}: a hand off the gun`).toBeLessThan(onHeel ? LIMIT.hand : OPEN.hand)
-      expect.soft(deepest * 1000, `${place}: ${part}`).toBeLessThan(onHeel && place === 'ribs' ? OPEN.body : LIMIT.body)
+      expect.soft(hand, `${place}: a hand off the gun`).toBeLessThan(LIMIT.hand)
+      expect.soft(deepest * 1000, `${place}: ${part}`).toBeLessThan(LIMIT.body)
       expect.soft(slid, `${place}: the knee stays`).toBeLessThan(0.1)
       expect.soft(Math.max(...turns) - Math.min(...turns), `${place}: the shoulders go round`).toBeGreaterThan(LIMIT.turn)
       for (let i = 0; i < 30; i++) step()

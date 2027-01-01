@@ -1,9 +1,12 @@
 import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { sightLineOf } from '../src/models/sight-line'
 import { scene } from './support/long-gun-scene'
+
+// A person drawn whole for some 700 frames a case: 24 to 35 s on the CI machine.
+vi.setConfig({ testTimeout: 90_000 })
 
 // Owner, 2026-12-25: the 12 gauge in the new mannequin, the stock in the shoulder, the cheek on it and the support arm bent under it.
 const cases = Object.keys(LONG_GUNS).flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).map((sex) => ({ weapon, side, sex }))))

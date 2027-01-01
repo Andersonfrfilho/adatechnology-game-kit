@@ -52,16 +52,33 @@ it('the player hurt as it wrests the gun of someone lets go of it: he still has 
 }, 60_000)
 
 describe('a long gun', () => {
-  it.each(['ak_47', 'remington_870'])('%s is held, come for and wrested with hurt hands as with whole ones', (weapon) => {
+  // ak_47: the hands of the kit do not work it (no contract), so no wound lets go of it yet
+  it('ak_47 is held, come for and wrested with hurt hands as with whole ones', () => {
     const { gunner, mine, target, disarmer, retaker, run } = scene('glock_17', 'male')
     gunner.act('holster')
     run(150)
     target.wounds.set('both_arms_grave')
-    expect(disarmer.arm(target, weapon)).toBe(true)
+    expect(disarmer.arm(target, 'ak_47')).toBe(true)
     run(120)
     expect(disarmer.phase).toBe('armed')
     expect(disarmer.gun!.works).toBeFalsy()
     mine.wound('forearmL', 0.9)
     expect(retaker.send('seize')).toBe('goes')
+  }, 60_000)
+
+  // the pumps are worked by the hands (`LONG_GUNS`): a wound counts, as for a pistol (owner: the 12 is not used hurt)
+  it('remington_870 is not taken up by hurt arms, nor wrested by a hurt hand', () => {
+    const { gunner, mine, target, disarmer, retaker, run } = scene('glock_17', 'male')
+    gunner.act('holster')
+    run(150)
+    target.wounds.set('both_arms_grave')
+    expect(disarmer.arm(target, 'remington_870')).toBe(false)
+    target.wounds.set('none')
+    run(60)
+    expect(disarmer.arm(target, 'remington_870')).toBe(true)
+    run(120)
+    expect(disarmer.gun!.works).toBe(true)
+    mine.wound('forearmL', 0.9)
+    expect(retaker.send('seize')).toBe('hurt')
   }, 60_000)
 })

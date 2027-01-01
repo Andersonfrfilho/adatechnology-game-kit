@@ -1,3 +1,4 @@
+import { sharedTube } from './geometry-cache'
 import { boreBottom, boredX } from './muzzle-bore'
 import type * as THREE from 'three'
 import type { ModelKit } from './kit'
@@ -9,7 +10,7 @@ type Point = [number, number, number]
 const hose = (kit: ModelKit, group: THREE.Group, points: Point[], radius: number, material: THREE.Material): THREE.Mesh => {
   const { THREE } = kit
   const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)))
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, radius, 8, false), material)
+  const tube = new THREE.Mesh(sharedTube(kit, curve, 40, radius, 8), material)
   tube.castShadow = tube.receiveShadow = true
   group.add(tube)
   return tube
@@ -57,7 +58,8 @@ export function buildFlamethrower(kit: ModelKit, group: THREE.Group, parts: Mode
   foreGrip.rotation.z = -0.1
   box(foreGrip, 0.03, 0.1, 0.03, M.wood, 0, -0.05, 0)
   const lever = kit.pivot(group, 0.62, -0.02, 0)
-  parts.trigger = box(lever, 0.008, 0.05, 0.006, M.metal, 0.02, -0.03, 0, 0.3)
+  // its root is in the tube
+  parts.trigger = box(lever, 0.008, 0.064, 0.006, M.metal, 0.018, -0.0233, 0, 0.3)
   const rearGrip = kit.pivot(group, 0.17, -0.02, 0)
   rearGrip.rotation.z = -0.28
   box(rearGrip, 0.03, 0.1, 0.03, M.wood, 0, -0.05, 0)
@@ -99,7 +101,8 @@ export function buildImprovisedFlamethrower(kit: ModelKit, group: THREE.Group, p
   rearGrip.rotation.z = -0.3
   box(rearGrip, 0.03, 0.1, 0.03, M.wood, 0, -0.05, 0)
   const lever = kit.pivot(group, 0.17, -0.02, 0)
-  parts.trigger = box(lever, 0.008, 0.04, 0.006, M.metal, 0, -0.02, 0, 0.2)
+  // its root is in the pipe
+  parts.trigger = box(lever, 0.008, 0.054, 0.006, M.metal, -0.0014, -0.0131, 0, 0.2)
   parts.muzzle = kit.pivot(group, 0.78, 0, 0)
   parts.rear = kit.pivot(group, 0.05, 0, 0)
 }

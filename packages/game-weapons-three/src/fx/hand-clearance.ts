@@ -24,13 +24,16 @@ export interface Solid {
   readonly box: THREE_NS.Box3
 }
 
-/** The solids of a model: the meshes with volume, except the ones under `exempt` (the part the hand works). */
+/**
+ * The solids of a model: the meshes with volume, except the ones under `exempt` (the part the hand works) and what is of cloth (`userData.isSoft`: the box round a sling's strap is the
+ * whole hollow under the gun, and the palm was put out of it, 54 mm off the forend).
+ */
 export const solidsOf = (root: THREE_NS.Object3D, exempt: readonly THREE_NS.Object3D[]): Solid[] => {
   const solids: Solid[] = []
   const under = (node: THREE_NS.Object3D | null): boolean => (node ? exempt.includes(node) || under(node.parent) : false)
   root.traverse((node) => {
     const mesh = node as THREE_NS.Mesh
-    if (!mesh.isMesh || under(mesh)) return
+    if (!mesh.isMesh || mesh.userData.isSoft === true || under(mesh)) return
     mesh.geometry.computeBoundingBox()
     const box = mesh.geometry.boundingBox
     if (box) solids.push({ mesh, box })

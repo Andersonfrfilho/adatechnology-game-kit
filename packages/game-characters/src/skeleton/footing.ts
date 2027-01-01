@@ -40,6 +40,8 @@ export const FOOTING = {
   knelt: { leaves: 0.8, leads: 0.25, swing: 0.3, least: 0.1, reach: 0.11, inward: 0.19, outward: 0.11, gains: 0.12, toes: 0.025, held: 0.14, quick: 0.9, round: 0.6, ahead: 0.1 },
   /** Up from the knee, the body goes to its place no faster than this, metres a second, and slows down over the last of the way by this rate, 1/s. */
   returns: { speed: 1.2, slows: 6 },
+  /** Beside a wall: a foot of the pose farther than `from` from the body's place asks for room, `air` round its tip and its ankle, metres (half a shoe); without it, it comes down nearer to the body. */
+  walled: { from: 0.25, air: 0.04 },
   /** How high a step goes, metres. */
   lift: 0.05,
   /** The share of the step at each end where the foot only rises or comes down. */
@@ -64,6 +66,8 @@ const NONE = 1e-5
 /** A joint this share past its range still counts as within it (the ankle's own solve ends this near), and the halvings that find how far a leg goes. */
 const FITS = 1e-3
 const FIT_PASSES = 7
+/** The same for how far a foot comes in from a wall. */
+const ROOM_PASSES = 10
 /** The turn of the trunk in one frame that plants the feet, radians. */
 const TURNS = 0.0005
 
@@ -88,6 +92,8 @@ export type FootingView = {
   readonly knee?: Side
   /** Where somebody else has the body from its place, metres of its own frame, while its knee is not planted. Null or left out: nobody, and it goes back to its place by itself. */
   readonly place?: { readonly x: number; readonly z: number } | null
+  /** Whether there is room on the floor within `radius` of (x, z) (world): no foot of a gait goes into a wall. Left out: there is everywhere. */
+  readonly hasRoom?: ((x: number, z: number, radius: number) => boolean) | undefined
 }
 
 /**
@@ -147,6 +153,11 @@ export const createFooting = (skeleton: Skeleton): Footing => {
   const seen = new Float64Array(6)
   /** Where the pose has the ball of each foot (the body's frame), and how high the step has it over that. */
   const place = new Float64Array(6), lifts = new Float64Array(2)
+  /** The same as the pose was given to `step`: who has the legs in between moves them on from there (`handOver`). */
+  const given = new Float64Array(6)
+  let isOthers = false
+  /** The share of the way to the body's place each foot of the pose is brought in, for a wall. */
+  const inward = new Float64Array(2), reach = new Float64Array(7)
   const quat = new Float64Array(4), chest = new Float64Array(4), chestAt = new Float64Array(6), swing = new Float64Array(4)
   let hasSeen = false
   let active = false
@@ -206,6 +217,56 @@ export const createFooting = (skeleton: Skeleton): Footing => {
   /** The place of foot `k` in the pose, turned by `by` about the pelvis: along x or z of the body's frame. */
   const placeX = (k: number, by: number): number => pelvisX + (place[k * 3]! - pelvisX) * Math.cos(by) + (place[k * 3 + 2]! - pelvisZ) * Math.sin(by)
   const placeZ = (k: number, by: number): number => pelvisZ - (place[k * 3]! - pelvisX) * Math.sin(by) + (place[k * 3 + 2]! - pelvisZ) * Math.cos(by)
+  /** Foot `k` of the pose over the floor, turned with the hips, into `reach`: its ball, and its tip and its ankle from there (world, from the body's place). */
+  const reachOf = (k: number, posed: PosedSkeleton): void => {
+    const t = toes[k]! * 3, a = ankles[k]! * 3, c = Math.cos(here.yaw), s = Math.sin(here.yaw), ct = Math.cos(here.yaw + turned), st = Math.sin(here.yaw + turned)
+    const x = placeX(k, turned), z = placeZ(k, turned)
+    reach[0] = x * c + z * s
+    reach[1] = z * c - x * s
+    for (let p = 0; p < 2; p++) {
+      const points = p === 0 ? posed.end : posed.position, j = p === 0 ? t : a
+      const fx = points[j]! - posed.position[t]!, fz = points[j + 2]! - posed.position[t + 2]!
+      reach[2 + p * 2] = fx * ct + fz * st
+      reach[3 + p * 2] = fz * ct - fx * st
+    }
+  }
+  /** Whether the tip and the ankle of `reach` have room, brought in by the share in `reach[6]` (in there, not an argument: a number handed over is boxed). */
+  const fits = (hasRoom: NonNullable<FootingView['hasRoom']>): boolean => {
+    const left = 1 - reach[6]!
+    for (let p = 2; p < 6; p += 2) {
+      const x = reach[0]! * left + reach[p]!, z = reach[1]! * left + reach[p + 1]!
+      if (Math.sqrt(x * x + z * z) > FOOTING.walled.from && !hasRoom(here.x + x, here.z + z, FOOTING.walled.air)) return false
+    }
+    return true
+  }
+  const isBroughtIn = (): boolean => inward[0] !== 0 || inward[1] !== 0
+  /** Brings the feet of a gait in from what they would go into; what is past comes back out little by little. */
+  const keepOut = (posed: PosedSkeleton, hasRoom: FootingView['hasRoom'], dt: number): void => {
+    for (let k = 0; k < 2; k++) {
+      let needs = 0
+      if (hasRoom) {
+        reachOf(k, posed)
+        reach[6] = 0
+        if (!fits(hasRoom)) {
+          let low = 0
+          needs = 1
+          for (let pass = 0; pass < ROOM_PASSES; pass++) {
+            reach[6] = (low + needs) / 2
+            if (fits(hasRoom)) needs = reach[6]!
+            else low = reach[6]!
+          }
+        }
+      }
+      inward[k] = Math.max(needs, inward[k]! * Math.exp(-dt / FOOTING.follow))
+      if (inward[k]! < NONE) inward[k] = 0
+      if (inward[k] === 0) continue
+      // (`place` is turned about the pelvis by `placeX`: brought in there, it ends the same share nearer to the body's place)
+      const x = placeX(k, turned) * (1 - inward[k]!) - pelvisX, z = placeZ(k, turned) * (1 - inward[k]!) - pelvisZ
+      const c = Math.cos(turned), s = Math.sin(turned)
+      place[k * 3] = pelvisX + x * c - z * s
+      place[k * 3 + 2] = pelvisZ + x * s + z * c
+    }
+  }
   const plantAsSeen = (): void => {
     for (let k = 0; k < 2; k++) {
       const foot = feet[k]!
@@ -393,6 +454,15 @@ export const createFooting = (skeleton: Skeleton): Footing => {
     return own + (dx * Math.sin(frame.yaw) + dz * Math.cos(frame.yaw) - own) * share
   }
 
+  /** What has the legs while the feet held here are let go of: they go to where it has them, or they would jump there once nothing is held. */
+  const handOver = (posed: PosedSkeleton): void => {
+    for (let k = 0; k < 2; k++) {
+      for (let c = 0; c < 3; c++) {
+        const moved = posed.position[toes[k]! * 3 + c]! - (c === 1 ? -down : shift[c / 2]!) - given[k * 3 + c]!
+        if (Math.abs(moved) > NONE) place[k * 3 + c] = place[k * 3 + c]! + moved
+      }
+    }
+  }
   /** Where foot `k` is to be laid, into `base` and `pivot`: `share` of the way from where the pose has it to where it stands. */
   const putFoot = (k: number, frame: StepFrame, share: number): void => {
     const t = toes[k]! * 3
@@ -429,11 +499,12 @@ export const createFooting = (skeleton: Skeleton): Footing => {
   }
 
   return {
-    step(posed, frame, { mode, crouched, toward, slant: across, knee, place: placed }, dt) {
+    step(posed, frame, { mode, crouched, toward, slant: across, knee, place: placed, hasRoom }, dt) {
       const stance = crouched ? 'crouched' : 'standing'
       pelvisX = posed.position[pelvis * 3]!
       pelvisZ = posed.position[pelvis * 3 + 2]!
-      for (let k = 0; k < 2; k++) for (let c = 0; c < 3; c++) place[k * 3 + c] = posed.position[toes[k]! * 3 + c]!
+      for (let k = 0; k < 2; k++) for (let c = 0; c < 3; c++) given[k * 3 + c] = place[k * 3 + c] = posed.position[toes[k]! * 3 + c]!
+      isOthers = mode === 'other'
       const by = hasSeen ? wrap(frame.yaw - yawWas) : 0
       const wentX = hasSeen ? frame.x + aside[0]! - here.x : 0, wentZ = hasSeen ? frame.z + aside[1]! - here.z : 0
       yawWas = frame.yaw
@@ -486,6 +557,14 @@ export const createFooting = (skeleton: Skeleton): Footing => {
         if (active) stand(here, stance, dt)
       } else {
         weight = Math.max(0, weight - dt / FOOTING.toGait)
+        // a foot in the middle of its step comes down as it would have, not at once
+        if (isOthers) for (let k = 0; k < 2; k++) {
+          const foot = feet[k]!
+          if (foot.t < 0) continue
+          foot.t = Math.min(foot.seconds, foot.t + dt)
+          lifts[k] = FOOTING.lift * Math.sin((Math.PI * foot.t) / foot.seconds) ** 2
+          if (foot.t >= foot.seconds) foot.t = -1
+        }
         if (mode !== 'down') knelt = -1
       }
       walked = mode === 'walks'
@@ -517,7 +596,9 @@ export const createFooting = (skeleton: Skeleton): Footing => {
           place[k * 3 + 2] = z - dx * s + dz * c
         }
       }
-      const asks = (active && knelt < 0) || slant !== 0 ? lacks(posed, here) : 0
+      const asksRoom = mode === 'walks' || mode === 'stands' ? hasRoom : undefined
+      if (asksRoom || isBroughtIn()) keepOut(posed, asksRoom, dt)
+      const asks = (active && knelt < 0) || slant !== 0 || isBroughtIn() ? lacks(posed, here) : 0
       down += within(asks - down, FOOTING.sinks * dt)
       return down
     },
@@ -528,7 +609,8 @@ export const createFooting = (skeleton: Skeleton): Footing => {
       for (let k = 0; k < 2; k++) leans[k] = position[lumbar * 3 + k * 2]! - position[pelvis * 3 + k * 2]!
       turned = Math.max(Math.min(0, twisted - twistMost), Math.min(Math.max(0, twisted + twistMost), turned))
       const share = active ? smooth(weight) : 0
-      const isLaid = share > 0 || slant !== 0
+      const isLaid = share > 0 || slant !== 0 || isBroughtIn()
+      if (isOthers && isLaid) handOver(posed)
       if (turned !== 0 || isLaid) {
         for (let k = 0; k < 4; k++) chest[k] = orientation[thoracic * 4 + k]!
         for (let k = 0; k < 3; k++) {
@@ -603,6 +685,7 @@ export const createFooting = (skeleton: Skeleton): Footing => {
       knelt = -1
       aside.fill(0)
       shift.fill(0)
+      inward.fill(0)
     },
     get turned() {
       return turned

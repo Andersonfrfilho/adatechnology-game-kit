@@ -4,11 +4,11 @@
   "objects": 45
  },
  "fn_parafal": {
-  "hash": "efccdbd3",
-  "objects": 58
+  "hash": "d1b78ab1",
+  "objects": 61
  },
  "taurus_t4_civil": {
-  "hash": "39e51971",
+  "hash": "6cf2333",
   "objects": 193
  },
  "taurus_th380": {
@@ -16,35 +16,35 @@
   "objects": 31
  },
  "mossberg_500_cruiser": {
-  "hash": "dd9a49a6",
-  "objects": 36
+  "hash": "f6164de9",
+  "objects": 38
  },
  "hk_mp5k": {
   "hash": "ca72ee8",
   "objects": 44
  },
  "hk_ump9": {
-  "hash": "f2e31b6b",
+  "hash": "ba7febb4",
   "objects": 92
  },
  "mini_uzi": {
-  "hash": "68b84b68",
+  "hash": "42e9a769",
   "objects": 40
  },
  "hk_mp7a1": {
-  "hash": "11d54225",
+  "hash": "6ce14858",
   "objects": 101
  },
  "hk_g36": {
-  "hash": "39c9a2e",
+  "hash": "f7113566",
   "objects": 91
  },
  "hk_g36k": {
-  "hash": "74e881e",
+  "hash": "10f24972",
   "objects": 87
  },
  "hk_g36c": {
-  "hash": "7ceebb8d",
+  "hash": "af28376d",
   "objects": 126
  },
  "fn_m249": {
@@ -64,7 +64,7 @@
   "objects": 59
  },
  "sig_mpx": {
-  "hash": "dfd3a06a",
+  "hash": "4db55288",
   "objects": 128
  },
  "mg3": {
@@ -72,15 +72,15 @@
   "objects": 96
  },
  "pp19_bizon": {
-  "hash": "f572d7dd",
+  "hash": "12cc12c4",
   "objects": 61
  },
  "vz61": {
-  "hash": "b4fcd1dd",
+  "hash": "4a456ebb",
   "objects": 40
  },
  "m134": {
-  "hash": "483341d6",
-  "objects": 57
+  "hash": "235d9f10",
+  "objects": 58
  }
 }

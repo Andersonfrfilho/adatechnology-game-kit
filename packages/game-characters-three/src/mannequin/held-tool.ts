@@ -70,7 +70,7 @@ export interface HeldTool {
   /** The same as `led` for the support arm. */
   readonly ledSupport?: { readonly angles: ArrayLike<number>; readonly share: number } | null
   /** A shouldered gun: where the working eye goes for the cheek to lie on its comb (the frames' space) and how far the neck takes it there, 0..1; read after `place`. */
-  readonly cheek?: { readonly point: readonly [number, number, number]; /** The way of the barrel (unit): where the face looks. */ readonly way: readonly [number, number, number]; /** How free the eye is to go along that way, the comb being as long as it is: 0 it stays at `point`, 1 free. */ readonly slides: number; readonly share: number } | null
+  readonly cheek?: { readonly point: readonly [number, number, number]; /** The way of the barrel (unit): where the face looks. */ readonly way: readonly [number, number, number]; /** How free the eye is to go along that way, the comb being as long as it is: 0 it stays at `point`, 1 free. */ readonly slides: number; readonly share: number; /** 0..1: how far the head is off the comb, `point` no longer asked of it: it only looks along `way` (the hands hold the body up, crawling). Default 0. */ readonly loose?: number } | null
   /**
    * Seen from the body's own eyes: once the head lies on the comb (`cheek`), the middle of the eyes having moved by `moved`, the tool goes the little that is left to put its sights on the line of the view.
    * Answers how far it went (the frames' space), for the hands to go along; null when it stays.
