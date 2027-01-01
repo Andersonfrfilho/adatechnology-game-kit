@@ -12,8 +12,8 @@ export type HandsUse = {
   readonly both: boolean
   /** The hand holds and its arm raises: it helps the other one, strikes, pushes, takes hold of someone. */
   works(side: SegmentSide): boolean
-  /** A gun stays in that hand: it holds, and one of the two hands at least can work a gun. */
-  keeps(side: SegmentSide): boolean
+  /** A gun stays in that hand: it holds, and one of the two hands at least can work a gun. One that takes both (`GunnerGun.bothHands`) stays only with both. */
+  keeps(side: SegmentSide, bothHands?: boolean): boolean
   /** Shake of what that arm aims, 0 to 1. */
   shake(side: SegmentSide): number
   /** Share of the grip left in the hands on a gun: that hand's, or the mean of the two. */
@@ -28,7 +28,7 @@ export const handsUseOf = (capabilities: BodyCapabilities): HandsUse => {
       return capabilities.reload === 'both'
     },
     works: (side) => hands[side].canHold && arms[side].canRaise,
-    keeps: (side) => hands[side].canHold && capabilities.reload !== 'none',
+    keeps: (side, bothHands) => (bothHands ? capabilities.reload === 'both' : hands[side].canHold && capabilities.reload !== 'none'),
     shake: (side) => arms[side].aimShake,
     strength: (side, count) => (count === 1 ? hands[side].strength : (hands.L.strength + hands.R.strength) / 2),
   }

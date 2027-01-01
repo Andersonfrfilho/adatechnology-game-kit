@@ -1,3 +1,4 @@
+import { sharedExtrusion } from './geometry-cache'
 import { extrudedProfile } from './extruded-profile'
 import { boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buildCurvedTrigger } from './pistol-guard'
@@ -64,8 +65,7 @@ export function buildLeverShotgun(kit: ModelKit, options: ModelOptions): BuiltMo
   outline.moveTo(first!.x, first!.y)
   outline.splineThru([...rest, first!])
   outline.holes.push(...LEVER_HOLES.map(({ x, y, halfLong, halfHigh, turn }) => new THREE.Path().absellipse(x - LEVER_PIN.x, y - LEVER_PIN.y, halfLong, halfHigh, 0, Math.PI * 2, false, turn)))
-  const plate = new THREE.ExtrudeGeometry(outline, { depth: LEVER_BREADTH, bevelEnabled: false, curveSegments: 6 })
-  plate.translate(0, 0, -LEVER_BREADTH / 2)
+  const plate = sharedExtrusion(kit, outline, { depth: LEVER_BREADTH, bevelEnabled: false, curveSegments: 6 }, { move: [0, 0, -LEVER_BREADTH / 2] })
   kit.torus(lever, plate as unknown as THREE_NS.TorusGeometry, M.metal, 0, 0, 0)
   box(lever, 0.016, 0.03, 0.01, M.metal, -0.008, -0.012, 0, -0.6)
   parts.muzzle = kit.mark(group, length + 0.01, 0, 0)

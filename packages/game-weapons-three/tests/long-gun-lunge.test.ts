@@ -1,76 +1,10 @@
-import { MANNEQUIN_WHIP, createMannequinGunner, createMannequinTarget, createWhipAim } from '@adatechnology/game-characters-three/testing'
-import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
-import { LONG_GUNS } from '@adatechnology/game-weapons'
+import { MANNEQUIN_WHIP, createMannequinTarget, createWhipAim } from '@adatechnology/game-characters-three/testing'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { createBodyGuns } from '../src/fx/body-guns'
 import { gunInBody } from './support/gun-in-body'
+import { GUNS, PLACES, blow, landsClean, scene } from './support/long-gun-lunge'
 
-// Owner, 2026-12-27: the blow with the butt "não tem muito a ver" in the third person. The whole body does it (USMC, "Marine Bayonet Training", FMFM 1-1, 303 to 305): the foot behind passes ahead, the
-// hips and the shoulders go round, and the butt comes in last. Measured on the drawn body, the frames of the blow one by one.
-const FRAME = 1 / 60
-const GUNS = Object.keys(LONG_GUNS)
-/** The frames of a gun's blow: where it lands and where it ends. */
-const framesOf = (weapon: string) => ({ LANDS: Math.round(LONG_GUNS[weapon]!.butt.lands / FRAME), END: Math.ceil(LONG_GUNS[weapon]!.butt.seconds / FRAME) })
-
-const scene = (weapon: string, side: 'R' | 'L', sex: 'male' | 'female', cameraMode: 'first' | 'third' = 'third') => {
-  const guns = createBodyGuns()
-  const camera = new THREE.PerspectiveCamera()
-  const gunner = createMannequinGunner({
-    THREE,
-    guns: { create: (request) => guns.create(request as Parameters<typeof guns.create>[0]) as unknown as GunnerGun, show: () => undefined, finishesOf: guns.finishesOf, aim: () => 0 },
-    player: () => ({ pitch: 0, yaw: 0, cameraMode, running: false, speed: 0, position: gunner.avatar.root.position.toArray() }) as never,
-    camera,
-    side,
-    settings: { sex, holster: 'waist', pouch: 'waist', vest: false, supportGrip: 'wrap', finishes: {} },
-  })
-  gunner.hold(weapon)
-  const { root } = gunner.avatar
-  const step = (frames = 1): void => {
-    for (let i = 0; i < frames; i++) {
-      gunner.update(FRAME, false)
-      root.rotation.y = Math.PI
-      gunner.avatar.update(FRAME, { speed: 0, running: false, crouch: false, down: false, pitch: 0 })
-      root.updateMatrixWorld(true)
-      gunner.avatar.eye(camera.position)
-      camera.updateMatrixWorld(true)
-    }
-  }
-  root.rotation.y = Math.PI
-  step(60)
-  const joint = (id: string): THREE.Vector3 => root.getObjectByName(id)!.getWorldPosition(new THREE.Vector3())
-  const { parts } = gunner.gun!.tool as unknown as { parts: Record<string, THREE.Object3D> }
-  /** The middle of the butt plate. */
-  const buttAt = (): THREE.Vector3 => parts.pump!.parent!.localToWorld(new THREE.Vector3(0, -0.06, 0))
-  /** The plate of the butt: its middle, its heel and its toe, and between them. */
-  const plate = (): THREE.Vector3[] => [0, -0.03, -0.06, -0.09, -0.12].map((y) => parts.pump!.parent!.localToWorld(new THREE.Vector3(0, y, 0)))
-  /** How far round the line from one joint to the other is, degrees, the working side ahead positive. */
-  const round = (part: 'hip' | 'shoulder'): number => {
-    const across = joint(`${part}${side === 'R' ? 'L' : 'R'}`).sub(joint(`${part}${side}`))
-    return (Math.atan2(across.z, Math.abs(across.x)) * 180) / Math.PI
-  }
-  return { gunner, step, joint, buttAt, plate, round, side, ...framesOf(weapon) }
-}
-
-type Seen = { readonly butt: THREE.Vector3; readonly hips: number; readonly shoulders: number; readonly pelvis: THREE.Vector3; readonly rear: THREE.Vector3; readonly front: THREE.Vector3; readonly off: number; readonly looks: number }
-/** The whole blow, frame by frame, at a point of the world or at nobody. */
-const blow = (made: ReturnType<typeof scene>, at: readonly [number, number, number] | null, each?: () => void): readonly Seen[] => {
-  const { gunner, step, joint, buttAt, round, side, END } = made
-  const other = side === 'R' ? 'L' : 'R'
-  const look = (): Seen => {
-    const head = new THREE.Vector3(0, 0, 1).applyQuaternion(gunner.avatar.root.getObjectByName('head')!.getWorldQuaternion(new THREE.Quaternion()))
-    return { butt: buttAt(), hips: round('hip'), shoulders: round('shoulder'), pelvis: joint('pelvis'), rear: joint(`toes${side}`), front: joint(`toes${other}`), off: Math.max(gunner.reach!.R.positionError, gunner.reach!.L.positionError), looks: Math.abs((Math.atan2(head.x, -head.z) * 180) / Math.PI) }
-  }
-  const seen = [look()]
-  expect(gunner.whip(at && ((point) => void point.set(...at)))).toBe(true)
-  for (let i = 0; i < END + 2; i++) {
-    step()
-    each?.()
-    seen.push(look())
-  }
-  return seen
-}
 /** The frame a value has gone half of its way from its least to its most before the landing. */
 const halfway = (values: readonly number[], LANDS: number): number => {
   const until = values.slice(0, LANDS + 2), least = Math.min(...until), from = until.indexOf(least), most = Math.max(...until)
@@ -103,22 +37,8 @@ describe('the butt stroke of a long gun, seen from outside', () => {
     made.gunner.dispose()
   })
 
-  const PLACES = [['head', [0, 1.6, -0.98]], ['chest', [0, 1.3, -0.98]], ['ribs of the gun side', [0.14, 1.2, -0.95]], ['ribs of the other', [-0.14, 1.2, -0.95]], ['stomach', [0, 1.08, -0.95]], ['chest, near', [0, 1.3, -0.85]]] as const
   it.each(BODIES.flatMap((body) => PLACES.map(([place, at]) => ({ ...body, place, at }))))('$weapon $side $sex, the $place: the butt lands there, both hands on the gun, the eyes on it, nothing in the body', ({ weapon, side, sex, at }) => {
-    const made = scene(weapon, side, sex), { LANDS, END } = made
-    let deepest = 0, frame = 0, part = '', nearest = Infinity
-    const seen = blow(made, at, () => {
-      if (frame === LANDS) nearest = made.plate().reduce((least, corner) => Math.min(least, corner.distanceTo(new THREE.Vector3(...at))), Infinity)
-      // out of the pocket and back into it the butt passes the arm (`long-gun-in-body.test.ts` holds that)
-      if (++frame % 3 !== 0 || frame < 15 || frame > END - 14) return
-      const found = gunInBody(made.gunner.avatar.root, made.gunner.gun!.tool.model)
-      if (found.depth > deepest) [deepest, part] = [found.depth, `${found.part} at ${frame}`]
-    })
-    expect(nearest, 'the butt off the point').toBeLessThan(0.03)
-    expect(Math.max(...seen.map((now) => now.off)), 'a hand off the gun').toBeLessThan(0.03)
-    expect(seen[LANDS + 1]!.looks, 'the head off who is struck').toBeLessThan(15)
-    expect(deepest * 1000, part).toBeLessThan(15)
-    made.gunner.dispose()
+    landsClean({ weapon, side, sex }, [at])
   })
 
   it.each(BODIES)('$weapon $side $sex: with somebody there the butt stops on the skin, on the way in and out, and the foot that passes stays off theirs', ({ weapon, side, sex }) => {

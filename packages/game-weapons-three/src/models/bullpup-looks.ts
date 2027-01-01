@@ -22,7 +22,8 @@ function addControls(look: BullpupLook, spec: { gripX: number; gripY: number; gr
   parts.grip = grip
   box(grip, 0.04, 0.108, 0.034, M[spec.gripMaterial], 0, 0, 0)
   box(grip, 0.044, 0.012, 0.036, M.rubber, 0, -0.05, 0)
-  parts.trigger = box(group, 0.005, 0.02, 0.005, M.dark, spec.triggerX, spec.gripY + 0.04, 0, 0.2)
+  // its root is in the body, whose underside is some 5 cm over the middle of the grip
+  parts.trigger = box(group, 0.005, 0.028, 0.005, M.dark, spec.triggerX, spec.gripY + 0.044, 0, 0.2)
   const magazine = kit.pivot(group, spec.magX, spec.magTop, 0)
   magazine.rotation.z = spec.magTilt
   parts.mag = magazine

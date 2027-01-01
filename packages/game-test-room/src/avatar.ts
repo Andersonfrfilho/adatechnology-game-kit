@@ -79,6 +79,8 @@ export interface RoomAvatarState {
   crouch: boolean
   /** Crouched where there is no room to go down on a knee and turn on it (`RoomAvatar.kneelsAt`): it squats. */
   tight?: boolean
+  /** Whether there is room on the floor within `radius` of (x, z): the body keeps the feet of its gait out of the walls beside it. */
+  hasRoom?: (x: number, z: number, radius: number) => boolean
   /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
   squat?: number
   /** How far the body is risen on its toes, metres (a hand reaching above the head). */

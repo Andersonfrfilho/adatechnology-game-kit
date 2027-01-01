@@ -19,6 +19,8 @@ export const buildSling: AttachmentModelBuilder = ({ kit, frame }): AttachmentMo
     swivels.push(swivel)
   }
   const strap = createCord(THREE, catenary(rear, [0, 0, 0], SAG, CORD_POINTS), STRAP_RADIUS, M.olive)
+  // cloth: it gives way to a hand (`solidsOf`)
+  strap.userData.isSoft = true
   group.add(strap)
   return {
     object: group,

@@ -2,6 +2,7 @@ import type * as THREE_NS from 'three'
 import { buildBipod } from './attachments/bipod'
 import { captured, recordFitting } from './capture'
 import { scope } from './details'
+import { sharedGeometry } from './geometry-cache'
 import type { RifleContext } from './rifle-context'
 
 /** Where a bolt's handle closes (m): at least this far into the receiver from its rear, and over the trigger, this far ahead of the pistol grip's pivot. */
@@ -83,12 +84,13 @@ const SHIELD = { outer: 1.75, inner: 1.63, over: 0.0025, clip: { long: 0.012, wi
 function buildHalfShield({ kit, group, barrelRadius: r, barrelY: by }: RifleContext, from: number, to: number): void {
   const { M, THREE, box } = kit
   const outer = r * SHIELD.outer, inner = r * SHIELD.inner, edge = Math.asin(SHIELD.over / inner)
-  const sheet = new THREE.Shape()
-  sheet.absarc(0, 0, outer, edge, Math.PI - edge, false)
-  sheet.absarc(0, 0, inner, Math.PI - edge, edge, true)
-  const geometry = new THREE.ExtrudeGeometry(sheet, { depth: to - from, bevelEnabled: false, curveSegments: 10 })
-  // drawn across the gun, it goes along the barrel
-  geometry.rotateY(Math.PI / 2)
+  const geometry = sharedGeometry(kit, `half-shield:${outer}:${inner}:${to - from}`, () => {
+    const sheet = new THREE.Shape()
+    sheet.absarc(0, 0, outer, edge, Math.PI - edge, false)
+    sheet.absarc(0, 0, inner, Math.PI - edge, edge, true)
+    // drawn across the gun, it goes along the barrel
+    return new THREE.ExtrudeGeometry(sheet, { depth: to - from, bevelEnabled: false, curveSegments: 10 }).rotateY(Math.PI / 2)
+  })
   kit.torus(group, geometry as unknown as THREE_NS.TorusGeometry, M.dark, from, by, 0)
   const { clip, slot } = SHIELD, gap = [r - 0.001, (inner + outer) / 2] as const
   for (const x of [from + clip.in, to - clip.in]) box(group, clip.long, gap[1] - gap[0], clip.wide, M.dark, x, by + (gap[0] + gap[1]) / 2, 0)

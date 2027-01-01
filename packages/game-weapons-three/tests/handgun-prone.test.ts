@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 import { REVOLVERS, REVOLVER_ENDS } from './support/revolvers'
+import { yieldToRunner } from './support/yield-to-runner'
 
 const FRAME = 1 / 60
 const eyes = new THREE.Vector3()
@@ -176,7 +177,7 @@ describe('a pistol worked lying on the belly', () => {
   })
 
   /** Plays an action to its end and checks every frame of it. */
-  const worked = ({ gunner, at, play }: Rig, side: 'R' | 'L', weapon: string, label: string, start: () => boolean): boolean => {
+  const worked = async ({ gunner, at, play }: Rig, side: 'R' | 'L', weapon: string, label: string, start: () => boolean): Promise<boolean> => {
     if (!start()) return false
     const other = side === 'R' ? 'L' : 'R'
     const box = new THREE.Box3(), part = new THREE.Box3(), head = new THREE.Vector3(), point = new THREE.Vector3()
@@ -227,6 +228,8 @@ describe('a pistol worked lying on the belly', () => {
     expect(least.elbow, `${label}: the elbow in the floor`).toBeGreaterThan(0.015)
     expect(least.otherElbow, `${label}: the other elbow in the floor`).toBeGreaterThan(-ELBOW_SUNK)
     play(30)
+    // the actions of one weapon together hold the worker for most of a minute
+    await yieldToRunner()
     return true
   }
 
@@ -240,30 +243,30 @@ describe('a pistol worked lying on the belly', () => {
     ['colt_python', 'R', 'male', 'waist'],
     // the other revolvers by their two ends (25 s each: all six were run once, all passed)
     ...REVOLVER_ENDS.map((id) => [id, 'R', 'male', 'waist'] as const),
-  ] as const)('%s in the %s hand, %s, %s holster', { timeout: 110000 }, (weapon, side, sex, holster) => {
+  ] as const)('%s in the %s hand, %s, %s holster', { timeout: 110000 }, async (weapon, side, sex, holster) => {
     const made = rig(weapon, side, sex, holster)
     const { gunner, play } = made
     play(40)
     gunner.lying = true
     play(260)
-    const done = (label: string, start: () => boolean): boolean => worked(made, side, weapon, label, start)
+    const done = (label: string, start: () => boolean): Promise<boolean> => worked(made, side, weapon, label, start)
     for (let shot = 0; shot < 3; shot++) {
       gunner.fired(1, false)
       play(8)
       expect(gunner.reach![side].positionError, 'fired: the hand on the gun').toBeLessThan(WORKED_OFF)
     }
     play(30)
-    for (const kind of ['reload', 'reload_empty'] as const) expect(done(kind, () => gunner.act(kind, RELOADS * (REVOLVERS.includes(weapon) ? 4 / 3 : 1) * gunner.beltPace)), kind).toBe(true)
-    if (REVOLVERS.includes(weapon)) expect(done('rounds', () => gunner.act('reload', undefined, false, 3)), 'rounds').toBe(true)
-    for (const kind of ['rack', 'clear', 'check', 'inspect', 'cock', 'decock', 'safety_on', 'safety_off'] as const) done(kind, () => gunner.act(kind))
+    for (const kind of ['reload', 'reload_empty'] as const) expect(await done(kind, () => gunner.act(kind, RELOADS * (REVOLVERS.includes(weapon) ? 4 / 3 : 1) * gunner.beltPace)), kind).toBe(true)
+    if (REVOLVERS.includes(weapon)) expect(await done('rounds', () => gunner.act('reload', undefined, false, 3)), 'rounds').toBe(true)
+    for (const kind of ['rack', 'clear', 'check', 'inspect', 'cock', 'decock', 'safety_on', 'safety_off'] as const) await done(kind, () => gunner.act(kind))
     // the holster on the chest is under the body
     expect(gunner.refusesLying('main')).toBe(holster === ('chest' as string) ? 'chest' : null)
-    for (const move of ['holster', 'draw'] as const) expect(done(move, () => gunner.toggle('main')), move).toBe(holster !== ('chest' as string))
+    for (const move of ['holster', 'draw'] as const) expect(await done(move, () => gunner.toggle('main')), move).toBe(holster !== ('chest' as string))
     for (const [id, mount] of PIECES) {
-      if (!done(`fit ${id}`, () => gunner.accessory({ action: 'fit', id, mount, seconds: FITTED * gunner.beltPace }))) continue
+      if (!(await done(`fit ${id}`, () => gunner.accessory({ action: 'fit', id, mount, seconds: FITTED * gunner.beltPace })))) continue
       gunner.fitted([{ id, mount }])
-      done(`press ${id}`, () => gunner.accessory({ action: 'press', id, mount }))
-      expect(done(`remove ${id}`, () => gunner.accessory({ action: 'remove', id, mount, seconds: FITTED * gunner.beltPace })), `remove ${id}`).toBe(true)
+      await done(`press ${id}`, () => gunner.accessory({ action: 'press', id, mount }))
+      expect(await done(`remove ${id}`, () => gunner.accessory({ action: 'remove', id, mount, seconds: FITTED * gunner.beltPace })), `remove ${id}`).toBe(true)
       gunner.fitted([])
     }
     gunner.dispose()

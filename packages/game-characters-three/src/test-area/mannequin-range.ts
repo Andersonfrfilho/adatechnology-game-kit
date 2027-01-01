@@ -17,7 +17,7 @@ import { createShieldBearer } from './shield-bearer'
 import type { ShieldBearer } from './shield-bearer'
 import type { LooseGun } from './loose-gun'
 import { BACK_KEYS } from './mannequin-about-face'
-import { AT_AIM, createMannequinGunner } from './mannequin-gunner'
+import { AT_AIM, NOT_CRAWLING, createMannequinGunner } from './mannequin-gunner'
 import type { CarriedGun, GunPart, GunnerAction, GunnerGun, GunnerGuns, GunnerSettings, GunnerShield, GunnerShields, GunnerStep, HolsterChoice, MannequinGunner, ShieldBlow } from './mannequin-gunner'
 import { readRangeFalls } from './mannequin-range-falls'
 import { createMannequinTarget } from './mannequin-target'
@@ -60,7 +60,7 @@ const TEXT = {
     second: 'Segunda pistola (outra mão)', secondHolster: 'Coldre da segunda', third: 'Terceira pistola', thirdHolster: 'Coldre da terceira', noGun: 'Nenhuma', counted: 'Carregadores contados (acabam)', restock: 'Encher os porta-carregadores',
     carry: { title: 'Armas no corpo', keys: 'J: guardar / sacar · Shift+J: a da outra mão, ou o escudo · segure J: escolher', choose: 'Aperte o número: a arma é sacada ou volta ao coldre, o escudo é pego ou largado', inHand: 'na mão', shield: { name: 'Escudo balístico', off: 'pegar', floor: 'no chão: chegue perto', far: 'Chegue mais perto do escudo para pegar', side: 'Daí a mão não chega na alça: vá para o pé do escudo', busy: 'As mãos estão ocupadas ou o corpo deitado: termine antes de pegar o escudo' }, spares: ['1 carregador na bolsa', 'carregadores na bolsa'], rounds: 'cartuchos' },
     disarm: { seize: 'NPC: agarrar a sua arma (Y)', knock: 'NPC: derrubar a sua arma (Shift+Y)', seized: 'Ele agarrou a sua arma! Aperte E várias vezes para puxar de volta, ou atire', taken: 'Ele tomou a sua arma', kept: 'Você segurou a arma', dropped: 'A arma caiu: chegue perto e aperte E para pegar', far: 'Chegue mais perto da arma para pegar', nobody: 'Precisa de uma arma na mão e de um boneco em pé', arm: 'NPC: apontar uma arma para você', fell: 'A arma dele caiu', armed: 'Ele está armado: chegue perto de mãos livres (J guarda a sua) e aperte E para agarrar a arma dele, ou Shift+E para derrubá-la com um soco', seizing: 'Você agarrou a arma dele! Aperte E várias vezes para arrancar', retaken: 'Você tomou a arma', withheld: 'Ele segurou a arma', busy: 'As mãos precisam estar livres e o corpo em pé: guarde a arma (J)', reach: 'Chegue mais perto e fique de frente para ele', hurt: 'O braço ferido não aguenta' },
-    hands: { fell: 'A mão ferida soltou a pistola: curada, chegue perto e aperte E para pegar', secondFell: 'A mão ferida soltou a segunda pistola: curada, escolha-a de novo no painel, em “Segunda pistola”', cannotHold: 'A mão ferida não segura a pistola', oneHand: 'Com um braço ferido não dá para usar as duas mãos na pistola' },
+    hands: { fell: 'A mão ferida soltou a pistola: curada, chegue perto e aperte E para pegar', secondFell: 'A mão ferida soltou a segunda pistola: curada, escolha-a de novo no painel, em “Segunda pistola”', cannotHold: 'A mão ferida não segura a pistola', needsBoth: 'A calibre 12 pede as duas mãos: com mão ou braço ferido não dá para usar', noShield: 'A calibre 12 pede as duas mãos: não vai com o escudo (Shift+J larga o escudo)', stopFirst: 'A calibre 12 pede as duas mãos: pare de rastejar para atirar, engatilhar ou recarregar', fellBoth: 'A calibre 12 pede as duas mãos e caiu: curado, chegue perto e aperte E para pegar', oneHand: 'Com um braço ferido não dá para usar as duas mãos na pistola' },
     holsterGun: 'Guardar / sacar (J)', rack: 'Puxar o ferrolho (F)', check: 'Conferir a câmara ou o tambor (Z)', inspect: 'Olhar a arma (N)', guard: 'Guarda da pistola, parado, andando ou correndo (O troca)', aim: 'Na mira', high: 'Guarda alta (cano para cima)', guard_low: 'Guarda baixa (cano para o chão)', refused: { hammer_down: 'Nesta pistola a trava só entra com o cão puxado: puxe-o antes (vírgula)', on_safe: 'A trava desta pistola prende o ferrolho e o cão: destrave antes (B)' }, low: 'Agachado: sentar no calcanhar / voltar ao joelho (H)', lie: 'Deitar / levantar (C duas vezes, C)', cannotLie: { pair: 'Com uma pistola em cada mão não dá para deitar: guarde uma (Shift+J)', shield: 'Com o escudo na mão não dá para deitar: largue-o (Shift+J)' }, noWhip: 'Deitado não dá para dar coronhada: levante (C)', noKey: 'Esta arma não tem essa ação', noSling: 'Sem bandoleira não há onde pendurar a arma: ponha a bandoleira no menu de acessórios', notLying: { ankle: 'Deitado não dá para alcançar o coldre do tornozelo: levante (C)', chest: 'Deitado de bruços o coldre do peito fica embaixo do corpo: levante (C)', pair: 'Deitado só dá para usar uma pistola: guarde a outra antes (J)' }, hammer: 'Cão: puxar / baixar com o polegar (vírgula)',
     body: 'Clique: atirar (o primeiro clique também prende o mouse) · Botão direito (segurar): mirar pelas miras · Com uma pistola em cada mão, o botão direito atira com a outra · S duas vezes, com a arma na mira: meia-volta (S segurado recua de frente) · Shift+O: uma mão / duas mãos · V: 1ª / 3ª pessoa · R: recarregar · J: guardar no coldre / sacar · Shift+J: a da outra mão · segurar J: escolher entre as armas do corpo · F: puxar o ferrolho · Z: conferir a câmara · N: olhar a arma · C: agachar de joelho no chão · C duas vezes: deitar (C de novo levanta; andando, rasteja) · H: agachado, sentar no calcanhar · vírgula: puxar ou baixar o cão · B: trava · Q: seletor de rajada (Glock 18) · L / K / ponto: ligar lanterna, laser, red dot (encaixe-os no painel da arma) · X: destravar pane · G: coronhada, na região do corpo em que você mira (com uma pistola em cada mão, Shift+G é a da outra) · Shift+J, ou segurar J e o número: pegar ou largar o escudo (sem segunda pistola); com ele, G: pancada com o escudo e Shift+G: coronhada · Y: um boneco vem agarrar a sua pistola (E várias vezes puxa de volta) · Shift+Y: um boneco vem derrubá-la (E pega do chão) · com um boneco armado na sua frente e as mãos livres: E agarra a pistola dele (E várias vezes arranca), Shift+E derruba com um soco · O: guarda alta, guarda baixa ou na mira (o clique traz a arma à mira e atira) · ’ (tecla à esquerda do 1) ou botão “Armas”: escolher a pistola',
   },
@@ -72,7 +72,7 @@ const TEXT = {
     second: 'Second pistol (other hand)', secondHolster: 'Holster of the second', third: 'Third pistol', thirdHolster: 'Holster of the third', noGun: 'None', counted: 'Counted magazines (they run out)', restock: 'Fill the pouches',
     carry: { title: 'Guns on the body', keys: 'J: holster / draw · Shift+J: the other hand’s, or the shield · hold J: choose', choose: 'Press its number: a gun is drawn or goes back to its holster, the shield is taken or let go of', inHand: 'in hand', shield: { name: 'Ballistic shield', off: 'take it', floor: 'on the floor: go near', far: 'Go nearer to the shield to take it up', side: 'The hand does not get to its bar from there: go to the foot of the shield', busy: 'The hands are busy or the body is lying down: finish that before taking the shield' }, spares: ['1 magazine in the pouch', 'magazines in the pouch'], rounds: 'shells' },
     disarm: { seize: 'NPC: seize your gun (Y)', knock: 'NPC: knock your gun out (Shift+Y)', seized: 'He has hold of your gun! Press E again and again to pull it back, or fire', taken: 'He has taken your gun', kept: 'You kept hold of the gun', dropped: 'The gun is on the ground: go near and press E to pick it up', far: 'Go nearer to the gun to pick it up', nobody: 'It takes a gun in your hand and someone standing', arm: 'NPC: hold a gun at you', fell: 'His gun is on the ground', armed: 'He is armed: go near with your hands free (J holsters yours) and press E to seize his gun, or Shift+E to punch it out of his hand', seizing: 'You have hold of his gun! Press E again and again to wrest it', retaken: 'You have taken the gun', withheld: 'He kept hold of the gun', busy: 'It takes free hands and a standing body: holster the gun (J)', reach: 'Go nearer, and face him', hurt: 'The hurt arm cannot do it' },
-    hands: { fell: 'The hurt hand let go of the pistol: once healed, go near and press E to pick it up', secondFell: 'The hurt hand let go of the second pistol: once healed, pick it again on the panel, under “Second pistol”', cannotHold: 'The hurt hand does not hold the pistol', oneHand: 'With a hurt arm there are no two hands for the pistol' },
+    hands: { fell: 'The hurt hand let go of the pistol: once healed, go near and press E to pick it up', secondFell: 'The hurt hand let go of the second pistol: once healed, pick it again on the panel, under “Second pistol”', cannotHold: 'The hurt hand does not hold the pistol', needsBoth: 'The 12 gauge takes both hands: not with a hurt hand or arm', noShield: 'The 12 gauge takes both hands: it does not go with the shield (Shift+J lets go of it)', stopFirst: 'The 12 gauge takes both hands: stop crawling to fire, rack or reload', fellBoth: 'The 12 gauge takes both hands and fell: once healed, go near and press E to pick it up', oneHand: 'With a hurt arm there are no two hands for the pistol' },
     holsterGun: 'Holster / draw (J)', rack: 'Rack the slide (F)', check: 'Check the chamber or the cylinder (Z)', inspect: 'Look at the gun (N)', guard: 'Guard of the pistol, standing, walking or running (O changes it)', aim: 'At the aim', high: 'High guard (muzzle up)', guard_low: 'Low guard (muzzle at the ground)', refused: { hammer_down: 'This pistol goes on safe only with its hammer back: cock it first (comma)', on_safe: 'The safety of this pistol holds its slide and hammer: take it off first (B)' }, low: 'Crouched: sit on the heel / back on the knee (H)', lie: 'Lie down / get up (C twice, C)', cannotLie: { pair: 'Not with a pistol in each hand: holster one (Shift+J)', shield: 'Not with the shield in hand: let go of it (Shift+J)' }, noWhip: 'No blow with the butt lying down: get up (C)', noKey: 'This gun has no such action', noSling: 'No sling, nowhere to hang the gun: put the sling on in the accessory menu', notLying: { ankle: 'The ankle holster is out of reach lying down: get up (C)', chest: 'Lying on the belly the chest holster is under the body: get up (C)', pair: 'One pistol at a time lying down: holster the other first (J)' }, hammer: 'Hammer: cock / let down with the thumb (comma)',
     body: 'Click: fire (the first click also locks the mouse) · Right button (hold): aim down the sights · With a pistol in each hand, the right button fires the other · S twice, with the gun at the aim: turn about (S held backs away facing ahead) · Shift+O: one hand / two hands · V: 1st / 3rd person · R: reload · J: holster / draw · Shift+J: the other hand’s · hold J: choose among the guns on the body · F: rack the slide · Z: check the chamber · N: look at the gun · C: crouch on one knee · C twice: lie down (C again gets up; walking crawls) · H: crouched, sit on the heel · comma: cock or let down the hammer · B: safety · Q: burst selector (Glock 18) · L / K / full stop: turn on the light, laser, red dot (fit them on the weapon panel) · X: clear a jam · G: blow with the butt, on the part of the body you aim at (with a pistol in each hand, Shift+G is the other’s) · Shift+J, or hold J and its number: take or let go of the shield (with no second pistol); with it, G: blow with the shield and Shift+G: with the butt · Y: a mannequin comes to seize your pistol (E again and again pulls it back) · Shift+Y: one comes to knock it out (E picks it up) · with an armed mannequin before you and your hands free: E seizes its pistol (E again and again wrests it), Shift+E punches it out · O: high guard, low guard or at the aim (a click brings the gun to the aim and fires) · ’ (key left of 1) or the “Weapons” button: pick the pistol',
   },
@@ -195,6 +195,8 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const seen: Partial<Record<CarriedSlot, { readonly weapon: string; readonly ammo: number; readonly capacity: number; readonly reserve: number }>> = {}
   /** The room let the other hand's gun go: with a gun picked for the firing hand it is taken again, by itself it goes to its holster. */
   let isLeftGone = false
+  /** What the room takes back into its hand at the next frame, a gun it picked having been refused. */
+  let givenBack = ''
   let menu: CarryMenu | null = null
   /** Lent to the blow with the butt. */
   let whipSpot: THREE_NS.Vector3 | null = null
@@ -298,7 +300,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   const pickShield = (): void => {
     const answer = gunner!.takeShield(onFloor!)
-    if (answer !== 'goes') refuse(text.carry.shield[answer])
+    if (answer !== 'goes') refuse(answer === 'two_hands' ? text.hands.noShield : text.carry.shield[answer])
   }
   /** It is taken once it has stopped: never out of its fall. */
   const watchFloor = (dt: number): void => {
@@ -343,13 +345,14 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   }
   const openHand = (off: boolean): void => {
     const gun = off ? gunner?.offGun : gunner?.gun, tool = gun?.works && gun.tool
-    if (!gunner?.hands || !tool || tool.lost || tool.holstered || gunner.hands.keeps(tool.side)) return
+    if (!gunner?.hands || !tool || tool.lost || tool.holstered || gunner.hands.keeps(tool.side, gun.bothHands)) return
     const fallen = letFall(host!.THREE as Three, off ? gunner.offWeapon : gunner.weapon, tool.model)
     if (off) isSecondLost = true
     else missing = mainSlot()
     gunner.lose(false, off)
     drop(fallen, off ? 'second' : 'main')
-    menu?.say(off ? text.hands.secondFell : text.hands.fell)
+    if (gun.bothHands) refuse(text.hands.fellBoth)
+    else menu?.say(off ? text.hands.secondFell : text.hands.fell)
   }
   const arm = (isOn: boolean): void => {
     bearer?.dispose()
@@ -386,6 +389,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const armSomeone = (): void => {
     const next = nearest()
     if (next && gunner && missing === '' && disarmer?.arm(next, gunner.weapon || carried.main)) menu?.say(text.disarm.armed)
+    else if (next && missing === '' && gunner?.gun?.bothHands && next.wounds.capabilities.reload !== 'both') refuse(text.hands.needsBoth)
     else menu?.say(text.disarm.nobody)
   }
   /** Pulls a seized gun back, or wrests one, or picks it up. */
@@ -394,7 +398,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     if (onFloor && missing === '' && gunner?.takeShield && shieldNear()) return shieldKey()
     const mine = looses.find(({ of }) => of === 'main')
     if (!gunner || !mine || missing === '') return false
-    if (gunner.hands && !gunner.hands.keeps(gunner.gun!.tool.side)) menu?.say(text.hands.cannotHold)
+    if (gunner.hands && !gunner.hands.keeps(gunner.gun!.tool.side, gunner.gun!.bothHands)) refuse(gunner.gun!.bothHands ? text.hands.needsBoth : text.hands.cannotHold)
     else if (!mine.gun.still || !gunner.pickUp(mine.made.tool.model as THREE_NS.Object3D)) menu?.say(text.disarm.far)
     return true
   }
@@ -437,6 +441,12 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   const pick = (weapon: string): void => {
     // a hand weapon: the guns go where they are carried and the hand has it
     if (gunner?.wield(weapon)) return void wearGuns()
+    const why = !gunner || !guns?.bothHands?.(weapon) ? null : gunner.hands?.both === false ? text.hands.needsBoth : gunner.shield ? text.hands.noShield : null
+    // refused before it is dressed: the room has it already, and gets back what the body has
+    if (why) {
+      givenBack = gunner!.gun && !gunner!.gun.tool.lost && !gunner!.gun.tool.holstered ? gunner!.weapon : 'fists'
+      return refuse(why)
+    }
     const { ...before } = carried
     // another gun in the hand: the one that is gone is given up
     if (missing !== '') {
@@ -651,6 +661,14 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     const gun = isOffOnly ? gunner.offGun : gunner.gun
     if (!gun) return false
     if (what === 'bash') return bash()
+    if (gunner.carriesOnly && NOT_CRAWLING.has(what === 'hammer' ? 'cock' : what)) {
+      refuse(text.hands.stopFirst)
+      return true
+    }
+    if (gun.bothHands && cannotKeep(isOffOnly ? 'second' : mainSlot())) {
+      refuse(text.hands.needsBoth)
+      return true
+    }
     // a gun with nothing for the key says so; H on a knee and C are the body's own
     const isBodyKey = what === 'lie' || (what === 'low' && gunner.avatar.kneeling !== null)
     if (!isBodyKey && gun.tool.offers?.(what === 'low' ? 'guard' : what) === false) {
@@ -668,6 +686,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       return gunner.avatar.kneeling !== null
     }
     if (what === 'one_hand') {
+      if (gun.bothHands) {
+        refuse(text.hands.needsBoth)
+        return true
+      }
       settings.oneHanded = !settings.oneHanded
       host?.bench?.patch('one_handed', { value: settings.oneHanded })
       return true
@@ -711,13 +733,14 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   /** The hand that slot's gun is of holds none. */
   const cannotKeep = (slot: CarriedSlot): boolean => {
     // (the first and the third are of the same hand)
-    const tool = (slot === 'second' ? gunner?.offGun : gunner?.gun)?.tool
-    return tool !== undefined && gunner?.hands?.keeps(tool.side) === false
+    const gun = slot === 'second' ? gunner?.offGun : gunner?.gun
+    return gun !== null && gun !== undefined && gunner?.hands?.keeps(gun.tool.side, gun.bothHands) === false
   }
   /** A gun drawn or put away, or why it is not. */
   const holsterOf = (slot: CarriedSlot): void => {
     if (!gunner || gunner.toggle(slot)) return
-    if (gunner.carried.some((gun) => gun.slot === slot && !gun.inHand) && cannotKeep(slot)) return refuse(text.hands.cannotHold)
+    if (gunner.carried.some((gun) => gun.slot === slot && !gun.inHand) && cannotKeep(slot)) return refuse((slot === 'second' ? gunner.offGun : gunner.gun)?.bothHands ? text.hands.needsBoth : text.hands.cannotHold)
+    if (gunner.shield && gunner.carried.some((gun) => gun.slot === slot && !gun.inHand && guns?.bothHands?.(gun.weapon))) return refuse(text.hands.noShield)
     const why = gunner.refusesLying(slot)
     if (why) refuse(text.notLying[why])
     else if (gunner.gun?.tool.slung === false && !gunner.gun.tool.holstered) refuse(text.noSling)
@@ -760,6 +783,12 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       return
     }
     if (event.button !== 0) return
+    // no shot from a gun of two hands dragged in one
+    if (gunner.carriesOnly) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return refuse(text.hands.stopFirst)
+    }
     // no shot from a gun swung by its butt
     const isSwung = gunner.gun?.tool.action === 'whip'
     if (gunner.guarded <= AT_AIM && !isSwung) return
@@ -784,11 +813,18 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       event.stopImmediatePropagation()
       return
     }
+    // nor is a gun of two hands loaded by a body crawling
+    if (BOTH_HANDS_KEYS.has(event.code) && gunner?.carriesOnly && !event.ctrlKey && !event.metaKey && !typing(event)) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!event.repeat) refuse(text.hands.stopFirst)
+      return
+    }
     // what takes both hands on a pistol waits for a healed arm: no magazine goes in by itself
     if (BOTH_HANDS_KEYS.has(event.code) && gunner?.gun?.works && gunner.hands?.both === false && !event.ctrlKey && !event.metaKey && !typing(event)) {
       event.preventDefault()
       event.stopImmediatePropagation()
-      if (!event.repeat) refuse(text.hands.oneHand)
+      if (!event.repeat) refuse(gunner.gun.bothHands ? text.hands.needsBoth : text.hands.oneHand)
       return
     }
     if (BOTH_HANDS_KEYS.has(event.code) && gunner?.shield && !gunner.shield.hung && !event.ctrlKey && !event.metaKey && !typing(event)) {
@@ -828,7 +864,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
   /** The body changes the magazine the room began to; what takes two hands stops with one that cannot. */
   const reloads = (body: MannequinGunner, { kind, duration, rounds }: Extract<HostEvent, { readonly type: 'reload' }>, off: boolean): void => {
     const isDone = body.act(kind === 'empty' ? 'reload_empty' : 'reload', duration, off, rounds)
-    if (!isDone && body.hands?.both === false && (off ? body.offGun : body.gun)?.works) host?.command?.({ type: 'let_go', hand: off ? 'L' : 'R' })
+    if (!isDone && (body.hands?.both === false || body.carriesOnly) && (off ? body.offGun : body.gun)?.works) host?.command?.({ type: 'let_go', hand: off ? 'L' : 'R' })
   }
   /** The events of the other hand's gun. */
   const onOffHand = (body: MannequinGunner, event: HostEvent & { readonly weapon: string }): void => {
@@ -874,6 +910,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     else if (event.type === 'stow') gunner.stow(event.on, event.duration ?? 0)
   }
   const onFrame = (dt: number): void => {
+    if (givenBack) {
+      options.player?.take(givenBack, true)
+      givenBack = ''
+    }
     // the accessories go back on the gun taken again, one job at a time
     if (isRestoring && gunner && host?.command && host.tool().weapon === kept!.weapon) isRestoring = !restoreParts(kept!, host.tool(), host.command.bind(host))
     prepareOne()
@@ -1049,6 +1089,10 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     } else if (change.id === 'shield_target') arm(change.value === true)
     else if (change.id === 'shield') {
       if (!gunner || Boolean(change.value) === (gunner.shield !== null)) return
+      if (change.value && gunner.refusesShield) {
+        host?.bench?.patch('shield', { value: false })
+        return refuse(text.hands.noShield)
+      }
       if (change.value) clearFloor()
       const wear = (): void => {
         settings.shield = change.value ? RANGE_SHIELD_ID : ''
