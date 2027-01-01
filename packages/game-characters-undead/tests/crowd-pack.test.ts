@@ -12,9 +12,9 @@ describe('undeadCrowdPack', () => {
     expect(pack.segments).toEqual({ head: 40, arm: 60, leg: 80 })
   })
 
-  it('enables anatomical combat for the walker alone without changing the team preset', () => {
+  it('enables anatomical combat for the kinds whose bodies are done, without changing the team preset', () => {
     const pack = undeadCrowdPack({ limbCombat: true })
-    expect(pack.types.filter((type) => type.traits && 'limbCombat' in type.traits && type.traits.limbCombat).map((type) => type.id)).toEqual(['walker'])
+    expect(pack.types.filter((type) => type.traits && 'limbCombat' in type.traits && type.traits.limbCombat).map((type) => type.id)).toEqual(['walker', 'runner'])
     expect(undeadCrowdPack().types.find((type) => type.id === 'walker')?.traits).toBeUndefined()
   })
 

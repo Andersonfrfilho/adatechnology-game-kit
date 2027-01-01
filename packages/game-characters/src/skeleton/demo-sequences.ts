@@ -544,7 +544,67 @@ const ARM_SETS: readonly (readonly [string, UndeadArm, UndeadArm])[] = [
 export const UNDEAD_WALKS: readonly UndeadWalk[] = (['L', 'R'] as const).flatMap((dead) =>
   ARM_SETS.map(([name, left, right]) => ({ id: dead === 'L' && name === 'hang' ? 'undead_walk' : `undead_walk_${dead === 'L' ? 'left' : 'right'}_${name}`, dead, arms: { L: left, R: right } })))
 
+/*
+ * The run of a fast dead body: a sprint nobody steers. Design values over a runner's numbers: each foot is down for a third of the stride or less and the body flies between them, as at 5 to 6 m/s. What is the
+ * dead's: it falls forward and its legs only keep up, one stride is longer than the other, the shoulders roll against the hips late, and no arm pumps: each is thrown by the turn of the trunk, the forearm after
+ * the arm and the hand after the forearm. The face stays on its prey.
+ */
+/** What an arm does in the run: thrown by the trunk, loose; clawed up before the chest; trailing behind it, dead; or out at its prey. */
+type UndeadRunArm = 'flail' | 'claw' | 'trail' | 'grasp'
+const undeadRunArm = (side: 'L' | 'R', arm: UndeadRunArm, turn: number): Record<string, number> => {
+  // each goes forward with the leg of the other side
+  const from = side === 'L' ? Math.PI : 0
+  const swing = (degrees: number, behind: number): number => degrees * (Math.cos(turn - from - behind) + 0.18 * Math.sin(2 * (turn - from - behind)))
+  const of = { flail: [16, 37, 20, 8, 52, 15, 22, 20], claw: [48, 20, 16, 5, 92, 14, 40, 14], trail: [-16, 18, 17, 6, 24, 12, 26, 20], grasp: [82, 13, 12, 5, 30, 14, 8, 22] }[arm]
+  return {
+    [`shoulder${side}.flexion`]: of[0]! + swing(of[1]!, 0.35), [`shoulder${side}.abduction`]: of[2]! + swing(of[3]!, 1.3),
+    [`elbow${side}.flexion`]: of[4]! + swing(of[5]!, 0.95), [`wrist${side}.flexion`]: of[6]! + swing(of[7]!, 1.6),
+  }
+}
+/** How the trunk and the head go in each run, degrees over the common one: how far it bends, the chest to the side of the long leg, the neck back, the head to a side, the mouth open. */
+type UndeadRunTrunk = { readonly bend: number; readonly tip: number; readonly gaze: number; readonly hang: number; readonly gape: number }
+type UndeadRun = { readonly trunk: UndeadRunTrunk; readonly id: string; readonly short: 'L' | 'R'; readonly arms: Readonly<Record<'L' | 'R', UndeadRunArm>> }
+const UNDEAD_RUN_SECONDS = 0.6
+const undeadRun = ({ id, short, arms, trunk }: UndeadRun): DemoSequence => {
+  const towards = short === 'L' ? 1 : -1
+  const keys: SequenceKey[] = []
+  for (let i = 0; i <= CYCLE_KEYS; i++) {
+    const p = i / CYCLE_KEYS
+    const turn = p * 2 * Math.PI
+    // the trunk gives over each foot as it takes the weight, more over the short one
+    const give = Math.sin(2 * turn - 0.6)
+    const lurch = towards * Math.cos(turn - 0.9)
+    const angles: Record<string, number> = {
+      'hipL.abduction': 3, 'hipR.abduction': 3, [`hip${short}.internalRotation`]: -10,
+      'pelvis.flexion': 21 + 2 * give, 'pelvis.twist': -9 * Math.cos(turn), 'pelvis.lateralFlexion': 3 * lurch,
+      'lumbar.flexion': 11 + trunk.bend * 0.5 + 2 * Math.sin(2 * turn - 1.1), 'lumbar.lateralFlexion': -4 * lurch,
+      'thoracic.flexion': 9 + trunk.bend * 0.5 + 2 * Math.sin(2 * turn - 1.5), 'thoracic.twist': 15 * Math.cos(turn - 0.45), 'thoracic.lateralFlexion': -(4 + trunk.tip) * towards - 3 * lurch,
+      'neck.flexion': -24 - trunk.gaze + 2.5 * Math.sin(2 * turn - 2), 'neck.twist': -6 * Math.cos(turn - 0.45), 'neck.lateralFlexion': towards * (9 + trunk.hang) + 4 * Math.sin(turn - 1.6),
+      'head.flexion': -9 + 2 * Math.sin(2 * turn - 2.5), 'head.lateralFlexion': towards * 5 + 3 * Math.sin(turn - 2.1),
+      'jaw.opening': 17 + trunk.gape + 6 * Math.sin(2 * turn - 2.6),
+      ...undeadRunArm('L', arms.L, turn), ...undeadRunArm('R', arms.R, turn),
+    }
+    keys.push(key(p * UNDEAD_RUN_SECONDS, withinNeck(angles), i === 0 ? { label: 'Undead run' } : {}))
+  }
+  const long = { touchdown: 0, duty: 0.26, ahead: 0.38, lift: 0.34, heelRise: 50, droop: 60, carry: 0.35, peak: 0.42 }
+  const brief = { touchdown: 0.52, duty: 0.25, ahead: 0.33, lift: 0.3, heelRise: 46, droop: 52, carry: 0.35, peak: 0.42 }
+  const late = (leg: typeof long): typeof long => ({ ...leg, touchdown: (leg.touchdown + 0.5) % 1 })
+  return {
+    ...sequence(id, 'Undead run', 'Corrida de morto-vivo', keys, true), push: RUN_PUSH,
+    tread: { ...(short === 'R' ? { L: long, R: brief } : { L: late(brief), R: late(long) }), stride: 3.1, sink: 0.11, bob: -0.03, sway: 0.012 },
+  }
+}
+/** The runs of an unhurt dead body, the leg that falls short by what the arms do: no two of a pack alike. */
+export const UNDEAD_RUNS: readonly UndeadRun[] = (['L', 'R'] as const).flatMap((short) =>
+  ([
+    ['flail', 'flail', 'flail', { bend: 0, tip: 0, gaze: 0, hang: 0, gape: 0 }],
+    ['claw', 'claw', 'flail', { bend: 9, tip: -1, gaze: 5, hang: -15, gape: 7 }],
+    ['trail', 'flail', 'trail', { bend: -9, tip: 2, gaze: -8, hang: 9, gape: -6 }],
+    ['grasp', 'grasp', 'flail', { bend: 4, tip: -2, gaze: 3, hang: -6, gape: 10 }],
+  ] as const).map(([name, left, right, trunk]) => ({ id: short === 'L' && name === 'flail' ? 'undead_run' : `undead_run_${short === 'L' ? 'left' : 'right'}_${name}`, short, trunk, arms: short === 'L' ? { L: left, R: right } : { L: right, R: left } })))
+
 export const UNDEAD_GAITS: readonly DemoSequence[] = [
+  ...UNDEAD_RUNS.map(undeadRun),
   ...UNDEAD_WALKS.map(({ id, dead, arms }) => undeadGait({ id, en: 'Undead walk', pt: 'Andar de morto-vivo', seconds: 1.36, dead, severity: 0.55, arms })),
   undeadGait({ id: 'undead_limp_left', en: 'Undead limp (left leg)', pt: 'Morto-vivo manco (perna esquerda)', seconds: 1.5, dead: 'L', severity: 1, arms: { R: 'hooked' } }),
   undeadGait({ id: 'undead_limp_right', en: 'Undead limp (right leg)', pt: 'Morto-vivo manco (perna direita)', seconds: 1.5, dead: 'R', severity: 1, arms: { L: 'hooked' } }),

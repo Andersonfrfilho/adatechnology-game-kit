@@ -6,7 +6,7 @@ import crowdData from './data/crowd.json'
  * The 13 undead types as a crowd pack for `@adatechnology/game-crowd` (`createCrowd({ pack })`): the team game's numbers (`jogo.js` CATS, IDADES,
  * ROUPAS, SEG, CIVIL_COR) and each special move as a trait. The shape is `game-crowd`'s `CrowdPack`; this package does not import it.
  */
-type WithCombat<T extends { traits?: unknown }> = T extends unknown ? Omit<T, 'traits'> & { traits?: NonNullable<T['traits']> | { limbCombat: boolean; turnRate?: number; approach?: typeof APPROACH; lunge?: typeof LUNGE }; hitReaction?: { flinch?: number; numb?: boolean; shock?: number; push?: number }; balance?: { rise?: typeof skeleton.UNDEAD_RISES; rolls?: { from: number; hurled: number; landing: number; shot: { from: number; hurled: number } } } } : never
+type WithCombat<T extends { traits?: unknown }> = T extends unknown ? Omit<T, 'traits'> & { traits?: NonNullable<T['traits']> | { limbCombat: boolean; turnRate?: number; approach?: typeof APPROACH | typeof RUNNER_APPROACH; limpMax?: number; lunge?: typeof LUNGE }; hitReaction?: { flinch?: number; numb?: boolean; shock?: number; push?: number }; balance?: { rise?: typeof skeleton.UNDEAD_RISES; rolls?: { from: number; hurled: number; landing: number; shot: { from: number; hurled: number } } } } : never
 export type UndeadCrowdPack = Omit<typeof crowdData, 'sources' | 'types'> & {
   types: WithCombat<typeof crowdData.types[number]>[]
 }
@@ -40,13 +40,25 @@ const APPROACH = { reels: 0.4, rounds: 0.35, reelsBy: 0.7, roundsBy: 0.95, sways
 /** Design values: from a stride and an arm off, about one in three of those who get there throws itself at them, and not again for a while; of a horde one at a time. */
 const LUNGE = { from: 1.15, to: 1.95, chance: 0.3, every: [6, 11], apart: 2.5 } as const
 
+/** Design values: it never stands nor reels on its way; of ten, four come round by a flank, so a pack opens as it closes in. */
+const RUNNER_APPROACH = { reels: 0.15, rounds: 0.4, reelsBy: 0.5, roundsBy: 1.4, swaysBy: 0.12, closes: [7, 2.5], pace: [0.88, 1.08], stands: { chance: 0, share: 0 }, stretch: 3.4 } as const
+/** Design values: heard more than the slow one, and quicker round (rad/s), though not as quick as a living body. */
+const RUNNER_MOANS = [3, 7] as const
+const RUNNER_TURN = 5.5
+/** Design value (m/s): what the limp of a dead body keeps up with without its feet sliding. A leg that is hurt ends its run. */
+const RUNNER_LIMP = 1
+
 /** A fresh copy of the pack, so a game can change a type's numbers or drop a type without touching the next call. */
 export const undeadCrowdPack = (options: { readonly limbCombat?: boolean } = {}): UndeadCrowdPack => {
   const { sources: _sources, ...pack } = structuredClone(crowdData)
   // The original team preset keeps its exact event stream. The mannequin battle opts into limb-aware attacks.
   if (options.limbCombat) {
+    const slack = { hitReaction: { flinch: UNDEAD_JERK, numb: true, shock: UNDEAD_SHOCK, push: UNDEAD_PUSH } }
+    const falls = { rise: skeleton.UNDEAD_RISES, drops: true, rolls: ROLLS }
     const walker = pack.types.find((type) => type.id === 'walker')
-    if (walker) Object.assign(walker, { speed: UNDEAD_SPEED, traits: { ...walker.traits, limbCombat: true, foldsOver: FOLDS_OVER, moans: MOANS, approach: APPROACH, lunge: LUNGE, turnRate: UNDEAD_TURN }, hitReaction: { flinch: UNDEAD_JERK, numb: true, shock: UNDEAD_SHOCK, push: UNDEAD_PUSH }, balance: { ...walker.balance, rise: skeleton.UNDEAD_RISES, drops: true, rolls: ROLLS } })
+    if (walker) Object.assign(walker, { speed: UNDEAD_SPEED, traits: { ...walker.traits, limbCombat: true, foldsOver: FOLDS_OVER, moans: MOANS, approach: APPROACH, lunge: LUNGE, turnRate: UNDEAD_TURN }, ...slack, balance: { ...walker.balance, ...falls } })
+    const runner = pack.types.find((type) => type.id === 'runner')
+    if (runner) Object.assign(runner, { traits: { ...runner.traits, limbCombat: true, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP }, ...slack, balance: { ...runner.balance, ...falls } })
   }
   return pack
 }

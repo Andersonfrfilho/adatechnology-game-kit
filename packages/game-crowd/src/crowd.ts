@@ -1807,7 +1807,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
             } // pauses of 1 to 3.5 s between walks
           }
           if (Z.crawl[i]) sp = Math.min(sp, N.crawlSpeed)
-          else if (Z.limp[i]) sp *= N.limpSpeed
+          else if (Z.limp[i]) sp = Math.min(sp * N.limpSpeed, tr.limpMax ?? Infinity)
           if (Z.balance[i] === BALANCE.STAGGERING) sp = isRecoiling(i) ? 0 : sp * staggerSpeed
           // separation from the neighbours
           let sx = 0

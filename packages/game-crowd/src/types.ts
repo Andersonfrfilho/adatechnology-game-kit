@@ -59,6 +59,8 @@ export type CrowdTraits = {
   readonly lunge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */
   readonly moans?: readonly [from: number, to: number]
+  /** The fastest it goes on a hurt leg (m/s), however fast it was: what a limp can keep up with. Omitted: `numbers.limpSpeed` of its speed. */
+  readonly limpMax?: number
   /** Jumps a low obstacle in the way while chasing (car, yard wall) up to `maxHeight` m (runner, leaper). */
   readonly vaultsLow?: { readonly maxHeight: number; readonly minRise: number; readonly clearance: number; readonly speedFactor: number }
   /** Pounce from `min` to `max` m in line of sight: cooldown, flight time, speed cap, the vertical speeds and the knock-down on landing (leaper). */
