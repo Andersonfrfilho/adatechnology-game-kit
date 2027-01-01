@@ -2,10 +2,13 @@ import { createMannequinGunner } from '@adatechnology/game-characters-three/test
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 import { gunInBody } from './support/gun-in-body'
+
+// a case is 18 to 30 s on a runner, and the slow ones take a third longer: past the 30 s of the package
+vi.setConfig({ testTimeout: 120_000 })
 
 // Spec 032, T1c: from the knee the blow with the butt was still the old one, the arms alone: the butt 12 to 31 cm off who is struck and the hand 65 to 111 mm off the grip. It is the blow of the whole body,
 // with the trunk doing what the legs cannot.

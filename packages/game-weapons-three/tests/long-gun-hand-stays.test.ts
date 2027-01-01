@@ -1,10 +1,13 @@
 import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { LONG_GUN_TIMES } from '../src/fx/long-gun-handling'
 import { fingerGaps } from './support/hand-on-gun'
 import { scene } from './support/long-gun-scene'
+
+// a case is 18 to 30 s on a runner, and the slow ones take a third longer: past the 30 s of the package
+vi.setConfig({ testTimeout: 120_000 })
 
 // Owner, 2026-12-28: looking the gun over and into its chamber, the hand on the grip turned off it and three fingers stood open in the air. The hand held by its wrist's limits is the grip's fault, not the gesture's.
 const FRAMES = 60
