@@ -28,6 +28,8 @@ const PALM_UNDER = 0.0278
 const SHELL_SLANT = 0.5
 /** The rounds one at a time, as shares of the time of one: the hand down at the belt, the shell taken, at the port, pushed in. */
 const ROUND = { atBelt: 0.38, leaves: 0.5, atPort: 0.8 } as const
+/** The same lying on the belly, where the elbow goes a metre round the shoulder each way: the most of the round is the way, so that no joint leaps in a frame of it. */
+const ROUND_LYING = { atBelt: 0.41, leaves: 0.455, atPort: 0.9 } as const
 /** How far before the port the shell comes to it, and how far out of the chest the hand goes on its way from the belt at the waist: crouched, the chest hangs over the belt, and out of the waist the way led into it. */
 const PUSH = 0.05
 const AROUND = 0.12
@@ -36,10 +38,24 @@ const FLANK_JOINS = 0.25
 /** Lying, the palm comes to a shell on the flank turned this far about it, radians: from outside and above, not from under the hip. */
 const FLANK_TURN = 3.1
 /**
- * The arm with its hand on a shell of the belt lying, degrees (the order of `ArmIk.led`), at the loop behind the flank and at the one farthest round to the front: the wrist is bent back over the shell, where
- * the way round the flank has it bent the other way. Given to that way as its end, the arm turns between the two; left to the hand alone, it was asked for turns no wrist has and changed over in one frame.
+ * The arm lying on the belly as a shell is fetched, degrees (the order of `ArmIk.led`), by what the loops hang on: the `belt` of the trousers, or the `vest`, a hand and a half nearer the shoulder, where the elbow is bent
+ * 50 degrees more. `hand`: on a shell, at the loop behind the flank and at the one farthest round to the front; the wrist is bent back over the shell, where the way round the flank has it bent the other way.
+ * Behind the flank the shoulder is at the end of its way back: a few degrees off this the palm stops 3 cm short of the shell and the arm leaps about it. At the front the elbow is turned 15 degrees up about the line
+ * from the shoulder to the wrist: hanging, the forearm lay 2 cm deep in the shells by the one it takes.
+ * Left to the hand alone, it was asked for turns no wrist has and changed over in one frame; led by the belt's with the shells on the vest, it was sent 22 cm off them and the arm leapt between there and the shell.
+ * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `PORT_ARM`), found by a search for the least the hand and the elbow go in any frame, the arm clear of the floor and the ribs.
+ * The way to a magazine ends with the palm turned 100 degrees from a shell at the port, and bends the wrist back in its first third: the hand went once round and back, 480 degrees in 15 frames.
  */
-const BELT_ARM = [[-57, -12, -24, 95, -29, 71, 7], [-10, 20, 55, 71, -39, 77, 4]] as const
+const FETCH_ARM = {
+  belt: { hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-71, 46, -13, 183, -81, 72, -27], [15, 89, -48, 146, -57, 27, -4], [99, 105, -18, 103, -43, 27, -7]] },
+  vest: { hand: [[-65, 87, 49, 155, -35, 68, 13], [-23, 20, -10, 118, -58, 74, -2]], way: [[-16, 72, -42, 152, -136, 89, -1], [28, 26, 43, 160, -11, 31, -67], [137, 93, -26, 98, -114, -113, 35]] },
+} as const
+/** The arm with its hand at the port, the same way. */
+const PORT_ARM = [123, -16, 12, 45, -84, -17, -25] as const
+/** The share of that way the hand takes to get going, and to stop: the rest of it is at one speed. */
+const GATHERS = 0.2
+/** The elbow goes farthest for its share of that way about the middle of it: the hand is this much slower there, and quicker at the two ends. */
+const SLOWS = { by: 0.17, from: 0.1 } as const
 /** The same standing, radians: where the wrist gets nearest to it at every loop of the belt. */
 const BELT_TURN = 1.35
 /** The palm comes to a shell on the chest turned this far about it, radians, the wrist off the chest: flat on it, the forearm lies in the shells of the other band. */
@@ -60,6 +76,15 @@ const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
   return k * k * (3 - 2 * k)
 }
+
+/** From rest to rest at one speed between, `GATHERS` of the time to get to it and to stop. */
+const steady = (from: number, to: number, at: number): number => {
+  const k = Math.min(1, Math.max(0, (at - from) / (to - from))), ramp = 2 * GATHERS * (1 - GATHERS)
+  return k < GATHERS ? (k * k) / ramp : k > 1 - GATHERS ? 1 - (1 - k) ** 2 / ramp : (k - GATHERS / 2) / (1 - GATHERS)
+}
+
+/** `along` with the middle of the way taken slower (`SLOWS`). */
+const slowed = (along: number): number => along + (SLOWS.by / (2 * Math.PI)) * (Math.sin(2 * Math.PI * (along - SLOWS.from)) + Math.sin(2 * Math.PI * SLOWS.from))
 
 export interface LongGunActions {
   /** The hold of the support hand on a shell, in the shell's frame, and the shell as blocks: the fingers close over it. */
@@ -138,7 +163,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   const holds = { shell: { anchor, solids: [{ center: [length / 2, 0, 0] as [number, number, number], half: [length / 2, radius, radius] as [number, number, number], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as [[number, number, number], [number, number, number], [number, number, number]] }] } }
 
   const frame = (): { position: THREE_NS.Vector3; quaternion: THREE_NS.Quaternion } => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion() })
-  const target = frame(), onWay = frame(), rolled = new THREE.Quaternion(), shellAxis = new THREE.Vector3(1, 0, 0), shellAt = frame(), beltHand = frame(), portHand = frame(), from = frame(), actual = frame(), shellAsked = frame()
+  const target = frame(), onWay = frame(), rolled = new THREE.Quaternion(), shellAxis = new THREE.Vector3(1, 0, 0), shellAt = frame(), beltHand = frame(), portHand = frame(), from = frame(), actual = frame(), shellAsked = frame(), offBelt = frame(), offGun = frame()
   const inverse = new THREE.Quaternion(), v = new THREE.Vector3(), safeAt = new THREE.Vector3()
   const compose = (a: Frame, local: Frame, into: Frame): Frame => {
     into.position.copy(local.position).applyQuaternion(a.quaternion).add(a.position)
@@ -175,8 +200,35 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   let inLoop = 0, unrolled = 1
   const roll = new THREE.Quaternion(), swing = new THREE.Quaternion()
   let index = 0
-  const beltArm = Float64Array.from(BELT_ARM[0])
+  const fetchArm = FETCH_ARM[/Chest|Side/.test(carrier?.socket ?? '') ? 'vest' : 'belt']
+  const beltArm = Float64Array.from(fetchArm.hand[0]), wayArm = new Float64Array(beltArm.length)
   let lain = 0
+  /** How far round to the front the loop of this round is, 0..1. */
+  let toFront = 0
+  const shareOf = (moment: keyof typeof ROUND): number => ROUND[moment] + (ROUND_LYING[moment] - ROUND[moment]) * lain
+  /** The hand `along` the arm's own way from the belt to the port. */
+  const onPortWay = (route: FlankRoute, along: number): Frame => {
+    const left = 1 - along, [a, b, c] = fetchArm.way
+    for (let k = 0; k < wayArm.length; k++) wayArm[k] = left ** 4 * beltArm[k]! + 4 * left ** 3 * along * a[k]! + 6 * left ** 2 * along ** 2 * b[k]! + 4 * left * along ** 3 * c[k]! + along ** 4 * PORT_ARM[k]!
+    return route(0, wayArm)
+  }
+  /** How far the hand is asked to be from where the way has it at one end of it. */
+  const offWay = (route: FlankRoute, along: number, asked: Frame, into: Frame): void => {
+    const way = onPortWay(route, along)
+    into.position.copy(asked.position).sub(way.position)
+    into.quaternion.copy(way.quaternion).invert().multiply(asked.quaternion)
+  }
+  /** Lying, the hand goes the arm's own way, what its two ends are off it shared out along it: the straight line between them leads through the ribs. */
+  const aroundFlank = (route: FlankRoute, along: number, atGun: Frame): void => {
+    offWay(route, 0, beltHand, offBelt)
+    offWay(route, 1, atGun, offGun)
+    const way = onPortWay(route, along)
+    offBelt.quaternion.slerp(still.quaternion, eased(0, FLANK_JOINS, along))
+    between(offBelt, offGun, along, onWay)
+    onWay.position.add(way.position)
+    onWay.quaternion.premultiply(way.quaternion)
+    between(target, onWay, lain, target)
+  }
   let pace = 1
   let flank = 0
   let holding = false
@@ -202,8 +254,8 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
     const next = within.find((at) => shells[at]!.visible)
     if (next === undefined) for (const at of within) shells[at]!.visible = true
     index = next ?? within[0]!
-    const round = (belt.indexOf(index) + 1) / belt.length
-    for (let k = 0; k < beltArm.length; k++) beltArm[k] = BELT_ARM[0][k]! + (BELT_ARM[1][k]! - BELT_ARM[0][k]!) * round
+    toFront = (belt.indexOf(index) + 1) / belt.length
+    for (let k = 0; k < beltArm.length; k++) beltArm[k] = fetchArm.hand[0][k]! + (fetchArm.hand[1][k]! - fetchArm.hand[0][k]!) * toFront
   }
   const putBack = (): void => {
     if (holding) carrier!.shells[index]!.visible = true
@@ -320,7 +372,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       }
       if (active) {
         time += dt
-        play('shell_insert', perRound * pace * ROUND.atPort, time, 'in')
+        play('shell_insert', perRound * pace * shareOf('atPort'), time, 'in')
       } else if (back >= 0) {
         back += dt
         if (back >= BACK) back = -1
@@ -373,6 +425,11 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       } else shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? -CHEST_TURN : CHEST_TURN))
       pressed.position.y = (home.socket === undefined ? PRESSED.belt + (PRESSED.beltLying - PRESSED.belt) * lain : PRESSED.chest) - PALM_UNDER
       compose(shellAt, pressed, beltHand)
+      // lying, the turn the arm there has: asked for the shell's own, past the end of the wrist, the arm went looking for it in other postures and leapt from one to the next; the palm stays over the shell, turned about its middle
+      if (route && lain > 0 && home.socket === undefined) {
+        beltHand.quaternion.slerp(onPortWay(route, 0).quaternion, lain)
+        beltHand.position.set(0, pressed.position.y, 0).applyQuaternion(inverse.copy(anchor.quaternion).invert()).applyQuaternion(beltHand.quaternion).add(v.set(length / 2, 0, 0).applyQuaternion(shellAt.quaternion).add(shellAt.position))
+      }
       const inPort = (push: number): Frame => {
         // the shell along the barrel, into the port under the receiver
         shellAt.position.set(portAt.x - length / 2 - PUSH * (1 - push), portAt.y - radius - 0.004 + radius * 2 * eased(0.6, 1, push), portAt.z)
@@ -382,33 +439,32 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         return compose(shellAt, hand, portHand)
       }
       const seconds = perRound * pace
-      const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort, takes = (atBelt + leaves) / 2
+      const atBelt = seconds * shareOf('atBelt'), leaves = seconds * shareOf('leaves'), arrives = seconds * shareOf('atPort'), takes = (atBelt + leaves) / 2
       inLoop = 1 - eased(takes, leaves + (arrives - leaves) * INTO_HAND, time)
       unrolled = 1 - eased(leaves, arrives, time)
       /** How far from the belt the hand is, 1 at the gun. */
       let along = 0
+      let atGun: Frame = from
       if (time < leaves) {
         // it leaves the loop once the fingers have closed on it, not as the hand arrives
         if (time >= takes) takeHeld()
         between(from, beltHand, eased(0, atBelt, time), target)
         share = eased(0, atBelt, time)
-        along = 1 - share
+        along = 1 - share + (share - steady(0, atBelt, time)) * lain
       } else {
         takeHeld()
         const go = eased(leaves, arrives, time)
-        between(beltHand, inPort(eased(arrives, seconds, time)), go, target)
+        atGun = inPort(eased(arrives, seconds, time))
+        between(beltHand, atGun, go, target)
         // a shell on the chest is above the gun: out of the body, the forearm would go down through the barrel
         if (home.socket === undefined) target.position.addScaledVector(v.set(0, 0, 1).applyQuaternion((chest ? sockets[chest]! : belt).quaternion), AROUND * (1 - lain) * Math.sin(Math.PI * go))
         share = 1
-        along = go
+        along = go + (steady(leaves, arrives, time) - go) * lain
       }
       if (route && lain > 0) {
-        flank = lain * eased(0, FLANK_JOINS, along) * eased(0, FLANK_JOINS, 1 - along)
-        if (flank > 0) {
-          onWay.position.copy(target.position)
-          onWay.quaternion.copy(target.quaternion)
-          between(onWay, route(along, carrier!.homes[index]!.socket === undefined ? beltArm : undefined), flank, target)
-        }
+        // led at the belt too: left to itself there, the arm took another posture for a turn the wrist has not, and leapt back as the way took it again
+        flank = lain * (home.socket === undefined ? 1 : eased(0, FLANK_JOINS, along)) * eased(0, FLANK_JOINS, 1 - along)
+        aroundFlank(route, slowed(along), atGun)
       }
       last.position.copy(target.position)
       last.quaternion.copy(target.quaternion)
