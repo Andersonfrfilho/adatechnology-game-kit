@@ -46,7 +46,7 @@ const THROWN_OUT = 1.6
 const FLOOR = 0.5
 const SALT_ASIDE = 711
 /** Metres from which they make for the foot of one. */
-const DRAWS = 14
+const DRAWS = 18
 
 export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHost): Swarms => {
   const phase = new Uint8Array(store.capacity)
@@ -58,6 +58,8 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
   const isFree = (i: number): boolean => store.state[i] === STATE.CHASE && !store.crawl[i] && !store.limp[i] && (!hasBalance || store.balance[i] === BALANCE.STANDING)
   const offOf = ({ anchor }: SwarmTower, x: number, z: number): number => (x - anchor.x) * anchor.nx + (z - anchor.z) * anchor.nz
   const alongOf = ({ anchor }: SwarmTower, x: number, z: number): number => Math.abs((x - anchor.x) * anchor.nz - (z - anchor.z) * anchor.nx)
+  /** The towers in the order agent `i` makes for them: its own first. */
+  const ownOf = (i: number, k: number): SwarmTower => list[(Math.floor(unit(store.identity[i]!, 1, SALT_ASIDE) * list.length) + k) % list.length]!
   const settle = (i: number, place: SwarmPlace): void => {
     store.x[i] = place.x
     store.y[i] = place.y
@@ -117,7 +119,8 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
     },
     join(i) {
       if (list.length === 0 || !traits(i).swarms || !isFree(i) || store.y[i]! > FLOOR) return false
-      for (const tower of list) {
+      for (let k = 0; k < list.length; k++) {
+        const tower = ownOf(i, k)
         if (!tower.join(i, store.identity[i]!, store.x[i]!, store.y[i]!, store.z[i]!)) continue
         on[i] = tower
         phase[i] = SWARM_PHASE.CLIMBS
@@ -131,7 +134,8 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
     }),
     wayTo(i, out) {
       if (!traits(i).swarms || !isFree(i) || store.y[i]! > FLOOR) return false
-      for (const tower of list) {
+      for (let k = 0; k < list.length; k++) {
+        const tower = ownOf(i, k)
         const { anchor, half } = tower
         const off = offOf(tower, store.x[i]!, store.z[i]!)
         if (off < 0 || off > DRAWS) continue

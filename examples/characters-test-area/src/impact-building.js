@@ -23,8 +23,8 @@ const BROKEN = [[0, 1], [1, 0], [1, 2], [2, 1], [3, 3]]
 const POSTS = [[1, 1, 0.55], [2, 0, 0.6], [2, 3, 0.55], [3, 0, 0.6], [3, 1, 0.55], [3, 1, 1.1], [3, 2, 0.6], [3, 3, 0.7]]
 /** A round of a rifle at each pane, from this far outside (m), as many as it takes up to these. */
 const ROUND = { energy: 3300, caliber: 7.62, from: 1.5, most: 12 }
-/** The window they make their tower to: its storey and which of it, and how far along the front it may spread to each side (m). */
-const SIEGED = { floor: 2, at: 1, half: 4 }
+/** The windows they make their towers to: the storey and which of it, and how far along the front it may spread to each side (m). Who is at one of them stands by the first. */
+const SIEGED = [{ floor: 2, at: 1, half: 4 }, { floor: 1, at: 0, half: 2.5 }]
 /** They go along their window and back (m), this fast (m/s), and stand there for so many seconds in between. */
 const PACES = { far: 0.7, speed: 0.55, stands: [1.5, 5] }
 
@@ -114,11 +114,14 @@ export function createBuilding({ room, area }) {
       })
       const obstacles = createHouseNavObstacles([house])
       const binding = bindNavObstacles(crowd, obstacles)
-      const window = windowsOf(SIEGED.floor)[SIEGED.at]
-      sill = { x: acrossOf(window.u), y: house.y0(SIEGED.floor) + window.y0 }
       besieged = crowd
       entered = 0
-      crowd.swarms.open({ x: sill.x, z: FRONT, nx: 0, nz: 1, y: 0, top: sill.y, half: SIEGED.half }, { bodies: count })
+      const sills = SIEGED.map(({ floor, at, half }) => {
+        const window = windowsOf(floor)[at]
+        return { x: acrossOf(window.u), y: house.y0(floor) + window.y0, half }
+      })
+      sill = sills[0]
+      for (const { x, y, half } of sills) crowd.swarms.open({ x, z: FRONT, nx: 0, nz: 1, y: 0, top: y, half }, { bodies: count / sills.length })
       stopsSwarm = crowd.on('swarm', ({ agent, why }) => { if (why === 'top') gotIn.push(agent) })
       route = { sync: () => binding.sync(), dispose: () => { binding.dispose(); obstacles.dispose() } }
     },
@@ -147,12 +150,14 @@ export function createBuilding({ room, area }) {
         person.waits = PACES.stands[0] + Math.random() * (PACES.stands[1] - PACES.stands[0])
       }
     },
-    /** After the crowd's step: whoever got to the sill is in. */
+    /** After the crowd's step: whoever got to the sill is in; how many. */
     settle() {
+      const many = gotIn.length
       for (const agent of gotIn.splice(0).sort((a, b) => b - a)) {
         besieged?.remove(agent)
         entered++
       }
+      return many
     },
     close() {
       stopsSwarm?.()
