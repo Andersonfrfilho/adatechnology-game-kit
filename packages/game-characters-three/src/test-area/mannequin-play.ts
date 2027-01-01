@@ -4909,13 +4909,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /**
    * Whether `other`'s raised guard covers the line of a strike to its head (owner, 2026-12-19: "a guarda levantada bloqueia de verdade"): the player within `GUARD_COVER` of its front, its guard
    * up (`armed`, as `answerBlow` reads it), not
-   * throwing a blow of its own (its arm is out), not hurt, and no staged answer playing (a block or a dodge of its own has its arms). The fist then goes to the glove or the forearm that covers the
+   * throwing a blow or a shove of its own (its arm is out), not hurt, and no staged answer playing (a block or a dodge of its own has its arms). The fist then goes to the glove or the forearm that covers the
    * line (`landingOn` with `block`: the duel's block point on the body as it is drawn), never through it to the face.
    */
   const guardCovers = (other: Other, id: string): boolean => {
     const npc = other.npc
     const target = pure.interaction.strikeKindOf(id)?.target
-    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.hurt || clock < npc.caughtUntil || reactions.has(other)) return false
+    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.shoving || npc.hurt || clock < npc.caughtUntil || reactions.has(other)) return false
     // a body that did not see the blow thrown answers it with nothing (`defenceOf`): the guard it raises turning to the sound of it comes too late for it
     if (playerStrike?.id === id && playerStrike.blind.has(npc)) return false
     // a guard covers what comes from in front of the body (as the player's: `GUARD_COVER`), not a blow from behind it
