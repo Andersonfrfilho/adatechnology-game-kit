@@ -177,8 +177,10 @@ export interface Player {
   readonly walkIntent: readonly [number, number]
   /** How many times the mouse has turned the view: the player looks for themself from there on (a view a script asked for ends). */
   readonly turns: number
-  /** Whether a body can stand at this point (arena, colliders, blockers), or what is `radius` wide (a foot). */
-  canStand(x: number, z: number, radius?: number): boolean
+  /** Whether a body can stand at this point (arena, colliders, blockers). */
+  canStand(x: number, z: number): boolean
+  /** Whether nothing solid (a wall, furniture, a vehicle; never somebody) is within `radius` of this point: room for a foot. */
+  hasRoom(x: number, z: number, radius: number): boolean
   /** While held the keys do not walk or jump: whoever holds it moves the player with `moveBy` (pushing a piece of furniture). */
   setWalkHeld(held: boolean): void
   /** The feet stay where they are for these seconds (`RoomPlayerShove.planted`): the keys do not walk or jump, whoever else holds the walk. */
@@ -604,8 +606,11 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get walkIntent() {
       return walkKeys()
     },
-    canStand(x, z, radius) {
-      return locomotion.canStand(x, z, radius)
+    canStand(x, z) {
+      return locomotion.canStand(x, z)
+    },
+    hasRoom(x, z, radius) {
+      return locomotion.hasRoom(x, z, radius)
     },
     plantFor: (seconds) => void (planted = seconds),
     setWalkHeld(held) {

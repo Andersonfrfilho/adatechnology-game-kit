@@ -306,6 +306,12 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
     walker.read(now)
     return now
   }
+  /** The arena's edge keeps a body inside the arena: one that stands beyond it already (an area laid outside: a proving ground) is held by what is in its way only. */
+  const isFree = (x: number, z: number, radius: number, kind: 'all' | 'solid'): boolean => {
+    const feet = feetNow()[1] as number
+    if (outside(x, z) && !outside(now[0] as number, now[2] as number)) return false
+    return !(obstructedTest(x, z, radius, feet, kind) || meetsVehicle(x, z, feet))
+  }
 
   const moveParked = (dx: number, dz: number): void => {
     manual[0] = (manual[0] as number) + dx
@@ -384,12 +390,8 @@ export const createEngineLocomotion = (o: LocomotionContext, start: Vec3, engine
       held = value
       sync()
     },
-    // the arena's edge keeps a body inside the arena: one that stands beyond it already (an area laid outside: a proving ground) is held by what is in its way only
-    canStand: (x, z, radius = PLAYER_RADIUS) => {
-      const feet = feetNow()[1] as number
-      if (outside(x, z) && !outside(now[0] as number, now[2] as number)) return false
-      return !(obstructedTest(x, z, radius, feet, 'all') || meetsVehicle(x, z, feet))
-    },
+    canStand: (x, z) => isFree(x, z, PLAYER_RADIUS, 'all'),
+    hasRoom: (x, z, radius) => isFree(x, z, radius, 'solid'),
     wayOf: (from, dx, dz, beyondEdge = false) => wayFrom(from, dx, dz, feetNow()[1] as number, beyondEdge),
     moveBy(dx, dz, beyondEdge = false) {
       if (dx === 0 && dz === 0) return

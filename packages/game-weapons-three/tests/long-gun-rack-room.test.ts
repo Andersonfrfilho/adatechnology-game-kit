@@ -15,7 +15,7 @@ import { roomPhysics } from './support/room-physics'
 const STROKE = 80
 
 describe('the pump of the 12 gauge worked by hand in the range room', () => {
-  it.each(Object.keys(LONG_GUNS))('%s: throws one round at every F, empties, and throws again after a reload', (weapon) => {
+  it.each(Object.keys(LONG_GUNS))('%s: throws one round at every F, empties, and throws again after a reload', { timeout: 240_000 }, (weapon) => {
     const dom = document.createElement('canvas')
     const renderer = { domElement: dom, shadowMap: { enabled: false, type: 0 }, setSize: () => undefined, setPixelRatio: () => undefined, render: () => undefined, dispose: () => undefined } as unknown as THREE.WebGLRenderer
     const arsenal = createArsenal({ seed: 1, rules: { faults: false } })

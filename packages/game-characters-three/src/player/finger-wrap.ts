@@ -448,10 +448,13 @@ export function createFingerWrap(THREE: Three): FingerWrap {
   function touchesBone(capsule: Capsule, pieces: Piece[]): boolean {
     return lookAtBone(capsule, pieces, 0, Infinity) === true
   }
-  /** `touchesBone` from the bucket of triangles `from` on, for some `most` units: a number when there are more left, the bucket to go on from. */
+  /**
+   * `touchesBone` from the bucket of triangles `from` on, for some `most` units: a number when there are more left, the bucket to go on from. It looks at one at the least: counting the cells
+   * round a bone on a big thing alone is past `most`, and a step that looked at nothing went on from the same bucket for ever.
+   */
   function lookAtBone(capsule: Capsule, pieces: Piece[], from: number, most: number): boolean | number {
     const stopAt = FINGER_WRAP_WORK.units + most
-    let bucketAt = 0
+    let bucketAt = 0, looked = 0
     inHandFrame(capsule.node)
     const scale = Math.cbrt(Math.abs(fromHand.determinant())) || 1
     a.copy(capsule.a).applyMatrix4(fromHand)
@@ -480,7 +483,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
       const { min, max } = piece.store
       if (midX + spanX < min[0] || midX - spanX > max[0] || midY + spanY < min[1] || midY - spanY > max[1] || midZ + spanZ < min[2] || midZ - spanZ > max[2]) continue
       if (piece.store.wide.length > 0 && bucketAt++ >= from) {
-        if (FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
+        if (looked++ > 0 && FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
         if (touchesAny(piece.store.wide, piece.store.triangles, radius, midX, midY, midZ, spanX, spanY, spanZ)) return true
       }
       for (const { cell: side, grid } of piece.store.levels) {
@@ -494,7 +497,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
         // a bone that spans more cells than the mesh has triangles (a part shrunk to nothing to hide it is a speck under the bone) looks at each triangle once instead
         if (cells > piece.store.all.length) {
           if (bucketAt++ >= from) {
-            if (FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
+            if (looked++ > 0 && FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
             if (touchesAny(piece.store.all, piece.store.triangles, radius, midX, midY, midZ, spanX, spanY, spanZ)) return true
           }
           break
@@ -505,7 +508,7 @@ export function createFingerWrap(THREE: Three): FingerWrap {
             for (let z = lowZ; z <= highZ; z++) {
               const bucket = grid.get(cellKey(x, y, z))
               if (!bucket || bucketAt++ < from) continue
-              if (FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
+              if (looked++ > 0 && FINGER_WRAP_WORK.units >= stopAt) return bucketAt - 1
               if (touchesAny(bucket, piece.store.triangles, radius, midX, midY, midZ, spanX, spanY, spanZ)) return true
             }
           }

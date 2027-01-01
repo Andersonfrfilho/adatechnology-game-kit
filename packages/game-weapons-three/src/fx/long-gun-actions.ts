@@ -46,8 +46,11 @@ const BELT_TURN = 1.35
 const CHEST_TURN = 0.3
 /** A shell drawn from its loop is as the hand holds it after this share of the way to the port: later, the forearm of who lies swung through a shell still on its way into the hand. */
 const INTO_HAND = 0.3
-/** On the shell in its loop the palm is pressed this much nearer than it carries it, metres: the wrist does not get to every loop's turn, and a finger was left off the shell. Standing, and lying, where the arm has less way left. */
-const PRESSED = [0.005, 0.003] as const
+/**
+ * On the shell in its loop the palm is pressed this much nearer than it carries it, metres, by where the shell is worn: the wrist does not get to every loop's turn, and a finger was left off the shell. On the belt more,
+ * where it is farthest from its turn, and lying less, where the arm has less way left; on the chest a palm any nearer has the forearm in the other shells there.
+ */
+const PRESSED = { chest: 0.003, belt: 0.005, beltLying: 0.003 } as const
 /** Back from the port to the forend when the reload is over, seconds. */
 const BACK = 0.22
 /** The hand goes back to the forend under the gun, this share of the way below the straight line: straight, the hand and its forearm go through the forend. */
@@ -368,7 +371,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         const turned = BELT_TURN + (FLANK_TURN - BELT_TURN) * lain
         shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? turned - Math.PI : -turned))
       } else shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? -CHEST_TURN : CHEST_TURN))
-      pressed.position.y = PRESSED[0] + (PRESSED[1] - PRESSED[0]) * lain - PALM_UNDER
+      pressed.position.y = (home.socket === undefined ? PRESSED.belt + (PRESSED.beltLying - PRESSED.belt) * lain : PRESSED.chest) - PALM_UNDER
       compose(shellAt, pressed, beltHand)
       const inPort = (push: number): Frame => {
         // the shell along the barrel, into the port under the receiver

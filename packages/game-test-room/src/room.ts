@@ -1582,7 +1582,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     else if (speed > 0) action('player_shoved', t('act.player_shoved', values), { data })
     else action('player_stunned', t('act.player_stunned', values), { data })
   }
-  const avatarState: RoomAvatarState = { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0, hasRoom: (x, z, radius) => player.canStand(x, z, radius) }
+  const avatarState: RoomAvatarState = { speed: 0, running: false, crouch: false, down: false, armed: false, pitch: 0, hasRoom: (x, z, radius) => player.hasRoom(x, z, radius) }
   /** `armed` forced by a module (the bench); null follows the tool in hand. */
   let armedForced: boolean | null = null
   let camDistance = Infinity
