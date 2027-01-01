@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { gunInBody } from './support/gun-in-body'
 import { deepestInGun, scene } from './support/long-gun-scene'
+import { yieldToRunner } from './support/yield-to-runner'
 
 // Owner, 2026-12-28 (V3b): with the forend that has a vertical handle, the support hand holds the handle and pumps by it.
 const HOSTS = [['remington_870', 'forend_grip_shells'], ['mossberg_500', 'forend_grip_shells_mossberg'], ['mossberg_590', 'forend_grip_shells_mossberg']] as const
@@ -57,7 +58,7 @@ const expectOnHandle = (at: Scene, when: string, misses = 0.004): void => {
 }
 
 describe('the support hand on the handle of a forend', () => {
-  it.each(cases)('$weapon $sex: holds it at the three aims and crouched', ({ weapon, id, sex }) => {
+  it.each(cases)('$weapon $sex: holds it at the three aims and crouched', { timeout: 120000 }, async ({ weapon, id, sex }) => {
     const at = scene(weapon, 'R', 'third', sex)
     fit(at, on(id))
     at.step(50)
@@ -67,6 +68,8 @@ describe('the support hand on the handle of a forend', () => {
       expectOnHandle(at, `aim ${pitch}`)
       // the same as with the factory forend (long-gun-in-body)
       expect(gunInBody(at.gunner.avatar.root, at.model()).depth, `aim ${pitch}: the gun in the body`).toBeLessThanOrEqual(0.015)
+      // the first weapon looks into every cell of the body: 32 s on a slow runner
+      await yieldToRunner()
     }
     at.aim(0)
     at.goes.crouch = true
