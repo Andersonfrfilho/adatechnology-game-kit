@@ -2144,7 +2144,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // a punch that takes the body down waits for it, turned to what it is thrown at
       const waits = stoop?.active && fight.timeline && fight.timeline.time < fight.timeline.times.contact - fight.timeline.times.start ? stoop.rate : 1
       if (stoop) root.rotation.y += stoop.turn(dt, root.rotation.y)
-      fight.step(dt * waits, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || state.crouch, stride.clockOf(dt) * waits)
+      // (a punch that goes down for a body on the floor bends the legs by itself: the crouch's under it took the shoulder where its plan did not have it, and the arm stopped short)
+      fight.step(dt * waits, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || (state.crouch && !stoop?.active), stride.clockOf(dt) * waits)
       if (fight.weight > 0 && choice.id !== 'prone') {
         // a body that is seized has no guard to keep: only a blow it throws goes over what has it
         const weight = fight.weight * (takesArms && fight.state === 'guard' ? 1 - weightOfAction : 1)

@@ -5285,6 +5285,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     })
     // at the hips or a leg: the body goes down for it when that gets the fist there, else the nearest region it takes standing
     if (!lock || me.locomotion.id.startsWith('crouch')) {
+      // (one on its way is met where it is by the contact, as by a punch thrown standing: the fist went to where it had been)
+      const met = lock?.lying && id !== SHOVE_STRIKE && isMoving(lock.body) ? risingLockOf(me, id, fist, lock, least) : null
+      if (met) return met
       // (the point of a body on the floor, for the time the crouched punch takes to it: `struck`)
       if (lock?.lying) punches.follow(lock, FIST_SHOULDER, pure.interaction.strikeSkinOf(me.skeleton), AIM_WORLD)
       return lock
