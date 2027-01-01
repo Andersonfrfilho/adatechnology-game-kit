@@ -1278,12 +1278,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The player as a solid the bodies about keep out of, where it is drawn now. */
   const playerSolid = (me: MannequinAvatar): pure.ClearanceBody =>
     (PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false))
-  /** A body near the player keeps its head off the player's, folding over a blow, leaning in its guard or over a shove of its own as the player strikes it (its head comes forward faster than the hips of one that only stands near go back), over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
+  /** A body near the player keeps its head off the player's, folding over a blow, leaning in its guard or over a shove of its own as the player comes down on it with a punch (its head comes forward faster than the hips of one that only stands near go back), over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
   const giveHeadRoom = (other: Other, npc: Npc, dt: number, own: boolean): void => {
     const near = own && !npc.attack && avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
-    // with no blow of the player coming down on it, its shove leaves the hips their own pace: farther back, its palms stop short of the player
+    // with no blow of the player coming down on it, its shove leaves the hips their own pace: farther back, its palms stop short of the player, and the fist at its head off the skin
     const struck = avatar !== null && isStruckAt(other)
-    const shoves = npc.shoving !== null && (struck || npc.hurt !== null)
+    const shoves = npc.shoving !== null && avatar !== null && avatar.stooped > 0 && (struck || npc.hurt !== null)
     // (the fist about to touch follows the skin: the hips it goes to hold their own pace then)
     const held = struck && avatar !== null && toContactOf(avatar.fight) < SHOVE_HELD
     const taking = npc.hurt !== null || npc.kicked !== null || (shoves && !held) || other.blows.playing > 0
