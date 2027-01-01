@@ -22,6 +22,8 @@ export interface AreaHost {
   /** Puts the piece of `objectId` to sleep (an area item laid `asleep`). */
   readonly sleep: (objectId: string) => void
   readonly look: (eye: Vec3, target: Vec3) => void
+  /** Puts the player there, seeing from the eyes of their body. */
+  readonly stand: (eye: Vec3, target: Vec3) => void
 }
 
 /**
@@ -47,7 +49,7 @@ export function* layAreaSteps(layout: ModuleArea, host: AreaHost): Generator<str
     placed.push({ so, asleep: p.asleep === true })
   }
   for (const { so, asleep } of placed) if (asleep) host.sleep(so.objectId)
-  if (layout.view) host.look(layout.view.eye, layout.view.target)
+  if (layout.view) (layout.view.stands ? host.stand : host.look)(layout.view.eye, layout.view.target)
   return placed.map(({ so }) => so)
 }
 

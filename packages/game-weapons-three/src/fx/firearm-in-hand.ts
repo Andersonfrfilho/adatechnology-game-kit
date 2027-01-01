@@ -509,6 +509,10 @@ const HANDGUN_VIEW_BOTH = { across: 0.08, ahead: 0.08, sights: 0.04 } as const
 const HANDGUN_VIEW_LOW = { ahead: 0.145, reach: 0.958, up: 0.02, across: 0.065, full: 0.539 } as const
 /** Before the eyes of a trunk that leans the gun is nearer the middle by `across` and nearer the eyes by `back`, metres: out where it is held upright, the shoulder of the support hand comes to its end short of it. The lean is how far ahead of the shoulder the eye is, metres on a grown arm, less what a nod alone takes it there (`nod`, for the sine of the view's way down). */
 const HANDGUN_VIEW_LEANT = { across: 0.09, back: 0.03, nod: 0.085, from: 0.09, full: 0.135 } as const
+/** The face leaves the line of the sights for the way the shot goes this many times sooner than the gun leaves the shoulder: turned out of it, the barrel would take the face along. */
+const LOOK_LEAVES = 3
+/** How free the eye is of where the trunk has it in a guard, 0..1: held there, the neck had no turn left to face the way of the shot; let go altogether, the head swung over in the last frames. */
+const EYE_FREE = 0.9
 /** A magazine change: the gun turned about its length and lowered toward the chest, the support hand at the magazine well; how fast it eases in and out (per second). */
 const RELOAD = { roll: 0.45, down: 0.12, pull: 0.12, pitch: -0.25, ease: 4 }
 
@@ -1033,18 +1037,22 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const inGuard = (share: number): number => eased(share) * (gestures?.active === 'whip' ? gestures.resting : 1)
   const layCheek = (body: HoldFrame): void => {
     cheek = null
-    if (!longActions || !body.eye || (slingGun?.away ?? 0) > 0 || inGuard(raised) > 0 || inGuard(lowered) > 0) return
+    if (!longActions || !body.eye) return
+    // in a guard, or on its way to the back, the gun leaves the cheek and the face goes on looking where the shot goes: left to the trunk, which stands side on, it looked 50 degrees past it, and got there in one frame
+    const away = slingGun?.away ?? 0, slung = eased(away), off = Math.max(slung, inGuard(raised), inGuard(lowered)), leaves = eased(Math.min(1, Math.max(away, off) * LOOK_LEAVES))
+    if ((view ? off : slung) >= 1 && (gestures?.clear ?? 0) <= 0) return
     // seen from its own eyes the head comes down to the sights as they are aimed, and the kick moves the gun before the eye, not the eye with it
     if (!view) readLine()
     eyeFrom.fromArray(body.eye).sub(lineFrom)
     gazeAt.copy(lineFrom).addScaledVector(lineWay, eyeFrom.dot(lineWay))
     gazeAt.y += LONG_GUN_STANCE.eyeAbove * (1 - lying)
     gazeAt.addScaledVector(eyeFrom.crossVectors(yAxis, lineWay).normalize(), (side === 'L' ? -1 : 1) * LONG_GUN_STANCE.eyeAside * (1 - lying))
-    gazeAt.toArray(cheekAt)
+    // the eye goes to where the body has it: pulled along by a gun on its way up, down or back, it took the face to the floor
+    gazeAt.lerp(eyeFrom.fromArray(body.eye), off).toArray(cheekAt)
     // loading, the head comes off the comb and goes on looking where the shot goes: the hand finds the port by itself, and the gun is turned aside under the look
     const loads = eased(longActions.loading)
-    aimWay.set(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)).lerp(lineWay, 1 - loads).normalize().toArray(cheekWay)
-    cheek = { point: cheekAt, way: cheekWay, slides: 1, share: view ? (view.aim ?? 0) * (1 - 0.7 * loads) : 1, loose: 1 - (1 - propped) * (1 - loads) }
+    aimWay.set(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)).lerp(lineWay, (1 - loads) * (1 - leaves)).normalize().toArray(cheekWay)
+    cheek = { point: cheekAt, way: cheekWay, slides: 1 - off, share: view ? (view.aim ?? 0) * (1 - 0.7 * loads) * (1 - off) : 1 - slung, loose: 1 - (1 - propped) * (1 - loads) * (1 - EYE_FREE * off) }
     lookAt(body, cheek)
   }
   const sightShift: [number, number, number] = [0, 0, 0]
