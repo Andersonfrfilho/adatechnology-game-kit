@@ -57,8 +57,28 @@ export type CrowdTraits = {
    * with this `chance`, and not again for so many seconds (`every`). Whole and on its feet only. A horde takes turns: at the same prey no other does for `apart` seconds, nor through one in its way.
    */
   readonly lunge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number }
+  /**
+   * Runs its prey down from `from` to `to` metres off: the shoulder goes down for `warns` seconds, in which it still turns after them, and from then on it goes straight at `speed`, for `lasts` seconds at the most. Whoever is
+   * within `square` metres of the middle of its way is hit in full, within `graze` in passing; whoever is not is missed, and it takes two steps to stop (`skeleton.UNDEAD_BRAKE`). It fells the others in its way, and
+   * itself on a wall. Of a horde at the same prey one goes every `apart` seconds.
+   */
+  readonly charge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number; readonly warns: number; readonly speed: number; readonly lasts: number; readonly square: number; readonly graze: number }
+  /**
+   * Fast and without a thought: of what is between it and its prey it sees only the prey. It goes straight at it (that `share` of the time; the rest it finds the way round), and what it runs into at `speed` m/s or more stops
+   * only its legs: over a low wall (`foldsOver`) it goes head first, whoever lies on the other side; a high one throws it back on its back.
+   */
+  readonly heedless?: { readonly speed: number; readonly share: number }
+  /**
+   * Gets over a wall too high for it on the backs of its own: pressed against a wall of up to `maxHeight` m it stays there as a step, the next climb onto it at `speed` m/s, and whoever has the top within `reach` m of
+   * its feet goes over and falls on the other side. `clings`: of those who run into the wall, the share that is left standing against it (the rest are thrown back, `heedless`).
+   */
+  readonly scales?: { readonly maxHeight: number; readonly reach: number; readonly speed: number; readonly clings: number }
+  /** Slows down as it gets to what it chases: from `from` metres off down to `speed` m/s at `to`. Omitted: it gets there at its full speed. */
+  readonly arrives?: { readonly from: number; readonly to: number; readonly speed: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */
   readonly moans?: readonly [from: number, to: number]
+  /** The fastest it goes on a hurt leg (m/s), however fast it was: what a limp can keep up with. Omitted: `numbers.limpSpeed` of its speed. */
+  readonly limpMax?: number
   /** Jumps a low obstacle in the way while chasing (car, yard wall) up to `maxHeight` m (runner, leaper). */
   readonly vaultsLow?: { readonly maxHeight: number; readonly minRise: number; readonly clearance: number; readonly speedFactor: number }
   /** Pounce from `min` to `max` m in line of sight: cooldown, flight time, speed cap, the vertical speeds and the knock-down on landing (leaper). */
@@ -237,6 +257,8 @@ export interface CrowdTarget {
   hurt(amount: number, by?: number): void
   knock(seconds: number): void
   release(): void
+  /** Run into by one that charges: the way it went (unit), its speed (m/s) and whether in full or in passing. What it does to the body is the host's. Omitted: `knock` of one in full. */
+  rammed?(ram: { readonly by: number; readonly away: readonly [x: number, z: number]; readonly speed: number; readonly isSquare: boolean }): void
 }
 
 export type CrowdSoundId = 'groan' | 'runner_groan' | 'scream_hoarse' | 'step' | 'impact' | 'flesh' | 'wood' | (string & {})

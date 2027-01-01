@@ -104,9 +104,34 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
     return kept
     })
   })
+  // from the foot of the pile up a high wall by its hands and over it, each change as the crowd's drawing mixes it, seen from the wall
+  const { from: high, to: chestOver, pace, grips, before } = pure.UNDEAD_HAUL
+  const climbsOver = pure.OVER_WALL_WAYS.map((way, n) => {
+    const hauls = pure.undeadClimbOf(body, 'hauls', SAMPLES_PER_SECOND)
+    const over = pure.overWallFramesOf(body, stances[0]!, lying[way.lies], 101, n)
+    const [reached, last, from] = [pure.undeadClimbOf(body, 'reaches', SAMPLES_PER_SECOND).frames[0]!, hauls.frames.at(-1)!, [0.5, 0.3][n]!]
+    const mixed = pure.createMixablePose(body)
+    const seenAt = (was: Pose, next: Pose, since: number, along: number, up: number, hands: 'take' | 'leave'): Pose => {
+      pure.undeadFollow(body, was, next, Math.min(since, pure.UNDEAD_FOLLOW_SECONDS), mixed, since < pure.UNDEAD_FOLLOW_SECONDS ? { along, half: pure.WALL_HALF, height: high - up, hands, since: since > 0 ? 1 / SAMPLES_PER_SECOND : undefined } : undefined)
+      const out: Pose = { position: mixed.position.slice(), orientation: mixed.orientation.slice(), angles: mixed.angles.slice(), low: mixed.low }
+      pure.movePose(body, out, 0, up, along, 0)
+      return out
+    }
+    const up = Array.from({ length: Math.ceil((grips + hauls.duration) * SAMPLES_PER_SECOND) }, (_, k) => {
+      const since = k / SAMPLES_PER_SECOND
+      const pulls = Math.max(0, since - grips)
+      return seenAt(reached, hauls.frames[Math.min(hauls.frames.length - 1, Math.round(pulls * SAMPLES_PER_SECOND))]!, since, -before - 0.3 * Math.exp(-14 * since), pace * pulls, 'take')
+    })
+    const down = Array.from({ length: Math.ceil((way.seconds - from) * SAMPLES_PER_SECOND) }, (_, k) => {
+      const [since, seconds] = [k / SAMPLES_PER_SECOND, from + k / SAMPLES_PER_SECOND]
+      return seenAt(last, over.frames[Math.min(100, Math.round((seconds / way.seconds) * 100))]!, since, way.alongAt(seconds) - (before + way.alongAt(from)) * Math.exp(-7 * since), high - chestOver + pure.overWallLiftAt(seconds, chestOver, n), 'leave')
+    })
+    return [...up, ...down]
+  })
   const front = pure.undeadFrontFallOf(body, stances[0]!, lying.prone, SAMPLES_PER_SECOND)
   return [
     ...overWalls.map((frames, n) => ({ name: `undead:over_wall${n === 0 ? '' : '_roll'}`, frames, seconds: pure.OVER_WALL_WAYS[n]!.seconds, cyclic: false, wall: { height: pure.OVER_WALL_HEIGHT, thickness: 0.2 } })),
+    ...climbsOver.map((frames, n) => ({ name: `undead:climb_over${n === 0 ? '' : '_roll'}`, frames, seconds: frames.length / SAMPLES_PER_SECOND, cyclic: false, wall: { height: high, thickness: 2 * pure.WALL_HALF } })),
     // seen from where it stood, not from the body
     ...(['back', 'front', 'left', 'right', 'hurled'] as const).map((side) => {
       const roll = pure.UNDEAD_ROLLS[side]
@@ -125,9 +150,32 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
       frames.forEach((frame, k) => pure.movePose(body, frame, 0, 0, pure.undeadLungeAt(k / SAMPLES_PER_SECOND), 0))
       return { name: `undead:lunge${isMirrored ? '_other' : ''}`, frames, seconds: duration, cyclic: false }
     }),
+    ...[false, true].map((isMirrored) => {
+      const { frames, duration } = pure.undeadBrakeOf(body, SAMPLES_PER_SECOND, isMirrored)
+      frames.forEach((frame, k) => pure.movePose(body, frame, 0, 0, pure.undeadBrakeAt(k / SAMPLES_PER_SECOND), 0))
+      return { name: `undead:brake${isMirrored ? '_other' : ''}`, frames, seconds: duration, cyclic: false }
+    }),
     { name: 'undead:feeding', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadFeedingOf(body)), cyclic: true },
     { name: 'undead:turning', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadTurningOf(body, lying.back)), cyclic: false },
     { name: 'undead:sick', frames: (['forearm', 'shoulder', 'leg'] as const).flatMap((site) => pure.sickPosesOf(body, site, 'L').map((angles) => { const posed = pure.createPosedSkeleton(body); pure.poseSkeleton(body, angles, posed, true); return pure.mixablePoseOf(body, posed) })), seconds: 0, cyclic: false },
+    ...[7, 42].map((id) => {
+      // the run with the balance of one of them laid over it, for six seconds
+      const run = pure.compileSequence(body, pure.DEMO_SEQUENCES.find((clip) => clip.id === 'undead_run')!)
+      const [angles, posed, balance] = [pure.createPose(body), pure.createPosedSkeleton(body), new Float64Array(6)]
+      const frames = Array.from({ length: 6 * SAMPLES_PER_SECOND }, (_, n) => {
+        pure.samplePose(run, (n / SAMPLES_PER_SECOND) % run.sequence.duration, angles)
+        pure.poseSkeleton(body, angles, posed, pure.standOf(run.sequence))
+        const frame = pure.mixablePoseOf(body, posed)
+        pure.undeadBalanceAt(id, n / SAMPLES_PER_SECOND, balance)
+        pure.tipBalance(body, frame, balance)
+        return frame
+      })
+      return { name: `undead:run_balance_${id}`, frames, seconds: 6, cyclic: false }
+    }),
+    ...(['crushed', 'reaches', 'scrambles', 'hauls'] as const).map((climb) => {
+      const { frames, duration } = pure.undeadClimbOf(body, climb, SAMPLES_PER_SECOND)
+      return { name: `undead:climb_${climb}`, frames, seconds: duration, cyclic: climb !== 'hauls' }
+    }),
     ...[false, true].map((isLying) => ({ name: isLying ? 'undead:leg_bite_lying' : 'undead:leg_bite', ...(({ lunge, chew, tear }) => ({ frames: [...lunge, ...chew, ...tear] }))(pure.biteFramesOf(body, pure.biteHoldOf(body, body, 'leg', 'L', isLying))), seconds: 0, cyclic: false })),
     { name: 'undead:lying', frames: [lying.back, lying.left, lying.right, lying.prone], seconds: 0, cyclic: false },
     { name: 'undead:stances', frames: [...stances, ...twisted], seconds: 0, cyclic: false },

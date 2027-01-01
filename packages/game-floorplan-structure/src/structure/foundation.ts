@@ -15,6 +15,13 @@ function addBuildingBase(context: BuildContext): void {
   const { builder, construction, houseBox: box } = context
   const corners: [number, number][] = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]]
   const top = context.level(0) - context.system.slabThickness
+  if (!context.visorSections && top <= 0) {
+    // level with the ground there is no height for pillars: the slab lies on it
+    const slab = builder.add({ id: 'slab_base', role: 'slab', material: construction.frame.slabs, aabb: box, y0: top, y1: context.level(0) }, { floor: 0, footprint: [box] })
+    builder.rest(slab, GROUND, 'resting')
+    context.base0 = slab
+    return
+  }
   const pillars = corners.map(([u, v], k) => {
     const pillar = builder.add({ id: `building_column_${k}`, role: 'column', material: construction.frame.pillars, aabb: [u - 0.15, v - 0.15, u + 0.15, v + 0.15], y0: 0, y1: top }, { floor: 0 })
     builder.rest(pillar, GROUND, 'rebar')
