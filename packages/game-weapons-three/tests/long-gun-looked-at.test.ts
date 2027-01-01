@@ -28,11 +28,11 @@ const IN_PICTURE_LEFT = 0.95
 const WRIST_STEP = 25, ELBOW_STEP = 0.06
 const DEGREES = 180 / Math.PI
 
-const cases = Object.keys(LONG_GUNS).flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).flatMap((sex) => (['third', 'first'] as const).map((view) => ({ weapon, side, sex, view })))))
+const cases = Object.keys(LONG_GUNS).flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).flatMap((sex) => (['third', 'first'] as const).flatMap((view) => [false, true].map((vest) => ({ weapon, side, sex, view, vest }))))))
 
 describe('what a long gun is turned to the eyes for is in sight of them', () => {
-  it.each(cases)('$weapon $side $sex, $view person: the port checked, both sides looked over, no joint leaping', ({ weapon, side, sex, view }) => {
-    const { gunner, step, joint, model, part } = scene(weapon, side, view, sex)
+  it.each(cases)('$weapon $side $sex, $view person, vest $vest: the port checked, both sides looked over, no joint leaping', ({ weapon, side, sex, view, vest }) => {
+    const { gunner, step, joint, model, part } = scene(weapon, side, view, sex, undefined, vest)
     const { root } = gunner.avatar
     const eye = new THREE.Vector3()
     /** How far over a face of the gun, `half` from its middle plane on that side, the eye is from the middle of the port. */

@@ -117,11 +117,16 @@ export const LONG_GUN_CLEAR = { across: 0.015, up: 0.117, ahead: 0.197, yaw: 0.6
 
 /**
  * How a gesture whose stroke brings the support arm back before the chest gives way to what is worn there, for each metre a plate carrier and what is on it stand off (`HoldFrame.bulk`; turns in radians a metre):
- * the gun goes toward the support side, or that arm ends before the fore-end does.
+ * racked in the right shoulder it goes toward the support side, or that arm ends before the fore-end does. In the left one the port is turned up the other way (`LONG_GUN_LEFT_POSES`) and it goes toward the grip's: sent to the
+ * support side too, a woman's hand came up to 51 mm off a pistol grip. Found by search on the drawn body, men and women, the vest empty and loaded: what is left out needs none.
  */
-export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly across: number; readonly ahead: number; readonly pitch: number; readonly roll: number } } = {
-  rack: { across: 0.6, ahead: 0, pitch: 0, roll: 0 },
-  check: { across: 0.4, ahead: 0, pitch: 0, roll: 0 },
+export const LONG_GUN_OVER_VEST: Record<'R' | 'L', { readonly [gesture in string]?: { readonly across: number; readonly ahead: number; readonly pitch: number; readonly roll: number } }> = {
+  R: {
+    rack: { across: 0.6, ahead: 0, pitch: 0, roll: 0 },
+    // sent to the support side, or left where it is with nothing worn, a woman's support hand comes off the rear of the fore-end on the way back
+    check: { across: -0.15, ahead: 0, pitch: 0, roll: 1 },
+  },
+  L: { rack: { across: -0.2, ahead: 0, pitch: 0, roll: 0 } },
 }
 
 /** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes. */

@@ -26,17 +26,32 @@ export interface LungeFootwork {
  * The butt drawn by the working hip with the gun aslant before the chest, the muzzle up on the other side, and driven ahead with the muzzle back over that shoulder: at the height of the face, at the
  * shoulder's own and at that of the belly.
  */
-export type LungePoses = Record<'drawn' | 'high' | 'level' | 'low', LongGunPose>
+export type LungePoses = Record<'drawn' | 'high' | 'level' | 'low', LongGunPose> & {
+  /**
+   * What is added to where the butt lands for each radian it goes to the working side of the aim, at the height of the head (`from` and `to`, metres over the pocket): turned with the aim alone, the stock
+   * went 48 mm through the head of who strikes.
+   */
+  readonly beside?: LongGunPose & { readonly from: number; readonly to: number }
+}
 export const LUNGE_POSES: LungePoses = {
   drawn: { across: 0.003, up: 0.091, ahead: -0.289, yaw: 1.742, pitch: 0.774, roll: 2.341 },
   high: { across: -0.211, up: 0.147, ahead: -0.548, yaw: 2.846, pitch: -0.156, roll: 3.96 },
   level: { across: -0.081, up: 0.187, ahead: -0.33, yaw: 2.721, pitch: 0.396, roll: 3.568 },
   low: { across: -0.195, up: 0.173, ahead: -0.324, yaw: 2.388, pitch: 0.959, roll: 1.904 },
+  beside: { across: 0.626, up: 0.138, ahead: 0.801, yaw: -0.535, pitch: 1.353, roll: 0.479, from: -0.03, to: 0.08 },
 }
 /** The butt's way off the shoulder before the gun turns, for this blow (`VIEW_BLOW_CLEAR` is the other's). */
 export const LUNGE_CLEAR = { across: 0.35, up: 0.143, ahead: 0.245, yaw: -0.117, pitch: 1.01, roll: 0.797, straight: 0.95, hold: 0.255, early: 0.905 }
 /** The same with the hand round a pistol grip: its wrist stands 32 degrees more upright, and the shoulder is at the end of its turn before it gets round as far as along the wrist of a stock. */
 export const LUNGE_CLEAR_UPRIGHT: typeof LUNGE_CLEAR = { across: 0.27, up: 0.165, ahead: 0.31, yaw: -0.324, pitch: 0.897, roll: 0.772, straight: 0.95, hold: 0.17, early: 0.891 }
+/**
+ * What is added to each for every metre what is worn on the chest stands off it (`HoldFrame.bulk`; turns in radians a metre): the working arm goes round the plate, and along the way of a bare chest a
+ * woman's hand came 80 mm off the grip, on the way out and back. Found on all of the drawn bodies at once.
+ */
+export const LUNGE_OVER_VEST: typeof LUNGE_CLEAR = { across: -3.703, up: 0.031, ahead: 0.344, yaw: -0.407, pitch: -7.918, roll: -1.904, straight: 0.752, hold: 0.748, early: 0.166 }
+export const LUNGE_OVER_VEST_UPRIGHT: typeof LUNGE_CLEAR = { across: -4.532, up: -0.523, ahead: 0.969, yaw: -2.875, pitch: 2.407, roll: -3.237, straight: 1.259, hold: 2.471, early: 0.205 }
+/** What stands off the chest farther than this, metres, asks for no more: the arm is past it, and sent farther it leaps on the way back, 28 degrees in a frame. */
+export const LUNGE_VEST_MOST = 0.0415
 /** The same from the knee, where the shoulders go less far round and ahead. */
 export const KNELT_POSES: LungePoses = {
   drawn: { across: -0.071, up: -0.006, ahead: -0.212, yaw: 1.176, pitch: 0.588, roll: 2.121 },
@@ -71,7 +86,7 @@ const STANDS_UP = 0.6
 /** When each part goes, as shares of the time between the butt drawn (0) and landing (1): the hips lead, the chest comes after and the arms last; negative while it is still being drawn. */
 const GOES = { step: [-1.5, 0.85], hips: [-1.35, 0.6], chest: [-0.17, 1.07] } as const
 /** When each comes back, as shares of the time from the butt leaving what it met (0) to the end (1): what went last leaves first. */
-const COMES = { chest: [0, 0.7], hips: [0.08, 0.85], step: [0.12, 0.7], follow: [0.66, 0.96] } as const
+const COMES = { chest: [0, 0.7], hips: [0.08, 0.85], step: [0.12, 0.7], follow: [0.66, 0.96], aside: 0.4 } as const
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -86,7 +101,9 @@ export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], tim
   // a blow up at the head is not bowed under
   const bows = 1 - STANDS_UP * height
   const hipsBack = eased(0, raised * 0.7, time), hipsRound = eased(GOES.hips[0], GOES.hips[1], goes), hipsHome = (1 - eased(COMES.hips[0], COMES.hips[1], comes)) * weight
-  feet.turn = (-hips.back * hipsBack * (1 - hipsRound) + (hips.round - aside) * hipsRound) * hipsHome
+  // on the way back from the working side it turns as for a blow ahead: short of it by what it was turned to that side, the stock came back 15 mm into the chest
+  const turnedTo = aside > 0 ? aside * (1 - eased(0, COMES.aside, comes)) : aside
+  feet.turn = (-hips.back * hipsBack * (1 - hipsRound) + (hips.round - turnedTo) * hipsRound) * hipsHome
   feet.ahead = hips.ahead * room * hipsRound * hipsHome
   feet.drop = hips.drop * bows * Math.max(hipsBack * 0.6, hipsRound) * hipsHome
   // the foot goes farther than the weight: with little room it still comes down ahead of the body
@@ -104,6 +121,8 @@ export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], tim
  * standing (`bows`, radians a metre of that way) and is drawn farther back (`back`).
  */
 export const KNELT = { hips: { ahead: 0, turn: 0.25 }, turns: 1.348, bows: -0.699, back: 0.8 }
+/** The farthest to either side it goes from there, radians: past it the trunk has no turn left and the butt ends short of who is struck, rather than the support hand off the gun. */
+export const KNELT_ASIDE = 0.4
 /** A blow struck from the knee: what the legs and the trunk do standing (`lungeAt`), made what they do there. */
 export const kneltLunge = (feet: LungeFootwork, trunk: { lean: number; turn: number }): void => {
   trunk.turn += Math.min(0, trunk.turn) * KNELT.back + feet.turn * KNELT.turns
@@ -114,9 +133,10 @@ export const kneltLunge = (feet: LungeFootwork, trunk: { lean: number; turn: num
 }
 
 /** The pose of `poses` the butt lands in for a point `up` metres over the pocket, turned `aside` to the working side (radians), into `into`; how high that is, 0 (the belly) to 1 (the head). */
-export const lungeLanding = ({ high, level, low }: LungePoses, up: number, aside: number, into: { -readonly [K in keyof LongGunPose]: LongGunPose[K] }, H: Readonly<typeof LUNGE_HEIGHTS> = LUNGE_HEIGHTS): number => {
+export const lungeLanding = ({ high, level, low, beside }: LungePoses, up: number, aside: number, into: { -readonly [K in keyof LongGunPose]: LongGunPose[K] }, H: Readonly<typeof LUNGE_HEIGHTS> = LUNGE_HEIGHTS): number => {
   const over = share(H.level, H.high, up), under = share(H.low, H.level, up)
-  for (const key of ['across', 'up', 'ahead', 'yaw', 'pitch', 'roll'] as const) into[key] = up < H.level ? low[key] + (level[key] - low[key]) * under : level[key] + (high[key] - level[key]) * over
+  const past = beside ? Math.max(0, aside) * share(beside.from, beside.to, up) : 0
+  for (const key of ['across', 'up', 'ahead', 'yaw', 'pitch', 'roll'] as const) into[key] = (up < H.level ? low[key] + (level[key] - low[key]) * under : level[key] + (high[key] - level[key]) * over) + (beside?.[key] ?? 0) * past
   into.yaw -= aside
   return share(H.low, H.high, up)
 }

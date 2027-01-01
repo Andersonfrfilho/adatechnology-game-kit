@@ -1108,11 +1108,11 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     if (seenBlow) landsInView.set(0, 0, -VIEW_BLOW.ahead).applyMatrix4(seenBlow.camera.matrixWorld)
     const landsUp = whipAt || seenBlow ? (whipAt ?? landsInView).y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
     // the next frame's pose is for where the point struck is now
-    if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)) }, knelt)
+    if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)), behind: knelt ? -(body.position[0] * Math.sin(blade) + body.position[2] * Math.cos(blade)) : 0 }, knelt, body.bulk)
     else if (seenBlow) gestures.landsAt(landsUp, null, false)
     const mirror = side === 'L' ? -1 : 1
     // the ejection port is on the gun's right for either hand
-    const over = LONG_GUN_OVER_VEST[gestures.active], bulk = over ? (body.bulk ?? 0) * gestures.there : 0
+    const over = LONG_GUN_OVER_VEST[side][gestures.active], bulk = over ? (body.bulk ?? 0) * gestures.there : 0
     const roll = (gestures.active === 'inspect' || gestures.active === 'check' || gestures.active === 'rack' ? pose.roll : mirror * pose.roll) + mirror * (over?.roll ?? 0) * bulk
     pivot.part.localToWorld(gripOn.copy(pivot.offset))
     // on the elbows the gun is worked where it is: there is no floor to turn it into

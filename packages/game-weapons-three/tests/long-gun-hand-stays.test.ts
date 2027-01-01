@@ -24,11 +24,11 @@ const ON_GRIP = {
   rack: [LONG_GUN_TIMES.rack.leave + 0.1, LONG_GUN_TIMES.rack.seconds],
 } as const
 
-const cases = Object.keys(LONG_GUNS).flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).flatMap((sex) => (['third', 'first'] as const).map((view) => ({ weapon, side, sex, view })))))
+const cases = Object.keys(LONG_GUNS).flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => (['male', 'female'] as const).flatMap((sex) => (['third', 'first'] as const).flatMap((view) => [false, true].map((vest) => ({ weapon, side, sex, view, vest }))))))
 
 describe('the hand on the grip of a long gun stays closed on it', () => {
-  it.each(cases)('$weapon $side $sex, $view person: aimed, looked over, checked and racked', ({ weapon, side, sex, view }) => {
-    const { gunner, step, model, part, joint, support } = scene(weapon, side, view, sex)
+  it.each(cases)('$weapon $side $sex, $view person, vest $vest: aimed, looked over, checked and racked', ({ weapon, side, sex, view, vest }) => {
+    const { gunner, step, model, part, joint, support } = scene(weapon, side, view, sex, undefined, vest)
     const pump = part('pump'), gun = pump.parent!
     const ends = new THREE.Box3(), spot = new THREE.Vector3(), toPump = pump.matrixWorld.clone().invert()
     pump.traverseVisible((node) => {
