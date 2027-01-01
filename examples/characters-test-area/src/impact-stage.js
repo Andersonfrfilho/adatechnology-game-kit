@@ -38,8 +38,8 @@ const LAYOUTS = {
   crush: [['low', -3, 0, 0], ['low', 0, 0, 0], ['low', 3, 0, 0], ['wall', -4.6, -2, Math.PI / 2], ['wall', 4.6, -2, Math.PI / 2], ['screen', -9.2, 0, 0], ['screen', 9.2, 0, 0]],
   // a high one closed at both ends as far back as they come from: the only way is over it, on one another
   climb: [['screen', 0, 0, 0], ['screen', -4.6, -4.5, Math.PI / 2], ['screen', 4.6, -4.5, Math.PI / 2], ['screen', -4.6, -13.5, Math.PI / 2], ['screen', 4.6, -13.5, Math.PI / 2], ['screen', 0, -18, 0]],
-  // before a building (impact-building.js): the low walls they fall over, then a high one, closed at the sides and behind as far as they come from
-  building: [...[-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => /** @type {Placed} */ (['low', x, 9, 0])), ...[-4.5, 4.5].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 4, 0], ['screen', x, 17, 0]])), ...[-8.02, 8.02].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 2.5, Math.PI / 2], ['screen', x, 11.5, Math.PI / 2]]))],
+  // before a building (impact-building.js): the low walls they fall over, then what stands of a high one, which most go between and some over, closed at the sides and behind as far as they come from
+  building: [...[-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => /** @type {Placed} */ (['low', x, 9, 0])), ...[-6, 6].map((x) => /** @type {Placed} */ (['wall', x, 4, 0])), ...[-4.5, 4.5].map((x) => /** @type {Placed} */ (['screen', x, 17, 0])), ...[-8.02, 8.02].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 2.5, Math.PI / 2], ['screen', x, 11.5, Math.PI / 2]]))],
   obstacles: [...SCREENS, ['low', -3.5, 0, 0], ['low', 3, 1.5, 0], ['wall', 0, -5, 0], ['wall', -7, -4, Math.PI / 2], ['wall', 6.5, -5, Math.PI / 2], ['low', -1, -9, 0], ['low', 5, -9.5, 0]],
   living: [...SCREENS, ['low', -5, 2, 0], ['wall', 5, -3, 0], ['wall', -8, -5, Math.PI / 2], ['low', 7, 5, Math.PI / 2]],
   destruction: [['wall', -4.5, -3, 0], ['wall', 0, -4.5, 0], ['wall', 4.5, -3, 0], ['wall', -2.5, -9, 0], ['wall', 2.5, -9, 0]],

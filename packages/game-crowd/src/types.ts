@@ -20,6 +20,9 @@ export const STATE = {
 /** Balance of an agent (physics): a state machine of its own, apart from `STATE`, so the game's behaviour machine stays as it is. */
 export const BALANCE = { STANDING: 0, STAGGERING: 1, FALLEN: 2, GETTING_UP: 3, THROWN: 4 } as const
 
+/** Of an agent on a tower of bodies or on another floor: `FOOT`, the others hold it against what runs into it, and it is in their way; `ALOFT`, nobody on the ground touches it either. */
+export const HELD_UP = { NONE: 0, FOOT: 1, ALOFT: 2 } as const
+
 /** Why an agent went down (index `cause - 1` in `stats.physics.falls`). */
 export const FALL_CAUSE = { NONE: 0, PRESSURE: 1, SHOVE: 2, TRIP: 3, LANDING: 4, COLLAPSE: 5, BLAST: 6, SHOT: 7 } as const
 

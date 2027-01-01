@@ -3,6 +3,7 @@
 //   node tools/body-clips/strip.mjs --clips walk,undead_walk [--view side,front] [--cells 12] [--out /tmp/strip]
 //   node tools/body-clips/strip.mjs --limp walk,run          the gaits of a living body on a leg that hurts, each side
 //   node tools/body-clips/strip.mjs --undead            the dead's stances, idle and rises (made by code); a word after it: only those with it in their name
+//   node tools/body-clips/strip.mjs --fear              a frightened person's movements (made by code); words after it as with --undead
 //   node tools/body-clips/strip.mjs ... --before /tmp/strip.json    against another version: each run keeps its own beside its drawing (<out>.json)
 //   node tools/body-clips/strip.mjs --list [text]       the ids of the clips
 import { execFileSync } from 'node:child_process'
@@ -18,12 +19,12 @@ const root = resolve(here, '../..')
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    clips: { type: 'string' }, limp: { type: 'string' }, undead: { type: 'boolean' }, list: { type: 'boolean' }, view: { type: 'string', default: 'side,front' }, cells: { type: 'string', default: '12' },
+    clips: { type: 'string' }, limp: { type: 'string' }, undead: { type: 'boolean' }, fear: { type: 'boolean' }, list: { type: 'boolean' }, view: { type: 'string', default: 'side,front' }, cells: { type: 'string', default: '12' },
     out: { type: 'string', default: join(tmpdir(), 'body-strip') }, stature: { type: 'string', default: '1.76' }, sex: { type: 'string', default: 'male' }, age: { type: 'string', default: '30' }, before: { type: 'string' },
   },
 })
-if (!values.clips && !values.limp && !values.undead && !values.list) {
-  console.error('say what to draw: --clips <ids>, --undead or --list')
+if (!values.clips && !values.limp && !values.undead && !values.fear && !values.list) {
+  console.error('say what to draw: --clips <ids>, --undead, --fear or --list')
   process.exit(2)
 }
 
@@ -43,13 +44,13 @@ const load = async () => {
     rmSync(work, { recursive: true, force: true })
   }
 }
-const { bodyOf, changesOf, clipIds, keep, limbsOf, limpingClip, clipOf, undeadClips, measure, strip } = await load()
+const { bodyOf, changesOf, clipIds, keep, limbsOf, limpingClip, clipOf, undeadClips, fearClips, measure, strip } = await load()
 const body = bodyOf(Number(values.stature), /** @type {'male' | 'female'} */ (values.sex), Number(values.age))
 if (values.list) {
   console.log(clipIds(body).filter((id) => positionals.every((text) => id.includes(text))).join('\n'))
   process.exit(0)
 }
-const clips = [...(values.clips?.split(',').map((id) => clipOf(body, id)) ?? []), ...(values.limp?.split(',').flatMap((id) => /** @type {const} */ (['L', 'R']).map((side) => limpingClip(body, id, side))) ?? []), ...(values.undead ? undeadClips(body).filter(({ name }) => positionals.length === 0 || positionals.some((text) => name.includes(text))) : [])]
+const clips = [...(values.clips?.split(',').map((id) => clipOf(body, id)) ?? []), ...(values.limp?.split(',').flatMap((id) => /** @type {const} */ (['L', 'R']).map((side) => limpingClip(body, id, side))) ?? []), ...(values.undead ? undeadClips(body).filter(({ name }) => positionals.length === 0 || positionals.some((text) => name.includes(text))) : []), ...(values.fear ? fearClips(body).filter(({ name }) => positionals.length === 0 || positionals.some((text) => name.includes(text))) : [])]
 console.table(clips.map((clip) => measure(body, clip)))
 console.log('each limb against the frame before: its fastest, m/s@s; WALL where it goes through one')
 console.table(clips.filter(({ seconds }) => seconds > 0).map((clip) => limbsOf(body, clip)))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SWARM_PHASE, createSwarmTower } from '../src'
+import { SWARM_PHASE, SWARM_TOWER_DEFAULTS, createSwarmTower } from '../src'
 import type { SwarmLeave, SwarmPlace } from '../src'
 
 const STEP = 1 / 60
@@ -56,8 +56,9 @@ describe('a tower of bodies up a wall', () => {
         before[i] = now[i]!
       }
     })
-    expect(fastest).toBeLessThan(2)
-    expect(nearest).toBeGreaterThan(0.25)
+    expect(fastest).toBeLessThan(SWARM_TOWER_DEFAULTS.pace[1] + 0.1)
+    // pressed into one another, never two in one place
+    expect(nearest).toBeGreaterThan(0.17)
   })
 
   it('comes down from where its foot is taken, the rest stands', () => {
@@ -87,13 +88,31 @@ describe('a tower of bodies up a wall', () => {
     expect(tower.held).toBeGreaterThan(3)
   })
 
-  it('tires at its foot, where the weight is, and still gets somebody in', () => {
-    const { left, run } = world(60, {}, 6.8)
+  it('tires in its lower half, where the weight is on few, and still gets somebody in', () => {
+    const { left, run } = world(60, { bears: [2.4, 5.5], tires: 3.5 }, 6.8)
     run(120)
     const gave = left.filter(({ why }) => why === 'gave_way')
     expect(gave.length).toBeGreaterThan(0)
-    expect(gave.reduce((sum, { y }) => sum + y, 0) / gave.length).toBeLessThan(1.5)
+    expect(gave.reduce((sum, { y }) => sum + y, 0) / gave.length).toBeLessThan(6.8 * 0.4)
     expect(left.some(({ why }) => why === 'top')).toBe(true)
+  })
+
+  it('beats at what is in its way at the top before it goes in, and holds there meanwhile', () => {
+    let [isOpen, asked] = [false, 0]
+    const why: SwarmLeave[] = []
+    const tower = createSwarmTower({ capacity: 30, bodies: 30, anchor: ANCHOR, numbers: STRONG, wayIn: () => { asked++; return isOpen }, onLeave: (_, reason) => why.push(reason) })
+    const run = (seconds: number): void => {
+      for (let n = 0; n < seconds / STEP; n++) {
+        for (let i = 0; i < 30; i++) if (tower.phaseOf(i) === SWARM_PHASE.NONE) tower.join(i, 100 + i * 7, ANCHOR.x + ((i * 0.37) % 1 - 0.5) * 2, 0, ANCHOR.z + 0.9 + (i % 3) * 0.3)
+        tower.step(STEP)
+      }
+    }
+    run(25)
+    expect(asked).toBeGreaterThan(60)
+    expect(why).toEqual([])
+    isOpen = true
+    run(1)
+    expect(why).toContain('top')
   })
 
   it('is as slender as the bodies there are for it, and never of more than there are', () => {
@@ -101,7 +120,8 @@ describe('a tower of bodies up a wall', () => {
     expect(placesFor(35)).toBeLessThan(35)
     expect(placesFor(60)).toBeLessThan(60)
     expect(placesFor(60)).toBeGreaterThan(placesFor(35))
-    expect(placesFor(300)).toBe(placesFor(Infinity))
+    expect(placesFor(300)).toBeLessThan(300)
+    expect(placesFor(1e5)).toBe(placesFor(Infinity))
   })
 
   it('is the same twice, and when the store moves its agents about', () => {

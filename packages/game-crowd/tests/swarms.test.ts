@@ -1,7 +1,7 @@
 import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import { describe, expect, it } from 'vitest'
 
-import { CELL, CROWD_PHYSICS_DEFAULTS, STATE, SWARM_PHASE, createCrowd, createNavGrid } from '../src'
+import { CELL, CROWD_PHYSICS_DEFAULTS, STATE, SWARM_PHASE, SWARM_TOWER_DEFAULTS, createCrowd, createNavGrid } from '../src'
 import type { CrowdPack, CrowdTarget } from '../src'
 
 const STEP = 1 / 60
@@ -61,7 +61,7 @@ describe('a pack at the foot of a wall somebody is over', () => {
     expect(most).toBeGreaterThan(15)
     expect(highest).toBeGreaterThan(SILL - 1.5)
     expect(left.filter(({ why }) => why === 'top').length).toBeGreaterThan(2)
-    expect(leap / STEP).toBeLessThan(2.5)
+    expect(leap / STEP).toBeLessThan(SWARM_TOWER_DEFAULTS.pace[1] + 0.1)
   }, 30_000)
 
   it('comes down where its foot is shot away, falls for as long as it is high, and goes up again', () => {
@@ -74,7 +74,7 @@ describe('a pack at the foot of a wall somebody is over', () => {
         const id = store.identity[i]!
         if (seconds >= 25 && store.state[i] === STATE.AIRBORNE && !falling.has(id)) {
           falling.set(id, store.y[i]!)
-          fell = Math.max(fell, falling.size)
+          fell++
         }
         if (falling.has(id) && store.y[i]! < 0.7 && store.state[i] !== STATE.AIRBORNE) {
           falling.delete(id)

@@ -1,4 +1,4 @@
-import { CELL, STATE, createNavGrid } from '@adatechnology/game-crowd'
+import { CELL, STATE, SWARM_PHASE, createNavGrid } from '@adatechnology/game-crowd'
 import { describe, expect, it } from 'vitest'
 
 import { CLIMB_WAYS, createPileClimb } from '../src/runtime/pile-climb'
@@ -75,5 +75,24 @@ describe('what a body of the pile at a wall does', () => {
   it('is none of it for one that runs on the floor, nor for a kind that does not climb', () => {
     expect(standing(0, { state: STATE.CHASE, y: 0, speed: 3 })).toBe(null)
     expect(standing(STEP * 2, { state: STATE.CHASE, y: STEP, speed: 1.5 }, false)).toBe(null)
+  })
+
+  it('goes up a tower hand over hand, holds there in more than one way, and goes over a sill on all fours', () => {
+    const grid = createNavGrid({ size: 20 })
+    const capacity = 40
+    const of = (value: number) => new Float32Array(capacity).fill(value)
+    const store = { capacity, n: capacity, type: of(0), state: of(STATE.CHASE), x: of(0), z: of(0), y: of(2), yaw: of(0), crawl: of(0), renderSpeed: of(0), stepCell: of(-1), identity: Uint32Array.from({ length: capacity }, (_, i) => 50 + i * 13) }
+    const swarms = { phase: new Uint8Array(capacity).fill(SWARM_PHASE.CLIMBS), carries: of(0) }
+    const led = { has: (i: number) => i === 0, over: new Uint8Array(capacity) }
+    const climb = createPileClimb({ store, grid, pile: new Float32Array(grid.n * grid.n), numbers: { pileStep: STEP }, swarms, led, pack: { types: [{ traits: { scales: {} } }] } } as unknown as HordeCrowd)
+    const ways = () => Array.from({ length: capacity - 1 }, (_, k) => CLIMB_WAYS[climb.wayOf(k + 1, -1, 1)])
+    expect(new Set(ways())).toEqual(new Set(['clambers']))
+    swarms.phase.fill(SWARM_PHASE.HOLDS)
+    expect(new Set(ways())).toEqual(new Set(['clings', 'clutches', 'reaches']))
+    swarms.phase[0] = SWARM_PHASE.NONE
+    expect(climb.wayOf(0, -1, 1)).toBe(-1)
+    expect(climb.standsAt(0, true)).toBe(2)
+    led.over[0] = 1
+    expect(CLIMB_WAYS[climb.wayOf(0, -1, 1)]).toBe('scrambles')
   })
 })

@@ -52,6 +52,8 @@ export const createStore = (capacity: number) => {
     y: f32(),
     floor: u8(),
     floorLocked: u8(),
+    // held by others or off the ground (`HELD_UP`): read anew each step from who holds it, so it is no part of the state that is kept
+    heldUp: u8(),
     vy: f32(),
     abilityTimer: f32(),
     eaten: u8(),

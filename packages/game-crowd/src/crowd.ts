@@ -14,6 +14,8 @@ import { createNavGrid } from './grid'
 import type { NavGrid } from './grid'
 import { unit, SALT } from './identity'
 import { createPhysics } from './physics/engine'
+import { createLed } from './led'
+import type { Led } from './led'
 import { createSwarms } from './swarms'
 import type { Swarms } from './swarms'
 import { COLLAPSE_MARK, collapsePileColumns } from './physics/pile-column'
@@ -32,7 +34,7 @@ import type { CrowdMovable, CrowdShove } from './movables'
 import type { CrowdUpdateContext, CrowdView, PlayerCrowdLike } from './crowd-api'
 import { CROWD_BODY } from './shots'
 import type { CrowdStore } from './store'
-import { BALANCE, FALL_CAUSE, MISSING, STATE } from './types'
+import { BALANCE, FALL_CAUSE, HELD_UP, MISSING, STATE } from './types'
 import type { Corpse, CrowdBlast, CrowdDamageResult, CrowdEventMap, CrowdEventName, CrowdHit, CrowdImpact, CrowdPack, CrowdTraits, CrowdTarget, CrowdType } from './types'
 
 /** Seconds from committing the arm to contact (spec 033). Also the clock of the mannequin's reach. */
@@ -103,6 +105,8 @@ export type Crowd = {
   readonly hauling: Float32Array
   /** The towers of bodies up a wall (`traits.swarms`): the host opens one where there is somebody to get to. */
   readonly swarms: Swarms
+  /** Agents on another floor than the crowd's ground, along the way the host gives each. */
+  readonly led: Led
   /** Millimetres of lying bodies per navigation cell, recomputed every fixed step (empty with `physics.mound` off). */
   readonly mound: Uint16Array
   /** The thrown bodies of a blast, simulated here and only drawn by the renderer (empty with `physics.thrown` off). */
@@ -325,6 +329,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.y[i] = 0
     Z.floor[i] = 0
     Z.floorLocked[i] = 0
+    Z.heldUp[i] = 0
     Z.vy[i] = 0
     Z.abilityTimer[i] = 0
     Z.eaten[i] = 0
@@ -428,6 +433,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const haulTime = new Float32Array(Z.capacity)
   const remove = (i: number): void => {
     swarms.forget(i)
+    led.forget(i)
     if (Z.state[i] === STATE.PILE_STEP) {
       if (engine.active) releasePileStep(i)
       else stepRelease(i)
@@ -448,6 +454,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     haulCell[i] = haulCell[j]!
     haulTime[i] = haulTime[j]!
     swarms.move(j, i)
+    led.move(j, i)
+    Z.heldUp[i] = Z.heldUp[j]!
     overAt.copyWithin(i * 2, j * 2, (j + 1) * 2)
     Z.torn.copyWithin(i * TORN_SIZE, j * TORN_SIZE, (j + 1) * TORN_SIZE)
     Z.flinch.copyWithin(i * FLINCH_SIZE, j * FLINCH_SIZE, (j + 1) * FLINCH_SIZE)
@@ -639,6 +647,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const isScalable = (c: number, rule: CrowdTraits['scales']): rule is NonNullable<CrowdTraits['scales']> => rule !== undefined && (occ[c] === 1 || occ[c] === 2) && occH[c]! <= rule.maxHeight
   /** Metres before the foot of a tower from which its wall is a way up. */
   const SWARM_FOOT = 1.5
+  /** How high the feet of one on a tower are (m) from which on nobody on the ground runs into it. */
+  const ALOFT = 1.2
   /** The speed (m/s) it gets there with, and the way there: written and read at once. */
   const SWARM_COMES = 1.5
   const footWay = new Float64Array(3)
@@ -1184,6 +1194,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     stepRelease(i)
   }
   // ----- towers up a wall -----
+  const led = createLed(Z, physics.balance !== null)
   const swarms: Swarms = createSwarms({
     store: Z, hasBalance: physics.balance !== null, traits: (i) => traits(i),
     falls(i) {
@@ -1889,7 +1900,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     if (engine.active && (Z.balance[i] === BALANCE.FALLEN || Z.balance[i] === BALANCE.GETTING_UP)) return
     const c = cellOf(Z.x[i]!, Z.z[i]!)
-    const gy = groundAt(c, Z.y[i]!)
+    const gy = Math.max(groundAt(c, Z.y[i]!), led.floor[i]!)
     if (st === STATE.DORMANT || Z.floorLocked[i]) return
     if (hauling[i]! > 0 || swarms.phase[i]! > 0) return
     if (engine.active && st !== STATE.AIRBORNE && Z.vy[i] === 0 && Z.y[i]! > gy + 0.02 && Z.y[i]! - gy <= WALK_DOWN) {
@@ -1991,7 +2002,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       B[b as 0 | 1 | 2 | 3]++
       const moans = traits(i).moans
       if (moans) moan(i, dt, d, moans)
-      if (swarms.hold(i)) continue
+      if (swarms.hold(i) || led.step(i, dt)) continue
       if (engine.active && Z.balance[i] === BALANCE.THROWN) {
         Z.over[i] = 0
         continue
@@ -2384,7 +2395,15 @@ export function createCrowd(options: CrowdOptions): Crowd {
     engine.endStep()
     holdOver(dt)
     // (the contact moved those on a tower too, and the ones at its foot aside)
-    for (let i = 0; swarms.list.length > 0 && i < Z.n; i++) if (!swarms.hold(i)) swarms.join(i)
+    for (let i = 0; i < Z.n; i++) {
+      if (led.has(i)) {
+        led.hold(i)
+        Z.heldUp[i] = HELD_UP.ALOFT
+        continue
+      }
+      if (swarms.list.length > 0 && !swarms.hold(i)) swarms.join(i)
+      Z.heldUp[i] = swarms.phase[i] === 0 ? HELD_UP.NONE : Z.y[i]! > ALOFT ? HELD_UP.ALOFT : HELD_UP.FOOT
+    }
     shoves = movables.flush()
     if (pileColumns.length) collapsePileColumns(Z, pileColumns, FW * FW, stepRelease)
     killQFlush()
@@ -2492,6 +2511,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     pile,
     hauling,
     swarms,
+    led,
     mound: moundHeight,
     thrown: engine.thrown,
     blast: (blast) => engine.blasts.enqueue(blast),

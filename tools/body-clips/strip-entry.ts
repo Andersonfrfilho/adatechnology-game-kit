@@ -172,7 +172,7 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
       })
       return { name: `undead:run_balance_${id}`, frames, seconds: 6, cyclic: false }
     }),
-    ...(['crushed', 'reaches', 'scrambles', 'hauls'] as const).map((climb) => {
+    ...(['crushed', 'reaches', 'scrambles', 'hauls', 'clings', 'clutches', 'clambers'] as const).map((climb) => {
       const { frames, duration } = pure.undeadClimbOf(body, climb, SAMPLES_PER_SECOND)
       return { name: `undead:climb_${climb}`, frames, seconds: duration, cyclic: climb !== 'hauls' }
     }),
@@ -187,6 +187,14 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
     ...(['back', 'front'] as const).map((side) => ({ name: `undead:fold_${side}`, frames: alive((t) => folded[side].frames[Math.min(count - 1, Math.round(t * SAMPLES_PER_SECOND))]!, seconds, 0, (t) => t - seconds), seconds, cyclic: false })),
   ]
 }
+
+/** A frightened person's movements, made by code too; the startle seen from where it stood. */
+export const fearClips = (body: pure.Skeleton): readonly Clip[] =>
+  (['watches', 'recoils', 'cowers', 'begs'] as const).map((fear) => {
+    const { frames, duration } = pure.personFearOf(body, fear, SAMPLES_PER_SECOND)
+    if (fear === 'recoils') frames.forEach((frame, k) => pure.movePose(body, frame, 0, 0, pure.personRecoilAt(k / SAMPLES_PER_SECOND), 0))
+    return { name: `fear:${fear}`, frames, seconds: duration, cyclic: fear !== 'recoils' }
+  })
 
 /** Numbers of a clip: how far its lowest point goes from the floor, its fastest joint, the hardest change of speed, how much of it stands still, its straightest knees, and whether both arms do the same. */
 export const measure = (body: pure.Skeleton, { name, frames, seconds, cyclic }: Clip): Record<string, string | number> => {

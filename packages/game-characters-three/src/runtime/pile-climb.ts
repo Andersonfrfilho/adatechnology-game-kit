@@ -1,11 +1,14 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
-import { CELL, STATE, SWARM_PHASE } from '@adatechnology/game-crowd'
+import { CELL, STATE, SWARM_PHASE, unit } from '@adatechnology/game-crowd'
 
 import type { HordeCrowd } from './horde-crowd'
 
 /** The cycles of a body of the pile at a wall, by their place in `Kind.climbs`. */
-export const CLIMB_WAYS: readonly pure.UndeadClimb[] = ['crushed', 'reaches', 'scrambles', 'hauls']
-const [CRUSHED, REACHES, SCRAMBLES, HAULS] = [0, 1, 2, 3]
+export const CLIMB_WAYS: readonly pure.UndeadClimb[] = ['crushed', 'reaches', 'scrambles', 'hauls', 'clings', 'clutches', 'clambers']
+const [CRUSHED, REACHES, SCRAMBLES, HAULS, CLINGS, CLUTCHES, CLAMBERS] = [0, 1, 2, 3, 4, 5, 6]
+/** How those of a tower hold, by the share of them: an arm round another, or folded up among them; the rest claw at what is over them. */
+const [HOLD_ROUND, HOLD_FOLDED] = [0.48, 0.9]
+const SALT_HOLDS = 721
 /** How high its feet are (m) from which on a body that goes over the others is on all fours, and under which it is on its feet again. */
 const [GETS_ON, GETS_OFF] = [0.3, 0.16]
 /** How high its feet are at most (m) at the foot of a tower, and the bodies it carries from which it kneels. */
@@ -29,10 +32,10 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
   const since = new Float32Array(crowd.store.capacity).fill(KEEPS_AT)
   /** How high each was the frame before (m). */
   const before = new Float32Array(crowd.store.capacity)
-  const { store, grid, pile, numbers, mound, hauling, swarms } = crowd
+  const { store, grid, pile, numbers, mound, hauling, swarms, led } = crowd
   const isHauling = (i: number): boolean => (hauling?.[i] ?? 0) > 0
   const swarmOf = (i: number): number => swarms?.phase[i] ?? SWARM_PHASE.NONE
-  const isRaised = (i: number): boolean => isHauling(i) || swarmOf(i) !== SWARM_PHASE.NONE || store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
+  const isRaised = (i: number): boolean => isHauling(i) || swarmOf(i) !== SWARM_PHASE.NONE || led?.has(i) === true || store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
   if (!grid || !pile || !numbers) return { standsAt: (i, hasGround) => (!hasGround || isRaised(i) ? store.y[i]! : 0), wayOf: () => -1 }
   const climbs = (i: number): boolean => crowd.pack?.types[store.type[i]!]?.traits?.scales !== undefined
   const isOnPile = (i: number): boolean => {
@@ -62,8 +65,14 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
   const wanted = (i: number, was: number): number => {
     if (store.crawl[i] || !climbs(i)) return -1
     if (isHauling(i)) return HAULS
-    // on a tower it is upright against the ones before it; down on its knees at the foot of it, under more than it stands
-    if (swarmOf(i) !== SWARM_PHASE.NONE) return swarmOf(i) === SWARM_PHASE.HOLDS && store.y[i]! < AT_FOOT && swarms!.carries[i]! > (was === CRUSHED ? KNEELS - 1 : KNEELS) ? CRUSHED : REACHES
+    if (led?.has(i)) return led.over[i] ? SCRAMBLES : -1
+    // on a tower it goes hand over hand, then it is pressed against the ones before it; down on its knees at the foot of it, under more than it stands
+    if (swarmOf(i) === SWARM_PHASE.CLIMBS) return CLAMBERS
+    if (swarmOf(i) !== SWARM_PHASE.NONE) {
+      if (swarmOf(i) === SWARM_PHASE.HOLDS && store.y[i]! < AT_FOOT && swarms!.carries[i]! > (was === CRUSHED ? KNEELS - 1 : KNEELS)) return CRUSHED
+      const own = unit(store.identity[i]!, 0, SALT_HOLDS)
+      return own < HOLD_ROUND ? CLINGS : own < HOLD_FOLDED ? CLUTCHES : REACHES
+    }
     const isStep = store.state[i] === STATE.PILE_STEP
     if (isStep) {
       const on = pile[store.stepCell[i]!] ?? 0

@@ -4,7 +4,7 @@
  */
 
 const F32_INPUTS = ['x', 'z', 'y', 'vx', 'vz', 'pushX', 'pushZ', 'mass', 'build', 'aimX', 'aimZ', 'driveFactor', 'fieldPrev'] as const
-const U8_INPUTS = ['band', 'balance', 'state', 'type'] as const
+const U8_INPUTS = ['band', 'balance', 'state', 'type', 'heldUp'] as const
 const F32_OUTPUTS = ['deltaX', 'deltaZ', 'deltaPushX', 'deltaPushZ', 'deltaVx', 'deltaVz', 'field', 'shove', 'doorLoad'] as const
 
 /** Header slots (Float64): the step's inputs, then its results. */

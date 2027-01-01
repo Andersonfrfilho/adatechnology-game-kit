@@ -4,7 +4,7 @@ import { ROLL_SPIN, clearWayOf } from '../corpse-rest'
 import { DROPS, FALL_SIDE, FALL_SIDES, HURLED, ROLLS, fallSideOf, liesOf, rollOf } from '../fall-side'
 import { hitFallSideOf, jerkOfShove } from '../hit-reaction'
 import { SALT, unit } from '../identity'
-import { BALANCE, FALL_CAUSE, STATE } from '../types'
+import { BALANCE, FALL_CAUSE, HELD_UP, STATE } from '../types'
 import type { PhysicsContext } from './context'
 import type { CrowdBalanceOptions } from './options'
 
@@ -73,7 +73,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
   const isDownForGood = (i: number): boolean => store.crawl[i] !== 0 && store.balance[i] === BALANCE.STANDING
 
   const requestFall = (i: number, cause: number, score: number): void => {
-    if (!canFall(i) || isDownForGood(i)) return
+    if (!canFall(i) || isDownForGood(i) || (store.heldUp[i] !== HELD_UP.NONE && cause <= FALL_CAUSE.TRIP)) return
     requests.push({ index: i, identity: store.identity[i]!, cause, score, born: ctx.step })
   }
 
@@ -283,6 +283,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
 
   const stepStanding = (i: number, ratio: number, contactShove: number, options: Required<CrowdBalanceOptions>): void => {
     jerk(i, contactShove, options)
+    // those round it hold it: what runs into it jerks it, and no more
+    if (store.heldUp[i] !== HELD_UP.NONE) return
     if (contactShove > options.shoveFall * stabilityOf(i)) return requestFall(i, FALL_CAUSE.SHOVE, contactShove / (options.shoveFall * stabilityOf(i)))
     if (ratio > options.staggerEnter || contactShove > options.shoveStagger) stagger(i)
     else tryTrip(i)

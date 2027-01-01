@@ -9,7 +9,7 @@ import { unit } from './identity'
  * Design values, no source, unless a comment says otherwise.
  */
 export type SwarmTowerNumbers = {
-  /** Metres from a body to the next beside it, from a row to the one over it (feet on the shoulders of one that is bent over), and from a layer to the one before it. */
+  /** Less than a body is broad and deep: they are pressed into one another, and turned for the room there is. Metres from a body to the next beside it, from a row to the one over it (feet on the shoulders of one that is bent over), and from a layer to the one before it. */
   readonly beside: number
   readonly rise: number
   readonly layer: number
@@ -40,8 +40,8 @@ export type SwarmTowerNumbers = {
   readonly shakes: number
 }
 export const SWARM_TOWER_DEFAULTS: SwarmTowerNumbers = Object.freeze({
-  beside: 0.52, rise: 0.56, layer: 0.4, against: 0.3, widens: 2.5, deepens: 4, pace: [0.9, 1.5], apart: 0.5,
-  bears: [2.4, 5.5], tires: 3.5, strays: 0.13, turns: 0.6, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.35, sways: 0.03, shakes: 0.05,
+  beside: 0.4, rise: 0.6, layer: 0.28, against: 0.5, widens: 2.5, deepens: 4, pace: [1.7, 2.9], apart: 0.5,
+  bears: [4.5, 11], tires: 5, strays: 0.1, turns: 0.85, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.2, sways: 0.03, shakes: 0.05,
 } as const)
 
 export const SWARM_PHASE = { NONE: 0, CLIMBS: 1, HOLDS: 2, HANGS: 3 } as const
@@ -57,6 +57,8 @@ export type SwarmTowerOptions = {
   /** How many there are to make it of: with few of them it is slender, and comes down the sooner. Left out: as many as it takes. */
   readonly bodies?: number
   readonly numbers?: Partial<SwarmTowerNumbers>
+  /** Whether agent `i`, at the sill, may go in: asked each step, and it stays there while not (a pane it has to break first). Left out: it may. */
+  readonly wayIn?: (i: number) => boolean
   /** Agent `i` left it; where it was and how fast it goes, in the world. Read at once. */
   readonly onLeave: (i: number, why: SwarmLeave, at: SwarmPlace) => void
 }
@@ -98,20 +100,23 @@ const TURNS_BY = 2.2
 /** Metres one may be from where it goes to be there. */
 const THERE = 0.02
 
-export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers, onLeave }: SwarmTowerOptions): SwarmTower => {
+export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers, wayIn, onLeave }: SwarmTowerOptions): SwarmTower => {
   const N: SwarmTowerNumbers = { ...SWARM_TOWER_DEFAULTS, ...numbers }
   /** The row whose hands are at the sill is the last. */
   const rows = Math.max(1, Math.ceil((anchor.top - anchor.y - REACH) / N.rise) + 1)
   let slender = 1
-  const sideOf = (row: number): number => Math.min(Math.floor((rows - 1 - row) / (N.widens * slender)), Math.floor(anchor.half / N.beside))
-  const depthOf = (row: number): number => 1 + Math.floor((rows - 1 - row) / (N.deepens * slender))
+  /** Rows from its top, more of them the nearer the floor: a shaft on a foot that spreads, as a heap does. */
+  const spreadOf = (row: number): number => (rows - 1 - row) * (FLARES + (2 * (1 - FLARES) * (rows - 1 - row)) / rows)
+  const sideOf = (row: number): number => Math.min(Math.floor(spreadOf(row) / (N.widens * slender)), Math.floor(anchor.half / N.beside))
+  const depthOf = (row: number): number => 1 + Math.floor(spreadOf(row) / (N.deepens * slender))
   const isBetween = (row: number): boolean => row % 2 === 1 && sideOf(row) > 0
   const takes = (): number => {
     let count = 0
     for (let row = 0; row < rows; row++) count += (2 * sideOf(row) + (isBetween(row) ? 0 : 1)) * depthOf(row)
     return count
   }
-  while (slender < SLENDEREST && takes() > bodies * SPARES) slender += 0.1
+  while (slender > STOUTEST && takes() < bodies * SPARES * 0.9) slender -= 0.02
+  while (slender < SLENDEREST && takes() > bodies * SPARES) slender += 0.02
   const [side, depth] = [sideOf(0), depthOf(0)]
   const wide = 2 * side + 1
   const size = rows * wide * depth
@@ -158,6 +163,8 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
 
   const isHeld = (p: number): boolean => p >= 0 && holder[p]! >= 0 && phase[holder[p]!] === SWARM_PHASE.HOLDS
   const hasUnder = (p: number): boolean => p < wide * depth || isHeld(under[p * 2]!) || isHeld(under[p * 2 + 1]!)
+  /** As `hasUnder`, or somebody is on the way there: the next sets off behind it, not once it holds. */
+  const isComingUnder = (p: number): boolean => hasUnder(p) || [under[p * 2]!, under[p * 2 + 1]!].some((q) => q >= 0 && bound[q]! >= 0)
   /** How deep the bodies are at `row` near `u`: layers of them. */
   const layersAt = (row: number, u: number): number => {
     let layers = 0
@@ -168,7 +175,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
   const freePlace = (identity: number): number => {
     let [best, least] = [-1, Infinity]
     for (const p of places) {
-      if (holder[p]! >= 0 || bound[p]! >= 0 || !hasUnder(p)) continue
+      if (holder[p]! >= 0 || bound[p]! >= 0 || !isComingUnder(p)) continue
       const score = rowOf(p) * 1.5 + Math.abs(columnOf(p)) * 0.6 + layerOf(p) * 1.2 + unit(identity, p, SALT.PLACE) * 1.4
       if (score < least) [best, least] = [p, score]
     }
@@ -277,10 +284,18 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     const y = at[i * 3 + 1]!
     const row = Math.floor(y / N.rise + 1e-6)
     if (row > 0 && layersAt(Math.min(rows - 1, row - 1), at[i * 3]!) === 0 && !(place[i]! >= 0 && rowOf(place[i]!) <= row && hasUnder(place[i]!))) return leave(i, 'unsupported')
-    if (place[i]! < 0 || !hasUnder(place[i]!)) {
+    if (place[i]! < 0 || !isComingUnder(place[i]!)) {
       if (place[i]! >= 0) bound[place[i]!] = -1
       place[i] = freePlace(known[i]!)
       if (place[i]! >= 0) bound[place[i]!] = i
+    }
+    // the first to get there is the one the next stands on, whoever was to be it
+    for (let p = place[i]!, n = 0; p >= 0 && !hasUnder(p) && n < rows; p = place[i]!, n++) {
+      const q = bound[under[p * 2]!] !== undefined && bound[under[p * 2]!]! >= 0 ? under[p * 2]! : under[p * 2 + 1]!
+      const k = bound[q]!
+      if (at[k * 3 + 1]! > y) break
+      ;[place[i], place[k]] = [q, p]
+      ;[bound[q], bound[p]] = [i, k]
     }
     if (isWayTaken(i)) return
     const by = draw(N.pace, known[i]!, 0, SALT.PACE) * dt
@@ -292,7 +307,8 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     // to a side as it goes, then to the other
     turnTo(i, Math.sin(y * 4 + known[i]! % 7) * N.turns * 0.5, dt)
     if (y >= high - THERE) {
-      if (p < 0) return leave(i, 'top')
+      if (p < 0) return wayIn?.(i) === false ? undefined : leave(i, 'top')
+      if (p >= 0 && !hasUnder(p)) return
       if (towards(i, u, high, offOf(layerOf(p)) + Math.abs(strayOf(i, p, 2)), by) > THERE) return
       bound[p] = -1
       holder[p] = i
@@ -305,7 +321,9 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     const own = Math.min(rows - 1, row)
     const over = N.against + Math.max(layersAt(own, at[i * 3]!), layersAt(Math.min(rows - 1, own + 1), at[i * 3]!)) * N.layer - N.layer + OVER
     const out = Math.max(N.against, over)
-    const climbs = at[i * 3 + 2]! < out - 0.12 ? y : Math.min(high, y + by)
+    // no higher than the others hold: it waits on the last of them for the one before it
+    const isHigher = (to: number): boolean => Math.floor(to / N.rise + 1e-6) <= row || layersAt(Math.min(rows - 1, row), at[i * 3]!) > 0 || (p >= 0 && goal <= row + 1 && hasUnder(p))
+    const climbs = at[i * 3 + 2]! < out - 0.12 || !isHigher(y + by) ? y : Math.min(high, y + by)
     const share = Math.min(1, by / Math.max(0.05, high - y + 0.05))
     towards(i, at[i * 3]! + (u - at[i * 3]!) * share * 1.6, climbs, out, by)
   }
@@ -422,7 +440,9 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     },
   }
 }
-/** How many times as slender as its numbers it may be at most, and the share of the bodies it is made of: the rest go up it. */
-const [SLENDEREST, SPARES] = [4, 0.7]
+/** How many times as slender as its numbers it may be at least (a low one of many is a heap) and at most, and the share of the bodies it is made of: the rest go up it. */
+const [STOUTEST, SLENDEREST, SPARES] = [0.4, 4, 0.8]
+/** How much as wide as an even slope it is by its top; the foot has the rest. */
+const FLARES = 0.45
 /** How high over its feet (m) the sill may be for one at the top of it to get in: what it gets its chest over (`traits.scales.reach`). */
 const REACH = 1.5

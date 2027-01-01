@@ -1764,7 +1764,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         if (CLIMB_WAYS[ownWay[i]!] === 'hauls') wallYaw[i] = store.yaw[i]!
         if (CLIMB_WAYS[ownWay[i]!] === 'hauls') return read(table, (clipT[i] = Math.min(table.duration, Math.max(0, (pure.UNDEAD_HAUL.from - (crowd.hauling?.[i] ?? 0)) / pure.UNDEAD_HAUL.pace))))
         // each at its own pace, and one that gets nowhere claws slower than one that goes up
-        const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[ownWay[i]!] === 'scrambles' ? Math.min(1.25, Math.max(0.45, speed / 1.2)) : 1)
+        const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[ownWay[i]!] === 'scrambles' ? Math.min(1.25, Math.max(0.45, speed / 1.2)) : CLIMB_WAYS[ownWay[i]!] === 'clambers' ? Math.min(1.5, Math.max(0.35, speed / 1.3)) : 1)
         clipT[i] = (clipT[i]! + dt * pace) % table.duration
         return read(table, clipT[i]!)
       }

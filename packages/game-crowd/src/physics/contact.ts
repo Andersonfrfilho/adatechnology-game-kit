@@ -1,7 +1,7 @@
 import type { NavGrid } from '../grid'
 import { SALT, unit } from '../identity'
 import type { CrowdStore } from '../store'
-import { BALANCE, STATE } from '../types'
+import { BALANCE, HELD_UP, STATE } from '../types'
 import type { CrowdContactOptions } from './options'
 
 /** A fallen body weighs as three standing ones against a push (it is on the ground, spread out). */
@@ -42,7 +42,7 @@ export type ContactWorkspace = {
 }
 
 /** The arrays the contact and the pressure read and write: the step needs no more of the store, so it can run over a copy of them (a worker). */
-export type PhysicsStore = Pick<CrowdStore, 'x' | 'z' | 'y' | 'vx' | 'vz' | 'pushX' | 'pushZ' | 'mass' | 'build' | 'balance' | 'state' | 'band' | 'identity' | 'aimX' | 'aimZ' | 'field' | 'fieldPrev' | 'type' | 'driveFactor'>
+export type PhysicsStore = Pick<CrowdStore, 'x' | 'z' | 'y' | 'vx' | 'vz' | 'pushX' | 'pushZ' | 'mass' | 'build' | 'balance' | 'state' | 'band' | 'identity' | 'aimX' | 'aimZ' | 'field' | 'fieldPrev' | 'type' | 'driveFactor' | 'heldUp'>
 export type PhysicsGrid = Pick<NavGrid, 'size' | 'half' | 'occ' | 'cellOf'>
 
 export type ContactView = { n: number; readonly store: PhysicsStore; readonly grid: PhysicsGrid; readonly workspace: ContactWorkspace }
@@ -72,8 +72,8 @@ export const createContactWorkspace = (capacity: number, grid: PhysicsGrid): Con
 
 export const createContactView = (store: PhysicsStore, grid: PhysicsGrid): ContactView => ({ n: 0, store, grid, workspace: createContactWorkspace(store.x.length, grid) })
 
-/** In the contact: near the viewer, not a pile step, not asleep, not in the air as a thrown body. */
-export const takesPartInContact = (store: PhysicsStore, i: number): boolean => store.band[i] === 0 && store.balance[i] !== BALANCE.THROWN && store.state[i] !== STATE.PILE_STEP && store.state[i] !== STATE.DORMANT
+/** In the contact: near the viewer, on the ground with the rest, not a pile step, not asleep, not in the air as a thrown body. */
+export const takesPartInContact = (store: PhysicsStore, i: number): boolean => store.band[i] === 0 && store.heldUp[i] !== HELD_UP.ALOFT && store.balance[i] !== BALANCE.THROWN && store.state[i] !== STATE.PILE_STEP && store.state[i] !== STATE.DORMANT
 
 const isOnGround = (store: PhysicsStore, i: number): boolean => store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP
 

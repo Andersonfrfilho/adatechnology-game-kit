@@ -19,7 +19,7 @@ export type Swarms = {
   readonly phase: Uint8Array
   readonly carries: Float32Array
   readonly list: readonly SwarmTower[]
-  open(anchor: SwarmAnchor, options?: { readonly bodies?: number; readonly numbers?: Partial<SwarmTowerNumbers> }): SwarmTower
+  open(anchor: SwarmAnchor, options?: { readonly bodies?: number; readonly numbers?: Partial<SwarmTowerNumbers>; readonly wayIn?: (i: number) => boolean }): SwarmTower
   /** Takes it away: whoever is on it falls. */
   close(tower: SwarmTower): void
   /** One step of all of them. */
@@ -58,8 +58,13 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
   const isFree = (i: number): boolean => store.state[i] === STATE.CHASE && !store.crawl[i] && !store.limp[i] && (!hasBalance || store.balance[i] === BALANCE.STANDING)
   const offOf = ({ anchor }: SwarmTower, x: number, z: number): number => (x - anchor.x) * anchor.nx + (z - anchor.z) * anchor.nz
   const alongOf = ({ anchor }: SwarmTower, x: number, z: number): number => Math.abs((x - anchor.x) * anchor.nz - (z - anchor.z) * anchor.nx)
-  /** The towers in the order agent `i` makes for them: its own first. */
-  const ownOf = (i: number, k: number): SwarmTower => list[(Math.floor(unit(store.identity[i]!, 1, SALT_ASIDE) * list.length) + k) % list.length]!
+  /** The towers in the order agent `i` makes for them: its own first, each the own of as many as it is made of. */
+  const ownOf = (i: number, k: number): SwarmTower => {
+    let left = unit(store.identity[i]!, 1, SALT_ASIDE) * list.reduce((sum, tower) => sum + tower.places, 0)
+    let own = 0
+    while (own < list.length - 1 && (left -= list[own]!.places) >= 0) own++
+    return list[(own + k) % list.length]!
+  }
   const settle = (i: number, place: SwarmPlace): void => {
     store.x[i] = place.x
     store.y[i] = place.y

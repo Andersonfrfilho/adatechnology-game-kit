@@ -99,8 +99,8 @@ const OUTFIT_NAMES = [['civilian', 'Civil'], ['police', 'Policial (colete)'], ['
 const PACK_MIX = 'pack'
 const RUNNER_IN = 4
 const OTHERS = [['crawler', 'Rastejante'], ['brute', 'Brutamonte'], ['bloater', 'Inchado']]
-/** Who comes for the people in the building, and how many of them there are at once; and the strip they come from behind the ones that are there (m). */
-const SIEGE = { type: 'runner', count: 80, rows: 5, from: 15.2, wide: 14 }
+/** Who comes for the people in the building, and how many of them there are at once, in rows, the near ones past the low walls already; and the strip they come from behind the ones that are there (m). */
+const SIEGE = { type: 'runner', count: 80, across: 9, rows: 9, near: 3, from: 15.2, wide: 14 }
 /** @type {Record<string, { name: string, layout: string, way: string }>} */
 const SCENES = {
   moves: { name: 'Movimentos', layout: 'moves', way: 'still' },
@@ -176,9 +176,9 @@ function createBench(room, host, lent, area) {
   const group = new THREE.Group()
   room.scene.add(group)
   const stage = createStage({ room, host })
-  const building = createBuilding({ room, area })
+  const building = createBuilding({ room, area, host, skeletonOf: (person) => horde?.civilianBodyOf(person)?.skeleton ?? null })
   const watch = createWatchCamera({ THREE, host })
-  watch.look([0, 4, 1], 0.95, 0.42, 27)
+  watch.look([0, 5.2, 0], 0.72, 0.3, 24)
   const gore = createGore(room, host)
   const feast = createRoomFeast({ THREE, scene: group, crowdOf: () => crowd, hordeOf: () => horde, gore, isBusy: (/** @type {number} */ identity) => people?.isBusy(identity) ?? false, onLeft: (/** @type {number} */ identity) => {
     const row = rowOf(identity)
@@ -610,12 +610,17 @@ function createBench(room, host, lent, area) {
       const across = 6
       for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.1 + ((n * 5) % 3 - 1) * 0.15, -4.5 - Math.floor(n / across) * 1.1 - ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n))
     },
-    /** All of them at a run from before the low walls, for the people in the building. */
+    /** All of them at a run, for the people in the building: the first past the low walls, the rest from before them. */
     building(count) {
-      const across = 13
-      const first = Math.min(count, across * SIEGE.rows)
+      const { across, rows, near } = SIEGE
+      const first = Math.min(count, across * rows)
       bench.toCome = count - first
-      for (let n = 0; n < first; n++) bring(((n % across) - (across - 1) / 2) * 1.15 + ((n * 5) % 3 - 1) * 0.15, 11 + Math.floor(n / across) * 1.1 + ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n), Math.PI)
+      for (let n = 0; n < first; n++) {
+        const row = Math.floor(n / across)
+        // apart enough not to fall over one another as they set off: each row between the ones of the row before
+        const z = row < near ? 2.6 + row * 1.7 : 10.6 + (row - near) * 1.05
+        bring(((n % across) - (across - 1) / 2 + (row % 2) * 0.5 - 0.25) * 1.55 + (((n * 5) % 3) - 1) * 0.15, z + ((n * 7) % 4) * 0.12, ageOf(n), outfitOf(n), Math.PI)
+      }
     },
     living(count) {
       people.fill(Number(panel.values.people), stage.isFree)
