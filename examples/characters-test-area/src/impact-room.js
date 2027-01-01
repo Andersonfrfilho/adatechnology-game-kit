@@ -11,7 +11,9 @@ import { horizonOf } from './horde-view.js'
 import { createRoomFeast } from './impact-feast.js'
 import { createMoves, keepStill } from './impact-moves.js'
 import { createPanel } from './impact-panel.js'
+import { createBuilding, loadBuilding } from './impact-building.js'
 import { createStage, loadStage } from './impact-stage.js'
+import { createWatchCamera } from './watch-camera.js'
 import { loadInto as loadRange } from './range.js'
 import { createLivingPeople, peopleLooks } from './living-people.js'
 import { createPlayerNoise } from './player-noise.js'
@@ -40,7 +42,7 @@ const BODY_RADIUS = 0.26
 const START = [0, 9]
 /** Where the player stands and what they look at: beside the row of the gallery, in the middle for the rest. */
 /** @type {Record<string, [at: [number, number, number], target: [number, number, number]]>} */
-const STAND = { living: [[0, 0, 13], [0, 1.4, -4]], gallery: [[2.6, 0, 8.6], [-0.4, 1.2, 4]], shooting: [[START[0], 0, START[1]], [0, 1.4, 0]], horde: [[0, 0, 2], [0, 1.4, -8]], obstacles: [[0, 0, 5], [0, 1.4, -4]], crush: [[0, 0, 4.6], [0, 1, -1]], climb: [[0, 0, 6.5], [0, 2, 0]], destruction: [[0, 0, 5], [0, 1.4, -4]] }
+const STAND = { living: [[0, 0, 13], [0, 1.4, -4]], gallery: [[2.6, 0, 8.6], [-0.4, 1.2, 4]], shooting: [[START[0], 0, START[1]], [0, 1.4, 0]], horde: [[0, 0, 2], [0, 1.4, -8]], obstacles: [[0, 0, 5], [0, 1.4, -4]], crush: [[0, 0, 4.6], [0, 1, -1]], climb: [[0, 0, 6.5], [0, 2, 0]], building: [[6.5, 0, 0], [0, 1.6, 6]], destruction: [[0, 0, 5], [0, 1.4, -4]] }
 /** `?descalco=1`: the player without boots, whose foot is an easier bite. The body is dressed as the page loads. */
 const BAREFOOT_PARAM = 'descalco'
 const IS_BAREFOOT = new URLSearchParams(globalThis.location?.search ?? '').get(BAREFOOT_PARAM) === '1'
@@ -106,6 +108,7 @@ const SCENES = {
   obstacles: { name: 'Obstáculos', layout: 'obstacles', way: 'attack' },
   crush: { name: 'Mureta cheia', layout: 'crush', way: 'attack' },
   climb: { name: 'Muro alto', layout: 'climb', way: 'attack' },
+  building: { name: 'Prédio', layout: 'building', way: 'attack' },
   living: { name: 'Gente viva', layout: 'living', way: 'hunt' },
   destruction: { name: 'Destruição', layout: 'destruction', way: 'attack' },
 }
@@ -146,6 +149,7 @@ export function loadInto(room) {
   const report = loadRange(room, { targets: false, reserve: false, onRange: (/** @type {Lent['range']} */ range) => { lent.range = range }, strike: (/** @type {Blow} */ blow) => lent.whip?.(blow) ?? false, inReach: () => lent.buttTargets?.() ?? [], look: PLAYER_LOOK, arsenal: createArsenal({ locale: 'pt-BR', include: (weapon) => released.has(weapon.id) }) })
   const rangeReady = page.__areaReady
   loadStage(room)
+  const area = loadBuilding(room)
   let ready = Promise.resolve()
   room.loadModule({
     id: 'impact_room',
@@ -154,7 +158,7 @@ export function loadInto(room) {
     items: () => [],
     /** @param {import('@adatechnology/game-contracts').ModuleHost} host */
     attach(host) {
-      const bench = createBench(/** @type {BenchRoom} */ (room), host, lent)
+      const bench = createBench(/** @type {BenchRoom} */ (room), host, lent, area)
       ready = bench.ready
       return bench.dispose
     },
@@ -163,13 +167,16 @@ export function loadInto(room) {
   return report
 }
 
-/** @param {BenchRoom} room @param {import('@adatechnology/game-contracts').ModuleHost} host @param {Lent} lent */
-function createBench(room, host, lent) {
+/** @param {BenchRoom} room @param {import('@adatechnology/game-contracts').ModuleHost} host @param {Lent} lent @param {ReturnType<typeof loadBuilding>} area */
+function createBench(room, host, lent, area) {
   const THREE = /** @type {typeof import('three')} */ (host.THREE)
   const horizon = horizonOf(THREE)
   const group = new THREE.Group()
   room.scene.add(group)
   const stage = createStage({ room, host })
+  const building = createBuilding({ room, area })
+  const watch = createWatchCamera({ THREE, host })
+  watch.look([0, 4, 1], 0.95, 0.42, 27)
   const gore = createGore(room, host)
   const feast = createRoomFeast({ THREE, scene: group, crowdOf: () => crowd, hordeOf: () => horde, gore, isBusy: (/** @type {number} */ identity) => people?.isBusy(identity) ?? false, onLeft: (/** @type {number} */ identity) => {
     const row = rowOf(identity)
@@ -179,7 +186,7 @@ function createBench(room, host, lent) {
   /** @type {{ health: number, flinchIn: number, deadFor: number, limp: { side: 'L' | 'R', share: number } | null, leg?: 'footL' | 'footR' }} */
   const player = { health: PLAYER_HEALTH, flinchIn: 0, deadFor: 0, limp: null }
   const state = { x: START[0], z: START[1], y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
-  const bench = { scene: 'gallery', way: 'still', toCome: 0, comeIn: 0, born: 0, kills: 0, isImmortal: true, isEndless: false }
+  const bench = { scene: 'gallery', way: 'still', toCome: 0, comeIn: 0, born: 0, kills: 0, isImmortal: true, isEndless: false, isWatching: true }
   /** @type {import('@adatechnology/game-crowd').Crowd} */
   let crowd
   /** @type {import('@adatechnology/game-characters-three').MannequinHorde} */
@@ -601,6 +608,11 @@ function createBench(room, host, lent) {
       const across = 6
       for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.1 + ((n * 5) % 3 - 1) * 0.15, -4.5 - Math.floor(n / across) * 1.1 - ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n))
     },
+    /** All of them at a run from before the low walls, for the people in the building. */
+    building(count) {
+      const across = 13
+      for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.15 + ((n * 5) % 3 - 1) * 0.15, 11 + Math.floor(n / across) * 1.1 + ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n), Math.PI)
+    },
     living(count) {
       people.fill(Number(panel.values.people), stage.isFree)
       bench.toCome = count
@@ -627,7 +639,10 @@ function createBench(room, host, lent) {
     panel.mark(scene)
     clearDead()
     crowd.corpses.clear()
+    building.close()
     stage.lay(SCENES[scene].layout)
+    if (scene === 'building') building.open(crowd)
+    watch.set(scene === 'building' && bench.isWatching)
     if (STAND[scene]) room.placePlayer(...STAND[scene])
     if (scene === 'moves') moves.open()
     else fill()
@@ -662,9 +677,9 @@ function createBench(room, host, lent) {
       people: { label: 'Pessoas (na cena Gente viva)', value: 4, options: [0, 2, 4, 6, 8].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
       way: { label: 'O que fazem', value: '', options: [['', 'O da cena'], ['still', 'Parados'], ['walk', 'Andando à toa'], ['attack', 'Atacam']] },
     },
-    toggles: { boots: { label: 'De botas', value: !IS_BAREFOOT }, slow: { label: 'Câmera lenta', value: false }, immortal: { label: 'Imortal', value: true }, endless: { label: 'Repor mortos', value: false } },
+    toggles: { boots: { label: 'De botas', value: !IS_BAREFOOT }, slow: { label: 'Câmera lenta', value: false }, immortal: { label: 'Imortal', value: true }, endless: { label: 'Repor mortos', value: false }, watch: { label: 'Assistir de fora (cena Prédio)', value: true } },
     actions: [['refill', 'Trazer de novo'], ['clear', 'Limpar'], ['blast', 'Explodir'], ['attack', 'Mandar atacar'], ['blind', 'Cegar todos'], ['distract', 'Barulho onde olho']],
-    onScene: play,
+    onScene: (/** @type {string} */ scene) => (scene === 'building' ? panel.during('Montando o prédio…', () => play(scene), fill) : play(scene)),
     /** @param {string} id @param {string} value */
     onChoice: (id, value) => {
       if (id === 'way') setWay(value || SCENES[bench.scene].way)
@@ -681,6 +696,10 @@ function createBench(room, host, lent) {
       if (id === 'slow') room.setSlowMotion(isOn)
       if (id === 'immortal') bench.isImmortal = isOn
       if (id === 'endless') bench.isEndless = isOn
+      if (id === 'watch') {
+        bench.isWatching = isOn
+        watch.set(isOn && bench.scene === 'building')
+      }
     },
     onAction: (/** @type {string} */ id) => /** @type {Record<string, () => unknown>} */ ({ refill: fill, clear: clearDead, blast, attack: () => setWay('attack'), blind: blindAll, distract: noise.distract })[id](),
   })
@@ -700,7 +719,7 @@ function createBench(room, host, lent) {
     })
     const bodies = new THREE.Group()
     group.add(bodies)
-    horde = createMannequinHorde({ THREE, scene: bodies, crowd, solve, onPart: (agent, torn) => fight.part(agent, torn), groundAt: stage.groundAt, walls: () => stage.boxes, lookByIdentity: true, onBodySound: (sound, position, force) => host.audio?.play({ sound: sound === 'crack' ? 'bone_crack' : 'body_fall', position: /** @type {[number, number, number]} */ (position), volume: 0.35 + 0.65 * force }), castShadow: true, looks: /** @type {import('@adatechnology/game-characters-three').HordeLook[]} */ ([...drawUndeadLooks(LOOKS_SEED), ...drawUndeadOutfits(LOOKS_SEED)].map((look) => ({ ...look, coverJoints: /** @type {const} */ ('all') }))).concat(/** @type {import('@adatechnology/game-characters-three').HordeLook} */ (turnedLookOf({ sex: 'male', colors: PLAYER_LOOK.colors, clothes: PLAYER_LOOK.clothes, wear: { uniform: PLAYER_LOOK.uniform }, coverJoints: 'all', cast: TURNED })), /** @type {import('@adatechnology/game-characters-three').HordeLook[]} */ (looksOfPeople.turned)), civilians: () => people.people.list, civilianLooks: /** @type {import('@adatechnology/game-characters-three').HordeLook[]} */ (looksOfPeople.alive) })
+    horde = createMannequinHorde({ THREE, scene: bodies, crowd, solve, onPart: (agent, torn) => fight.part(agent, torn), groundAt: stage.groundAt, walls: () => (building.isOpen ? [...stage.boxes, ...building.boxes] : stage.boxes), lookByIdentity: true, onBodySound: (sound, position, force) => host.audio?.play({ sound: sound === 'crack' ? 'bone_crack' : 'body_fall', position: /** @type {[number, number, number]} */ (position), volume: 0.35 + 0.65 * force }), castShadow: true, looks: /** @type {import('@adatechnology/game-characters-three').HordeLook[]} */ ([...drawUndeadLooks(LOOKS_SEED), ...drawUndeadOutfits(LOOKS_SEED)].map((look) => ({ ...look, coverJoints: /** @type {const} */ ('all') }))).concat(/** @type {import('@adatechnology/game-characters-three').HordeLook} */ (turnedLookOf({ sex: 'male', colors: PLAYER_LOOK.colors, clothes: PLAYER_LOOK.clothes, wear: { uniform: PLAYER_LOOK.uniform }, coverJoints: 'all', cast: TURNED })), /** @type {import('@adatechnology/game-characters-three').HordeLook[]} */ (looksOfPeople.turned)), civilians: () => (building.isOpen ? building.people : people.people.list), civilianLooks: /** @type {import('@adatechnology/game-characters-three').HordeLook[]} */ (looksOfPeople.alive) })
     ;/** @type {typeof horde & { root?: import('three').Group }} */ (horde).root = bodies
     people = createLivingPeople({ THREE, scene: group, host, crowd, hordeOf: () => horde, gore, area: LIVING_AREA, sickens: SICKENS, walker: WALKER, isTaken: (/** @type {number} */ identity) => feast.has(identity) || bite.has(identity), onLeft: () => {} })
   }
@@ -738,7 +757,13 @@ function createBench(room, host, lent) {
     fight.update(delta)
     stage.update(delta)
     walls.sync()
+    // watched from outside, they are after the ones in the building, not the player
+    const isLured = building.isOpen && watch.camera !== null
+    const own = { x: state.x, z: state.z }
+    if (isLured) Object.assign(state, building.lure)
+    building.update(delta)
     crowd.update(delta)
+    Object.assign(state, own)
     bite.settle(delta)
     people.settle(delta)
     quick.update(delta)
@@ -755,7 +780,8 @@ function createBench(room, host, lent) {
     state.crouch = room.viewControl.crouching || cover.isTaken
     noise.update(delta)
     buttons.update()
-    horde.update(delta, { ...horizon(moves.camera ?? room.camera), target: state })
+    watch.update()
+    horde.update(delta, { ...horizon(moves.camera ?? watch.camera ?? room.camera), target: state })
     crowd.updateCorpses(delta, () => true)
     panel.say(player.health <= 0 ? 'Você morreu: a cena recomeça.' : `De pé: ${crowd.store.n}   Derrubados: ${bench.kills}${bench.isImmortal ? '' : `   Vida: ${Math.round(player.health)}`}${turning ? `   ${turningText()}` : ''}${bench.scene === 'living' ? `   ${people.text}` : ''}`)
   })
@@ -766,7 +792,7 @@ function createBench(room, host, lent) {
   // the move over the low walls takes half a second to solve: with the page's loading, not at the first jump
   const built = () => horde
   const ready = built().warm().then(fill).then(() => { room.avatar?.vault?.(LOW_WALL) })
-  ;/** @type {{ impactRoom?: unknown }} */ (globalThis).impactRoom = { room, get crowd() { return crowd }, get horde() { return horde }, get people() { return people }, bench, moves, panel, play, fill, setWay, blast, bite, stage, state, player, stomp, cover, host, quick, parry }
+  ;/** @type {{ impactRoom?: unknown }} */ (globalThis).impactRoom = { room, get crowd() { return crowd }, get horde() { return horde }, get people() { return people }, bench, building, watch, moves, panel, play, fill, setWay, blast, bite, stage, state, player, stomp, cover, host, quick, parry }
   return {
     ready,
     dispose() {
@@ -775,6 +801,8 @@ function createBench(room, host, lent) {
       stopBlasts()
       noise.dispose()
       fight.dispose()
+      building.close()
+      watch.dispose()
       stage.dispose()
       walls?.dispose()
       bite.dispose()

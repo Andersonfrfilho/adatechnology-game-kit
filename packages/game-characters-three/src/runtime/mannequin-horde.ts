@@ -136,7 +136,7 @@ export type MannequinHordeOptions = {
 }
 
 /** What the drawing reads of a civilian (`Civilian` of game-crowd is one): `id` is stable for its life (its phase and cadence are drawn from it). */
-export type HordeCivilian = { readonly id: string; readonly k: number; readonly x: number; readonly z: number; readonly yaw: number; readonly vx: number; readonly vz: number; readonly state: string; /** The leg it spares. */ readonly limp?: 'L' | 'R' | null; /** Laid over its walk, as over an avatar's (`MannequinAvatar.setAction`): held by one of the dead, sick from a bite. */ readonly action?: AvatarActionSource | null }
+export type HordeCivilian = { readonly id: string; readonly k: number; readonly x: number; /** The floor it is on (m); left out, the ground. */ readonly y?: number; readonly z: number; readonly yaw: number; readonly vx: number; readonly vz: number; readonly state: string; /** The leg it spares. */ readonly limp?: 'L' | 'R' | null; /** Laid over its walk, as over an avatar's (`MannequinAvatar.setAction`): held by one of the dead, sick from a bite. */ readonly action?: AvatarActionSource | null }
 
 /** The states of a civilian that are not drawn as one (a corpse is the ledger's, a turned one an agent). */
 const NOT_A_PERSON: ReadonlySet<string> = new Set(['dead', 'undead', 'gone'])
@@ -2244,7 +2244,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         drawn++
         place.x = civilian.x
         place.z = civilian.z
-        place.y = groundAt ? groundAt(civilian.x, civilian.z) : 0
+        place.y = civilian.y ?? (groundAt ? groundAt(civilian.x, civilian.z) : 0)
         place.yaw = civilian.yaw
         held.pose = pose
         gpu.set(held.body, pose, place)
