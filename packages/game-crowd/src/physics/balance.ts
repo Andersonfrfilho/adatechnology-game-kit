@@ -227,6 +227,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
     if (!ctx.typeOf(i).balance?.rolls || (store.balance[i] !== BALANCE.STANDING && store.balance[i] !== BALANCE.STAGGERING)) return
     const [wx, wz] = [store.vx[i]! + store.pushX[i]!, store.vz[i]! + store.pushZ[i]!]
     store.fallSide[i] = hitFallSideOf(store, i, wx, wz)
+    // how it lay the last time it fell is over
+    store.landed[i] = 0
     if (goOn(i, FALL_CAUSE.SHOT, score, wx, wz)) store.balance[i] = BALANCE.FALLEN
   }
 

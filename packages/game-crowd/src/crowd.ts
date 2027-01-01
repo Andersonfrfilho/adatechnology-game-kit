@@ -4,7 +4,7 @@ import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
-import { LIE_PELVIS, ON_HIPS, agentLiesAt, corpseLiesAt, corpseSideOf, isOnHips, liesOf, stoodPlaceOf, roomOf, roomySideOf } from './down-body'
+import { DOWN_BODY_REACH, LIE_PELVIS, ON_HIPS, agentLiesAt, corpseLiesAt, corpseSideOf, isOnHips, liesOf, stoodPlaceOf, roomOf, roomySideOf } from './down-body'
 import type { DownBodies } from './down-body'
 import { FALL_SIDE, fallSideOf, sideOfRoll, rollOf } from './fall-side'
 import { deathBlowOf, HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
@@ -1258,8 +1258,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
 
   const meal = { x: 0, z: 0 }
-  /** How far agent `i` is from the middle of a dead body (left in `meal`): its pelvis where the crowd lays bodies down, its place in the ledger as the game's without. */
-  const mealAt = (i: number, data: Corpse): number => {
+  /** How far agent `i` is from the middle of a dead body (left in `meal`): its pelvis where the crowd lays bodies down, its place in the ledger as the game's without. Infinity for one whose place alone says it is not nearer than `within`. */
+  const mealAt = (i: number, data: Corpse, within = Infinity): number => {
+    if ((data.x - Z.x[i]!) ** 2 + (data.z - Z.z[i]!) ** 2 > (within + DOWN_BODY_REACH * (data.height || 1)) ** 2) return Infinity
     if (physics.balance) corpseLiesAt(data, downBodies, lies, LIE_PELVIS, meal)
     else {
       meal.x = data.x
@@ -1352,7 +1353,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
         let bd = ec.grabRange
         const list = corpses.entries
         for (let k = 0; k < list.length; k++) {
-          const e = mealAt(i, list[k]!.data)
+          const e = mealAt(i, list[k]!.data, bd)
           if (e < bd) {
             bd = e
             best = k
@@ -1446,7 +1447,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       let bd = ec.search
       const list = corpses.entries
       for (let k = 0; k < list.length; k++) {
-        const e = mealAt(i, list[k]!.data)
+        const e = mealAt(i, list[k]!.data, bd)
         if (e < bd) {
           bd = e
           best = k

@@ -536,10 +536,12 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       solver.pointsOf(pose, placed)
       legs.read({ skeleton, posed: solver.posed, frame: HERE })
       backOut(landed ? LEAVING : FLESH)
+      // (the frame of the contact lays the palms twice, and looks for a posture afresh once at most: the second search took up to 60 ms more of that frame)
+      const again = !point && !landed
       landed ||= !point
       solve(trial, raised, placing, pose, depthOf, pressing && weight < GONE_OVER ? 2 * config.frameSteps : config.planSteps)
       for (const slot of moved) left[slot] = left[slot]! * LEFT_EACH
-      if (pressing && costOf(trial, raised) > ASTRAY) {
+      if (pressing && !again && costOf(trial, raised) > ASTRAY) {
         // held back by the other body, or by a joint at its end: the palms' places first and then out of that body, from where the arms are, from the elbows bent back, the trunk bowed further too, and from the clip's own, and last with the hands less flat; they go over to it in some frames
         for (const from of ['here', 'folded', 'bowed', 'clip', 'loose'] as const) {
           best.set(from === 'here' || from === 'loose' ? trial : pose)
