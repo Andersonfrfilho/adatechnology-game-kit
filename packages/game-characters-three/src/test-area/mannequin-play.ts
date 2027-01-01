@@ -1857,10 +1857,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The nearest body kick `id` of the player reaches now (`reachBodyOf`, the kick's reach plus `KICK_REACH_EXTRA`), of those `counts` lets in; the pair's bodies count. */
   const kickReachedBy = (id: string, counts: (other: Other) => boolean = () => true): Other | null => {
     if (!avatar) return null
-    const bodies = [...others, ...(pair?.bodies ?? [])].filter(counts)
-    // with the mark on a body on the floor, somebody off to a side does not take the kick from it
-    const round = kickMark && isLow(kickMark.body) && !isRising(kickMark.body) ? (HIT_ANGLE * 180) / Math.PI : options.aimRound
-    return reachBodyOf(bodies, Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + reachExtra(KICK_REACH_EXTRA), HIT_ANGLE, round)
+    const bodies = [...others, ...(pair?.bodies ?? [])]
+    const reach = Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + reachExtra(KICK_REACH_EXTRA)
+    const ahead = (HIT_ANGLE * 180) / Math.PI
+    // with the mark on a body on the floor, or none (a level look goes over it) and one lying ahead, somebody off to a side does not take the kick from it
+    const isDown = (other: Other): boolean => isLow(other) && !isRising(other)
+    const overDown = kickMark ? isDown(kickMark.body) : reachIndexOf(playerPlace(), bodies.filter(isDown).map((other) => drawnPlaceOf(other)), reach, HIT_ANGLE, ahead) >= 0
+    return reachBodyOf(bodies.filter(counts), reach, HIT_ANGLE, overDown ? ahead : options.aimRound)
   }
   /** The body on its feet or getting up kick `id` reaches (`kickReachedBy`). */
   const standingReachedBy = (id: string): Other | null => kickReachedBy(id, (other) => !isLow(other) || isRising(other))
