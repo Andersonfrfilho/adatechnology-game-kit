@@ -3,10 +3,11 @@ import type { LongGunDef } from '@adatechnology/game-weapons'
 
 import { PUMP_CYCLE } from '../animation/cycle-clips'
 import type { OnSidearmSound } from './sidearm-sound'
-import { KNELT_CLEAR, KNELT_POSES, LUNGE_CLEAR, LUNGE_CLEAR_UPRIGHT, LUNGE_POSES, kneltLunge, lungeAt, lungeLanding, lungeRoom } from './long-gun-lunge'
+import { KNELT_CLEAR, KNELT_POSES, LUNGE_ARMS, LUNGE_CLEAR, LUNGE_CLEAR_UPRIGHT, LUNGE_POSES, kneltLunge, lungeAt, lungeLanding, lungeLeads, lungeRoom } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
-import { GRIP_LOOKS, LONG_GUN_CLEAR, LONG_GUN_POSES, LONG_GUN_WHIP_CLEAR } from './long-gun-stance'
+import { GRIP_LOOKS, LONG_GUN_CLEAR, LONG_GUN_POSES } from './long-gun-stance'
 import type { LongGunPose } from './long-gun-stance'
+import { VIEW_BLOW, VIEW_BLOW_CLEAR, VIEW_BLOW_HEIGHTS, VIEW_BLOW_POSES } from './long-gun-view-blow'
 
 /**
  * What the hands do with a long gun besides firing and loading it: look it over, see whether it is loaded, work the forend by hand, set the safety and strike with the butt. All of it read from the
@@ -44,8 +45,6 @@ const GIVES_UP = 0.2
 const WHIP_BACK = 0.5
 /** The share of the way home from which it goes into the guard instead: sooner, the wrist of the grip is turned past its end. And that of the way to where it is drawn by which it is out of one. */
 const GUARD_FROM = 0.7, GUARD_TO = 0.5
-/** The trunk in a butt stroke, radians: turned back as the butt is drawn, round and ahead with the blow. */
-const STRIKE_TRUNK = { lean: 0.22, back: 0.18, round: 0.34 } as const
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -90,7 +89,9 @@ export interface LongGunHandling {
   readonly throws: boolean
   /** The legs' part in a blow that lunges, null in any other. */
   readonly footwork: LungeFootwork | null
-  /** Where a blow that lunges lands, metres: how high from the pocket, and how far ahead of where the body stands and to the working side (null: at nobody); `knelt`: the blow is struck from the knee. */
+  /** How the working arm is led in a blow that lunges (`HeldTool.led`), null in any other. */
+  readonly led: { readonly angles: ArrayLike<number>; readonly share: number } | null
+  /** Where a blow lands, metres: how high from the pocket, and how far ahead of where the body stands and to the working side (null: at nobody); `knelt`: the blow is struck from the knee. */
   landsAt(up: number, at: { readonly ahead: number; readonly aside: number } | null, knelt: boolean): void
   /** `lunges`: as seen from outside: a blow is the whole body's, with the feet free to step, and a look has its own poses (`HandledGun.looks`). */
   start(gesture: LongGunGesture, /** The chamber is empty. */ empty?: boolean, lunges?: boolean, /** What is pressed is on the support hand's own side of the gun. */ own?: boolean): boolean
@@ -131,6 +132,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   const trunk = { lean: 0, turn: 0 }
   const footwork: LungeFootwork = { turn: 0, ahead: 0, drop: 0, stride: 0, out: 0, back: 0, follow: 0, kneels: false }
   const landing = { ...LUNGE_POSES.high }
+  const led = { angles: LUNGE_ARMS.standing as ArrayLike<number>, share: 0 }
   let lunging = false, knelt = false
   let pressesOwn = false
   let room = 1, height = 1, aside = 0
@@ -138,6 +140,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   const button = { name: null as LongGunButton | null, reach: 0, turned: 0 }
 
   const lungeClear = (): typeof LUNGE_CLEAR => (knelt ? KNELT_CLEAR : def.upright ? LUNGE_CLEAR_UPRIGHT : LUNGE_CLEAR)
+  const blowPoses = (): typeof LUNGE_POSES => (!lunging ? VIEW_BLOW_POSES : knelt ? KNELT_POSES : LUNGE_POSES)
   const keysOf = (gesture: LongGunGesture): readonly Key[] => {
     const P = LONG_GUN_POSES
     if (gesture === 'inspect') {
@@ -152,7 +155,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     }
     if (gesture === 'whip') {
       const { raised, lands, off, seconds } = def.butt!
-      const drawn = lunging ? (knelt ? KNELT_POSES : LUNGE_POSES).drawn : P.drawn, struck = lunging ? landing : P.struck
+      const { drawn } = blowPoses(), struck = landing
       return [{ at: 0, pose: REST }, { at: raised, pose: drawn }, { at: lands, pose: struck }, { at: off, pose: struck }, { at: off + (seconds - off) * WHIP_BACK, pose: drawn }, { at: seconds, pose: REST }]
     }
     return []
@@ -168,7 +171,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     const from = keys[next - 1], to = keys[next]
     if (!from || !to) return
     const span = to.at - from.at, leaving = from.pose === REST, seating = to.pose === REST
-    const way = active === 'whip' ? (lunging ? lungeClear() : LONG_GUN_WHIP_CLEAR) : LONG_GUN_CLEAR
+    const way = active === 'whip' ? (lunging ? lungeClear() : VIEW_BLOW_CLEAR) : LONG_GUN_CLEAR
     const { straight, hold } = way
     // a gun with looks of its own, shorter than a 12 gauge, is turned and moved as one from the shoulder: turned later, all in a fifth of a second, the wrists lag behind the gun
     const asOne = def.looks !== undefined
@@ -257,10 +260,13 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
       if (active !== 'whip') return 0
       const { raised, off, seconds } = def.butt!
       const out = guarded.out ? 1 - eased(0, raised * GUARD_TO, time) : 0, back = guarded.back ? eased(off + (seconds - off) * GUARD_FROM, seconds, time) : 0
-      return Math.max(time < off ? (guarded.out ? out : 1 - awayAt()) : guarded.back ? back : 1 - awayAt(), 1 - weight)
+      // out of a guard that is gone by then, a blow that lunges comes back by its own way alone: mixed with what was left of the guard, the gun leapt 35 degrees in the frame that ran out in
+      const home = lunging ? 0 : 1 - awayAt()
+      return Math.max(time < off ? (guarded.out ? out : 1 - awayAt()) : guarded.back ? back : home, 1 - weight)
     },
     guards(way) {
-      guarded[way] = true
+      // too near the shoulder it ends there
+      if (way === 'out' || awayAt() === 1) guarded[way] = true
     },
     get worked() {
       return worked
@@ -271,10 +277,16 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     get footwork() {
       return active === 'whip' && lunging ? footwork : null
     },
+    get led() {
+      if (active !== 'whip' || !lunging) return null
+      led.angles = knelt ? LUNGE_ARMS.knelt : LUNGE_ARMS.standing
+      led.share = lungeLeads(def.butt!, time) * weight
+      return led
+    },
     landsAt(up, at, isKnelt) {
       knelt = isKnelt
       aside = at ? Math.atan2(at.aside, at.ahead) : 0
-      height = lungeLanding(knelt ? KNELT_POSES : LUNGE_POSES, up, aside, landing)
+      height = lungeLanding(blowPoses(), up, aside, landing, lunging ? undefined : VIEW_BLOW_HEIGHTS)
       room = at ? lungeRoom(at.ahead) : 1
     },
     start(gesture, isEmpty = false, lunges = false, own = false) {
@@ -337,8 +349,8 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
           if (knelt) kneltLunge(footwork, trunk)
         } else {
           const goes = eased(raised * 0.8, lands + 0.08, time), home = 1 - eased(off + 0.05, seconds * 0.95, time)
-          trunk.lean = STRIKE_TRUNK.lean * goes * home * weight
-          trunk.turn = (-STRIKE_TRUNK.back * eased(0, raised, time) * (1 - goes) + STRIKE_TRUNK.round * goes) * home * weight
+          trunk.lean = VIEW_BLOW.trunk.lean * goes * home * weight
+          trunk.turn = (-VIEW_BLOW.trunk.back * eased(0, raised, time) * (1 - goes) + VIEW_BLOW.trunk.round * goes) * home * weight
         }
       }
       place()
