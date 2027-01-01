@@ -57,6 +57,7 @@ export const describeRevolverCut = (stance: 'standing' | 'lying'): void => {
       const faults: string[] = []
       for (const mode of ['first', 'third'] as const) {
         const bench = workBench({ weapon, side, sex, mode, lying: isLying })
+        await yieldToRunner()
         for (const cut of CUTS) {
           const steps = stepsOf(bench, side, cut)
           faults.push(...faultsOf(`${mode}, cut at ${cut.toFixed(2)}`, steps.filter(({ time }) => time > cut), isLying))
