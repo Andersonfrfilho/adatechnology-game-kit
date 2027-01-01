@@ -305,6 +305,8 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   // ---- the heavy solves off the frame (CLAUDE.md §14): a ground clip's keys and an interaction's staging take 0.05 to 27 s a body ----------------------------------------
   const offFrame = createOffFrame(() => host?.workers, 'mannequin area')
+  /** The fall clips of the bodies about, asked as they come in, have a count of their own too: neither `ready()` nor `play.ready()` waits for them. */
+  const aheadFrame = createOffFrame(() => host?.workers, 'mannequin area')
   /** The fallback here solves on the area's own skeletons, reusing the postures a body already solved. */
   const solveOff = offFrame.solve
   /** The ground clips asked for each body and not back yet. */
@@ -929,7 +931,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
 
   // ---- the play mode: the player walks as a mannequin among others (the row, the stage and the board are put away meanwhile) ------------------------------------------------
   const playMode: MannequinPlay | null = options.playerAvatar
-    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, aimReadout: options.aimReadout ? createAimReadout(locale, () => host) : undefined, groinKick: options.groinKick, strikeStreet: (blow) => street?.strike(blow) ?? null, streetReaches: (blow) => street?.reaches(blow) ?? false, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
+    ? createMannequinPlay({ locale, host: () => (shown || playMode?.active ? host : null), slot: options.playerAvatar, solve: solveOff, ready: offFrame.ready, solveAhead: aheadFrame.solve, grid: GRID, skeletonOf: skeletonOfBody, skill: () => settings.skill, aimReadout: options.aimReadout ? createAimReadout(locale, () => host) : undefined, groinKick: options.groinKick, strikeStreet: (blow) => street?.strike(blow) ?? null, streetReaches: (blow) => street?.reaches(blow) ?? false, animationOf: (skeleton, id) => (pure.isKickClip(id) ? (pure.kickKeysReady(skeleton, id) ? pure.kickAnimationOf(skeleton, id) : undefined) : sequencesOf(skeleton).find((animation) => animation.id === id)) })
     : null
   // the street: walkers crossing in front of the player and the bumps, a mode of the play mode (its body, cameras and push): `mannequin-street.ts`
   const street: MannequinStreet | null = playMode ? createStreetMode({ play: playMode, host: () => host, ...(options.streetGround ? { ground: options.streetGround } : {}), grid: GRID, skeletonOf: skeletonOfBody, animationOf: (skeleton, id) => sequencesOf(skeleton).find((animation) => animation.id === id), solve: solveOff }) : null
