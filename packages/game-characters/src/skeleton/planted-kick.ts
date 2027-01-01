@@ -832,7 +832,7 @@ export const createPlantedKick = (skeleton: Skeleton, side: Side, kind: KickKind
       volume = other
       kicker = lands
       // a body that falls is a frame ahead of the leg that keeps out of it: the leg leaves it room as it goes back
-      const back = follow ? 0 : smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY))
+      const back = follow ? 0 : smooth(Math.min(1, (1 - weight) * FALL_ROOM_BY[kind === 'sweep' ? 'sweep' : 'other']))
       gap = config.avoidGap + config.fallGap * back
       pressed = FOOT_PRESSED[kind] * (follow ? 1 : Math.max(0, 1 - (1 - weight) * FOOT_OFF_BY))
       // where the pose has the standing foot: the posture of the contact is found standing there, the foot turned as the clip has it then
@@ -938,8 +938,11 @@ const OUT_STILL = 0.001
 const OUT_KEPT = 2
 /** How far to each side of a point the way out of the other body is read, metres. */
 const PROBE = 0.01
-/** The room for a body that falls is all there once the leg has come back by one over this of its way: three frames of a sweep, the time the leg it swept takes to come over the foot (at one over 5 the toes went 3.7 cm into it). */
-const FALL_ROOM_BY = 25
+/**
+ * The room for a body that falls is all there once the leg has come back by one over this of its way. A sweep's in three frames, the time the leg it swept takes to come over the foot (at one over 5 the toes went 3.7 cm
+ * into it); any other kick's as its leg goes: in three frames the knee jumped and the standing foot slid 4 cm, with nobody falling.
+ */
+const FALL_ROOM_BY = { sweep: 25, other: 5 } as const
 /** And the foot is no longer pressed in once it has come back by one over this. */
 const FOOT_OFF_BY = 20
 /** The standing ankle this near its place is left there (metres): a millimetre of it brought back leans the whole body. */
