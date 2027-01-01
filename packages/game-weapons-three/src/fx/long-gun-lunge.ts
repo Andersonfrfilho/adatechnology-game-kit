@@ -33,7 +33,7 @@ export const LUNGE_POSES: LungePoses = {
   level: { across: -0.081, up: 0.187, ahead: -0.33, yaw: 2.721, pitch: 0.396, roll: 3.568 },
   low: { across: -0.195, up: 0.173, ahead: -0.324, yaw: 2.388, pitch: 0.959, roll: 1.904 },
 }
-/** The butt's way off the shoulder before the gun turns, for this blow (`LONG_GUN_WHIP_CLEAR` is the other's). */
+/** The butt's way off the shoulder before the gun turns, for this blow (`VIEW_BLOW_CLEAR` is the other's). */
 export const LUNGE_CLEAR = { across: 0.35, up: 0.143, ahead: 0.245, yaw: -0.117, pitch: 1.01, roll: 0.797, straight: 0.95, hold: 0.255, early: 0.905 }
 /** The same with the hand round a pistol grip: its wrist stands 32 degrees more upright, and the shoulder is at the end of its turn before it gets round as far as along the wrist of a stock. */
 export const LUNGE_CLEAR_UPRIGHT: typeof LUNGE_CLEAR = { across: 0.27, up: 0.165, ahead: 0.31, yaw: -0.324, pitch: 0.897, roll: 0.772, straight: 0.95, hold: 0.17, early: 0.891 }
@@ -45,6 +45,17 @@ export const KNELT_POSES: LungePoses = {
   low: { across: -0.059, up: 0.064, ahead: -0.263, yaw: 2.83, pitch: 0.958, roll: 3.658 },
 }
 export const KNELT_CLEAR = { across: -0.048, up: 0.071, ahead: 0.213, yaw: -0.489, pitch: -0.389, roll: 0.843, straight: 0.95, hold: 0.079, early: 0.88 }
+/**
+ * How the working arm holds the gun where the butt is drawn, degrees (the order of `HeldTool.led`), standing and from the knee. The same place of the gun is passed on the way out and on the way back, and
+ * the hand there leaves the elbow free to be high or low: left to itself the arm came to it with the shoulder or the wrist at the end of its turn, and the elbow fell 88 mm in a frame.
+ */
+export const LUNGE_ARMS = { standing: [74, 0, 52, 108, 32, -10, 2], knelt: [36, 52, 38, 138, 34, -10, -18] } as const
+/**
+ * How much of the way to that posture the arm is led in a frame, at the most; on the way out from and by which share of it (`from`, `full`), and on the way back by which share of that it is led in full, and
+ * from and by which it is let go again (`by`, `until`, `gone`).
+ */
+export const LUNGE_LEADS = { most: 0.12, from: 0.2, full: 0.7, by: 0.25, until: 0.5, gone: 0.65 } as const
+
 /** How high from the pocket the butt lands for each, metres. */
 export const LUNGE_HEIGHTS = { high: 0.32, level: 0.04, low: -0.31 }
 
@@ -103,11 +114,17 @@ export const kneltLunge = (feet: LungeFootwork, trunk: { lean: number; turn: num
 }
 
 /** The pose of `poses` the butt lands in for a point `up` metres over the pocket, turned `aside` to the working side (radians), into `into`; how high that is, 0 (the belly) to 1 (the head). */
-export const lungeLanding = ({ high, level, low }: LungePoses, up: number, aside: number, into: { -readonly [K in keyof LongGunPose]: LongGunPose[K] }): number => {
-  const H = LUNGE_HEIGHTS, over = share(H.level, H.high, up), under = share(H.low, H.level, up)
+export const lungeLanding = ({ high, level, low }: LungePoses, up: number, aside: number, into: { -readonly [K in keyof LongGunPose]: LongGunPose[K] }, H: Readonly<typeof LUNGE_HEIGHTS> = LUNGE_HEIGHTS): number => {
+  const over = share(H.level, H.high, up), under = share(H.low, H.level, up)
   for (const key of ['across', 'up', 'ahead', 'yaw', 'pitch', 'roll'] as const) into[key] = up < H.level ? low[key] + (level[key] - low[key]) * under : level[key] + (high[key] - level[key]) * over
   into.yaw -= aside
   return share(H.low, H.high, up)
+}
+
+/** How much the working arm is led `time` seconds into the blow to how it holds the gun drawn (`LUNGE_ARMS`): on the way there and, once the butt has left what it met, on the way back by it. */
+export const lungeLeads = ({ raised, off, seconds }: LongGunDef['butt'], time: number): number => {
+  const { most, from, full, by, until, gone } = LUNGE_LEADS, comes = (time - off) / (seconds - off)
+  return most * (time < raised ? eased(raised * from, raised * full, time) : eased(0, by, comes) * (1 - eased(until, gone, comes)))
 }
 
 /** How much of the step there is room for with the point struck `ahead` metres in front of where the body stands. */

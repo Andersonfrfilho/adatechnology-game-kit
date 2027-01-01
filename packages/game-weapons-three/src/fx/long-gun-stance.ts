@@ -116,11 +116,6 @@ export interface LongGunPose {
 export const LONG_GUN_CLEAR = { across: 0.015, up: 0.117, ahead: 0.197, yaw: 0.675, pitch: 0.508, roll: -0.4, straight: 0.95, hold: 0.05 }
 
 /**
- * The butt stroke's own way out of the pocket: the butt is taken off the chest before the gun turns about the grip, without carrying it as far ahead as the other gestures do (a short body's support arm ends there).
- */
-export const LONG_GUN_WHIP_CLEAR = { across: -0.04, up: 0.05, ahead: 0.04, yaw: 0.25, pitch: -0.1, roll: 0, straight: 0.95, hold: 0.203 }
-
-/**
  * How a gesture whose stroke brings the support arm back before the chest gives way to what is worn there, for each metre a plate carrier and what is on it stand off (`HoldFrame.bulk`; turns in radians a metre):
  * the gun goes toward the support side, or that arm ends before the fore-end does.
  */
@@ -129,8 +124,8 @@ export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly acr
   check: { across: 0.4, ahead: 0, pitch: 0, roll: 0 },
 }
 
-/** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */
-export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 'press' | 'pressOwn' | 'drawn' | 'struck' | 'high' | 'low', LongGunPose> = {
+/** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes. */
+export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 'press' | 'pressOwn' | 'high' | 'low', LongGunPose> = {
   ejection: { across: -0.053, up: -0.052, ahead: -0.009, yaw: 0.073, pitch: 0.752, roll: 0.856, clear: { across: 0.046, up: 0.125, ahead: 0.21, yaw: 0.428, pitch: 0.589, roll: -0.293 } },
   // the other side of the receiver: by its own way out of the pocket, or the stock goes through the forearm of the grip
   loading: { across: -0.074, up: -0.147, ahead: 0.048, yaw: -0.083, pitch: 0.289, roll: -0.262, clear: { across: 0.045, up: 0.015, ahead: 0.128, yaw: 0.69, pitch: 0.283, roll: -0.05 } },
@@ -144,8 +139,6 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
   // the guards: the muzzle up before the chest, no steeper than the wrist of the grip bends (past it the arm went from one posture to another and the hand off the grip, running), and the butt kept in the shoulder with the muzzle at the ground (lower or nearer, the support arm is pressed into what is worn at the ribs)
   high: { across: 0, up: -0.06, ahead: 0.02, yaw: 0.25, pitch: 0.7, roll: 0.1 },
   low: { across: 0.011, up: 0.05, ahead: 0.13, yaw: 0.05, pitch: -0.45, roll: 0 },
-  drawn: { across: -0.25, up: -0.26, ahead: 0.07, yaw: 0.77, pitch: 1.01, roll: 0.71 },
-  struck: { across: 0.21, up: 0.02, ahead: -0.01, yaw: 2.42, pitch: 0.83, roll: 0.96 },
 }
 
 const mirrored = (pose: LongGunPose): LongGunPose => {

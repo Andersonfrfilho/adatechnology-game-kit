@@ -153,6 +153,9 @@ export const createFooting = (skeleton: Skeleton): Footing => {
   const seen = new Float64Array(6)
   /** Where the pose has the ball of each foot (the body's frame), and how high the step has it over that. */
   const place = new Float64Array(6), lifts = new Float64Array(2)
+  /** The same as the pose was given to `step`: who has the legs in between moves them on from there (`handOver`). */
+  const given = new Float64Array(6)
+  let isOthers = false
   /** The share of the way to the body's place each foot of the pose is brought in, for a wall. */
   const inward = new Float64Array(2), reach = new Float64Array(7)
   const quat = new Float64Array(4), chest = new Float64Array(4), chestAt = new Float64Array(6), swing = new Float64Array(4)
@@ -451,6 +454,15 @@ export const createFooting = (skeleton: Skeleton): Footing => {
     return own + (dx * Math.sin(frame.yaw) + dz * Math.cos(frame.yaw) - own) * share
   }
 
+  /** What has the legs while the feet held here are let go of: they go to where it has them, or they would jump there once nothing is held. */
+  const handOver = (posed: PosedSkeleton): void => {
+    for (let k = 0; k < 2; k++) {
+      for (let c = 0; c < 3; c++) {
+        const moved = posed.position[toes[k]! * 3 + c]! - (c === 1 ? -down : shift[c / 2]!) - given[k * 3 + c]!
+        if (Math.abs(moved) > NONE) place[k * 3 + c] = place[k * 3 + c]! + moved
+      }
+    }
+  }
   /** Where foot `k` is to be laid, into `base` and `pivot`: `share` of the way from where the pose has it to where it stands. */
   const putFoot = (k: number, frame: StepFrame, share: number): void => {
     const t = toes[k]! * 3
@@ -491,7 +503,8 @@ export const createFooting = (skeleton: Skeleton): Footing => {
       const stance = crouched ? 'crouched' : 'standing'
       pelvisX = posed.position[pelvis * 3]!
       pelvisZ = posed.position[pelvis * 3 + 2]!
-      for (let k = 0; k < 2; k++) for (let c = 0; c < 3; c++) place[k * 3 + c] = posed.position[toes[k]! * 3 + c]!
+      for (let k = 0; k < 2; k++) for (let c = 0; c < 3; c++) given[k * 3 + c] = place[k * 3 + c] = posed.position[toes[k]! * 3 + c]!
+      isOthers = mode === 'other'
       const by = hasSeen ? wrap(frame.yaw - yawWas) : 0
       const wentX = hasSeen ? frame.x + aside[0]! - here.x : 0, wentZ = hasSeen ? frame.z + aside[1]! - here.z : 0
       yawWas = frame.yaw
@@ -544,6 +557,14 @@ export const createFooting = (skeleton: Skeleton): Footing => {
         if (active) stand(here, stance, dt)
       } else {
         weight = Math.max(0, weight - dt / FOOTING.toGait)
+        // a foot in the middle of its step comes down as it would have, not at once
+        if (isOthers) for (let k = 0; k < 2; k++) {
+          const foot = feet[k]!
+          if (foot.t < 0) continue
+          foot.t = Math.min(foot.seconds, foot.t + dt)
+          lifts[k] = FOOTING.lift * Math.sin((Math.PI * foot.t) / foot.seconds) ** 2
+          if (foot.t >= foot.seconds) foot.t = -1
+        }
         if (mode !== 'down') knelt = -1
       }
       walked = mode === 'walks'
@@ -589,6 +610,7 @@ export const createFooting = (skeleton: Skeleton): Footing => {
       turned = Math.max(Math.min(0, twisted - twistMost), Math.min(Math.max(0, twisted + twistMost), turned))
       const share = active ? smooth(weight) : 0
       const isLaid = share > 0 || slant !== 0 || isBroughtIn()
+      if (isOthers && isLaid) handOver(posed)
       if (turned !== 0 || isLaid) {
         for (let k = 0; k < 4; k++) chest[k] = orientation[thoracic * 4 + k]!
         for (let k = 0; k < 3; k++) {

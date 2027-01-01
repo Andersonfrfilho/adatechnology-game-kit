@@ -46,6 +46,7 @@ import { createMagazineGunActions, worksByMagazine } from './magazine-gun-action
 import { createLongGunPress } from './long-gun-press'
 import { LUNGE, LUNGE_REACH, createPlateEdge } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
+import { VIEW_BLOW } from './long-gun-view-blow'
 import { LONG_GUN_TIMES, createLongGunHandling, fedHandled } from './long-gun-handling'
 import type { LongGunGesture } from './long-gun-handling'
 import { createLongGunStanding, CHECK_CLEARS, CHECK_TURNS, FED_GUN_CHECK, FED_GUN_LOADING, LONG_GUN_KICK, LONG_GUN_LOADING, LONG_GUN_OVER_VEST, LONG_GUN_STANCE } from './long-gun-stance'
@@ -489,11 +490,6 @@ const BUTT_REACH = 0.3
 /** From the skin of who is struck to the middle of the trunk, metres. */
 const STRUCK_DEEP = 0.12
 const VIEW_LIFT = { up: 0.08, ahead: 0.03 } as const
-/**
- * A butt stroke seen from its own eyes: the gun a little farther out and turned up by only this share of the pose, so that the arms fill less of the view (64% of the screen before). Turning it less about the
- * other axes, or taking it less to the point struck, takes the grip hand off the gun.
- */
-const VIEW_WHIP = { up: 0.04, ahead: 0.06, rise: 0.5 } as const
 const LONG_KEYS: ReadonlySet<string> = new Set(['rack', 'check', 'inspect', 'whip', 'holster', 'guard'])
 const LONG_GESTURES: ReadonlySet<string> = new Set(['inspect', 'check', 'rack', 'safety_on', 'safety_off', 'whip'])
 const isLongGesture = (action: string): action is LongGunGesture => LONG_GESTURES.has(action)
@@ -1090,7 +1086,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const pivot = posePivot(THREE, working.part, buttAt, side)
   const moveLongGuard = createLongGunGuard({ THREE, hand, proxy, pivot, rear: buttAt, side })
   const gripOn = new THREE.Vector3(), gripOff = new THREE.Vector3(), buttNow = new THREE.Vector3(), toStruck = new THREE.Vector3()
-  const gazeFrom = new THREE.Vector3(), gazeAt = new THREE.Vector3()
+  const landsInView = new THREE.Vector3(), gazeFrom = new THREE.Vector3(), gazeAt = new THREE.Vector3()
   const markOn = (mark: THREE_NS.Object3D | undefined): THREE_NS.Vector3 => (mark ? built.root.worldToLocal(mark.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3())
   const ejectMark = markOn(built.parts.eject), loadMark = markOn((fed && built.parts.selector) || built.parts.loadPort)
   /** The gun turned a little about the hand on the grip while its thumb is on the selector: held square, the wrist has no turn left to go round the grip with. */
@@ -1107,32 +1103,34 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const moveGesture = (body: HoldFrame): void => {
     if (selector?.active) leanForSelector(body)
     if (!gestures?.active) return
-    const { strike, footwork, pose } = gestures, landsUp = whipAt ? whipAt.y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
+    const { strike, footwork, pose } = gestures, seenBlow = view && gestures.active === 'whip' ? view : null
+    // from its own eyes, with nobody there, it lands on the line they look along
+    if (seenBlow) landsInView.set(0, 0, -VIEW_BLOW.ahead).applyMatrix4(seenBlow.camera.matrixWorld)
+    const landsUp = whipAt || seenBlow ? (whipAt ?? landsInView).y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
     // the next frame's pose is for where the point struck is now
     if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)) }, knelt)
+    else if (seenBlow) gestures.landsAt(landsUp, null, false)
     const mirror = side === 'L' ? -1 : 1
     // the ejection port is on the gun's right for either hand
     const over = LONG_GUN_OVER_VEST[gestures.active], bulk = over ? (body.bulk ?? 0) * gestures.there : 0
     const roll = (gestures.active === 'inspect' || gestures.active === 'check' || gestures.active === 'rack' ? pose.roll : mirror * pose.roll) + mirror * (over?.roll ?? 0) * bulk
     pivot.part.localToWorld(gripOn.copy(pivot.offset))
-    const rise = view && gestures.active === 'whip' ? 1 - (1 - VIEW_WHIP.rise) * gestures.away : 1
     // on the elbows the gun is worked where it is: there is no floor to turn it into
     const up = gestures.active === 'whip' ? 1 : 1 - lying
     hand.quaternion.multiply(turn.setFromAxisAngle(yAxis, mirror * pose.yaw * up))
-    hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, (pose.pitch * rise + (over?.pitch ?? 0) * bulk) * up))
+    hand.quaternion.multiply(turn.setFromAxisAngle(xAxis, (pose.pitch + (over?.pitch ?? 0) * bulk) * up))
     hand.quaternion.multiply(turn.setFromAxisAngle(zAxis, roll * up))
     hand.updateMatrixWorld(true)
     pivot.part.localToWorld(gripOff.copy(pivot.offset))
     const [x, y, z, w] = body.quaternion
-    // seen from its own eyes the work is brought up into the view
-    const seen = gestures.active === 'whip' ? VIEW_WHIP : VIEW_LIFT
-    const share = view ? gestures.away : 0
-    hand.position.add(gripOn).sub(gripOff).add(toStruck.set(-mirror * (pose.across + (over?.across ?? 0) * bulk), pose.up + seen.up * share, -pose.ahead - seen.ahead * share - (over?.ahead ?? 0) * bulk).multiplyScalar(up).applyQuaternion(turn.set(x, y, z, w)))
+    // seen from its own eyes the work is brought up into the view; a blow has its own poses there
+    const share = view && !seenBlow ? gestures.away : 0
+    hand.position.add(gripOn).sub(gripOff).add(toStruck.set(-mirror * (pose.across + (over?.across ?? 0) * bulk), pose.up + VIEW_LIFT.up * share, -pose.ahead - VIEW_LIFT.ahead * share - (over?.ahead ?? 0) * bulk).multiplyScalar(up).applyQuaternion(turn.set(x, y, z, w)))
     hand.updateMatrixWorld(true)
     // with nobody there the whole body's own swing says where it goes; from the knee it has no step to swing with
     if (strike <= 0 || (footwork && !whipAt && !knelt)) return
     proxy.localToWorld(buttNow.set(rear, BUTT_UNDER, 0))
-    if (whipAt) toStruck.copy(whipAt)
+    if (whipAt || seenBlow) toStruck.copy(whipAt ?? landsInView)
     else toStruck.set(mirror * -WHIP_AT_NOBODY.across, WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch), -WHIP_AT_NOBODY.ahead).applyQuaternion(turn.set(x, y, z, w)).add(gripOn.fromArray(body.position))
     // a plate that comes in at a slant touches with its edge: that is what goes to the point
     if (footwork) toStruck.sub(plateEdge(proxy.getWorldQuaternion(rootQuaternion), plateWay.set(Math.sin(blade), 0, Math.cos(blade)), plateLed))
@@ -1227,7 +1225,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     strokeWay.set(1, 0, 0).applyQuaternion(proxy.getWorldQuaternion(rootQuaternion))
     const isHung = handle !== null || onPost || front !== null
     for (let axis = 0; axis < 3; axis++) held.position[axis] = held.position[axis]! - strokeWay.getComponent(axis) * (longActions.travel - (isHung ? 0 : stood.handOnForend - LONG_GUN_STANCE.handOnForend + (gestures?.footwork ? LUNGE.slides * gestures.away : 0)))
-    if (forendMiddle && !isHung && gestures?.footwork) rollRound(held, forendMiddle, (side === 'L' ? -1 : 1) * LUNGE.rolls * gestures.away)
+    if (forendMiddle && !isHung && gestures?.active === 'whip') rollRound(held, forendMiddle, (side === 'L' ? -1 : 1) * (gestures.footwork ? LUNGE : VIEW_BLOW).rolls * gestures.away)
     // a forend past a shorter body's arm: the hand holds it nearer the receiver; a grip that hangs is held where it is
     const struck = atReceiver && gestures?.active === 'whip' ? gestures.away : 0
     if (struck > 0) toReceiver(held, struck)
@@ -1492,7 +1490,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       outward = metres
     },
     get led() {
-      return isLed ? armNow : null
+      return isLed ? armNow : gestures?.led ?? null
     },
     get ledSupport() {
       const flank = (actions ?? longActions)?.flank ?? 0
