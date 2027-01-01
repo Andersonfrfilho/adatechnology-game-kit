@@ -157,9 +157,11 @@ export const layGroundKickReaction = (skeleton: Skeleton, pose: Float64Array, re
   if (weight <= 0) return
   // an arm or a leg answers alone
   const only = region.startsWith('arm') || region.startsWith('leg') ? region.slice(-1) : null
+  // the hips turn away from the blow by what is up: face down that is the back, and its twist is the other way about
+  const away = region === 'hips' && prone ? 1 : -1
   for (const [name, value] of Object.entries(reactionOf(region, prone))) {
     const [joint, axis] = name.split('.') as [string, string]
-    const signed = axis === 'twist' || axis === 'lateralFlexion' ? -value * Math.sign(side || 1) : value
+    const signed = axis === 'twist' || axis === 'lateralFlexion' ? away * value * Math.sign(side || 1) : value
     for (const id of skeleton.index.has(joint) ? [joint] : only ? [joint + only] : [`${joint}L`, `${joint}R`]) {
       if (!skeleton.index.has(id)) continue
       const [, arm, half] = (shares && LIMB_JOINT.exec(id)) ?? []

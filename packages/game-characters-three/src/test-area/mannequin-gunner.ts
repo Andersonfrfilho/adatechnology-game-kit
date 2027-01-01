@@ -160,6 +160,8 @@ export type GunnerGuns<TGun extends GunnerGun = GunnerGun> = {
   regrips?(weapon: string, stock: string, before: string | undefined): boolean
   /** The part among those on a gun that is in the place of its own forend: the support hand holds it another way, and the gun has to be made again. Absent: none ever is. */
   forendOf?(parts: readonly GunPart[]): GunPart | undefined
+  /** What a menu calls a weapon (any one that can be carried, not only the handguns), and whether it is fed round by round, with no magazine to spare. Absent: its id. */
+  called?(weapon: string): { readonly name: string; readonly loose: boolean }
   /** The handguns that can be carried too, by name. */
   handguns?(): readonly { readonly id: string; readonly name: string; /** It goes on the ankle too. */ readonly ankle?: boolean }[]
   aim(): number

@@ -35,6 +35,15 @@ beforeAll(async () => {
 
 const shoved = async (id: string, view: 'first' | 'third', hips: number, from: From): Promise<{ readonly row: string; readonly landed: boolean; readonly off: number; readonly inside: number; readonly drawn: number }> => {
   const { play, room, frames, avatar, drawnGap } = bench
+  // everybody back where they begin, for each height: shoved along from case to case the body ended by another one, which stood nearer to the player and took the shove
+  if (from === FROM[0]) {
+    play.exit()
+    play.enter()
+    frames(40)
+    const ready = play.ready()
+    frames(1)
+    await ready
+  }
   const { node, phase, fell, reset } = fellerOf(bench, id)
   const root = room.scene.getObjectByName(`play-${id}`)!
   const { skeleton } = play.npcOf(id)!

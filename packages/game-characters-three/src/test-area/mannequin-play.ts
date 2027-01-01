@@ -3425,8 +3425,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         shoveLanded()
         // the body answers in this very frame: the palms are laid again on it as it is drawn, not in it
         if (unlaid) {
+          const laid = pose.slice()
           pose.set(unlaid)
-          lock.lay(pose, stand, stands, weight, Math.min(toContact, -dt), dt)
+          // (gone from under them faster than the arms follow, they stay where they landed)
+          if (lock.lay(pose, stand, stands, weight, Math.min(toContact, -dt), dt) > short + PALM_PLANNED) pose.set(laid)
         }
       }
       return short

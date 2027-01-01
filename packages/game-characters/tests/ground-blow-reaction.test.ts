@@ -40,6 +40,8 @@ const SEEN = 0.08
 const STAYS = 0.02
 /** The pelvis comes off the floor by this at most, metres. */
 const LIFT = 0.06
+/** One hip over the other by less than this, it lies flat, metres. */
+const FLAT = 0.05
 
 describe.each(LYING)('a punch to a body lying by %s', (clip, prone) => {
   it.each(Object.keys(BODIES) as (keyof typeof BODIES)[])('draws in the arm or the leg hit and turns the hips: the %s', (who) => {
@@ -68,9 +70,12 @@ describe.each(LYING)('a punch to a body lying by %s', (clip, prone) => {
       }
       const lift = hit.at('pelvis')[1]! - rest.at('pelvis')[1]!
       const knee = apart(hit.from('kneeL'), rest.from('kneeL'))
-      const row = `${clip} ${who} hips from ${side}: hips ${turn('hip').toFixed(0)} deg, shoulders ${turn('shoulder').toFixed(0)}, knee ${(knee * 100).toFixed(1)} cm, pelvis up ${(lift * 100).toFixed(1)}`
+      // what is up goes away from the blow, on its back as on its face: the hip on that side comes up (on its side one is over the other already)
+      const up = ({ at }: typeof rest): number => at('hipL')[1]! - at('hipR')[1]!
+      const away = (up(hit) - up(rest)) * side
+      const row = `${clip} ${who} hips from ${side}: hips ${turn('hip').toFixed(0)} deg, shoulders ${turn('shoulder').toFixed(0)}, knee ${(knee * 100).toFixed(1)} cm, pelvis up ${(lift * 100).toFixed(1)}, hip off the blow ${(away * 100).toFixed(1)}`
       rows.push(row)
-      if (turn('hip') < 10 || turn('shoulder') > turn('hip') || knee < SEEN || Math.abs(lift) > LIFT) wrong.push(row)
+      if ((Math.abs(up(rest)) < FLAT && away <= 0) || turn('hip') < 10 || turn('shoulder') > turn('hip') || knee < SEEN || Math.abs(lift) > LIFT) wrong.push(row)
     }
     console.log(rows.join('\n'))
     expect(wrong).toEqual([])
