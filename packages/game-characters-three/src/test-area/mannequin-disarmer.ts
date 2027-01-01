@@ -23,7 +23,8 @@ const CLEAR = 0.8
 /** This near to where he wants to be he is there, metres. */
 const THERE = 0.03
 /** With the gun in his hands he backs off this far, metres, and fires at the one he took it from, seconds. */
-const BACKS_TO = 2.6, FIRES_EVERY = 1.6
+export const BACKS_TO = 2.6
+const FIRES_EVERY = 1.6
 /** The gun follows the height it is aimed at with this lag, seconds. */
 const LEVELS = 0.15
 /** His arms are back from a gun they let go of after this long, seconds. */
@@ -316,7 +317,7 @@ export const createDisarmer = (options: {
       parted()
       chosen(next)
       const made = holds(weapon, 'R')
-      if (!made || (made.works && !hands!.keeps('R'))) {
+      if (!made || (made.works && !hands!.keeps('R', made.bothHands))) {
         his?.rig.dispose()
         his?.gun.dispose()
         his = null
@@ -374,7 +375,7 @@ export const createDisarmer = (options: {
         return
       }
       // a hurt hand opens: the gun falls from it
-      if (his?.gun.works && !hands!.keeps(his.gun.tool.side)) {
+      if (his?.gun.works && !hands!.keeps(his.gun.tool.side, his.gun.bothHands)) {
         const { velocity, spin } = letFall(THREE, his.weapon, his.gun.tool.model)
         dropHis(velocity, spin)
         return leave()

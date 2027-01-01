@@ -56,7 +56,8 @@ function buildLower(kit: ModelKit, group: Parent, parts: ModelParts): void {
   for (let i = 0; i < 6; i++) box(group, 0.003, 0.006, 0.034, M.dark, 0.42 + i * 0.015, -0.047 + i * 0.0015, 0, -0.1)
   box(group, 0.006, 0.05, 0.012, M.metal, 0.362, -0.064, 0)
   box(group, 0.07, 0.007, 0.012, M.metal, 0.33, -0.09, 0)
-  parts.trigger = box(group, 0.004, 0.016, 0.006, M.dark, 0.33, -0.058, 0, 0.15)
+  // its root is in the housing
+  parts.trigger = box(group, 0.004, 0.034, 0.006, M.dark, 0.33, -0.0495, 0, 0.15)
   const grip = kit.pivot(group, GRIP_X, -0.085, 0)
   grip.rotation.z = -0.5
   parts.grip = grip

@@ -40,6 +40,8 @@ const knockedDown = async (temperament: 'untrained' | 'fighter' = 'untrained') =
     if (play.npcOf(ID)!.kick.down === null) await play.ready()
   }
   expect(play.npcOf(ID)!.kick.down).not.toBeNull()
+  // it goes down at once, its rises solved while it lies: no frame here gives them the time
+  await play.ready()
   kept.mockRestore()
   const node = (joint: string): THREE.Vector3 => room.scene.getObjectByName(`play-${ID}`)!.getObjectByName(joint)!.getWorldPosition(new THREE.Vector3())
   return { ...bench, node }

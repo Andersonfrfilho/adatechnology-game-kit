@@ -19,6 +19,8 @@ const held = (): number => {
 
 it.each(['stands', 'kneels'] as const)('allocates nothing a frame: %s', (mode) => {
   setFlagsFromString('--expose-gc')
+  // tiered up on the thread that runs the frames: on another one, a busy machine measured `step` before its turn came (2002 bytes in the CI, 508 once optimised)
+  setFlagsFromString('--no-concurrent-recompilation')
   const collect = runInNewContext('gc') as () => void
   const skeleton = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30 }))
   const pose = pure.createPose(skeleton), posed = pure.createPosedSkeleton(skeleton), footing = pure.createFooting(skeleton)

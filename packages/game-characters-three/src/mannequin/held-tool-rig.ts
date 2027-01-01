@@ -111,7 +111,7 @@ const REACHES = 20
  * of the face turned off the barrel (`gaze`) or nodded off it (`nod`), of the head tipped on its side (`upright`: it is held level, the gun comes up to it), and a joint at the end of its range (`eased`: the
  * neck and the head share the way, neither is folded for the other).
  */
-const CHEEK = { rounds: 10, probe: 1, damping: 2e-6, eases: 0.3, stiffens: 8, gaze: 0.0328, nod: 0.0172, upright: 0.0385, eased: 0.0029, along: 0.1 } as const
+const CHEEK = { rounds: 10, probe: 1, damping: 2e-6, eases: 0.3, stiffens: 8, gaze: 0.0248, nod: 0.045, upright: 0.038, eased: 0.0063, along: 0.1 } as const
 /** What is asked of the head: where the eye is (3), the way it faces (3), that it does not lie on its side (1); each joint of the neck adds one, that it stays off its end. */
 const HEAD_ASKS = 7
 const EYE = { up: 25, down: 25, turn: 38 } as const
@@ -531,33 +531,18 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     cheekHeld[worst] = 1
     return true
   }
-  const eyeSlots = (['R', 'L'] as const).map((side) => ({ at: skeleton.index.get(`eye${side}`)! * 4, elevation: pure.poseSlot(skeleton, `eye${side}`, 'elevation'), adduction: pure.poseSlot(skeleton, `eye${side}`, 'adduction') }))
+  const eyeSlots = (['R', 'L'] as const).map((side) => ({ inward: side === 'R' ? 1 : -1, elevation: pure.poseSlot(skeleton, `eye${side}`, 'elevation'), adduction: pure.poseSlot(skeleton, `eye${side}`, 'adduction') }))
   /** Both eyes turned in the head to look the way of the barrel, as far as they go: the head lies to the comb, the look does not. */
   const look = (pose: Float64Array, posed: pure.PosedSkeleton, way: readonly [number, number, number], share: number): void => {
+    const o = posed.orientation
+    rotate(-o[headAt]!, -o[headAt + 1]!, -o[headAt + 2]!, o[headAt + 3]!, way[0], way[1], way[2], carried)
+    // the one turn that takes the look straight ahead of the head (+z) onto the way: its axis lies across the head, which is what an eye's two angles are
+    const across = Math.hypot(carried[0]!, carried[1]!)
+    const degrees = across < 1e-9 ? 0 : (Math.atan2(across, carried[2]!) * 180) / Math.PI / across
+    const up = Math.min(EYE.up, Math.max(-EYE.down, carried[1]! * degrees)), toLeft = Math.min(EYE.turn, Math.max(-EYE.turn, carried[0]! * degrees))
     for (const eye of eyeSlots) {
-      const base = [pose[eye.elevation]!, pose[eye.adduction]!] as const
-      let up = 0, inward = 0
-      const see = (more: number, over: number): [number, number, number] => {
-        pose[eye.elevation] = base[0] + up + more
-        pose[eye.adduction] = base[1] + inward + over
-        pure.poseSkeleton(skeleton, pose, posed, false)
-        const o = posed.orientation
-        const x = o[eye.at]!, y = o[eye.at + 1]!, z = o[eye.at + 2]!, w = o[eye.at + 3]!
-        return [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]
-      }
-      for (let round = 0; round < 3; round++) {
-        const seen = see(0, 0), a = see(CHEEK.probe, 0), b = see(0, CHEEK.probe)
-        let aa = 1e-9, bb = 1e-9, ab = 0, ae = 0, be = 0
-        for (let i = 0; i < 3; i++) {
-          const da = (a[i]! - seen[i]!) / CHEEK.probe, db = (b[i]! - seen[i]!) / CHEEK.probe, miss = way[i]! - seen[i]!
-          aa += da * da; bb += db * db; ab += da * db; ae += da * miss; be += db * miss
-        }
-        const det = aa * bb - ab * ab
-        up = Math.min(EYE.up, Math.max(-EYE.down, up + (bb * ae - ab * be) / det))
-        inward = Math.min(EYE.turn, Math.max(-EYE.turn, inward + (aa * be - ab * ae) / det))
-      }
-      pose[eye.elevation] = base[0] + up * share
-      pose[eye.adduction] = base[1] + inward * share
+      pose[eye.elevation] = pose[eye.elevation]! + (up - pose[eye.elevation]!) * share
+      pose[eye.adduction] = pose[eye.adduction]! + (toLeft * eye.inward - pose[eye.adduction]!) * share
     }
     pure.poseSkeleton(skeleton, pose, posed, false)
   }
@@ -565,8 +550,8 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
    * The head laid to the comb: the working eye at `point` and the face the way of the barrel (`way`), or as near as the joints go. A damped least-squares step repeated a few times from the
    * pose the body came with, so it is the same every frame for the same pose.
    */
-  const lay = (pose: Float64Array, posed: pure.PosedSkeleton, { point, way, slides, share }: NonNullable<HeldTool['cheek']>): void => {
-    const eye = eyes[workingSide], slack = slides * (1 - CHEEK.along)
+  const lay = (pose: Float64Array, posed: pure.PosedSkeleton, { point, way, slides, share, loose = 0 }: NonNullable<HeldTool['cheek']>): void => {
+    const eye = eyes[workingSide], slack = slides * (1 - CHEEK.along), held = 1 - loose
     const n = cheekSlots.length
     for (let j = 0; j < n; j++) cheekBase[j] = pose[cheekSlots[j]!]!
     const put = (scale: number, probed = -1): void => {
@@ -577,7 +562,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
     const see = (out: Float64Array): void => {
       let ahead = 0
       for (let i = 0; i < 3; i++) ahead += (posed.position[eye + i]! - point[i]!) * way[i]!
-      for (let i = 0; i < 3; i++) out[i] = posed.position[eye + i]! - ahead * slack * way[i]!
+      for (let i = 0; i < 3; i++) out[i] = (posed.position[eye + i]! - ahead * slack * way[i]!) * held
       const o = posed.orientation
       const x = o[headAt]!, y = o[headAt + 1]!, z = o[headAt + 2]!, w = o[headAt + 3]!
       out[3] = 2 * (x * z + w * y) * CHEEK.gaze
@@ -586,7 +571,7 @@ export const createHeldRig = (skeleton: pure.Skeleton, mannequin: Mannequin, too
       out[6] = 2 * (x * y + w * z) * CHEEK.upright
       for (let j = 0; j < n; j++) out[HEAD_ASKS + j] = (pose[cheekSlots[j]!]! / CHEEK_JOINTS[j]![2]) * CHEEK.eased
     }
-    const asked = (i: number): number => (i < 3 ? point[i]! : i === 4 ? way[1] * CHEEK.nod : i < 6 ? way[i - 3]! * CHEEK.gaze : 0)
+    const asked = (i: number): number => (i < 3 ? point[i]! * held : i === 4 ? way[1] * CHEEK.nod : i < 6 ? way[i - 3]! * CHEEK.gaze : 0)
     // begun with the face turned to the barrel and the neck a little forward, as a shooter's is: from the pose the body came with, bent back by its lean, the steps end with the neck folded on its side
     const q = chestAt
     const cx = -posed.orientation[q]!, cy = -posed.orientation[q + 1]!, cz = -posed.orientation[q + 2]!, cw = posed.orientation[q + 3]!

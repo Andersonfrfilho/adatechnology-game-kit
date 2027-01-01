@@ -55,6 +55,8 @@ export interface BodyGun {
   readonly tool: FirearmInHand
   /** The hands change its magazine, rack, holster and draw it (`tool.act`); false: it is only held and fired. */
   readonly works: boolean
+  /** Its contract takes both hands (`LONG_GUNS.hands`). */
+  readonly bothHands: boolean
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   /** The bandoliers of shells on the chest of a long gun's bearer. */
@@ -78,6 +80,8 @@ export interface BodyGuns {
   readonly shown: BodyGun | null
   readonly shownOff: BodyGun | null
   finishesOf(weapon: string): readonly string[]
+  /** The gun takes both hands (`LONG_GUNS.hands`), asked before one is made. */
+  bothHands(weapon: string): boolean
   /** The hand holds the gun another way with this stock than with the one before it (absent: the one it is born with). */
   regrips(weapon: string, stock: string, before: string | undefined): boolean
   /** What is in the place of a gun's own forend among what is on it, which the support hand holds another way; undefined: nothing. */
@@ -106,6 +110,8 @@ const takenBy = (weapon: string): readonly AttachmentDef[] => {
   const caliber = (action?.kind === 'firearm' ? CALIBERS.find(({ id }) => id === action.caliber) : undefined) ?? null
   return def ? ATTACHMENTS.filter((part) => canFit(def, part, [], { caliber, catalogue: CATALOGUE }).ok) : []
 }
+
+const takesBoth = (weapon: string): boolean => longGunOf(weapon)?.hands === 2
 
 export const createBodyGuns = ({ items }: { /** The item models that draw a hand weapon (`itemModels` of game-items-three). */ readonly items?: ItemModels } = {}): BodyGuns => {
   const caliberOf = (weapon: string) => {
@@ -179,6 +185,7 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
       return {
         tool,
         works,
+        bothHands: takesBoth(weapon),
         holster: holster ? { socket: holsterSocket, root: holster.root } : null,
         pouch: pouch ? { socket: pouchSocket, root: pouch.root } : carrier ? { socket: pouchSocket, root: carrier.root } : null,
         kit: kit ? { socket: kitSocket, root: kit.root } : null,
@@ -228,6 +235,7 @@ export const createBodyGuns = ({ items }: { /** The item models that draw a hand
       return shown
     },
     finishesOf,
+    bothHands: takesBoth,
     regrips(weapon, stock, before = WEAPONS.find(({ id }) => id === weapon)?.fitted?.find(({ mount }) => mount === 'stock')?.id) {
       const gripOf = (id: string | undefined) => (id ? CATALOGUE.get(id)?.stock?.grip : undefined)
       return gripOf(stock) !== gripOf(before)

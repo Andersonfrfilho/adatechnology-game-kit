@@ -179,6 +179,8 @@ export interface Player {
   readonly turns: number
   /** Whether a body can stand at this point (arena, colliders, blockers). */
   canStand(x: number, z: number): boolean
+  /** Whether nothing solid (a wall, furniture, a vehicle; never somebody) is within `radius` of this point: room for a foot. */
+  hasRoom(x: number, z: number, radius: number): boolean
   /** While held the keys do not walk or jump: whoever holds it moves the player with `moveBy` (pushing a piece of furniture). */
   setWalkHeld(held: boolean): void
   /** The feet stay where they are for these seconds (`RoomPlayerShove.planted`): the keys do not walk or jump, whoever else holds the walk. */
@@ -606,6 +608,9 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     canStand(x, z) {
       return locomotion.canStand(x, z)
+    },
+    hasRoom(x, z, radius) {
+      return locomotion.hasRoom(x, z, radius)
     },
     plantFor: (seconds) => void (planted = seconds),
     setWalkHeld(held) {

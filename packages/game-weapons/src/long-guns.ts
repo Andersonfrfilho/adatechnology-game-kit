@@ -7,6 +7,8 @@ export type LongGunFact = 'mechanism' | 'feed' | 'loading' | 'safety' | 'release
 
 /** What every long gun with a contract has, however its action is worked. */
 interface LongGunBase {
+  /** Hands it takes (owner: never a shot, a reload, a racking or a blow with one): who has a hand or an arm that cannot serve does not use it. */
+  readonly hands: 2
   /** Where each fact was read; null: pending, not read in a manual or a maker's page. */
   readonly sources: Readonly<Record<LongGunFact, string | null>>
   /** Looking the gun over (key N): both hands keep it, muzzle away from the body and from people, the receiver turned to the eyes on one side and then on the other. */
@@ -58,6 +60,7 @@ const MANUAL_CBC = 'https://cbc.com.br/wp-content/uploads/2023/10/020.0049-Manua
 /** What the pump guns fed by a tube share: the same action and the same port, handled alike. */
 const TUBE_PUMP = {
   mechanism: 'pump',
+  hands: 2,
   feed: 'tube',
   loading: { tube: 'under_receiver', chamber: 'ejection_port' },
   inspect: { sides: ['ejection', 'loading'] },

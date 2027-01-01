@@ -116,3 +116,28 @@ describe('the wraps of a body share one budget a frame (finger-wrap, budget)', (
     expect(frames.slice(-5).every((units) => units === 0), 'the searches finish').toBe(true)
   })
 })
+
+describe('every step of a search looks at something (finger-wrap, progress)', () => {
+  it('a thing whose cells round one bone are more than a step is searched to the end, never from the same place for ever', () => {
+    const wrap = createFingerWrap(THREE)
+    const hand = handOf()
+    // a ball of 6 cm in 45,000 triangles, drawn at a hundredth of its own size: a bone beside it spans thousands of the cells of its grid
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(3, 150, 150))
+    ball.scale.setScalar(0.01)
+    // the first grip is searched whole, in one call: out of reach, so that what is looked at is looked at by steps
+    ball.position.set(1, 0, 0)
+    ball.updateMatrixWorld(true)
+    wrap.wrap(hand, ball, 1)
+    ball.position.set(0.045, -0.02, 0)
+    ball.updateMatrixWorld(true)
+    const frames: number[] = []
+    for (let frame = 0; frame < 400; frame++) {
+      const before = FINGER_WRAP_WORK.units
+      wrap.wrap(hand, ball, 1)
+      frames.push(FINGER_WRAP_WORK.units - before)
+    }
+    expect(frames.reduce((a, b) => a + b, 0), 'it is searched').toBeGreaterThan(FINGER_WRAP.budget)
+    expect(frames.slice(-20).every((units) => units === 0), 'the search finishes').toBe(true)
+    expect(angles(hand).some((angle) => angle > 0.05 && angle < FULL - 0.05), 'the fingers stop on it').toBe(true)
+  })
+})

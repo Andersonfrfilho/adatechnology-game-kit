@@ -34,20 +34,27 @@ const AROUND = 0.12
 /** Lying on the belly: the share of the way between the belt and the port the hand takes to join the arm's own way round the flank, and to leave it. */
 const FLANK_JOINS = 0.25
 /** Lying, the palm comes to a shell on the flank turned this far about it, radians: from outside and above, not from under the hip. */
-const FLANK_TURN = 2.8
+const FLANK_TURN = 3.1
 /**
  * The arm with its hand on a shell of the belt lying, degrees (the order of `ArmIk.led`), at the loop behind the flank and at the one farthest round to the front: the wrist is bent back over the shell, where
  * the way round the flank has it bent the other way. Given to that way as its end, the arm turns between the two; left to the hand alone, it was asked for turns no wrist has and changed over in one frame.
  */
 const BELT_ARM = [[-57, -12, -24, 95, -29, 71, 7], [-10, 20, 55, 71, -39, 77, 4]] as const
 /** The same standing, radians: where the wrist gets nearest to it at every loop of the belt. */
-const BELT_TURN = 1.2
+const BELT_TURN = 1.35
 /** The palm comes to a shell on the chest turned this far about it, radians, the wrist off the chest: flat on it, the forearm lies in the shells of the other band. */
 const CHEST_TURN = 0.3
+/** A shell drawn from its loop is as the hand holds it after this share of the way to the port: later, the forearm of who lies swung through a shell still on its way into the hand. */
+const INTO_HAND = 0.3
+/**
+ * On the shell in its loop the palm is pressed this much nearer than it carries it, metres, by where the shell is worn: the wrist does not get to every loop's turn, and a finger was left off the shell. On the belt more,
+ * where it is farthest from its turn, and lying less, where the arm has less way left; on the chest a palm any nearer has the forearm in the other shells there.
+ */
+const PRESSED = { chest: 0.003, belt: 0.005, beltLying: 0.003 } as const
 /** Back from the port to the forend when the reload is over, seconds. */
 const BACK = 0.22
 /** The hand goes back to the forend under the gun, this share of the way below the straight line: straight, the hand and its forearm go through the forend. */
-const UNDER = 0.2
+const UNDER = 0.4
 
 const eased = (from: number, to: number, at: number): number => {
   const k = Math.min(1, Math.max(0, (at - from) / (to - from)))
@@ -139,6 +146,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
     return into
   }
   const hand = { position: anchor.offset, quaternion: anchor.quaternion }
+  const pressed = { position: anchor.offset.clone(), quaternion: anchor.quaternion }
   const between = (a: Frame, b: Frame, share: number, into: Frame): Frame => {
     into.position.lerpVectors(a.position, b.position, share)
     into.quaternion.slerpQuaternions(a.quaternion, b.quaternion, share)
@@ -161,6 +169,11 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   let byHandSeen = 0
   let loading = 0
   let share = 0
+  /** The shell in its loop, and as the hand left it there: the wrist does not get to every loop's turn, and a shell that took the hand's turned in its loop, up to 18 mm off it. It comes into the hand on the way to the port. */
+  const loop = frame(), taken = frame(), still = frame(), inHand = frame()
+  /** How far it is still as the loop had it, and still rolled about itself as there: round, it rolls on the way to the port, off the floor. */
+  let inLoop = 0, unrolled = 1
+  const roll = new THREE.Quaternion(), swing = new THREE.Quaternion()
   let index = 0
   const beltArm = Float64Array.from(BELT_ARM[0])
   let lain = 0
@@ -351,12 +364,15 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       const home = carrier!.homes[index]!
       const belt = sockets[home.socket ?? carrier!.socket]!
       compose(belt, home, shellAt)
+      loop.position.copy(shellAt.position)
+      loop.quaternion.copy(shellAt.quaternion)
       // a shell turned in its loop looks the same
       if (home.socket === undefined) {
         const turned = BELT_TURN + (FLANK_TURN - BELT_TURN) * lain
         shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? turned - Math.PI : -turned))
       } else shellAt.quaternion.multiply(rolled.setFromAxisAngle(shellAxis, side === 'L' ? -CHEST_TURN : CHEST_TURN))
-      compose(shellAt, hand, beltHand)
+      pressed.position.y = (home.socket === undefined ? PRESSED.belt + (PRESSED.beltLying - PRESSED.belt) * lain : PRESSED.chest) - PALM_UNDER
+      compose(shellAt, pressed, beltHand)
       const inPort = (push: number): Frame => {
         // the shell along the barrel, into the port under the receiver
         shellAt.position.set(portAt.x - length / 2 - PUSH * (1 - push), portAt.y - radius - 0.004 + radius * 2 * eased(0.6, 1, push), portAt.z)
@@ -366,12 +382,14 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
         return compose(shellAt, hand, portHand)
       }
       const seconds = perRound * pace
-      const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort
+      const atBelt = seconds * ROUND.atBelt, leaves = seconds * ROUND.leaves, arrives = seconds * ROUND.atPort, takes = (atBelt + leaves) / 2
+      inLoop = 1 - eased(takes, leaves + (arrives - leaves) * INTO_HAND, time)
+      unrolled = 1 - eased(leaves, arrives, time)
       /** How far from the belt the hand is, 1 at the gun. */
       let along = 0
       if (time < leaves) {
         // it leaves the loop once the fingers have closed on it, not as the hand arrives
-        if (time >= (atBelt + leaves) / 2) takeHeld()
+        if (time >= takes) takeHeld()
         between(from, beltHand, eased(0, atBelt, time), target)
         share = eased(0, atBelt, time)
         along = 1 - share
@@ -422,7 +440,17 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
       // the shell goes where the hand got to: `left` carries what was asked of the hand to where its arm left it
       shellAsked.quaternion.copy(target.quaternion).multiply(inverse.copy(anchor.quaternion).invert())
       shellAsked.position.copy(target.position).sub(v.copy(anchor.offset).applyQuaternion(shellAsked.quaternion))
-      compose(left, shellAsked, actual)
+      compose(left, shellAsked, inHand)
+      if (inLoop === 1) {
+        inverse.copy(inHand.quaternion).invert()
+        taken.position.copy(loop.position).sub(inHand.position).applyQuaternion(inverse)
+        taken.quaternion.multiplyQuaternions(inverse, loop.quaternion)
+      }
+      roll.set(taken.quaternion.x, 0, 0, taken.quaternion.w).normalize()
+      swing.copy(roll).invert().premultiply(taken.quaternion)
+      onWay.position.copy(taken.position).multiplyScalar(inLoop)
+      onWay.quaternion.slerpQuaternions(still.quaternion, swing, inLoop).multiply(rolled.slerpQuaternions(still.quaternion, roll, unrolled))
+      compose(inHand, onWay, actual)
       inverse.copy(lastGun.quaternion).invert()
       held.position.copy(actual.position).sub(lastGun.position).applyQuaternion(inverse)
       held.quaternion.multiplyQuaternions(inverse, actual.quaternion)

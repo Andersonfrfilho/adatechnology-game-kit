@@ -7,9 +7,11 @@ import './support/yield-after-test'
 
 // Owner, 2026-12-28: "when it reloads the head shakes", "with the sawn-off barrel it shakes". The gun held at the port went a step back and a step ahead by turns, a frame each.
 const CASES = Object.keys(LONG_GUNS).flatMap((weapon) => (['first', 'third'] as const).flatMap((view) => [false, true].map((sawn) => ({ weapon, view, sawn }))))
-/** The frames the gun takes to its place at the port, and how many of them are looked at after that. */
+/** The frames the gun takes to its place at the port, and how many of them are looked at after that, a round and more. */
 const ARRIVES = 40
-const LOOKED = 90
+const LOOKED = 45
+/** The frames of the shot and of the pump after it. Every frame more is 55 ms: 310 of them a case took 24 s on CI and one went past the time a test has. */
+const FIRED = 45
 /** The most the head may turn back on itself from one frame to the next, degrees, and the muzzle, millimetres: the shake was 3.5 degrees and 5 mm in every frame. */
 const HEAD_BACK = 0.2
 const MUZZLE_BACK = 0.5
@@ -21,7 +23,7 @@ describe('a long gun held at the port to be loaded is still', () => {
     const { gunner, step, model } = scene(weapon, 'R', view)
     if (sawn) gunner.fitted([{ id: 'sawn_off_barrel', mount: 'barrel' }] as never)
     gunner.fired(1, false)
-    step(90)
+    step(FIRED)
     expect(gunner.act('reload')).toBe(true)
     step(ARRIVES)
     const heads: THREE.Vector3[] = [], muzzles: THREE.Vector3[] = []
