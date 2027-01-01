@@ -2769,6 +2769,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       : null
     if (!again) {
       if (kicked) npc.groundKicked = groundKickedOver(npc.groundKicked, kicked)
+      if (kicked && npc.down && avatar?.fight.strike !== SHOVE_STRIKE) npc.down.struck = true
       return
     }
     other.place = again.place
@@ -2922,7 +2923,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
-    const lay = down.phase === 'lie' ? drawnPlaceOf(other, other.posed, LAY) : null
+    const lay = down.phase === 'lie' && (down.again || down.struck) ? drawnPlaceOf(other, other.posed, LAY) : null
     // with no leg to stand on it does not get up
     const stays = npc.limp.wounds.isCrawling && down.phase === 'lie' && down.t + dt >= down.plan.lie
     if (advanceDown(other.skeleton, down, stays ? 0 : blowComesAt(other, dt) ? lyingFor(down, dt) : dt)) {
@@ -2941,7 +2942,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.armedUntil = clock + 3
       keepApart(other)
     } else if (lay && down.phase === 'rise') {
-      // it rises from where it lies, wherever the clip of the rise begins: one rise goes after several falls, and only one of them ends there (a sweep's ended 62 cm off)
+      // gone back down as it got up, or struck as it lay: it rises from where it lies, wherever the clip of the rise begins (onto the foot that had kicked it)
       poseDown(other, npc, down, 0)
       const now = drawnPlaceOf(other)
       other.place = { ...other.place, x: other.place.x + lay.x - now.x, z: other.place.z + lay.z - now.z }

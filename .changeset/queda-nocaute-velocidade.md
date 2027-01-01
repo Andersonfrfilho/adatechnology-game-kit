@@ -22,4 +22,4 @@ Quem é atingido enquanto se levanta volta ao chão a 0,8 do ritmo da queda em p
 
 Com a mira reta por cima de um corpo deitado à frente, o chute vai para ele ou para quem está em pé na frente (até 35 graus), e não para alguém em pé a 54 graus do lado.
 
-Quem se levanta parte de onde está deitado, seja o jogador, um NPC ou um pedestre da rua. O mesmo levantar serve a várias quedas e o nocaute passou a deitar meio metro mais longe: depois da rasteira o corpo saltava 62 a 65 cm no início do levantar, e 47 cm depois do empurrão de costas.
+O jogador e o pedestre da rua se levantam de onde estão deitados; o NPC, só quando levou soco ou chute no chão ou voltou a cair (nos outros casos o salto continua). O mesmo levantar serve a várias quedas e o nocaute passou a deitar meio metro mais longe: depois da rasteira o corpo saltava 62 a 65 cm no início do levantar, e 47 cm depois do empurrão de costas.
