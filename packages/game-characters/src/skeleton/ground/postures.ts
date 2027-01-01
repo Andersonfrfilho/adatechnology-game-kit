@@ -169,7 +169,7 @@ const KO_HIP: readonly Spec[] = [
     angles: {
       'pelvis.lateralFlexion': 75, 'pelvis.flexion': -10, 'hipL.flexion': 80, 'kneeL.flexion': 120, 'hipR.flexion': 15, 'kneeR.flexion': 25, 'ankle.dorsiflexion': -10, 'lumbar.lateralFlexion': -20, 'thoracic.lateralFlexion': -15,
       'lumbar.flexion': 20, 'thoracic.flexion': 15, 'neck.flexion': 28, 'neck.lateralFlexion': -30,
-      'shoulderL.flexion': 15, 'shoulderL.abduction': -10, 'elbowL.flexion': 120, 'shoulderR.flexion': 0, 'shoulderR.abduction': -20, 'elbowR.flexion': 50,
+      'shoulderL.flexion': 15, 'shoulderL.abduction': -10, 'elbowL.flexion': 112, 'shoulderR.flexion': 0, 'shoulderR.abduction': -20, 'elbowR.flexion': 50,
     },
     free: ['root.x', 'root.z'],
   },
