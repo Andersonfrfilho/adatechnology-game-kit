@@ -7,15 +7,15 @@ const STEP = 1 / 60
 const ANCHOR = { x: 3, z: -2, nx: 0, nz: 1, y: 0, top: 3.9, half: 6 }
 const place = (): SwarmPlace => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 })
 /** `count` bodies that come one after another, and come again a while after they fall. */
-const world = (count: number, numbers = {}) => {
+const world = (count: number, numbers = {}, top = ANCHOR.top) => {
   const left: { i: number; why: SwarmLeave; y: number; at: number }[] = []
   const back = new Float32Array(count)
   let clock = 0
-  const tower = createSwarmTower({ capacity: count, anchor: ANCHOR, numbers, onLeave: (i, why, { y }) => { left.push({ i, why, y, at: clock }); back[i] = clock + (why === 'top' ? 1e9 : 2) } })
+  const tower = createSwarmTower({ capacity: count, bodies: count, anchor: { ...ANCHOR, top }, numbers, onLeave: (i, why, { y }) => { left.push({ i, why, y, at: clock }); back[i] = clock + (why === 'top' ? 1e9 : 2) } })
   const run = (seconds: number, each?: () => void): void => {
     for (let n = 0; n < seconds / STEP; n++) {
       clock += STEP
-      for (let i = 0; i < count; i++) if (tower.phaseOf(i) === SWARM_PHASE.NONE && clock >= back[i]!) tower.join(i, 100 + i * 7)
+      for (let i = 0; i < count; i++) if (tower.phaseOf(i) === SWARM_PHASE.NONE && clock >= back[i]!) tower.join(i, 100 + i * 7, ANCHOR.x + ((i * 0.37) % 1 - 0.5) * 2, 0, ANCHOR.z + 0.9 + (i % 3) * 0.3)
       tower.step(STEP)
       each?.()
     }
@@ -88,7 +88,7 @@ describe('a tower of bodies up a wall', () => {
   })
 
   it('tires at its foot, where the weight is, and still gets somebody in', () => {
-    const { left, run } = world(45)
+    const { left, run } = world(60, {}, 6.8)
     run(120)
     const gave = left.filter(({ why }) => why === 'gave_way')
     expect(gave.length).toBeGreaterThan(0)

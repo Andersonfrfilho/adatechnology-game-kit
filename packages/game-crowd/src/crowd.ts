@@ -14,6 +14,8 @@ import { createNavGrid } from './grid'
 import type { NavGrid } from './grid'
 import { unit, SALT } from './identity'
 import { createPhysics } from './physics/engine'
+import { createSwarms } from './swarms'
+import type { Swarms } from './swarms'
 import { COLLAPSE_MARK, collapsePileColumns } from './physics/pile-column'
 import type { PileColumn } from './physics/pile-column'
 import { seatPhysics } from './physics/seat'
@@ -99,6 +101,8 @@ export type Crowd = {
   readonly pile: Float32Array
   /** How high the top of the wall each agent goes up by its hands is over its feet, metres; 0: it goes up none (`traits.scales`). */
   readonly hauling: Float32Array
+  /** The towers of bodies up a wall (`traits.swarms`): the host opens one where there is somebody to get to. */
+  readonly swarms: Swarms
   /** Millimetres of lying bodies per navigation cell, recomputed every fixed step (empty with `physics.mound` off). */
   readonly mound: Uint16Array
   /** The thrown bodies of a blast, simulated here and only drawn by the renderer (empty with `physics.thrown` off). */
@@ -423,6 +427,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** Seconds since it reached for it. */
   const haulTime = new Float32Array(Z.capacity)
   const remove = (i: number): void => {
+    swarms.forget(i)
     if (Z.state[i] === STATE.PILE_STEP) {
       if (engine.active) releasePileStep(i)
       else stepRelease(i)
@@ -442,6 +447,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     hauling[i] = hauling[j]!
     haulCell[i] = haulCell[j]!
     haulTime[i] = haulTime[j]!
+    swarms.move(j, i)
     overAt.copyWithin(i * 2, j * 2, (j + 1) * 2)
     Z.torn.copyWithin(i * TORN_SIZE, j * TORN_SIZE, (j + 1) * TORN_SIZE)
     Z.flinch.copyWithin(i * FLINCH_SIZE, j * FLINCH_SIZE, (j + 1) * FLINCH_SIZE)
@@ -631,6 +637,11 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** How high its feet are (m) from which on a body is on the others' backs. */
   const ON_BACKS = 0.3
   const isScalable = (c: number, rule: CrowdTraits['scales']): rule is NonNullable<CrowdTraits['scales']> => rule !== undefined && (occ[c] === 1 || occ[c] === 2) && occH[c]! <= rule.maxHeight
+  /** Metres before the foot of a tower from which its wall is a way up. */
+  const SWARM_FOOT = 1.5
+  /** The speed (m/s) it gets there with, and the way there: written and read at once. */
+  const SWARM_COMES = 1.5
+  const footWay = new Float64Array(3)
   /** Agent `i` ran into `hitCell` at `speed` m/s, the way it was going along (ux, uz): over it, or onto its back. False: it is neither. */
   const runsInto = (i: number, hitCell: number, speed: number, ux: number, uz: number): boolean => {
     const tr = traits(i)
@@ -638,6 +649,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (occ[hitCell] !== 1 && occ[hitCell] !== 2) return false
     // on the backs of the others it climbs, it does not run
     if (tr.scales && Z.y[i]! > ON_BACKS) return false
+    if (tr.swarms && swarms.isFoot(Z.x[i]!, Z.z[i]!, SWARM_FOOT)) return false
     sound('impact', 1, Z.x[i]!, 1.1, Z.z[i]!, target ? Math.hypot(Z.x[i]! - target.state.x, Z.z[i]! - target.state.z) : 0)
     if (tr.foldsOver && foldOver(i, hitCell, tr.foldsOver, true)) return true
     if (isScalable(hitCell, tr.scales) && unit(Z.identity[i]!, Math.floor(moanClock / KEEPS_TO), SALT.SCALES) < tr.scales.clings) return false
@@ -1171,6 +1183,16 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (Z.stepCell[i]! >= 0) pileColumns.push({ cell: Z.stepCell[i]!, dir: Z.stepDir[i]! })
     stepRelease(i)
   }
+  // ----- towers up a wall -----
+  const swarms: Swarms = createSwarms({
+    store: Z, hasBalance: physics.balance !== null, traits: (i) => traits(i),
+    falls(i) {
+      Z.state[i] = STATE.AIRBORNE
+      Z.stateTimer[i] = COLLAPSE_MARK
+      Z.stepCell[i] = -1
+    },
+    left: (i, why) => emit('swarm', { agent: i, why, identity: Z.identity[i]!, x: Z.x[i]!, y: Z.y[i]!, z: Z.z[i]! }),
+  })
   // ----- alerts -----
   const voice = (i: number): string => traits(i).voice ?? 'groan'
   const groan = (i: number, d: number): void => {
@@ -1869,7 +1891,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const c = cellOf(Z.x[i]!, Z.z[i]!)
     const gy = groundAt(c, Z.y[i]!)
     if (st === STATE.DORMANT || Z.floorLocked[i]) return
-    if (hauling[i]! > 0) return
+    if (hauling[i]! > 0 || swarms.phase[i]! > 0) return
     if (engine.active && st !== STATE.AIRBORNE && Z.vy[i] === 0 && Z.y[i]! > gy + 0.02 && Z.y[i]! - gy <= WALK_DOWN) {
       // down a step of a mound is a walk, not a fall: only a drop above this height (a base that goes) is a fall
       Z.y[i] = Math.max(gy, Z.y[i]! - N.climbSpeed * dt)
@@ -1927,6 +1949,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     flowStep(N.flowBudgetMs, flowCells)
     areCellsLaid = false
+    swarms.step(dt)
     // spatial hash for R0
     if (engine.active) {
       for (let k = 0; k < hashTouchedN; k++) hHead[hashTouched[k]!] = -1
@@ -1968,6 +1991,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       B[b as 0 | 1 | 2 | 3]++
       const moans = traits(i).moans
       if (moans) moan(i, dt, d, moans)
+      if (swarms.hold(i)) continue
       if (engine.active && Z.balance[i] === BALANCE.THROWN) {
         Z.over[i] = 0
         continue
@@ -2175,8 +2199,15 @@ export function createCrowd(options: CrowdOptions): Crowd {
               sp = Z.pause[i]! > 0 ? 0 : Z.wanderSpeed[i]!
             } // pauses of 1 to 3.5 s between walks
           }
+          // somebody is up there: to the foot of the tower the others make, unless there is prey on its own floor by it
+          const isDrawn = tr.swarms === true && swarms.list.length > 0 && Z.state[i] === STATE.CHASE && !(alive && d < N.directRange && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) && swarms.wayTo(i, footWay)
+          if (isDrawn) {
+            tx = footWay[0]!
+            tz = footWay[1]!
+            sp = Math.min(chaseSpeed(i), SWARM_COMES + footWay[2]! * 1.5)
+          }
           // stopped at the foot of the wall it goes where the others are higher
-          if (tr.scales && b === 0 && Z.state[i] === STATE.CHASE && Z.stuck[i]! > 0) {
+          if (!isDrawn && tr.scales && b === 0 && Z.state[i] === STATE.CHASE && Z.stuck[i]! > 0) {
             const side = higherSide(i, tx, tz)
             if (side !== 0) [tx, tz] = Math.abs(tx) > Math.abs(tz) ? [tx * 0.3, side] : [side, tz * 0.3]
           }
@@ -2352,6 +2383,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     engine.endStep()
     holdOver(dt)
+    // (the contact moved those on a tower too, and the ones at its foot aside)
+    for (let i = 0; swarms.list.length > 0 && i < Z.n; i++) if (!swarms.hold(i)) swarms.join(i)
     shoves = movables.flush()
     if (pileColumns.length) collapsePileColumns(Z, pileColumns, FW * FW, stepRelease)
     killQFlush()
@@ -2458,6 +2491,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     stats,
     pile,
     hauling,
+    swarms,
     mound: moundHeight,
     thrown: engine.thrown,
     blast: (blast) => engine.blasts.enqueue(blast),

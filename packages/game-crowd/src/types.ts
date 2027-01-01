@@ -1,4 +1,5 @@
 import type { ApproachRules } from './approach'
+import type { SwarmLeave } from './swarm-tower'
 
 /** What an agent is doing (G 66724 and 67180-67183): the store keeps the number. */
 export const STATE = {
@@ -73,6 +74,8 @@ export type CrowdTraits = {
    * its feet goes over and falls on the other side. `clings`: of those who run into the wall, the share that is left standing against it (the rest are thrown back, `heedless`).
    */
   readonly scales?: { readonly maxHeight: number; readonly reach: number; readonly speed: number; readonly clings: number }
+  /** Makes a tower with the others up a wall too high to scale, where the host opened one (`Crowd.swarms`). */
+  readonly swarms?: boolean
   /** Slows down as it gets to what it chases: from `from` metres off down to `speed` m/s at `to`. Omitted: it gets there at its full speed. */
   readonly arrives?: { readonly from: number; readonly to: number; readonly speed: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */
@@ -277,6 +280,8 @@ export type CrowdEventMap = {
   fall: { agent: number; cause: number; x: number; z: number; identity: number }
   /** A fallen agent is on its feet again, at the place its rise left it: it did not walk there. */
   stand: { agent: number; x: number; z: number; identity: number }
+  /** An agent is off a tower of bodies (`Crowd.swarms`), and why; `top`: it is at the sill, and the host says what becomes of it. */
+  swarm: { agent: number; why: SwarmLeave; identity: number; x: number; y: number; z: number }
   blasted: { point: [number, number, number]; radius: number; reached: number; killed: number; thrown: number; fallen: number; chain?: string }
 }
 export type CrowdEventName = keyof CrowdEventMap

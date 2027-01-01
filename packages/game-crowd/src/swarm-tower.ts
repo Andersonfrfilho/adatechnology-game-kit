@@ -30,13 +30,15 @@ export type SwarmTowerNumbers = {
   /** Seconds one is left hanging by its hands once what was under it goes, at least and at most; and the share of them that get hold of another beside it. */
   readonly hangs: readonly [least: number, most: number]
   readonly regrips: number
+  /** Share of those on the way up that one that falls over them takes along, one at a time. */
+  readonly drags: number
   /** Metres the top goes to and fro when nothing happens, and for each body that goes. */
   readonly sways: number
   readonly shakes: number
 }
 export const SWARM_TOWER_DEFAULTS: SwarmTowerNumbers = Object.freeze({
   beside: 0.52, rise: 0.56, layer: 0.4, against: 0.3, widens: 2.5, deepens: 4, pace: [0.9, 1.5], apart: 0.5,
-  bears: [2.4, 5.5], tires: 3.5, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, sways: 0.03, shakes: 0.05,
+  bears: [2.4, 5.5], tires: 3.5, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.35, sways: 0.03, shakes: 0.05,
 } as const)
 
 export const SWARM_PHASE = { NONE: 0, CLIMBS: 1, HOLDS: 2, HANGS: 3 } as const
@@ -64,8 +66,10 @@ export type SwarmTower = {
   /** How many hold, and how many of the places it is to have. */
   readonly held: number
   readonly places: number
-  /** Agent `i`, known as `identity`, at the foot of it, gets on; false: there is no way up now. */
-  join(i: number, identity: number): boolean
+  /** Metres of it to each side of its middle, at its foot. */
+  readonly half: number
+  /** Agent `i`, known as `identity`, at (x, y, z), on the floor or on who lies there, gets on; false: it is too far from its foot, or there is no way up now. */
+  join(i: number, identity: number, x: number, y: number, z: number): boolean
   phaseOf(i: number): number
   /** Where agent `i` is, in the world. */
   placeOf(i: number, out: SwarmPlace): SwarmPlace
@@ -79,11 +83,13 @@ export type SwarmTower = {
   clear(): void
 }
 
-const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705 } as const
+const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705, DRAGS: 706 } as const
 /** Share of a second its swing keeps, and how stiff it is (1/s²). */
 const [SWING_KEEPS, SWING_STIFF] = [0.25, 30]
 /** Metres out of the bodies under it that one that climbs over them is. */
 const OVER = 0.32
+/** Metres from its foot from which one gets on. */
+const STARTS = 0.6
 /** Metres one may be from where it goes to be there. */
 const THERE = 0.02
 
@@ -137,7 +143,10 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
   const strain = new Float32Array(capacity)
   const carries = new Float32Array(capacity)
   const timer = new Float32Array(capacity)
+  /** The step each was last taken on by: who leaves has the last of the list take its place in it. */
+  const stepped = new Uint32Array(capacity)
   const on: number[] = []
+  let steps = 0
   let [held, swing, swingSpeed, clock, lastStep] = [0, 0, 0, 0, 1 / 60]
   const leaving: SwarmPlace = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 }
 
@@ -196,7 +205,15 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     const wasHolding = phase[i] !== SWARM_PHASE.CLIMBS
     forget(i)
     if (wasHolding && why !== 'top') swingSpeed += (unit(known[i]!, 0, SALT.HANGS) < 0.5 ? -1 : 1) * N.shakes * 6
+    const [u, y] = [at[i * 3]!, at[i * 3 + 1]!]
     onLeave(i, why, leaving)
+    if (why === 'top' || why === 'taken' || y < N.rise) return
+    // it goes down over whoever is on the way up under it, and takes some along
+    for (let k = on.length - 1; k >= 0; k--) {
+      const j = on[k]
+      if (j === undefined || phase[j] !== SWARM_PHASE.CLIMBS || at[j * 3 + 1]! >= y || at[j * 3 + 1]! < N.rise || Math.abs(at[j * 3]! - u) > N.beside * 0.8) continue
+      if (unit(known[j]!, known[i]!, SALT.DRAGS) < N.drags) return leave(j, 'dragged')
+    }
   }
   const draw = (range: readonly [number, number], identity: number, n: number, salt: number): number => range[0] + (range[1] - range[0]) * unit(identity, n, salt)
 
@@ -279,24 +296,25 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
   }
 
   return {
-    anchor, rows, places: places.length,
+    anchor, rows, places: places.length, half: side * N.beside,
     get held() { return held },
-    join(i, identity) {
+    join(i, identity, x, y, z) {
       if (phase[i] !== SWARM_PHASE.NONE) return false
+      const u = (x - anchor.x) * anchor.nz - (z - anchor.z) * anchor.nx
+      const off = (x - anchor.x) * anchor.nx + (z - anchor.z) * anchor.nz
+      if (off < 0 || Math.abs(u) > side * N.beside + STARTS || off > N.against + layersAt(0, u) * N.layer + OVER + STARTS) return false
       const p = freePlace(identity)
       // with every place taken it is a way up, as long as its top holds
       if (p < 0 && held < places.length) return false
-      const goal = p >= 0 ? uOf(rowOf(p), columnOf(p)) : 0
-      const u = Math.max(-side * N.beside, Math.min(side * N.beside, goal + (unit(identity, 1, SALT.PLACE) - 0.5) * 2 * N.beside))
-      const off = N.against + layersAt(0, u) * N.layer + OVER
       for (const k of on) if (phase[k] === SWARM_PHASE.CLIMBS && at[k * 3 + 1]! < N.apart && Math.hypot(at[k * 3]! - u, at[k * 3 + 2]! - off) < N.apart) return false
       on.push(i)
       phase[i] = SWARM_PHASE.CLIMBS
       known[i] = identity
       place[i] = p
       if (p >= 0) bound[p] = i
-      at.set([u, 0, off], i * 3)
-      was.set([u, 0, off], i * 3)
+      at[i * 3] = was[i * 3] = u
+      at[i * 3 + 1] = was[i * 3 + 1] = y - anchor.y
+      at[i * 3 + 2] = was[i * 3 + 2] = off
       strain[i] = carries[i] = timer[i] = 0
       return true
     },
@@ -326,12 +344,14 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
       strain[to] = strain[from]!
       carries[to] = carries[from]!
       timer[to] = timer[from]!
+      stepped[to] = stepped[from]!
       at.copyWithin(to * 3, from * 3, from * 3 + 3)
       was.copyWithin(to * 3, from * 3, from * 3 + 3)
     },
     step(dt) {
       if (on.length === 0 || dt <= 0) return
       clock += dt
+      steps++
       lastStep = dt
       swingSpeed = (swingSpeed - swing * SWING_STIFF * dt) * Math.pow(SWING_KEEPS, dt)
       swing += swingSpeed * dt
@@ -340,7 +360,8 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
       for (let k = on.length - 1; k >= 0; k--) {
         const i = on[k]
         // (one that fell may have taken others with it)
-        if (i === undefined) continue
+        if (i === undefined || stepped[i] === steps) continue
+        stepped[i] = steps
         if (phase[i] === SWARM_PHASE.CLIMBS) climb(i, dt)
         else if (phase[i] === SWARM_PHASE.HOLDS) {
           if (!hasUnder(place[i]!)) {

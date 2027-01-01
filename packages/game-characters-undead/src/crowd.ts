@@ -69,7 +69,7 @@ export const undeadCrowdPack = (options: { readonly limbCombat?: boolean } = {})
     const walker = pack.types.find((type) => type.id === 'walker')
     if (walker) Object.assign(walker, { speed: UNDEAD_SPEED, traits: { ...walker.traits, limbCombat: true, foldsOver: FOLDS_OVER, moans: MOANS, approach: APPROACH, lunge: LUNGE, turnRate: UNDEAD_TURN }, ...slack, balance: { ...walker.balance, ...falls } })
     const runner = pack.types.find((type) => type.id === 'runner')
-    if (runner) Object.assign(runner, { traits: { ...runner.traits, vaultsLow: undefined, limbCombat: true, foldsOver: FOLDS_OVER, heedless: HEEDLESS, scales: SCALES, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP, charge: CHARGE, arrives: ARRIVES }, ...slack, balance: { ...runner.balance, ...falls, trip: RUNNER_TRIPS } })
+    if (runner) Object.assign(runner, { traits: { ...runner.traits, vaultsLow: undefined, limbCombat: true, foldsOver: FOLDS_OVER, heedless: HEEDLESS, scales: SCALES, swarms: true, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP, charge: CHARGE, arrives: ARRIVES }, ...slack, balance: { ...runner.balance, ...falls, trip: RUNNER_TRIPS } })
   }
   return pack
 }
