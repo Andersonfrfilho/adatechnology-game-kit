@@ -104,8 +104,6 @@ export type DownState = {
   waits?: number
   /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
   held?: number
-  /** It was punched or kicked as it lay: it gets up from where it lies, however long ago the blow was. (Not for a shove, which the player's legs do not keep out for.) */
-  struck?: boolean
 }
 
 /**
@@ -352,6 +350,13 @@ export const createRiseCarry = (view: () => { moveBy?(dx: number, dz: number): v
         room.moveBy(goX, goZ)
       }
       return out
+    },
+    /** It gets up from where it lies, its hips (`x`, `z`) metres of the world from its place, wherever the clip of the rise begins: a rise is made from where one fall ends, and others share it (a sweep's ended 62 cm off). */
+    liesAt(x: number, z: number): void {
+      this.reset()
+      offX = x
+      offZ = z
+      rested = true
     },
     /** The body goes back down, its clips drawn from (`x`, `z`), world metres from its place, until it rises again. */
     fall(x: number, z: number): void {

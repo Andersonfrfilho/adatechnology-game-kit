@@ -231,7 +231,7 @@ type Walker = {
   drawn: unknown
   /** A stumble's steps playing: `fallback` when they stand for a fall whose clips are not back (the flow does not move the body then: it is moved by the steps' shift once they end). */
   stagger: { readonly key: string; readonly plan: pure.Stepping; readonly recovery: pure.ShoveRecovery; readonly start: readonly [number, number, number]; t: number; readonly fallback: boolean; moved: boolean } | null
-  down: { readonly plan: pure.FallPlan; phase: 'fall' | 'lie' | 'rise'; t: number; readonly from: Float64Array; readonly motion: pure.FallMotion } | null
+  down: { readonly plan: pure.FallPlan; phase: 'fall' | 'lie' | 'rise'; t: number; readonly from: Float64Array; readonly motion: pure.FallMotion; /** How far from where the clip of the rise begins it lay (the body's frame). */ lay: readonly [number, number] | null } | null
   /** The pose it had when its state changed, blended away over `blendFor` seconds. */
   readonly from: Float64Array
   blend: number
@@ -449,7 +449,7 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         ? (pure.fallReady(clips.skeleton, 'knockout', undefined, hand) ? pure.fallOf(clips.skeleton, handedFallOf({ ...reaction.request, cause: 'knockout' }, hand), seed) : null)
         : pure.fallReady(clips.skeleton, 'bump', side, hand) ? pure.fallOf(clips.skeleton, handedFallOf(reaction.request, hand), seed) : null
       if (plan) {
-        walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown), motion: pure.fallMotionOf(clips.skeleton, plan, downClipOf(clips, plan.down).compiled, true, seed) }
+        walker.down = { plan, phase: 'fall', t: 0, from: Float64Array.from(walker.shown), motion: pure.fallMotionOf(clips.skeleton, plan, downClipOf(clips, plan.down).compiled, true, seed), lay: null }
         const fall = downClipOf(clips, plan.down).animation.duration / plan.rate
         const rise = downClipOf(clips, plan.up).animation.duration
         flow?.holdFor(agent.id, fall + plan.lie + rise)
@@ -509,10 +509,16 @@ export const createMannequinStreet = (options: MannequinStreetOptions): Mannequi
         down.t = 0
       }
       if (down.phase === 'rise') {
+        const pelvis = skeleton.index.get('pelvis')! * 3
+        const [x, z] = [walker.posed.position[pelvis]!, walker.posed.position[pelvis + 2]!]
+        const { volume } = pure.ground.groundOf(skeleton)
         const t = Math.min(down.t, up.animation.duration - 1e-6)
         pure.samplePose(up.compiled, t, walker.shown)
         pure.poseSkeleton(skeleton, walker.shown, walker.posed, false)
-        pure.ground.placeGroundFrame(pure.ground.groundOf(skeleton).volume, up.animation, t, walker.posed)
+        pure.ground.placeGroundFrame(volume, up.animation, t, walker.posed)
+        // it rises from where it lies: one rise goes after several falls, and only one of them ends where it begins
+        down.lay ??= [x - walker.posed.position[pelvis]!, z - walker.posed.position[pelvis + 2]!]
+        pure.ground.shiftBody(volume, walker.posed, ...down.lay)
       } else {
         // as the SDK moves a fall (`fallMotionOf`), on past the pelvis landing: the head lands and the body settles while it lies
         const falling = down.phase === 'fall'
