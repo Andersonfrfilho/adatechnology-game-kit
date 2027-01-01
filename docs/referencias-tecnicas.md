@@ -68,6 +68,9 @@ Fontes que os revisores especialistas (`.claude/agents/`) usam para julgar o kit
 - Thomas & Johnston, *The Illusion of Life*: exagero legível sem perder peso.
 - Reynolds, C. W. "Flocks, Herds, and Schools: A Distributed Behavioral Model", SIGGRAPH 1987; Reynolds, "Steering Behaviors For Autonomous
   Characters", GDC 1999 (`red3d.com/cwr/steer/`): separação, alinhamento, perseguição, fuga.
+- Corrida sem pensar e monte contra o muro (Corredor, `traits.heedless` e `traits.scales` do `game-crowd`): como a MPC fez a pirâmide de *World War Z* (2013), com agentes que em vez de
+  desviar sobem uns nos outros e captura de gente subindo rampas e redes: https://www.creativebloq.com/3d/zombie-apocalypse-mpc-create-hordes-undead-10134766 e
+  https://www.cgw.com/Publications/CGW/2013/Volume-36-Issue-5-July-August-2013-/Zombie-Tsunami.aspx. Referência de comportamento; as medidas (alturas, parcelas, tempos) são do projeto, sem fonte.
 - Helbing, D.; Molnár, P. "Social force model for pedestrian dynamics", *Physical Review E* 51 (1995): pressão e empurrão na multidão.
 - van den Berg, J. et al. "Reciprocal Velocity Obstacles for real-time multi-agent navigation", ICRA 2008; RVO2 (`github.com/snape/RVO2`).
 - Recast & Detour (`github.com/recastnavigation/recastnavigation`): malha de navegação e busca de caminho.

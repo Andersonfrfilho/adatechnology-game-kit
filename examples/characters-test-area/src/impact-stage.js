@@ -7,6 +7,8 @@ import { pavingHeightOf, wallPiece } from '@adatechnology/game-floorplan-three'
 const THICKNESS = 0.2
 const STEP = 0.5
 const LOOK_EVERY = 0.7
+/** How far past the end of a wall its slabs still are (m), with room to spare. */
+const BESIDE = 1.5
 const HALF = 18.5
 /** Cosine of how slanted a body may come at a low wall to go over it. */
 const SQUARE_TO_WALL = 0.75
@@ -34,6 +36,10 @@ const LAYOUTS = {
   moves: [['low', 0, -7, 0]],
   // one long low wall, higher ones closing its ends: the only way to the player is over it
   crush: [['low', -3, 0, 0], ['low', 0, 0, 0], ['low', 3, 0, 0], ['wall', -4.6, -2, Math.PI / 2], ['wall', 4.6, -2, Math.PI / 2], ['screen', -9.2, 0, 0], ['screen', 9.2, 0, 0]],
+  // a high one closed at both ends as far back as they come from: the only way is over it, on one another
+  climb: [['screen', 0, 0, 0], ['screen', -4.6, -4.5, Math.PI / 2], ['screen', 4.6, -4.5, Math.PI / 2], ['screen', -4.6, -13.5, Math.PI / 2], ['screen', 4.6, -13.5, Math.PI / 2], ['screen', 0, -18, 0]],
+  // before a building (impact-building.js): the low walls they fall over, then a high one, closed at the sides and behind as far as they come from
+  building: [...[-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => /** @type {Placed} */ (['low', x, 9, 0])), ...[-4.5, 4.5].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 4, 0], ['screen', x, 17, 0]])), ...[-8.02, 8.02].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 2.5, Math.PI / 2], ['screen', x, 11.5, Math.PI / 2]]))],
   obstacles: [...SCREENS, ['low', -3.5, 0, 0], ['low', 3, 1.5, 0], ['wall', 0, -5, 0], ['wall', -7, -4, Math.PI / 2], ['wall', 6.5, -5, Math.PI / 2], ['low', -1, -9, 0], ['low', 5, -9.5, 0]],
   living: [...SCREENS, ['low', -5, 2, 0], ['wall', 5, -3, 0], ['wall', -8, -5, Math.PI / 2], ['low', 7, 5, Math.PI / 2]],
   destruction: [['wall', -4.5, -3, 0], ['wall', 0, -4.5, 0], ['wall', 4.5, -3, 0], ['wall', -2.5, -9, 0], ['wall', 2.5, -9, 0]],
@@ -117,7 +123,9 @@ export function createStage({ room, host }) {
           const { objectId, root } = room.spawn(`impact_${wall.kind}`, [wall.x, 0, wall.z], wall.turn)
           const stands = (/** @type {string} */ part) => !['broken', 'melted', 'ashes', undefined].includes(room.world.part(objectId, part)?.status)
           const height = pavingHeightOf(root.userData.wallSpec, [wall.x, 0, wall.z], wall.turn, stands)
-          heights.push(height)
+          // a wall is asked only by who is beside it: with a dozen of them, every foot of the horde read all their slabs
+          const reach = KINDS[wall.kind].length / 2 + BESIDE
+          heights.push((x, z) => (Math.abs(x - wall.x) > reach || Math.abs(z - wall.z) > reach ? 0 : height(x, z)))
           const paving = host.addPaving?.(height)
           if (paving) pavings.push(paving)
         }

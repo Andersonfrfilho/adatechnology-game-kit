@@ -2,6 +2,7 @@ import type { FurnitureCatalogEntry } from '../furniture/spec.js'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { DestructionRenderer } from '@adatechnology/game-destruction-three'
 import type { FloorplanResult, WindowFrame } from '@adatechnology/game-floorplan'
+import type { DestructibleSpecOptions } from '@adatechnology/game-floorplan-structure'
 import type { HouseRendererOptions } from '../types.js'
 import type { AreaSite } from './site.js'
 
@@ -62,6 +63,8 @@ export interface FloorplanTestOptions {
   renderer?: DestructionRenderer
   /** Passed to the house renderer: `fleet`, `reflector`, `interactives`, `vegetation`, `props`, `textures`... */
   house?: Partial<HouseRendererOptions>
+  /** How the houses built here enter the destruction world (`house.structure.spec`): `redundancy`, `soil`...; default the house's own. */
+  structure?: DestructibleSpecOptions
   /** Template, seed and state the bench starts with (`floorplanAreaParams` reads them from the page address). */
   template?: string
   seed?: number

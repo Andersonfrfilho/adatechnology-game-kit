@@ -32,6 +32,10 @@ const stressAfterLosing = (spec: DestructibleSpec, lost: string): Map<string, nu
 }
 
 describe('sizeStructure roles', () => {
+  it('with no limit after a loss, sizes exactly as with no loss asked for', () => {
+    expect(sizeStructure(mixed(), { safety: 0.65, redundancy: Number.POSITIVE_INFINITY })).toEqual(sizeStructure(mixed(), { safety: 0.65 }))
+  })
+
   it('safetyByRole sets the at-rest stress of those roles and leaves the others at safety', () => {
     const sized = sizeStructure(mixed(), { safety: 0.65, safetyByRole: { slab: 0.45, roof: 0.45 } })
     const world = createDestruction()

@@ -14,7 +14,7 @@ export type MedleyWay = { readonly frames: readonly Pick<MixablePose, 'angles'>[
 
 const smooth = (t: number): number => t * t * (3 - 2 * t)
 /** A stable number from 0 to 1 of `seed`, `stretch` and `part`. */
-const drawOf = (seed: number, stretch: number, part: number): number => {
+export const drawOf = (seed: number, stretch: number, part: number): number => {
   let h = Math.imul((Math.floor(seed) ^ Math.imul(stretch + 1, 0x9e3779b1) ^ Math.imul(part + 7, 0xc2b2ae35)) >>> 0, 0x85ebca6b)
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296

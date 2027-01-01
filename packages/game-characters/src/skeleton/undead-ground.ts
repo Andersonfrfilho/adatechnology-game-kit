@@ -6,7 +6,7 @@ import type { MixablePose } from './pose-mix'
 import type { RiseExit } from './rise-exit'
 import type { Skeleton } from './skeleton'
 import { evenFrames, settleByWeight } from './undead-weight'
-import { keepOffWall, overTopOf } from './wall-clearance'
+import { WALL_HALF, keepOffWall, overTopOf } from './wall-clearance'
 
 /**
  * How a dead body gets off the floor and over a low wall. It plans nothing: the hips are hauled up first, the legs all but straight, the trunk, the head and the arms hanging from them; then the
@@ -157,7 +157,7 @@ export const OVER_WALL_DOWN = 2.02
 /** The wall's height the frames are made for; another is a lift of the frame (`overWallLiftAt`). */
 export const OVER_WALL_HEIGHT = 0.9
 /** Half of how thick a wall it keeps its limbs out of, metres, and how high a one on the way down, when it no longer rests on the top (`overWallLiftAt` is 0 on the floor). */
-const [OVER_HALF, OVER_CLEARS] = [0.122, 1.03]
+const [OVER_HALF, OVER_CLEARS] = [WALL_HALF, 1.03]
 /**
  * Its weight on the top, seconds: from when to when it settles on it, and from when to when its trunk leaves it, and its thighs (`drops`). In between it is as high as its flesh lies (`GIVES`: metres of it pressed flat), whatever its
  * pose and its build: a height written by hand left it in the air over the wall.

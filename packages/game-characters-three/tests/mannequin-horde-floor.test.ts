@@ -20,7 +20,8 @@ describe('the horde on the floor', () => {
     await horde.warm()
     const { store } = crowd
     const liftOf = pure.createFloorContact(playerSkeletonOf(LOOK))
-    const cases = Object.entries(FALL_SIDE).flatMap(([side, code]) => [0, 1, 2, ...(side === 'back' ? [3] : [])].map((way) => ({ side, code, way, row: crowd.spawn(0, 0, crowd.typeIndex('walker')) })))
+    // each on its own floor: one that fell on another would lie on it
+    const cases = Object.entries(FALL_SIDE).flatMap(([side, code]) => [0, 1, 2, ...(side === 'back' ? [3] : [])].map((way) => ({ side, code, way, row: crowd.spawn(way * 4 - 6, code * 4 - 6, crowd.typeIndex('walker')) })))
     const worst = new Map<string, number>()
     const run = (seconds: number): void => {
       for (let n = 0; n < seconds / STEP; n++) {

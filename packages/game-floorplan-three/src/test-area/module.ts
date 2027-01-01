@@ -312,7 +312,7 @@ export function createFloorplanTestModule(options: FloorplanTestOptions = {}): T
     // shown before they enter the world: what the view hides is left out of it
     for (const p of placed) if (options.world) {
       p.house.show(view())
-      p.house.destruction.activate()
+      p.house.destruction.activate(undefined, options.structure)
     }
     if (host.rainCover) for (const p of placed) removeCovers.push(addHouseRainCover(host.rainCover, p.house))
     buried?.setHouses(placed.map((p) => p.house.group as THREE_NS.Object3D))
