@@ -369,6 +369,8 @@ const FOLLOW_FROM = 0.03
 const SHOVE_LEAVES = 0.05
 /** CHOSEN: how much farther the head stays from the one shoved standing, metres: folding over the palms, that head comes this much nearer before its hips and those of who shoves go back. */
 export const SHOVE_ROOM = 0.03
+/** CHOSEN: the fastest the legs go between the crouch's and those of a punch that goes down from it, of the whole way a second: only one punch begun on the way up from another meets it. */
+const CROUCH_LEGS = 8
 /** CHOSEN: of a shove down on a body on the floor, over which share of the weight the arms leave the guard, the wide one of the first person and what holds them off each other, for the palms' own way (`palm-push.ts`): it keeps them out of who lies there and of its own legs. */
 const PRESS_FROM_GUARD = [0.1, 0.3] as const
 /** The share of the way to its contact a kick gathers its leg in, before it goes out to its target. */
@@ -1010,6 +1012,17 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
   let lowGuard = 0
   const legs = legSlotsOf(skeleton)
   const struckFist = createStruckFist(skeleton, legs)
+  /** The pose of the gait alone this frame, and how much of its legs a punch that goes down from the crouch leaves or has given back (1 all of them); null with no such punch, its legs given back. */
+  const gaitPose = new Float64Array(skeleton.poseSize)
+  let crouchLegs: number | null = null
+  /** Crouched, the legs go from the crouch's to the punch's as the body goes down, and back as it comes up: it never stands between the two. */
+  const layCrouchLegs = (dt: number): void => {
+    if (crouchLegs === null) return
+    const wanted = stoop?.active ? 1 - smoothstep(Math.min(1, stoop.depth / stoop.deepest)) : 1
+    crouchLegs += Math.max(-CROUCH_LEGS * dt, Math.min(CROUCH_LEGS * dt, wanted - crouchLegs))
+    for (let k = 0; k < pose.length; k++) if (legs[k]) pose[k] = pose[k]! + (gaitPose[k]! - pose[k]!) * crouchLegs
+    if (!stoop?.active && crouchLegs >= 1 && fight.weight * fight.mask[0]! < 1e-3) crouchLegs = null
+  }
   /** The blow (`Fight.started`) thrown on the legs of a gait: its fist is read off them to its end. */
   let onLegsFor = -1
   /** The blow (`Fight.started`) thrown from a crouch, or coming up from one. */
@@ -1535,6 +1548,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         } else lyingLegs?.plan(null)
         if (contactPose) {
           stoopOf().begin(fist, contactPose, aimLocal, contactIn, began.times.end - began.times.contact, yaw, point.least)
+          if (choice.id.startsWith('crouch')) crouchLegs ??= 1 - fight.weight * fight.mask[0]!
           readSinks(contactPose)
           isOverFloor = point.floor !== undefined
         } else stoopOf().face(aimLocal, contactIn, yaw)
@@ -1706,6 +1720,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         stoopedFist = stoop.lay(pose, stand, thrown ? aimLocal : null, dt)
       }
     }
+    layCrouchLegs(dt)
     // (a kick's feet are still to be laid: after them)
     if (aim?.kick == null) layLyingLegs(stand, dt)
     if (stoop) layStoopGuard(timeline, dt)
@@ -2144,8 +2159,9 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       // a punch that takes the body down waits for it, turned to what it is thrown at
       const waits = stoop?.active && fight.timeline && fight.timeline.time < fight.timeline.times.contact - fight.timeline.times.start ? stoop.rate : 1
       if (stoop) root.rotation.y += stoop.turn(dt, root.rotation.y)
-      // (a punch that goes down for a body on the floor bends the legs by itself: the crouch's under it took the shoulder where its plan did not have it, and the arm stopped short)
-      fight.step(dt * waits, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || (state.crouch && !stoop?.active), stride.clockOf(dt) * waits)
+      // (a punch that goes down for a body on the floor bends the legs by itself: the crouch's under it took the shoulder where its plan did not have it, and the arm stopped short; `layCrouchLegs`)
+      gaitPose.set(pose)
+      fight.step(dt * waits, (choice.id !== 'idle' && choice.id !== 'crouch_idle') || (state.crouch && !(stoop?.active && crouchLegs !== null)), stride.clockOf(dt) * waits)
       if (fight.weight > 0 && choice.id !== 'prone') {
         // a body that is seized has no guard to keep: only a blow it throws goes over what has it
         const weight = fight.weight * (takesArms && fight.state === 'guard' ? 1 - weightOfAction : 1)
@@ -2164,6 +2180,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       const pitchWeight = choice.id === 'prone' || air?.committed ? 0 : 1 - Math.max(weightOfAction, fought)
       pitchW = dt <= 0 ? pitchWeight : pitchW + (pitchWeight - pitchW) * (1 - Math.exp(-PITCH_FOLLOW * dt))
       bare.set(pose)
+      // (a clip that comes in fades from the legs the body is on, not from those of the punch it has given back)
+      if (crouchLegs !== null) for (let k = 0; k < bare.length; k++) if (legs[k]) bare[k] = bare[k]! + (gaitPose[k]! - bare[k]!) * crouchLegs
       layPitch(dt, state.pitch ?? 0, pitchW)
       if (limps && choice.id !== 'prone' && !air?.committed) {
         const weight = (1 - fought) * (1 - weightOfAction)

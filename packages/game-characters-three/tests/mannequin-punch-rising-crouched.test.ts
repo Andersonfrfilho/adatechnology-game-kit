@@ -2,6 +2,7 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 
+import { createBodyDepth } from './helpers/body-depth'
 import { openPunchBench } from './helpers/punch-bench'
 
 /**
@@ -16,16 +17,30 @@ const CROUCHED_EYE = 1.1
 const ROUNDS = [28, -28] as const
 /** How much of the rise is over at the press: just off the floor, and half up. */
 const SHARES = [0.1, 0.55] as const
+/** How long after the contact the body is followed, frames: back in the crouch by then. */
+const AFTER = 50
+/** The player's legs, and how far they may be in the body, metres: the limits of a punch thrown standing at one that rises (`mannequin-ground-legs-rising.test.ts`), out of it at the press and among its limbs already. */
+const LEGS = /^(hip|knee|ankle|toes)/
+const LEGS_IN = { out: 0.02, among: 0.055 } as const
+/** KNOWN LIMIT: in one case a knee is 5.9 cm in an arm for one frame on the way down (5.4 thrown standing from there). */
+const LEGS_KNOWN: Readonly<Record<string, number>> = { 'elder_m head 28 0.1': 0.06 }
+/** The highest the player's head gets once the fist has landed, metres: upright it is at 1.53, in the crouch at 1.15 and walking in it at 1.36. A punch at a head higher up lands from higher: from there it only comes down (`RISES`). */
+const STOOD = 1.4
+const RISES = 0.06
 const LOOKS = { head: 'head', chest: 'thoracic' } as const
 let opened: ReturnType<typeof openPunchBench> | null = null
+let depthOf: ReturnType<typeof createBodyDepth>
 
 it.each([
   ['average_f', 'jab'],
   ['average_f', 'punch_right'],
   ['average_f', 'uppercut'],
   ['elder_m', 'punch_right'],
-] as const)('%s, %s: crouched, lands on a body getting up beside the line', async (id, strike) => {
+] as const)('%s, %s: crouched, lands on a body getting up beside the line, and stays down with its legs out of it', async (id, strike) => {
   const { play, room, frames, avatar, rested, bodyOf, punch, marked } = await (opened ??= openPunchBench())
+  depthOf ??= createBodyDepth(await opened)
+  const headUp = (): number => avatar().root.getObjectByName('head')!.getWorldPosition(new THREE.Vector3()).y
+  const legsIn = (): number => Math.max(0, ...Object.entries(depthOf(id).parts).map(([part, depth]) => (LEGS.test(part) ? depth : 0)))
   room.setAvatarState({ crouch: false })
   expect(play.cast(id, 'untrained')).toBe(true)
   play.setKickRoll(() => 0.99)
@@ -67,10 +82,20 @@ it.each([
     expect(avatar().crouched).toBe(true)
     const { health } = play.fightVitals(id)!.state
     const aimed = marked()
-    const shot = punch(id, strike)
-    const row = `${id} ${strike} ${look}, ${round} degrees round, ${(share * 100).toFixed(0)}% of ${up}: marked ${aimed}, went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'MISSED'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm`
+    let legs = 0
+    const before = legsIn()
+    const shot = punch(id, strike, () => void (legs = Math.max(legs, legsIn())))
+    const landedAt = headUp()
+    let top = landedAt
+    const lost = health - play.fightVitals(id)!.state.health
+    for (let i = 0; i < AFTER; i++) {
+      frames(1)
+      top = Math.max(top, headUp())
+      legs = Math.max(legs, legsIn())
+    }
+    const row = `${id} ${strike} ${look}, ${round} degrees round, ${(share * 100).toFixed(0)}% of ${up}: marked ${aimed}, went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'MISSED'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, head from ${landedAt.toFixed(2)} up to ${top.toFixed(2)} m, legs ${(legs * 100).toFixed(1)} cm in it (${(before * 100).toFixed(1)} at the press)`
     said.push(row)
-    if (!shot.hit || shot.fist > ON_SKIN || play.fightVitals(id)!.state.health >= health) wrong.push(row)
+    if (!shot.hit || shot.fist > ON_SKIN || lost <= 0 || top > Math.max(STOOD, landedAt + RISES) || legs > (LEGS_KNOWN[`${id} ${look} ${round} ${share}`] ?? (before > 0 ? LEGS_IN.among : LEGS_IN.out))) wrong.push(row)
     frames(200, () => avatar().fight.state === 'off')
   }
   console.log(`crouched: ${wrong.length} of ${said.length} off\n${said.join('\n')}`)
