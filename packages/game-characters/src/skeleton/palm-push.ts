@@ -517,8 +517,8 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
         solver.pointsOf(best, placed)
         for (let k = 0; k < 2; k++) {
           const at = k * 3
-          // (only an arm with reach to spare where its place was: the one step may still end past it)
-          if (lackOf(k) > 0 || distance(met[at]!, met[at + 1]!, met[at + 2]!) <= 0) continue
+          // (the arm at its end too: the trunk and the shoulder give it some more, and left where it was the second palm hung up to 16 cm over a chest that curls up)
+          if (distance(met[at]!, met[at + 1]!, met[at + 2]!) <= 0) continue
           for (let n = 0; n < 3; n++) was[n] = met[at + n]!
           toSkin(k, 1)
           for (let n = 0; n < 9; n++) targets[k * PER_HAND * 3 + n] = targets[k * PER_HAND * 3 + n]! + met[at + (n % 3)]! - was[n % 3]!

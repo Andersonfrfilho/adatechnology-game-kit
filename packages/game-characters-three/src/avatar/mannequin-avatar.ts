@@ -356,6 +356,8 @@ const FOLLOW_MOST = 0.07
 const FOLLOW_FROM = 0.03
 /** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
 const SHOVE_LEAVES = 0.05
+/** CHOSEN: the same of a shove down on a body on the floor: the palms' own way still has both arms on its skin and out of it, and the clearance threw them up to 29 cm off it in a frame. */
+const PRESS_LEAVES = 0.07
 /** CHOSEN: how much farther the head stays from the one shoved standing, metres: folding over the palms, that head comes this much nearer before its hips and those of who shoves go back. */
 const SHOVE_ROOM = 0.03
 /** CHOSEN: of a shove down on a body on the floor, over which share of the weight the arms leave the guard, the wide one of the first person and what holds them off each other, for the palms' own way (`palm-push.ts`): it keeps them out of who lies there and of its own legs. */
@@ -2209,7 +2211,7 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
         // through whoever gets up in front of it with nothing to hold them, and what is laid of that way is held off too)
         const timeline = fight.timeline
         const toLand = timeline ? timeline.times.contact - timeline.times.start - timeline.time : 0
-        const pressing = shovesLying() && timeline !== null && (shoveWeight >= 1 || toLand <= 0) && timeline.time <= timeline.times.contact - timeline.times.start + SHOVE_LEAVES
+        const pressing = shovesLying() && timeline !== null && (shoveWeight >= 1 || toLand <= 0) && timeline.time <= timeline.times.contact - timeline.times.start + PRESS_LEAVES
         const coming = shovesLying() && !pressing
         if (coming) layShove()
         clearance.clear(pose, stand, standing, fights.bodies, fight.weight > 0 && !pressing ? fights.count() : 0, leadingHand(), dt, timeline && !aim?.point.lay ? contactInOf(timeline) : undefined, timeline !== null && !aim?.point.lay && fight.fistOf(fight.strike ?? '')?.other !== undefined)

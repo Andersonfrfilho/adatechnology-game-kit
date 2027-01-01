@@ -1255,6 +1255,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // (the one struck where it lies curls up round the fist in this very frame: it is kept out of as it will be drawn, and it no longer goes on from there)
       const curls = down?.phase === 'lie' && struckOf(other) !== null && playerStrike?.lock?.body === other
       if (curls) visit({ skeleton: other.skeleton, posed: nextPosed(other, frameSeconds), place: other.place }, false, true)
+      // (and the one its shove sends back down folds over the arms, its head 5 cm a frame: read a frame late it came to 5 cm from the eye)
+      else if (pushed && down.again && down.t > down.again.at) visit({ skeleton: other.skeleton, posed: nextPosed(other, frameSeconds), place: other.place }, (isNearlyUp(other) || overHands) && !other.npc?.attack, true, clock < (other.npc?.caughtUntil ?? 0))
       else if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other) || overHands) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
     }
     for (const other of pair?.bodies ?? []) visit(other)
