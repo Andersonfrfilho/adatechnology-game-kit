@@ -105,6 +105,8 @@ export interface LongGunPose {
   readonly yaw: number
   readonly pitch: number
   readonly roll: number
+  /** Where it goes by on the way out of the pocket and back into it, `LONG_GUN_CLEAR` when left out. */
+  readonly clear?: Omit<LongGunPose, 'clear'>
 }
 
 /**
@@ -120,20 +122,21 @@ export const LONG_GUN_WHIP_CLEAR = { across: -0.04, up: 0.05, ahead: 0.04, yaw: 
 
 /**
  * How a gesture whose stroke brings the support arm back before the chest gives way to what is worn there, for each metre a plate carrier and what is on it stand off (`HoldFrame.bulk`; turns in radians a metre):
- * the gun goes toward the working side, or a short arm ends before the fore-end does.
+ * the gun goes toward the support side, or that arm ends before the fore-end does.
  */
 export const LONG_GUN_OVER_VEST: { readonly [gesture in string]?: { readonly across: number; readonly ahead: number; readonly pitch: number; readonly roll: number } } = {
-  rack: { across: -0.6, ahead: 0, pitch: 0, roll: 0 },
-  check: { across: -0.6, ahead: 0, pitch: 0, roll: 0 },
+  rack: { across: 0.6, ahead: 0, pitch: 0, roll: 0 },
+  check: { across: 0.4, ahead: 0, pitch: 0, roll: 0 },
 }
 
 /** Found by search on the drawn body: both hands where the gun asks for them, the hand on the grip closed on it, the side looked at in sight from its own eyes too, nothing inside the trunk, the head or the arms: past some 40 degrees of flexion of the wrist of the grip the stock is in that forearm. `ejection`/`loading`: the side of the receiver turned to the eyes; `drawn`/`struck`: the butt drawn back and driven ahead. */
 export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 'press' | 'pressOwn' | 'drawn' | 'struck' | 'high' | 'low', LongGunPose> = {
-  ejection: { across: 0.075, up: -0.08, ahead: 0.114, yaw: -0.049, pitch: -0.005, roll: 0.418 },
-  // the other side of the receiver: rolled farther, the wrist of the grip is at its end on the way back and the stock is in a left-hander's support arm
-  loading: { across: 0.022, up: -0.023, ahead: 0.146, yaw: -0.304, pitch: 0.057, roll: -0.173 },
-  check: { across: 0.019, up: -0.018, ahead: 0.056, yaw: -0.087, pitch: 0.643, roll: 0.22 },
-  rack: { across: 0.044, up: 0, ahead: 0.046, yaw: -0.02, pitch: 0.65, roll: 0.2 },
+  ejection: { across: -0.053, up: -0.052, ahead: -0.009, yaw: 0.073, pitch: 0.752, roll: 0.856, clear: { across: 0.046, up: 0.125, ahead: 0.21, yaw: 0.428, pitch: 0.589, roll: -0.293 } },
+  // the other side of the receiver: by its own way out of the pocket, or the stock goes through the forearm of the grip
+  loading: { across: -0.074, up: -0.147, ahead: 0.048, yaw: -0.083, pitch: 0.289, roll: -0.262, clear: { across: 0.045, up: 0.015, ahead: 0.128, yaw: 0.69, pitch: 0.283, roll: -0.05 } },
+  check: { across: -0.053, up: -0.052, ahead: -0.009, yaw: 0.073, pitch: 0.752, roll: 0.856, clear: { across: 0.046, up: 0.125, ahead: 0.21, yaw: 0.428, pitch: 0.589, roll: -0.293 } },
+  // by its own way too: along the others', a woman's support arm ends up to 72 mm short of the forend as it is drawn from her own eyes
+  rack: { across: -0.047, up: -0.021, ahead: 0.01, yaw: 0.214, pitch: 0.521, roll: 0.687, clear: { across: 0.085, up: 0.146, ahead: 0.149, yaw: 0.535, pitch: 0.374, roll: -0.412 } },
   // the muzzle across to the support side and down, the switch near the support hand
   press: { across: 0, up: -0.08, ahead: 0, yaw: 0.5, pitch: 0, roll: 0 },
   // on the support hand's own side: farther out, that side turned up to the hand and the eyes
@@ -143,6 +146,22 @@ export const LONG_GUN_POSES: Record<'ejection' | 'loading' | 'check' | 'rack' | 
   low: { across: 0.011, up: 0.05, ahead: 0.13, yaw: 0.05, pitch: -0.45, roll: 0 },
   drawn: { across: -0.25, up: -0.26, ahead: 0.07, yaw: 0.77, pitch: 1.01, roll: 0.71 },
   struck: { across: 0.21, up: 0.02, ahead: -0.01, yaw: 2.42, pitch: 0.83, roll: 0.96 },
+}
+
+const mirrored = (pose: LongGunPose): LongGunPose => {
+  const clear = pose.clear ?? LONG_GUN_CLEAR
+  return { ...pose, roll: -pose.roll, clear: { ...clear, roll: -clear.roll } }
+}
+/**
+ * The same with the gun in the left shoulder, `roll` with the ejection side up too. The port is on the right of the gun whichever hand is on the grip: for a left-hander it is on the side away from that hand, and the gun is
+ * turned to it as a right-hander turns it to the other side.
+ */
+export const LONG_GUN_LEFT_POSES: Record<'ejection' | 'loading' | 'check' | 'rack', LongGunPose> = {
+  // by its own way, and not the mirrored one: with the port up a woman's chest is where the toe of the butt goes by, out of the pocket and on to the other side
+  ejection: { across: -0.11, up: -0.162, ahead: 0.054, yaw: -0.082, pitch: 0.334, roll: 0.224, clear: { across: 0.123, up: 0.054, ahead: 0.139, yaw: 0.555, pitch: 0.174, roll: -0.059 } },
+  loading: mirrored(LONG_GUN_POSES.ejection),
+  check: { ...mirrored(LONG_GUN_POSES.loading), clear: { across: 0.044, up: -0.002, ahead: 0.135, yaw: 0.621, pitch: 0.098, roll: -0.1 } },
+  rack: { across: 0.04, up: 0.016, ahead: 0.006, yaw: 0.134, pitch: 0.728, roll: -0.341, clear: { across: -0.216, up: -0.018, ahead: 0.202, yaw: 0.354, pitch: 0.862, roll: -0.379 } },
 }
 
 /**

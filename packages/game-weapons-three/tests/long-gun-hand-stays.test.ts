@@ -1,4 +1,5 @@
 import { LONG_GUNS } from '@adatechnology/game-weapons'
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { LONG_GUN_TIMES } from '../src/fx/long-gun-handling'
@@ -11,6 +12,8 @@ const FRAMES = 60
 const HAND_OFF = { metres: 0.003, degrees: 6 }
 /** The drawn skin of the last two bones of each finger round the grip from the wood, metres: a finger's half thickness; the little one, on the wrist's thin end, stood 22 and 16 mm off. */
 const FINGER_OFF = 0.0145
+/** The four knuckles of the support hand are between the ends of the forend, give or take this, metres: looked over, they were up to 181 mm behind it (reviewer of anatomy, 2026-12-31). */
+const OFF_FOREND = 0.001
 /** The fingers are measured one frame in this many. */
 const LOOKS = 15
 
@@ -25,11 +28,25 @@ const cases = Object.keys(LONG_GUNS).flatMap((weapon) => (['R', 'L'] as const).f
 
 describe('the hand on the grip of a long gun stays closed on it', () => {
   it.each(cases)('$weapon $side $sex, $view person: aimed, looked over, checked and racked', ({ weapon, side, sex, view }) => {
-    const { gunner, step, model } = scene(weapon, side, view, sex)
+    const { gunner, step, model, part, joint, support } = scene(weapon, side, view, sex)
+    const pump = part('pump'), gun = pump.parent!
+    const ends = new THREE.Box3(), spot = new THREE.Vector3(), toPump = pump.matrixWorld.clone().invert()
+    pump.traverseVisible((node) => {
+      const drawn = (node as THREE.Mesh).geometry?.getAttribute('position')
+      for (let i = 0; i < (drawn?.count ?? 0); i++) ends.expandByPoint(spot.fromBufferAttribute(drawn as THREE.BufferAttribute, i).applyMatrix4(node.matrixWorld).applyMatrix4(toPump))
+    })
+    const onForend = (what: string): void => {
+      for (const finger of ['index', 'middle', 'ring', 'little']) {
+        const along = gun.worldToLocal(joint(`${finger}MCP${support}`)).x - pump.position.x
+        expect(along, `the ${finger} finger of the support hand behind the forend, ${what}`).toBeGreaterThan(ends.min.x - OFF_FOREND)
+        expect(along, `the ${finger} finger of the support hand past the forend, ${what}`).toBeLessThan(ends.max.x + OFF_FOREND)
+      }
+    }
     const closed = (what: string): void => {
       for (const [finger, { PIP, DIP }] of Object.entries(fingerGaps(gunner.avatar.root, model(), side))) expect(Math.max(PIP, DIP), `the ${finger} finger off the grip, ${what}`).toBeLessThan(FINGER_OFF)
     }
     closed('aimed')
+    onForend('aimed')
     for (const gesture of ['inspect', 'check', 'rack'] as const) {
       expect(gunner.act(gesture)).toBe(true)
       const [from, to] = ON_GRIP[gesture]
@@ -38,6 +55,7 @@ describe('the hand on the grip of a long gun stays closed on it', () => {
         const { positionError, angleError } = gunner.reach![side], at = `${gesture} ${frame}`
         expect(positionError, `the hand off the grip, ${at}`).toBeLessThan(HAND_OFF.metres)
         expect((angleError * 180) / Math.PI, `the hand turned off the grip, ${at}`).toBeLessThan(HAND_OFF.degrees)
+        onForend(at)
         if (frame % LOOKS === 0 && frame > from * FRAMES && frame < to * FRAMES) closed(at)
       }
       step(20)

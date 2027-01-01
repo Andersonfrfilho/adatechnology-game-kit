@@ -5,7 +5,7 @@ import { PUMP_CYCLE } from '../animation/cycle-clips'
 import type { OnSidearmSound } from './sidearm-sound'
 import { KNELT_CLEAR, KNELT_POSES, LUNGE_CLEAR, LUNGE_CLEAR_UPRIGHT, LUNGE_POSES, kneltLunge, lungeAt, lungeLanding, lungeRoom } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
-import { GRIP_LOOKS, LONG_GUN_CLEAR, LONG_GUN_POSES, LONG_GUN_WHIP_CLEAR } from './long-gun-stance'
+import { GRIP_LOOKS, LONG_GUN_CLEAR, LONG_GUN_LEFT_POSES, LONG_GUN_POSES, LONG_GUN_WHIP_CLEAR } from './long-gun-stance'
 import type { LongGunPose } from './long-gun-stance'
 
 /**
@@ -101,7 +101,7 @@ export interface LongGunHandling {
 }
 
 /** What the gestures read of a gun: any can be looked over; only one whose contract says how is checked, racked and struck with by these (a gun fed by magazines has its own handle). */
-export type HandledGun = Pick<LongGunDef, 'inspect'> & Partial<Pick<LongGunDef, 'check' | 'butt'>> & { /** The hand is round a pistol grip, not along the wrist of the stock. */ readonly upright?: boolean; /** The poses it is looked over in, `roll` positive with the ejection side up; left out: those of its sides (`LONG_GUN_POSES`). As seen from outside, and from its own eyes. */ readonly looks?: Readonly<Record<'outside' | 'view', readonly [LongGunPose, LongGunPose]>> }
+export type HandledGun = Pick<LongGunDef, 'inspect'> & Partial<Pick<LongGunDef, 'check' | 'butt'>> & { /** The hand is round a pistol grip, not along the wrist of the stock. */ readonly upright?: boolean; /** The shoulder it is in, the right one when left out. */ readonly side?: ToolHand; /** The poses it is looked over in, `roll` positive with the ejection side up; left out: those of its sides (`LONG_GUN_POSES`). As seen from outside, and from its own eyes. */ readonly looks?: Readonly<Record<'outside' | 'view', readonly [LongGunPose, LongGunPose]>> }
 /** Metres between the hands up to which the poses of `GRIP_LOOKS` keep the support hand under the mouth. */
 const LOOKS_APART = 0.31
 /** Radians the grip leans on the most upright of them. */
@@ -139,7 +139,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
 
   const lungeClear = (): typeof LUNGE_CLEAR => (knelt ? KNELT_CLEAR : def.upright ? LUNGE_CLEAR_UPRIGHT : LUNGE_CLEAR)
   const keysOf = (gesture: LongGunGesture): readonly Key[] => {
-    const P = LONG_GUN_POSES
+    const P = def.side === 'L' ? { ...LONG_GUN_POSES, ...LONG_GUN_LEFT_POSES } : LONG_GUN_POSES
     if (gesture === 'inspect') {
       const T = LONG_GUN_TIMES.inspect
       const [one, two] = def.looks?.[lunging ? 'outside' : 'view'] ?? def.inspect.sides.map((name) => P[name])
@@ -170,6 +170,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     const span = to.at - from.at, leaving = from.pose === REST, seating = to.pose === REST
     const way = active === 'whip' ? (lunging ? lungeClear() : LONG_GUN_WHIP_CLEAR) : LONG_GUN_CLEAR
     const { straight, hold } = way
+    const by = (leaving ? to.pose : from.pose).clear ?? way
     // a gun with looks of its own, shorter than a 12 gauge, is turned and moved as one from the shoulder: turned later, all in a fifth of a second, the wrists lag behind the gun
     const asOne = def.looks !== undefined
     const late = asOne ? 0 : hold * span
@@ -180,7 +181,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
     const off = asOne ? 0 : leaving ? eased(from.at, from.at + straight * span, time) : seating ? 1 - eased(to.at - straight * span, to.at, time) : 0
     there = (leaving ? turned : seating ? 1 - turned : 1) * weight
     for (const key of KEYS) {
-      const clear = way[key] * off
+      const clear = by[key] * off
       pose[key] = ((leaving ? clear : from.pose[key]) * (1 - turned) + (seating ? clear : to.pose[key]) * turned) * weight
     }
   }
