@@ -44,6 +44,26 @@ describe('what a body of the pile at a wall does', () => {
     expect(changes).toBeLessThan(4)
   })
 
+  it('stays on all fours from the others onto those that lie there, and does not start on those alone', () => {
+    const { climb } = placed(0, { state: STATE.CHASE, y: 0.4, speed: 1.5 }, true, 0.4)
+    const scrambles = CLIMB_WAYS.indexOf('scrambles')
+    expect(climb.wayOf(0, scrambles, 1 / 60)).toBe(scrambles)
+    expect(standing(0, { state: STATE.CHASE, y: 0.4, speed: 1.5 }, true, 0.4)).toBe(null)
+  })
+
+  it('keeps on all fours while it still comes down with nothing under it, and gets up where it stays', () => {
+    const { climb, store } = placed(0, { state: STATE.CHASE, y: 1.2, speed: 1.5 })
+    const scrambles = CLIMB_WAYS.indexOf('scrambles')
+    climb.wayOf(0, scrambles, 1 / 60)
+    for (let k = 0; k < 40; k++) {
+      store.y[0]! -= 0.02
+      expect(climb.wayOf(0, scrambles, 1 / 60)).toBe(scrambles)
+    }
+    let was = scrambles
+    for (let k = 0; k < 30; k++) was = climb.wayOf(0, was, 1 / 60)
+    expect(was).toBe(-1)
+  })
+
   it('is drawn as high as it stands: on a slab or on the pile, and not twice on those that lie there', () => {
     const on = (y: number, pile: number, lies: number, hasGround: boolean) => placed(pile, { state: STATE.CHASE, y, speed: 1 }, true, lies).climb.standsAt(0, hasGround)
     expect(on(3, 0, 0, false)).toBe(3)

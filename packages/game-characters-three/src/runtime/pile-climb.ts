@@ -10,6 +10,8 @@ const [CRUSHED, REACHES, SCRAMBLES, HAULS] = [0, 1, 2, 3]
 const [GETS_ON, GETS_OFF] = [0.3, 0.16]
 /** Higher than this over the ones that lie there (m), it is on something else. */
 const ON_THEM = 0.35
+/** A body lower than the frame before by more than this (m) is coming down. */
+const COMES_DOWN = 0.001
 /** Seconds a body keeps at one of them, or at none, at least; and the speeds (m/s) under which one that goes is stopped and over which one that is stopped goes. */
 const [KEEPS_AT, STOPPED, GOES] = [0.35, 0.3, 0.65]
 
@@ -23,6 +25,8 @@ export type PileClimb = {
 /** Who of `crowd` is at the foot, in the middle or on top of a pile against a wall: from the steps the crowd made of them (`traits.scales`). */
 export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
   const since = new Float32Array(crowd.store.capacity).fill(KEEPS_AT)
+  /** How high each was the frame before (m). */
+  const before = new Float32Array(crowd.store.capacity)
   const { store, grid, pile, numbers, mound, hauling } = crowd
   const isHauling = (i: number): boolean => (hauling?.[i] ?? 0) > 0
   const isRaised = (i: number): boolean => isHauling(i) || store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
@@ -33,6 +37,13 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
     const cell = grid.cellOf(store.x[i]!, store.z[i]!)
     return cell >= 0 && pile[cell]! > 0
   }
+  /** One already on all fours is over the others too where no step stands but some of them lie. */
+  const isOnLying = (i: number): boolean => {
+    const cell = grid.cellOf(store.x[i]!, store.z[i]!)
+    return cell >= 0 && (mound?.[cell] ?? 0) > 0
+  }
+  /** Still on its way down from them, with nothing under it yet: its feet are not on a floor to walk on. */
+  const isComingDown = (i: number): boolean => before[i]! - store.y[i]! > COMES_DOWN
   /** Stopped with a high wall or the others' steps before it: it claws at them. */
   const isHeld = (i: number, was: number): boolean => {
     if (store.renderSpeed[i]! >= (was === REACHES ? GOES : STOPPED)) return false
@@ -56,7 +67,7 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
     }
     if (store.state[i] !== STATE.CHASE) return -1
     if (isHeld(i, was)) return REACHES
-    if (store.y[i]! < (was >= 0 ? GETS_OFF : GETS_ON) || !isOnPile(i)) return -1
+    if (store.y[i]! < (was >= 0 ? GETS_OFF : GETS_ON) || !(isOnPile(i) || (was >= 0 && (isOnLying(i) || isComingDown(i))))) return -1
     return SCRAMBLES
   }
   return {
@@ -71,6 +82,7 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
     },
     wayOf(i, was, dt) {
       const next = wanted(i, was)
+      before[i] = store.y[i]!
       since[i] = since[i]! + dt
       // (one the others stand on is under them at once, and hands on the top of a wall are there at once)
       if (next === was || (since[i]! < KEEPS_AT && store.state[i] !== STATE.PILE_STEP && next !== HAULS && was !== HAULS)) return was

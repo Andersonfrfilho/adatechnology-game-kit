@@ -751,11 +751,18 @@ export function createCrowd(options: CrowdOptions): Crowd {
     overAt[i * 2 + 1] = Z.z[i]!
     // off the bodies it may have stood on: its way over is from the floor, and it ends on the ones that lie there
     const lies = moundOn && seconds > OVER_FALLS ? moundHeight[cellOf(Z.x[i]!, Z.z[i]!)]! / 1000 : 0
-    // from the others' backs it drops all the way to them
-    if (Z.y[i]! > lies + WALK_DOWN) {
+    // from high up it drops all the way to them: once it falls (`vy` under 0) it does not brake near the floor
+    if (Z.y[i]! > lies && (Z.y[i]! > lies + WALK_DOWN || Z.vy[i]! < 0)) {
       const since = seconds - LEAVES_TOP[Z.overWay[i]!]!
-      if (since > 0) Z.y[i] = Math.max(lies, Z.y[i]! - N.gravity * since * dt)
-    } else Z.y[i]! += (lies - Z.y[i]!) * ease
+      if (since > 0) {
+        Z.vy[i] = -N.gravity * since
+        Z.y[i] = Math.max(lies, Z.y[i]! + Z.vy[i]! * dt)
+        if (Z.y[i] <= lies) Z.vy[i] = 0
+      }
+    } else {
+      Z.y[i]! += (lies - Z.y[i]!) * ease
+      Z.vy[i] = 0
+    }
     Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * ease
     Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.renderSpeed[i] = 0
     if (Z.over[i]! < way.seconds) return

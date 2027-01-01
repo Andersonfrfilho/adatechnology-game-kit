@@ -22,6 +22,9 @@ const rush = (type: string, high: number) => {
   const [over, fell] = [new Map<number, number>(), new Set<number>()]
   let [mostDown, highest, leap] = [0, 0, 0]
   const was = new Map<number, readonly [number, number]>()
+  // how far each one over the wall came down at every step of each of its falls
+  const drops: number[][] = []
+  const [heights, falling] = [new Map<number, number>(), new Map<number, number[]>()]
   for (let k = 0; k < 10 / STEP; k++) {
     crowd.update(STEP)
     let down = 0
@@ -29,6 +32,12 @@ const rush = (type: string, high: number) => {
       const [x, z] = was.get(i) ?? [store.x[i]!, store.z[i]!]
       if (store.over[i]! > 0) leap = Math.max(leap, Math.hypot(store.x[i]! - x, store.z[i]! - z))
       was.set(i, [store.x[i]!, store.z[i]!])
+      const drop = (heights.get(i) ?? store.y[i]!) - store.y[i]!
+      heights.set(i, store.y[i]!)
+      if (store.over[i]! > 0 && drop > 0) {
+        if (!falling.has(i)) falling.set(i, drops[drops.push([]) - 1]!)
+        falling.get(i)!.push(drop)
+      } else falling.delete(i)
       if (store.over[i]! > 0 && !over.has(i)) over.set(i, k)
       if (store.balance[i] === BALANCE.FALLEN) {
         fell.add(i)
@@ -40,7 +49,7 @@ const rush = (type: string, high: number) => {
   }
   let across = 0
   for (let i = 0; i < store.n; i++) if (store.z[i]! < WALL_AT - 0.2) across++
-  return { over, fell, leap, mostDown, highest, across, ways: new Set([...over.keys()].map((i) => store.overWay[i])) }
+  return { drops, over, fell, leap, mostDown, highest, across, ways: new Set([...over.keys()].map((i) => store.overWay[i])) }
 }
 
 describe('a pack that runs without a thought', () => {
@@ -64,6 +73,14 @@ describe('a pack that runs without a thought', () => {
     expect(fell.size).toBeGreaterThan(7)
     expect(highest).toBeGreaterThan(0.5)
   }, 20_000)
+
+  it('does not brake in the air on the way down from a high wall', () => {
+    const { drops } = rush('runner', 2.1)
+    const falls = drops.filter((drop) => Math.max(...drop) > 3 * STEP)
+    expect(falls.length).toBeGreaterThan(0)
+    // (the last step is cut short by what it lands on)
+    for (const drop of falls) for (let k = 1; k < drop.length - 1; k++) expect(drop[k]!).toBeGreaterThan(drop[k - 1]! - 1e-3)
+  })
 
   it('is not what the slow ones do: nobody is thrown by a wall', () => {
     expect(rush('walker', 2.6).fell.size).toBe(0)
