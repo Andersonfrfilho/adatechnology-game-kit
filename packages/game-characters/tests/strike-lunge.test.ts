@@ -124,4 +124,4 @@ it('allocates nothing a frame', () => {
   })
   const perFrame = windows.sort((one, other) => one - other)[WINDOWS >> 1]!
   expect(perFrame, `${perFrame.toFixed(0)} bytes a frame`).toBeLessThan(BYTES_PER_FRAME)
-})
+}, 30_000) // 3 s here, past the 5 s of the default on the runners
