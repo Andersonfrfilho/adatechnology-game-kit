@@ -556,7 +556,7 @@ const undeadRunArm = (side: 'L' | 'R', arm: UndeadRunArm, turn: number): Record<
   // each goes forward with the leg of the other side
   const from = side === 'L' ? Math.PI : 0
   const swing = (degrees: number, behind: number): number => degrees * (Math.cos(turn - from - behind) + 0.18 * Math.sin(2 * (turn - from - behind)))
-  const of = { flail: [-16, 24, 20, 8, 34, 17, 20, 24], trail: [-22, 15, 15, 6, 22, 13, 26, 22], stream: [-38, 9, 20, 7, 13, 9, 12, 26], flap: [-24, 15, 31, 10, 54, 18, 30, 24], behind: [-30, 11, 21, 6, 66, 13, 36, 20], tuck: [44, 6, 6, 2, 104, 6, 34, 8] }[arm]
+  const of = { flail: [-16, 24, 20, 8, 34, 17, 20, 24], trail: [-22, 15, 15, 6, 22, 13, 26, 22], stream: [-38, 9, 20, 7, 13, 9, 12, 26], flap: [-24, 15, 31, 10, 54, 18, 30, 24], behind: [-30, 11, 21, 6, 66, 13, 36, 20], tuck: [64, 6, 10, 2, 104, 6, 34, 8] }[arm]
   return {
     [`shoulder${side}.flexion`]: of[0]! + swing(of[1]!, 0.35), [`shoulder${side}.abduction`]: of[2]! + swing(of[3]!, 1.3),
     [`elbow${side}.flexion`]: of[4]! + swing(of[5]!, 0.95), [`wrist${side}.flexion`]: of[6]! + swing(of[7]!, 1.6),
