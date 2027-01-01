@@ -5,14 +5,15 @@ import type { FloorPlace } from '../avatar/mannequin-play-logic'
 /**
  * The hop back of the play mode (owner, 2026-12-23: "quando ficar muito próximo nas lutas a pessoa ou agarra ou dá um pulo para trás e continua"): a fighter with the other right against it hops
  * out to its range and goes on fighting. The choice and the pose are the SDK's (`closeActionOf`, `createBackHop`); this measures the floor free behind the body and lays the hop on the pose the
- * body had. No grab yet (no clip for it): `canGrab` is false.
+ * body had. The grab is `mannequin-clinch.ts`'s: the caller says whether there is one to play (`canGrab`).
  *
  * A hop cut short by anything else (`drop`: a fall, a stumble, a bout, a staged action) does not put the body on the floor in one frame: it comes down from the height it was drawn at, by gravity,
  * it keeps a little of its way back over `DROP_SECONDS`, and its bent legs go to what the body does next no faster than the hop itself gets back up from its landing (`LEGS_SECONDS`).
+ * A hop that comes to its end hands its legs over the same way: it ends on the legs it began on (a step's, maybe), and the body may stand on others by then.
  */
 
 /** Two places this near are a body in the way (the play mode's own separation). */
-const BODY_WAY = 0.5
+export const BODY_WAY = 0.5
 /** The floor behind is looked at from this far down to nothing, in these steps (metres): the longest hop and what is left free behind it. */
 const ROOM_FAR = pure.CLOSE_QUARTERS.longest + pure.CLOSE_QUARTERS.behind
 const ROOM_STEP = 0.1
@@ -43,8 +44,9 @@ export const freeBehindOf = (params: { readonly place: FloorPlace; readonly bodi
   return Math.max(0, free)
 }
 
-/** How far the body hops now, metres (0: it does not). `room` is only asked when the body would hop with the floor free. */
-export const hopBackOf = (params: {
+const NO_ACTION: pure.CloseAction = Object.freeze({ kind: 'none' })
+/** What the body does now: hops, or grabs the other when it may (`canGrab`; `roll` its luck, asked for only then). `room` is only asked when the body would do something. */
+export const closeMoveOf = (params: {
   readonly state: pure.CloseState
   readonly distance: number
   readonly tiredness: number
@@ -52,13 +54,15 @@ export const hopBackOf = (params: {
   readonly busy: boolean
   readonly skeleton: pure.Skeleton
   readonly room: () => number
-}): number => {
-  const { skeleton, room, ...rest } = params
-  if (rest.busy || !rest.state.close) return 0
-  const input = { ...rest, roll: 0, canGrab: false, longest: pure.backHopLongestOf(skeleton.measures) }
-  if (pure.closeActionOf({ ...input, room: Infinity }).kind !== 'hop') return 0
-  const action = pure.closeActionOf({ ...input, room: room() })
-  return action.kind === 'hop' ? action.distance : 0
+  readonly canGrab?: () => boolean
+  readonly roll?: () => number
+}): pure.CloseAction => {
+  const { skeleton, room, canGrab: asked, roll, ...rest } = params
+  if (rest.busy || !rest.state.close || rest.state.seconds < pure.CLOSE_QUARTERS.dwell || rest.state.since < pure.CLOSE_QUARTERS.cooldown) return NO_ACTION
+  const canGrab = asked?.() ?? false
+  const input = { ...rest, roll: canGrab ? (roll?.() ?? 0) : 0, canGrab, longest: pure.backHopLongestOf(skeleton.measures) }
+  const free = pure.closeActionOf({ ...input, room: Infinity })
+  return free.kind === 'hop' ? pure.closeActionOf({ ...input, room: room() }) : free
 }
 
 export type FighterHop = {
@@ -141,7 +145,9 @@ export const createFighterHop = (skeleton: pure.Skeleton, legs: Uint8Array): Fig
       dropped = null
     },
     step(dt) {
+      const wasActive = active()
       t += dt
+      if (wasActive && !active()) dropped = { t: 0, height: 0, fall: 0, speed: 0 }
       const back = backAt(t)
       return { x: start.x - Math.sin(start.yaw) * back, z: start.z - Math.cos(start.yaw) * back, yaw: start.yaw }
     },
