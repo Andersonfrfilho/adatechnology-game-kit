@@ -1,11 +1,14 @@
 import { createMannequinGunner } from '@adatechnology/game-characters-three/testing'
 import type { GunnerGun } from '@adatechnology/game-characters-three/testing'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createBodyGuns } from '../src/fx/body-guns'
 import { pointsInBody, strapPoints } from './support/strap-in-body'
 import { wornInBody } from './support/worn-in-body'
+
+// a gun put away is 16 s on a runner, and the slow ones take twice as long: past the 30 s of the package
+vi.setConfig({ testTimeout: 90_000 })
 
 // Owner, 2026-12-26: the bandoliers on the chest went under the skin of the shoulders and ended in stumps, instead of going over them and down the back.
 const FRAME = 1 / 60
