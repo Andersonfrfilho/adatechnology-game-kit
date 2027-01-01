@@ -1,0 +1,51 @@
+import { drawUndeadLooks, undeadCrowdPack } from '@adatechnology/game-characters-undead'
+import { BALANCE, CELL, CROWD_PHYSICS_DEFAULTS, STATE, createCrowd, createNavGrid } from '@adatechnology/game-crowd'
+import type { CrowdPack, CrowdTarget } from '@adatechnology/game-crowd'
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { createMannequinHorde } from '../src'
+
+const STEP = 1 / 60
+const look = drawUndeadLooks(84)[0]!
+
+describe('a pack that goes over a wall, as it is drawn', () => {
+  it.each([[2.1, true], [2.7, true], [2.7, false], [0.95, true]])('goes up by its hands, over and down without a leap: a wall of %s m, the ground its own: %s', async (high, hasGround) => {
+    const grid = createNavGrid({ size: 60 })
+    grid.fillRect(-4, 3.9, 4, 4.1, high > 1.2 ? CELL.SOLID : CELL.LOW_WALL, high)
+    for (const side of [-4.2, 4]) grid.fillRect(side, 4, side + 0.2, 30, CELL.SOLID, 4)
+    const state = { x: 0, z: 0, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
+    const target = { state, grab() {}, hurt() {}, knock() {}, release() {} } as unknown as CrowdTarget
+    const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed: 3, capacity: 32, hunt: { always: true }, target, grid, numbers: { attackRange: 0.8, targetBody: 0.22 }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off' } })
+    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look], ...(hasGround ? { groundAt: () => 0 } : {}), drawDistance: 200, nearAll: 200, fullRate: 200 })
+    await horde.warm()
+    const { store } = crowd
+    for (let n = 0; n < 25; n++) store.state[crowd.spawn(((n % 5) - 2) * 1.1, 8 + Math.floor(n / 5) * 1.2, crowd.typeIndex('runner'), { age: 'recent' })] = STATE.CHASE
+    const was = new Map<number, number>()
+    let [leap, hauls, offTop] = [0, 0, 0]
+    for (let k = 0; k < 14 / STEP; k++) {
+      crowd.update(STEP)
+      horde.update(STEP, { camera: { x: 0, z: 4 }, viewYaw: 0, target: state })
+      for (let i = 0; i < store.n; i++) {
+        const id = store.identity[i]!
+        const volumes = [...(horde.bodyVolumes(i) ?? [])]
+        const middle = volumes.length ? volumes.reduce((sum, { start, end }) => sum + start[1]! + end[1]!, 0) / (2 * volumes.length) : undefined
+        const before = was.get(id)
+        // (a body that is thrown or knocked down goes as fast as it was hit)
+        const isOnWall = store.over[i]! > 0 || crowd.hauling[i]! > 0
+        if (middle !== undefined && before !== undefined && isOnWall && store.balance[i] === BALANCE.STANDING) leap = Math.max(leap, Math.abs(middle - before))
+        if (crowd.hauling[i]! > 0) {
+          hauls++
+          if (horde.clipOf(i) === 'none') offTop++
+        }
+        if (middle === undefined) was.delete(id)
+        else was.set(id, middle)
+      }
+    }
+    horde.dispose()
+    if (high > 1.2) expect(hauls).toBeGreaterThan(0)
+    expect(offTop).toBe(0)
+    // as fast as a fall from there, and no faster
+    expect(leap / STEP).toBeLessThan(Math.sqrt(2 * 9.81 * (high + 1)) + 1)
+  }, 90_000)
+})

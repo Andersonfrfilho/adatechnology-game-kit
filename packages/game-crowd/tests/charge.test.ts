@@ -88,6 +88,18 @@ describe('the charge of a runner', () => {
     }
   }, 30_000)
 
+  it('does not go through a thing that stands in its way', () => {
+    for (const seed of seeds) {
+      const at = scene(seed)
+      at.crowd.setMovables([{ id: 'sofa', minX: -1, minZ: 1.6, maxX: 1, maxZ: 2.4, top: 0.9 }])
+      at.add('runner', 0, 9)
+      for (let k = 0; k < 6 / STEP; k++) {
+        at.crowd.update(STEP)
+        if (at.store.charge[0]! > 0 || at.store.brake[0]! > 0) expect(at.store.z[0]! > 2.4 || at.store.z[0]! < 1.6 || Math.abs(at.store.x[0]!) > 1, `${seed}`).toBe(true)
+      }
+    }
+  }, 30_000)
+
   it('only brushes whoever is half out of its way', () => {
     const charges = all((seconds, { state }) => { if (seconds > rules.warns) state.x = Math.min(0.42, state.x + 3 * STEP) })
     expect(charges.some(({ rams }) => rams.some(({ isSquare }) => !isSquare))).toBe(true)

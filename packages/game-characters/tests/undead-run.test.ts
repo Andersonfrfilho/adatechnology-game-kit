@@ -19,6 +19,28 @@ describe.each(BODIES)('the run of a dead body of %s m, %s, %s', (stature, sex, a
     })
   }
 
+  it.each(UNDEAD_RUNS.map(({ id }) => id))('%s: the speed leaves both arms behind it, loose, and the hips turn with the legs', (id) => {
+    const frames = framesOf(id)
+    const ahead = (one: string, other: string): number[] => frames.map((frame) => frame[at(one) + 2]! - frame[at(other) + 2]!)
+    for (const side of ['L', 'R']) {
+      const hand = ahead(`wrist${side}`, `shoulder${side}`)
+      expect(Math.max(...hand), side).toBeLessThan(0.1)
+      expect(hand.reduce((sum, v) => sum + v, 0) / hand.length, side).toBeLessThan(-0.15)
+      expect(Math.max(...hand) - Math.min(...hand), side).toBeGreaterThan(0.04)
+    }
+    const [hips, feet] = [ahead('hipL', 'hipR'), ahead('kneeL', 'kneeR')]
+    expect(Math.max(...hips) - Math.min(...hips)).toBeGreaterThan(0.06)
+    // they keep it straight: the chest stays upright and square over them
+    for (const frame of frames) {
+      const [up, aside] = [frame[at('neck') + 1]! - frame[at('pelvis') + 1]!, frame[at('neck')]! - frame[at('pelvis')]!]
+      expect(Math.abs(Math.atan2(aside, up)) * (180 / Math.PI)).toBeLessThan(8)
+    }
+    const shoulders = ahead('shoulderL', 'shoulderR')
+    expect(Math.max(...shoulders) - Math.min(...shoulders)).toBeLessThan((Math.max(...hips) - Math.min(...hips)))
+    // the hip of the leg that goes ahead goes with it
+    expect(hips.reduce((sum, v, k) => sum + v * feet[k]!, 0)).toBeGreaterThan(0)
+  })
+
   it.each([...UNDEAD_RUNS, ...UNDEAD_CHARGES].map(({ id }) => id))('%s: no foot snaps, the head is ahead of the hips, and it closes', (id) => {
     const frames = framesOf(id)
     const step = 0.6 / FRAMES

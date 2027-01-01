@@ -8,10 +8,17 @@ import type { StepKey, StepMove } from './step-move'
  *
  * `crushed`: at the bottom, on one knee and folded against the wall under the others' feet, and still shoving. `reaches`: on its feet against the wall, the arms up it, one hand after the other scraping at it, a knee looking for a hold
  * that is not there. `scrambles`: up over the backs of the others on all fours, the arm and the leg of opposite sides (the order of a creeping child, `ground/crawl.ts`).
+ * `hauls`: the top of the wall in its hands, up by them and by what its feet find on it, until it has its chest over it (`UNDEAD_HAUL`); once, not round and round.
  *
  * Design values, no source: made for the eye after the crowds that run over one another in the films, drawn in strips (`tools/body-clips`).
  */
-export type UndeadClimb = 'crushed' | 'reaches' | 'scrambles'
+export type UndeadClimb = 'crushed' | 'reaches' | 'scrambles' | 'hauls'
+
+/** How high the top of a wall is over the feet of one that gets hold of it, and once its chest is over it (m), and how fast it goes up (m/s). */
+export const UNDEAD_HAUL = { from: 1.5, to: 1.05, pace: 1.1 } as const
+const HAUL_SECONDS = (UNDEAD_HAUL.from - UNDEAD_HAUL.to) / UNDEAD_HAUL.pace
+/** How far before its hips the wall is that it goes up (m). */
+const WALL_BEFORE = 0.34
 
 type Numbers = readonly number[]
 /** Keys of a cycle from one row of numbers a moment, in the order of `names`; the first is also the last. */
@@ -21,7 +28,7 @@ const TRUNK = ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'thoracic
 const HEAD = ['neck.flexion', 'neck.twist', 'neck.lateralFlexion', 'head.flexion', 'jaw.opening']
 const ARMS = ['shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wristL.flexion', 'shoulderR.flexion', 'shoulderR.abduction', 'elbowR.flexion', 'wristR.flexion']
 
-const SECONDS: Readonly<Record<UndeadClimb, number>> = { crushed: 2.6, reaches: 1.7, scrambles: 0.95 }
+const SECONDS: Readonly<Record<UndeadClimb, number>> = { crushed: 2.6, reaches: 1.7, scrambles: 0.95, hauls: HAUL_SECONDS }
 const still = (): number => 0
 const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
   crushed: {
@@ -62,8 +69,27 @@ const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
       ...cycle('arms', SECONDS.scrambles, ARMS, [[0, 72, 20, 40, -50, 138, 16, 18, -40], [0.25, 108, 26, 84, 10, 106, 18, 24, -50], [0.5, 136, 16, 20, -40, 70, 22, 42, -50], [0.75, 104, 18, 26, -50, 106, 28, 86, 8]]),
     ],
   },
+  hauls: {
+    seconds: HAUL_SECONDS,
+    alongAt: still,
+    holdsAt: (seconds) => [WALL_BEFORE, UNDEAD_HAUL.from - UNDEAD_HAUL.pace * seconds],
+    hips: [[0, 0.97], [0.5 * HAUL_SECONDS, 0.98], [HAUL_SECONDS, 0.97]],
+    // one foot pushes down the wall as the other looks for a hold higher up
+    left: [[0, 0.16, 0.5, 20], [0.5 * HAUL_SECONDS, 0.17, 0.32, 26], [HAUL_SECONDS, 0.14, 0.1, 34]],
+    right: [[0, 0.06, 0.04, 34], [0.35 * HAUL_SECONDS, 0.02, 0.14, 40], [0.75 * HAUL_SECONDS, 0.15, 0.42, 24], [HAUL_SECONDS, 0.16, 0.5, 20]],
+    keys: [
+      { at: 0, part: 'trunk', angles: { 'pelvis.flexion': 8, 'lumbar.flexion': 2, 'thoracic.flexion': -2, 'thoracic.twist': 9, 'thoracic.lateralFlexion': 6 } },
+      { at: 0.5 * HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 8, 'thoracic.flexion': 4, 'thoracic.twist': -3, 'thoracic.lateralFlexion': -2 } },
+      { at: HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 15, 'lumbar.flexion': 9, 'thoracic.flexion': 7, 'thoracic.twist': -9, 'thoracic.lateralFlexion': -6 } },
+      { at: 0, part: 'head', angles: { 'neck.flexion': -24, 'neck.twist': -6, 'neck.lateralFlexion': -6, 'head.flexion': -12, 'jaw.opening': 26 } },
+      { at: HAUL_SECONDS, part: 'head', angles: { 'neck.flexion': -28, 'neck.twist': 7, 'neck.lateralFlexion': 7, 'head.flexion': -14, 'jaw.opening': 31 } },
+      // (where the hands are says the rest)
+      { at: 0, part: 'arms', angles: { 'shoulderL.abduction': 16, 'shoulderR.abduction': 20, 'wristL.flexion': -38, 'wristR.flexion': -38 } },
+      { at: HAUL_SECONDS, part: 'arms', angles: { 'shoulderL.abduction': 26, 'shoulderR.abduction': 24, 'wristL.flexion': -55, 'wristR.flexion': -55 } },
+    ],
+  },
 }
 
-/** The cycle of `climb`, the hips over the body's place and the feet from its floor up; `isMirrored`: its left is its right. */
+/** The cycle of `climb` (`hauls`: once), the hips over the body's place and the feet from its floor up; `isMirrored`: its left is its right. */
 export const undeadClimbOf = (skeleton: Skeleton, climb: UndeadClimb, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } =>
-  stepMoveOf(skeleton, { ...MOVES[climb], isCyclic: true, isOnBall: true, isLooseArmed: true }, samplesPerSecond, isMirrored)
+  stepMoveOf(skeleton, { ...MOVES[climb], isCyclic: climb !== 'hauls', isOnBall: true, isLooseArmed: true }, samplesPerSecond, isMirrored)

@@ -133,9 +133,23 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
     { name: 'undead:feeding', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadFeedingOf(body)), cyclic: true },
     { name: 'undead:turning', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadTurningOf(body, lying.back)), cyclic: false },
     { name: 'undead:sick', frames: (['forearm', 'shoulder', 'leg'] as const).flatMap((site) => pure.sickPosesOf(body, site, 'L').map((angles) => { const posed = pure.createPosedSkeleton(body); pure.poseSkeleton(body, angles, posed, true); return pure.mixablePoseOf(body, posed) })), seconds: 0, cyclic: false },
-    ...(['crushed', 'reaches', 'scrambles'] as const).map((climb) => {
+    ...[7, 42].map((id) => {
+      // the run with the balance of one of them laid over it, for six seconds
+      const run = pure.compileSequence(body, pure.DEMO_SEQUENCES.find((clip) => clip.id === 'undead_run')!)
+      const [angles, posed, balance] = [pure.createPose(body), pure.createPosedSkeleton(body), new Float64Array(6)]
+      const frames = Array.from({ length: 6 * SAMPLES_PER_SECOND }, (_, n) => {
+        pure.samplePose(run, (n / SAMPLES_PER_SECOND) % run.sequence.duration, angles)
+        pure.poseSkeleton(body, angles, posed, pure.standOf(run.sequence))
+        const frame = pure.mixablePoseOf(body, posed)
+        pure.undeadBalanceAt(id, n / SAMPLES_PER_SECOND, balance)
+        pure.tipBalance(body, frame, balance)
+        return frame
+      })
+      return { name: `undead:run_balance_${id}`, frames, seconds: 6, cyclic: false }
+    }),
+    ...(['crushed', 'reaches', 'scrambles', 'hauls'] as const).map((climb) => {
       const { frames, duration } = pure.undeadClimbOf(body, climb, SAMPLES_PER_SECOND)
-      return { name: `undead:climb_${climb}`, frames, seconds: duration, cyclic: true }
+      return { name: `undead:climb_${climb}`, frames, seconds: duration, cyclic: climb !== 'hauls' }
     }),
     ...[false, true].map((isLying) => ({ name: isLying ? 'undead:leg_bite_lying' : 'undead:leg_bite', ...(({ lunge, chew, tear }) => ({ frames: [...lunge, ...chew, ...tear] }))(pure.biteFramesOf(body, pure.biteHoldOf(body, body, 'leg', 'L', isLying))), seconds: 0, cyclic: false })),
     { name: 'undead:lying', frames: [lying.back, lying.left, lying.right, lying.prone], seconds: 0, cyclic: false },

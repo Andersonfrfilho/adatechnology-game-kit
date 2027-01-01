@@ -30,6 +30,18 @@ describe.each(BODIES)('%s of the dead', (_, body) => {
     expect(highest('reaches', 'wristR')).toBeGreaterThan(highest('reaches', 'head'))
   })
 
+  it('that hauls itself up a wall keeps its hands on the top of it, and its feet off the floor it left', () => {
+    for (const isMirrored of [false, true]) {
+      const { frames, duration } = pure.undeadClimbOf(body, 'hauls', RATE, isMirrored)
+      expect(duration).toBeCloseTo((pure.UNDEAD_HAUL.from - pure.UNDEAD_HAUL.to) / pure.UNDEAD_HAUL.pace)
+      frames.forEach((frame, k) => {
+        const top = pure.UNDEAD_HAUL.from - pure.UNDEAD_HAUL.pace * Math.min(duration, k / RATE)
+        for (const wrist of ['wristL', 'wristR']) expect(Math.abs(placeOf(body, frame, wrist)[1]! - top), `${wrist} ${k}`).toBeLessThan(0.05)
+      })
+      expect(fastestOf(body, frames)).toBeLessThan(7)
+    }
+  })
+
   it('that brakes: no joint jumps, and the feet it digs in stay where they are', () => {
     for (const isMirrored of [false, true]) {
       const { frames } = pure.undeadBrakeOf(body, RATE, isMirrored)

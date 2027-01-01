@@ -92,6 +92,8 @@ export type HordeCrowd = {
   /** Where the walls are and how high the living steps against them stand (`traits.scales`); left out, nobody is drawn climbing on the others. */
   readonly grid?: NavGrid
   readonly pile?: ArrayLike<number>
+  /** How high the top of the wall each goes up by its hands is over its feet (`Crowd.hauling`). */
+  readonly hauling?: ArrayLike<number>
   /** How high the ones on the floor lie by the cell, thousandths of a metre (`Crowd.mound`): the drawing has its own height for them. */
   readonly mound?: ArrayLike<number>
   readonly numbers?: Pick<CrowdNumbers, 'pileStep'>
@@ -338,6 +340,9 @@ const REACH_CLIP = 12
 const OVER_CLIP = 13
 /** A person that died of a bite becoming one of them where it lies (`undeadTurningOf`). */
 const TURNING_CLIP = 14
+const RUN_CLIP = 3
+/** Seconds in which one that sets off at a run begins to lose its balance, and in which it has it again. */
+const UNSTEADY_SECONDS = 0.3
 const FEEDING_CLIP = 15
 const ROLL_CLIP = 16
 const LUNGE_CLIP = 17
@@ -376,7 +381,7 @@ const REACH_LEAVE = 4.4
 /** The walks of `UNDEAD_WALKS` per side that drags: three with the arms down, then three that reach. */
 const WALKS_PER_SIDE = 6
 /** The runs of `UNDEAD_RUNS` per side that falls short. */
-const RUNS_PER_SIDE = 4
+const RUNS_PER_SIDE = pure.UNDEAD_RUNS.length / 2
 /** Of ten bodies: five let both arms hang; four of ten that reach do it with both. */
 const firstArmsShare = (reaching: boolean): number => (reaching ? 0.4 : 0.5)
 
@@ -973,7 +978,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const row = owner[i] === identity ? i : owner.indexOf(identity)
     return row >= 0 && bodies[row] ? row : -1
   }
-  const leaverHeaped = new Float32Array(LEAVERS)
+  const [leaverHeaped, leaverPace, leaverOff] = [new Float32Array(LEAVERS), new Float32Array(LEAVERS), new Float32Array(LEAVERS)]
+  const leaverCarried = new Uint8Array(LEAVERS)
+  const leaverUnsteady = new Float32Array(LEAVERS)
   const leaverWay = new Int8Array(LEAVERS)
   const leaverAt = Array.from({ length: LEAVERS }, (): Placed => ({ x: 0, y: 0, z: 0, yaw: 0 }))
   let lastN = 0
@@ -1146,7 +1153,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const duration = pure.knockoutRiseSecondsOf()
     if (undead) kind.lunges = [false, true].map((isMirrored) => ({ ...pure.undeadLungeOf(kind.skeleton, SAMPLES_PER_SECOND, isMirrored), cyclic: false }))
     if (undead) kind.brakes = [false, true].map((isMirrored) => ({ ...pure.undeadBrakeOf(kind.skeleton, SAMPLES_PER_SECOND, isMirrored), cyclic: false }))
-    if (undead) kind.climbs = CLIMB_WAYS.flatMap((way) => [false, true].map((isMirrored) => ({ ...pure.undeadClimbOf(kind.skeleton, way, SAMPLES_PER_SECOND, isMirrored), cyclic: true })))
+    if (undead) kind.climbs = CLIMB_WAYS.flatMap((way) => [false, true].map((isMirrored) => ({ ...pure.undeadClimbOf(kind.skeleton, way, SAMPLES_PER_SECOND, isMirrored), cyclic: way !== 'hauls' })))
     if (undead) kind.feeding = [false, true].map((isMirrored) => ({ ...pure.undeadFeedingOf(kind.skeleton, SAMPLES_PER_SECOND, isMirrored), cyclic: true }))
     if (back && kind.look.cast !== undefined) kind.turning = { ...pure.undeadTurningOf(kind.skeleton, back, undefined, SAMPLES_PER_SECOND), cyclic: false }
     if (back && left && right) {
@@ -1236,6 +1243,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const isLeftAhead = (skeleton: pure.Skeleton, pose: pure.MixablePose): boolean => pose.position[skeleton.index.get('ankleL')! * 3 + 2]! > pose.position[skeleton.index.get('ankleR')! * 3 + 2]!
   /** How fast each goes up or down onto the others, m/s. */
   const heapPace = new Float32Array(crowd.store.capacity)
+  /** What is left of how far off the crowd's own height each was drawn as it left the others' backs, and whether it goes by that height. */
+  const heapOff = new Float32Array(crowd.store.capacity)
+  const wasCarried = new Uint8Array(crowd.store.capacity)
   const heapedAt = (i: number, dt: number, isNew: boolean): number => {
     const store = crowd.store
     const id = store.identity[i]!
@@ -1250,10 +1260,16 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       // who kneels to eat or holds somebody has its knees on the floor beside them
       : meals.has(id) || bites.has(id) ? 0 : heap.top(store.x[i]!, store.z[i]!)
     const off = high - heaped[i]!
-    if (isNew || (isOver && store.y[i]! > DROPS_FROM) || (stands > 0 && store.state[i] === STATE.AIRBORNE)) {
-      heapPace[i] = 0
-      return (heaped[i] = high)
+    // in the air and by its hands it goes as the crowd has it, and what it was drawn off that goes out meanwhile
+    const isCarried = (isOver && store.y[i]! > DROPS_FROM) || (stands > 0 && (store.state[i] === STATE.AIRBORNE || (crowd.hauling?.[i] ?? 0) > 0))
+    if (isNew || isCarried) {
+      heapOff[i] = isNew ? 0 : (wasCarried[i] ? heapOff[i]! : -off) * Math.exp(-HEAP_SPRING * dt)
+      wasCarried[i] = isCarried ? 1 : 0
+      const now = high + heapOff[i]!
+      heapPace[i] = isNew || dt <= 0 ? 0 : Math.max(-HEAP_DOWN, Math.min(HEAP_UP, (now - heaped[i]!) / dt))
+      return (heaped[i] = now)
     }
+    wasCarried[i] = 0
     // its legs take it up and give as it comes down: it sets off and arrives by degrees
     const pace = Math.max(-HEAP_DOWN, Math.min(HEAP_UP, (heapPace[i]! + HEAP_SPRING * HEAP_SPRING * off * dt) / (1 + HEAP_SPRING * dt) ** 2))
     heapPace[i] = pace
@@ -1305,6 +1321,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     if (l < 0) return
     copyPlace(drawnAt[i]!, leaverAt[l]!)
     leaverHeaped[l] = heaped[i]!
+    leaverPace[l] = heapPace[i]!
+    leaverUnsteady[l] = unsteady[i]!
+    leaverOff[l] = heapOff[i]!
+    leaverCarried[l] = wasCarried[i]!
     leaverWay[l] = ownWay[i]!
     leaver.clipT[l] = clipT[i]!
     leaver.attackOn[l] = attackOn[i]!
@@ -1334,6 +1354,10 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       copyPose(leaver.pose[l]!, was)
       copyPlace(leaverAt[l]!, drawnAt[i]!)
       heaped[i] = leaverHeaped[l]!
+      unsteady[i] = leaverUnsteady[l]!
+      heapPace[i] = leaverPace[l]!
+      heapOff[i] = leaverOff[l]!
+      wasCarried[i] = leaverCarried[l]!
       ownWay[i] = leaverWay[l]!
       shown[i] = was
       fade[i] = 0
@@ -1484,6 +1508,21 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const out = (injured[i] = fitted(injured[i]!, kind.skeleton))
     copyPose(pose, out)
     pure.foldSpine(kind.skeleton, out, foldNow)
+    return out
+  }
+  /** How much of its balance each has to fight for: all of it at a run, none on its feet. */
+  const unsteady = new Float32Array(crowd.store.capacity)
+  const balanceNow = new Float64Array(6)
+  /** Agent `i` at a run, its trunk lost to one side and brought back by its hips (`skeleton.undeadBalanceAt`), each at its own moments. */
+  const balancedPose = (kind: Kind, i: number, dt: number, pose: pure.MixablePose): pure.MixablePose => {
+    if (!undead) return pose
+    const isRunning = clip[i] === RUN_CLIP && kind.runs.length > 0
+    unsteady[i] = Math.min(1, Math.max(0, unsteady[i]! + (isRunning ? dt : -dt) / UNSTEADY_SECONDS))
+    if (unsteady[i]! <= 0) return pose
+    const out = (injured[i] = fitted(injured[i]!, kind.skeleton))
+    if (out !== pose) copyPose(pose, out)
+    pure.undeadBalanceAt(owner[i]!, lifeClock, balanceNow)
+    pure.tipBalance(kind.skeleton, out, balanceNow, smooth(unsteady[i]!))
     return out
   }
   /** Says what is heard of agent `i` as it gets up: the joints that crack since the last frame, and the fall of a try that failed. */
@@ -1730,6 +1769,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       }
       case CLIMB_CLIP: {
         const table = kind.climbs[ownWay[i]! * 2 + (id % 2)]!
+        // its hands stay on the top of the wall: it is as far as they are over its feet
+        if (CLIMB_WAYS[ownWay[i]!] === 'hauls') return read(table, (clipT[i] = Math.min(table.duration, Math.max(0, (pure.UNDEAD_HAUL.from - (crowd.hauling?.[i] ?? 0)) / pure.UNDEAD_HAUL.pace))))
         // each at its own pace, and one that gets nowhere claws slower than one that goes up
         const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[ownWay[i]!] === 'scrambles' ? Math.min(1.25, Math.max(0.45, speed / 1.2)) : 1)
         clipT[i] = (clipT[i]! + dt * pace) % table.duration
@@ -1998,7 +2039,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         shown[i] = pose
         const jerkedBody = jerkedPose(kind, i, dt, pose)
         const ownPose = (injured[i] = fitted(injured[i]!, kind.skeleton))
-        const brokenPose = withBrokenFoot(kind.skeleton, owner[i]!, store.missing[i]!, foldedPose(kind, i, dt, jerkedBody), ownPose)
+        const brokenPose = withBrokenFoot(kind.skeleton, owner[i]!, store.missing[i]!, balancedPose(kind, i, dt, foldedPose(kind, i, dt, jerkedBody)), ownPose)
         // a run leaves the floor, a flight and the way over a wall are where they are
         const isGrounded = !flies && clip[i] !== 3 && clip[i] !== CHARGE_CLIP && clip[i] !== BRAKE_CLIP && clip[i] !== THROWN_CLIP && clip[i] !== OVER_CLIP && clip[i] !== LUNGE_CLIP && clip[i] !== CLIMB_CLIP
         const isDown = isGrounded && (store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) && !bites.has(owner[i]!)

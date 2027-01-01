@@ -1,4 +1,5 @@
-import { ELEMENT_STRIDE, lowestPointOf, partIndex } from './ground/volume'
+import { groundOf } from './ground/clips'
+import { ELEMENT_STRIDE, lowestOf, lowestPointOf, partIndex } from './ground/volume'
 import type { GroundPart, GroundVolume } from './ground/volume'
 import { limitsOf, turnBody } from './pose-mix'
 import type { MixablePose } from './pose-mix'
@@ -166,5 +167,7 @@ export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], 
     frame.position.set(posed.position)
     frame.orientation.set(posed.orientation)
     for (const { slots } of limbs) for (const slot of slots) frame.angles[slot] = angles[slot]!
+    // a limb taken off the wall may have been the lowest of it: what mixes it with another pose goes by that
+    frame.low = lowestOf(groundOf(skeleton).volume, posed)
   })
 }

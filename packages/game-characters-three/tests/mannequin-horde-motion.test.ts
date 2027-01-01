@@ -25,7 +25,7 @@ describe('how a horde moves', () => {
     for (let t = 0.31; t < 0.42; t += FRAME) expect(travelOf(poseAt(rig, table, t, before).position, poseAt(rig, table, t + FRAME, now).position, wrist)).toBeGreaterThan(0.005)
   })
 
-  it.each(['undead_walk', 'undead_run', 'undead_run_right_claw', 'undead_limp_left', 'undead_limp_right', 'undead_bite'])('keeps the face on the prey, not on the floor: %s', (id) => {
+  it.each(['undead_walk', 'undead_run', 'undead_run_right_stream', 'undead_limp_left', 'undead_limp_right', 'undead_bite'])('keeps the face on the prey, not on the floor: %s', (id) => {
     const table = sampleClip(rig, animationsFor(rig)(id) as pure.BodyAnimation, 40, false)
     const slot = rig.index.get('head')! * 4
     const pitches = table.frames.map(({ orientation }) => {

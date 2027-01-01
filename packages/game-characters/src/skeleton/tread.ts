@@ -132,8 +132,8 @@ export const treadLegs = (skeleton: Skeleton, tread: Tread, phases: readonly num
           read(pose, now)
           const jacobian = joints.map(({ slot, hi }) => {
             const saved = pose[slot]!
-            // a joint at its end is asked the other way: past it the body does not move, and it would never leave there
-            const by = saved + PROBE > hi ? -PROBE : PROBE
+            // a joint at its end is asked the other way: past it the body does not move, and it would never leave there (the walks of the slow dead were drawn and approved with theirs at it)
+            const by = tread.isHeelFree && saved + PROBE > hi ? -PROBE : PROBE
             pose[slot] = saved + by
             read(pose, probe)
             pose[slot] = saved
