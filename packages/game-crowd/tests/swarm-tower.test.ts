@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+
+import { SWARM_PHASE, createSwarmTower } from '../src'
+import type { SwarmLeave, SwarmPlace } from '../src'
+
+const STEP = 1 / 60
+const ANCHOR = { x: 3, z: -2, nx: 0, nz: 1, y: 0, top: 3.9, half: 6 }
+const place = (): SwarmPlace => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 })
+/** `count` bodies that come one after another, and come again a while after they fall. */
+const world = (count: number, numbers = {}) => {
+  const left: { i: number; why: SwarmLeave; y: number; at: number }[] = []
+  const back = new Float32Array(count)
+  let clock = 0
+  const tower = createSwarmTower({ capacity: count, anchor: ANCHOR, numbers, onLeave: (i, why, { y }) => { left.push({ i, why, y, at: clock }); back[i] = clock + (why === 'top' ? 1e9 : 2) } })
+  const run = (seconds: number, each?: () => void): void => {
+    for (let n = 0; n < seconds / STEP; n++) {
+      clock += STEP
+      for (let i = 0; i < count; i++) if (tower.phaseOf(i) === SWARM_PHASE.NONE && clock >= back[i]!) tower.join(i, 100 + i * 7)
+      tower.step(STEP)
+      each?.()
+    }
+  }
+  return { tower, left, run, all: Array.from({ length: count }, (_, i) => i) }
+}
+/** None ever tires. */
+const STRONG = { bears: [1e6, 1e6] } as const
+
+describe('a tower of bodies up a wall', () => {
+  it('goes up from its foot until some get in at the top', () => {
+    const { tower, left, run } = world(45, STRONG)
+    run(60)
+    expect(tower.held).toBe(tower.places)
+    expect(left.filter(({ why }) => why === 'top').length).toBeGreaterThan(3)
+    expect(left.every(({ why }) => why === 'top')).toBe(true)
+    // the sill within reach of whoever gets there
+    for (const { y } of left) expect(ANCHOR.top - y).toBeLessThan(1.5)
+  })
+
+  it('nobody jumps, nobody holds the place of another, and nobody is in the air', () => {
+    const { tower, run, all } = world(45, STRONG)
+    const before = all.map(place)
+    const wasOn = all.map(() => false)
+    let [fastest, nearest] = [0, Infinity]
+    const grips = new Int32Array(2)
+    run(40, () => {
+      const now = all.map((i) => tower.placeOf(i, place()))
+      for (const i of all) {
+        const isOn = tower.phaseOf(i) !== SWARM_PHASE.NONE
+        if (isOn && wasOn[i]) fastest = Math.max(fastest, Math.hypot(now[i]!.x - before[i]!.x, now[i]!.y - before[i]!.y, now[i]!.z - before[i]!.z) / STEP)
+        if (tower.phaseOf(i) === SWARM_PHASE.HOLDS) {
+          tower.gripsOf(i, grips)
+          if (now[i]!.y > 0.3) expect(Math.max(grips[0]!, grips[1]!)).toBeGreaterThanOrEqual(0)
+          for (const k of all) if (k < i && tower.phaseOf(k) === SWARM_PHASE.HOLDS) nearest = Math.min(nearest, Math.hypot(now[i]!.x - now[k]!.x, now[i]!.y - now[k]!.y, now[i]!.z - now[k]!.z))
+        }
+        wasOn[i] = isOn
+        before[i] = now[i]!
+      }
+    })
+    expect(fastest).toBeLessThan(2)
+    expect(nearest).toBeGreaterThan(0.38)
+  })
+
+  it('comes down from where its foot is taken, the rest stands', () => {
+    const { tower, left, run, all } = world(45, STRONG)
+    run(40)
+    const before = tower.held
+    const foot = all.filter((i) => tower.phaseOf(i) === SWARM_PHASE.HOLDS && tower.placeOf(i, place()).y < 0.1 && tower.placeOf(i, place()).x > ANCHOR.x - 0.1)
+    left.length = 0
+    for (const i of foot) tower.take(i)
+    for (let n = 0; n < 90; n++) tower.step(STEP)
+    const fell = left.filter(({ why }) => why === 'unsupported')
+    expect(fell.length).toBeGreaterThan(0)
+    expect(tower.held).toBeGreaterThan(0)
+    expect(tower.held).toBeLessThan(before - foot.length)
+    // from the bottom up: not all in the same frame
+    expect(new Set(fell.map(({ y }) => y.toFixed(1))).size).toBeGreaterThan(1)
+  })
+
+  it('all of it comes down when all of its foot goes, and it starts over', () => {
+    const { tower, left, run, all } = world(45, STRONG)
+    run(40)
+    for (const i of all) if (tower.phaseOf(i) === SWARM_PHASE.HOLDS && tower.placeOf(i, place()).y < 0.1) tower.take(i)
+    for (let n = 0; n < 60 * 8; n++) tower.step(STEP)
+    expect(tower.held).toBe(0)
+    left.length = 0
+    run(5)
+    expect(tower.held).toBeGreaterThan(3)
+  })
+
+  it('tires at its foot, where the weight is, and still gets somebody in', () => {
+    const { left, run } = world(45)
+    run(120)
+    const gave = left.filter(({ why }) => why === 'gave_way')
+    expect(gave.length).toBeGreaterThan(0)
+    expect(gave.reduce((sum, { y }) => sum + y, 0) / gave.length).toBeLessThan(1.5)
+    expect(left.some(({ why }) => why === 'top')).toBe(true)
+  })
+
+  it('is as slender as the bodies there are for it, and never of more than there are', () => {
+    const placesFor = (bodies: number): number => createSwarmTower({ capacity: 1, bodies, anchor: { ...ANCHOR, top: 6.8 }, onLeave: () => {} }).places
+    expect(placesFor(35)).toBeLessThan(35)
+    expect(placesFor(60)).toBeLessThan(60)
+    expect(placesFor(60)).toBeGreaterThan(placesFor(35))
+    expect(placesFor(300)).toBe(placesFor(Infinity))
+  })
+
+  it('is the same twice, and when the store moves its agents about', () => {
+    const [a, b] = [world(30), world(30)]
+    a.run(30)
+    b.run(30)
+    expect(a.left).toEqual(b.left)
+    const on = a.all.find((i) => a.tower.phaseOf(i) === SWARM_PHASE.HOLDS)!
+    const was = a.tower.placeOf(on, place())
+    a.tower.take(29)
+    a.tower.move(on, 29)
+    expect(a.tower.phaseOf(on)).toBe(SWARM_PHASE.NONE)
+    expect(a.tower.placeOf(29, place())).toEqual(was)
+  })
+})

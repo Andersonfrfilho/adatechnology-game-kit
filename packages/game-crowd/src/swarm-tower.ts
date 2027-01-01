@@ -1,0 +1,390 @@
+import { unit } from './identity'
+
+/**
+ * A tower of bodies up a wall too high for one alone: each takes hold of the two under it, the next go up over them, and whoever gets high enough goes in at the top. What holds it is bodies: each
+ * bears what stands on it, tires of it and gives way, and whoever had nothing else to hold comes down with it.
+ *
+ * It only knows places, weights and who holds whom, in the frame of the wall (`u` along it, `off` out of it, `y` up); the crowd says who comes, and takes back who falls and who got in.
+ *
+ * Design values, no source, unless a comment says otherwise.
+ */
+export type SwarmTowerNumbers = {
+  /** Metres from a body to the next beside it, from a row to the one over it (feet on the shoulders of one that is bent over), and from a layer to the one before it. */
+  readonly beside: number
+  readonly rise: number
+  readonly layer: number
+  /** Metres from the wall to the middle of the layer against it. */
+  readonly against: number
+  /** Rows after which it is a body wider to each side, and a layer deeper, counted down from its top. */
+  readonly widens: number
+  readonly deepens: number
+  /** Metres a second over the others, the slowest and the fastest of them. */
+  readonly pace: readonly [least: number, most: number]
+  /** Metres one that climbs keeps from the one above it on the same way. */
+  readonly apart: number
+  /** Bodies one holds up before it tires, the weakest and the strongest; and the seconds to give way under one too many. */
+  readonly bears: readonly [least: number, most: number]
+  readonly tires: number
+  /** Share of what it carries that the wall takes off one against it. */
+  readonly wall: number
+  /** Seconds one is left hanging by its hands once what was under it goes, at least and at most; and the share of them that get hold of another beside it. */
+  readonly hangs: readonly [least: number, most: number]
+  readonly regrips: number
+  /** Metres the top goes to and fro when nothing happens, and for each body that goes. */
+  readonly sways: number
+  readonly shakes: number
+}
+export const SWARM_TOWER_DEFAULTS: SwarmTowerNumbers = Object.freeze({
+  beside: 0.52, rise: 0.56, layer: 0.4, against: 0.3, widens: 2.5, deepens: 4, pace: [0.9, 1.5], apart: 0.5,
+  bears: [2.4, 5.5], tires: 3.5, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, sways: 0.03, shakes: 0.05,
+} as const)
+
+export const SWARM_PHASE = { NONE: 0, CLIMBS: 1, HOLDS: 2, HANGS: 3 } as const
+/** Why one left it: it let go under the others, had nothing under it, was pulled by one that fell, got in at the top, or was taken off it. */
+export type SwarmLeave = 'gave_way' | 'unsupported' | 'dragged' | 'top' | 'taken'
+
+/** Where a tower stands: a wall it goes up, (x, z) at the foot of it under what it goes for, (nx, nz) straight out of it, the floor and the sill. `half`: metres of the wall to each side of it. */
+export type SwarmAnchor = { readonly x: number; readonly z: number; readonly nx: number; readonly nz: number; readonly y: number; readonly top: number; readonly half: number }
+
+export type SwarmTowerOptions = {
+  readonly capacity: number
+  readonly anchor: SwarmAnchor
+  /** How many there are to make it of: with few of them it is slender, and comes down the sooner. Left out: as many as it takes. */
+  readonly bodies?: number
+  readonly numbers?: Partial<SwarmTowerNumbers>
+  /** Agent `i` left it; where it was and how fast it goes, in the world. Read at once. */
+  readonly onLeave: (i: number, why: SwarmLeave, at: SwarmPlace) => void
+}
+/** In the world; `vx, vy, vz` m/s; `carries`: bodies on it. */
+export type SwarmPlace = { x: number; y: number; z: number; vx: number; vy: number; vz: number; carries: number }
+
+export type SwarmTower = {
+  readonly anchor: SwarmAnchor
+  readonly rows: number
+  /** How many hold, and how many of the places it is to have. */
+  readonly held: number
+  readonly places: number
+  /** Agent `i`, known as `identity`, at the foot of it, gets on; false: there is no way up now. */
+  join(i: number, identity: number): boolean
+  phaseOf(i: number): number
+  /** Where agent `i` is, in the world. */
+  placeOf(i: number, out: SwarmPlace): SwarmPlace
+  /** The two agents under agent `i` that it holds to, -1 where there is none (the wall or the floor). */
+  gripsOf(i: number, out: Int32Array): void
+  /** Takes agent `i` off it: shot, dead, pulled down. */
+  take(i: number): void
+  /** The store moved agent `from` to `to`. */
+  move(from: number, to: number): void
+  step(dt: number): void
+  clear(): void
+}
+
+const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705 } as const
+/** Share of a second its swing keeps, and how stiff it is (1/s²). */
+const [SWING_KEEPS, SWING_STIFF] = [0.25, 30]
+/** Metres out of the bodies under it that one that climbs over them is. */
+const OVER = 0.32
+/** Metres one may be from where it goes to be there. */
+const THERE = 0.02
+
+export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers, onLeave }: SwarmTowerOptions): SwarmTower => {
+  const N: SwarmTowerNumbers = { ...SWARM_TOWER_DEFAULTS, ...numbers }
+  /** The row whose hands are at the sill is the last. */
+  const rows = Math.max(1, Math.ceil((anchor.top - anchor.y - REACH) / N.rise) + 1)
+  let slender = 1
+  const sideOf = (row: number): number => Math.min(Math.floor((rows - 1 - row) / (N.widens * slender)), Math.floor(anchor.half / N.beside))
+  const depthOf = (row: number): number => 1 + Math.floor((rows - 1 - row) / (N.deepens * slender))
+  const isBetween = (row: number): boolean => row % 2 === 1 && sideOf(row) > 0
+  const takes = (): number => {
+    let count = 0
+    for (let row = 0; row < rows; row++) count += (2 * sideOf(row) + (isBetween(row) ? 0 : 1)) * depthOf(row)
+    return count
+  }
+  while (slender < SLENDEREST && takes() > bodies * SPARES) slender += 0.1
+  const [side, depth] = [sideOf(0), depthOf(0)]
+  const wide = 2 * side + 1
+  const size = rows * wide * depth
+  const indexOf = (row: number, column: number, layer: number): number => (row * wide + column + side) * depth + layer
+  const rowOf = (place: number): number => Math.floor(place / (wide * depth))
+  const columnOf = (place: number): number => (Math.floor(place / depth) % wide) - side
+  const layerOf = (place: number): number => place % depth
+  /** Laid as bricks are: each over the two under it. */
+  const uOf = (row: number, column: number): number => (column + (isBetween(row) ? 0.5 : 0)) * N.beside
+  /** The last column of a row, the first being `-sideOf`: a row laid between those under it has one less. */
+  const lastOf = (row: number): number => sideOf(row) - (isBetween(row) ? 1 : 0)
+  const offOf = (layer: number): number => N.against + layer * N.layer
+
+  const places: number[] = []
+  for (let row = 0; row < rows; row++) for (let layer = 0; layer < depthOf(row); layer++) for (let column = -sideOf(row); column <= lastOf(row); column++) places.push(indexOf(row, column, layer))
+  /** The places under each, -1 where there is none: itself a row lower, and the one towards the middle and away from it. */
+  const under = new Int32Array(size * 2).fill(-1)
+  for (const place of places) {
+    const [row, column, layer] = [rowOf(place), columnOf(place), layerOf(place)]
+    if (row === 0) continue
+    const u = uOf(row, column)
+    let n = 0
+    for (let c = -sideOf(row - 1); c <= lastOf(row - 1) && n < 2; c++) if (Math.abs(uOf(row - 1, c) - u) < N.beside * 0.8) under[place * 2 + n++] = indexOf(row - 1, c, layer)
+  }
+
+  /** Who holds each place, and who is on its way to it. */
+  const holder = new Int32Array(size).fill(-1)
+  const bound = new Int32Array(size).fill(-1)
+  const phase = new Uint8Array(capacity)
+  const place = new Int32Array(capacity).fill(-1)
+  const known = new Int32Array(capacity)
+  const at = new Float64Array(capacity * 3)
+  const was = new Float64Array(capacity * 3)
+  const strain = new Float32Array(capacity)
+  const carries = new Float32Array(capacity)
+  const timer = new Float32Array(capacity)
+  const on: number[] = []
+  let [held, swing, swingSpeed, clock, lastStep] = [0, 0, 0, 0, 1 / 60]
+  const leaving: SwarmPlace = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carries: 0 }
+
+  const isHeld = (p: number): boolean => p >= 0 && holder[p]! >= 0 && phase[holder[p]!] === SWARM_PHASE.HOLDS
+  const hasUnder = (p: number): boolean => p < wide * depth || isHeld(under[p * 2]!) || isHeld(under[p * 2 + 1]!)
+  /** How deep the bodies are at `row` near `u`: layers of them. */
+  const layersAt = (row: number, u: number): number => {
+    let layers = 0
+    for (let c = -sideOf(row); c <= lastOf(row); c++) if (Math.abs(uOf(row, c) - u) < N.beside * 0.75) for (let layer = depthOf(row) - 1; layer >= layers; layer--) if (isHeld(indexOf(row, c, layer))) layers = layer + 1
+    return layers
+  }
+  /** Where the next goes: the lowest row with room first, so it has a foot before it has a top, and from the middle out; each has its own mind about the side. */
+  const freePlace = (identity: number): number => {
+    let [best, least] = [-1, Infinity]
+    for (const p of places) {
+      if (holder[p]! >= 0 || bound[p]! >= 0 || !hasUnder(p)) continue
+      const score = rowOf(p) * 1.5 + Math.abs(columnOf(p)) * 0.6 + layerOf(p) * 1.2 + unit(identity, p, SALT.PLACE) * 1.4
+      if (score < least) [best, least] = [p, score]
+    }
+    return best
+  }
+  const swayAt = (y: number): number => {
+    const share = Math.max(0, y) / Math.max(0.1, rows * N.rise)
+    return (swing + Math.sin(clock * 1.7) * N.sways) * share * share
+  }
+  const toWorld = (i: number, out: SwarmPlace): SwarmPlace => {
+    const [u, y, off] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]
+    const su = u + swayAt(y)
+    out.x = anchor.x + anchor.nx * off + anchor.nz * su
+    out.z = anchor.z + anchor.nz * off - anchor.nx * su
+    out.y = anchor.y + y
+    const [du, dy, doff] = [(u - was[i * 3]!) / lastStep, (y - was[i * 3 + 1]!) / lastStep, (off - was[i * 3 + 2]!) / lastStep]
+    out.vx = anchor.nx * doff + anchor.nz * du
+    out.vz = anchor.nz * doff - anchor.nx * du
+    out.vy = dy
+    out.carries = carries[i]!
+    return out
+  }
+  const forget = (i: number): void => {
+    const p = place[i]!
+    if (p >= 0) {
+      if (holder[p] === i) {
+        holder[p] = -1
+        held--
+      }
+      if (bound[p] === i) bound[p] = -1
+    }
+    place[i] = -1
+    phase[i] = SWARM_PHASE.NONE
+    const k = on.indexOf(i)
+    on[k] = on[on.length - 1]!
+    on.length--
+  }
+  const leave = (i: number, why: SwarmLeave): void => {
+    toWorld(i, leaving)
+    const wasHolding = phase[i] !== SWARM_PHASE.CLIMBS
+    forget(i)
+    if (wasHolding && why !== 'top') swingSpeed += (unit(known[i]!, 0, SALT.HANGS) < 0.5 ? -1 : 1) * N.shakes * 6
+    onLeave(i, why, leaving)
+  }
+  const draw = (range: readonly [number, number], identity: number, n: number, salt: number): number => range[0] + (range[1] - range[0]) * unit(identity, n, salt)
+
+  /** What each carries: from the top down, half to each of the two under it, all of it to one that is alone; who goes over them weighs on the one it is on. */
+  const weigh = (): void => {
+    for (const i of on) carries[i] = 0
+    for (const i of on) {
+      if (phase[i] !== SWARM_PHASE.CLIMBS || at[i * 3 + 1]! < N.rise * 0.5) continue
+      const row = Math.min(rows - 1, Math.round(at[i * 3 + 1]! / N.rise) - 1)
+      let [near, least] = [-1, N.beside]
+      for (let c = -sideOf(row); c <= lastOf(row); c++) {
+        const far = Math.abs(uOf(row, c) - at[i * 3]!)
+        if (far >= least) continue
+        for (let layer = depthOf(row) - 1; layer >= 0; layer--) if (isHeld(indexOf(row, c, layer))) { [near, least] = [holder[indexOf(row, c, layer)]!, far]; break }
+      }
+      if (near >= 0) carries[near]! += 1
+    }
+    for (let p = size - 1; p >= wide * depth; p--) {
+      const i = holder[p]!
+      if (i < 0 || phase[i] !== SWARM_PHASE.HOLDS) continue
+      const goesDown = (1 + carries[i]!) * (layerOf(p) === 0 ? 1 - N.wall : 1)
+      const [a, b] = [under[p * 2]!, under[p * 2 + 1]!]
+      const [hasA, hasB] = [isHeld(a), isHeld(b)]
+      if (hasA) carries[holder[a]!]! += hasB ? goesDown / 2 : goesDown
+      if (hasB) carries[holder[b]!]! += hasA ? goesDown / 2 : goesDown
+    }
+  }
+
+  const towards = (i: number, u: number, y: number, off: number, by: number): number => {
+    const [du, dy, doff] = [u - at[i * 3]!, y - at[i * 3 + 1]!, off - at[i * 3 + 2]!]
+    const far = Math.hypot(du, dy, doff)
+    const share = far <= by ? 1 : by / far
+    at[i * 3]! += du * share
+    at[i * 3 + 1]! += dy * share
+    at[i * 3 + 2]! += doff * share
+    return far * (1 - share)
+  }
+  const isWayTaken = (i: number): boolean => {
+    for (const k of on) {
+      if (k === i || phase[k] !== SWARM_PHASE.CLIMBS) continue
+      const up = at[k * 3 + 1]! - at[i * 3 + 1]!
+      // the one above goes first; of two as high, the one that was known first
+      if (up < 0 || (up === 0 && known[k]! > known[i]!)) continue
+      if (Math.hypot(up, at[k * 3]! - at[i * 3]!, at[k * 3 + 2]! - at[i * 3 + 2]!) < N.apart) return true
+    }
+    return false
+  }
+  const climb = (i: number, dt: number): void => {
+    const y = at[i * 3 + 1]!
+    const row = Math.floor(y / N.rise + 1e-6)
+    if (row > 0 && layersAt(Math.min(rows - 1, row - 1), at[i * 3]!) === 0 && !(place[i]! >= 0 && rowOf(place[i]!) <= row && hasUnder(place[i]!))) return leave(i, 'unsupported')
+    if (place[i]! < 0 || !hasUnder(place[i]!)) {
+      if (place[i]! >= 0) bound[place[i]!] = -1
+      place[i] = freePlace(known[i]!)
+      if (place[i]! >= 0) bound[place[i]!] = i
+    }
+    if (isWayTaken(i)) return
+    const by = draw(N.pace, known[i]!, 0, SALT.PACE) * dt
+    const p = place[i]!
+    // nowhere left to hold: up to the top and in
+    const goal = p >= 0 ? rowOf(p) : rows
+    const u = p >= 0 ? uOf(goal, columnOf(p)) : 0
+    if (y >= goal * N.rise - THERE) {
+      if (p < 0) return leave(i, 'top')
+      if (towards(i, u, goal * N.rise, offOf(layerOf(p)), by) > THERE) return
+      bound[p] = -1
+      holder[p] = i
+      held++
+      phase[i] = SWARM_PHASE.HOLDS
+      strain[i] = 0
+      return
+    }
+    // over whoever holds the row it is at: out past them, then up, closing in on its side as it goes
+    const own = Math.min(rows - 1, row)
+    const over = N.against + Math.max(layersAt(own, at[i * 3]!), layersAt(Math.min(rows - 1, own + 1), at[i * 3]!)) * N.layer - N.layer + OVER
+    const out = Math.max(N.against, over)
+    const climbs = at[i * 3 + 2]! < out - 0.12 ? y : Math.min(goal * N.rise, y + by)
+    const share = Math.min(1, by / Math.max(0.05, goal * N.rise - y + 0.05))
+    towards(i, at[i * 3]! + (u - at[i * 3]!) * share * 1.6, climbs, out, by)
+  }
+
+  return {
+    anchor, rows, places: places.length,
+    get held() { return held },
+    join(i, identity) {
+      if (phase[i] !== SWARM_PHASE.NONE) return false
+      const p = freePlace(identity)
+      // with every place taken it is a way up, as long as its top holds
+      if (p < 0 && held < places.length) return false
+      const goal = p >= 0 ? uOf(rowOf(p), columnOf(p)) : 0
+      const u = Math.max(-side * N.beside, Math.min(side * N.beside, goal + (unit(identity, 1, SALT.PLACE) - 0.5) * 2 * N.beside))
+      const off = N.against + layersAt(0, u) * N.layer + OVER
+      for (const k of on) if (phase[k] === SWARM_PHASE.CLIMBS && at[k * 3 + 1]! < N.apart && Math.hypot(at[k * 3]! - u, at[k * 3 + 2]! - off) < N.apart) return false
+      on.push(i)
+      phase[i] = SWARM_PHASE.CLIMBS
+      known[i] = identity
+      place[i] = p
+      if (p >= 0) bound[p] = i
+      at.set([u, 0, off], i * 3)
+      was.set([u, 0, off], i * 3)
+      strain[i] = carries[i] = timer[i] = 0
+      return true
+    },
+    phaseOf: (i) => phase[i]!,
+    placeOf: toWorld,
+    gripsOf(i, out) {
+      const p = place[i]!
+      for (let k = 0; k < 2; k++) {
+        const to = p >= 0 && phase[i] !== SWARM_PHASE.CLIMBS ? under[p * 2 + k]! : -1
+        out[k] = isHeld(to) ? holder[to]! : -1
+      }
+    },
+    take(i) {
+      if (phase[i] !== SWARM_PHASE.NONE) leave(i, 'taken')
+    },
+    move(from, to) {
+      if (from === to) return
+      phase[to] = phase[from]!
+      phase[from] = SWARM_PHASE.NONE
+      if (phase[to] === SWARM_PHASE.NONE) return
+      on[on.indexOf(from)] = to
+      const p = (place[to] = place[from]!)
+      place[from] = -1
+      if (p >= 0 && holder[p] === from) holder[p] = to
+      if (p >= 0 && bound[p] === from) bound[p] = to
+      known[to] = known[from]!
+      strain[to] = strain[from]!
+      carries[to] = carries[from]!
+      timer[to] = timer[from]!
+      at.copyWithin(to * 3, from * 3, from * 3 + 3)
+      was.copyWithin(to * 3, from * 3, from * 3 + 3)
+    },
+    step(dt) {
+      if (on.length === 0 || dt <= 0) return
+      clock += dt
+      lastStep = dt
+      swingSpeed = (swingSpeed - swing * SWING_STIFF * dt) * Math.pow(SWING_KEEPS, dt)
+      swing += swingSpeed * dt
+      for (const i of on) for (let c = 0; c < 3; c++) was[i * 3 + c] = at[i * 3 + c]!
+      weigh()
+      for (let k = on.length - 1; k >= 0; k--) {
+        const i = on[k]
+        // (one that fell may have taken others with it)
+        if (i === undefined) continue
+        if (phase[i] === SWARM_PHASE.CLIMBS) climb(i, dt)
+        else if (phase[i] === SWARM_PHASE.HOLDS) {
+          if (!hasUnder(place[i]!)) {
+            phase[i] = SWARM_PHASE.HANGS
+            timer[i] = draw(N.hangs, known[i]!, place[i]!, SALT.HANGS)
+            continue
+          }
+          const tooMany = carries[i]! - draw(N.bears, known[i]!, 0, SALT.BEARS)
+          strain[i] = Math.max(0, strain[i]! + (tooMany > 0 ? tooMany / N.tires : -0.25) * dt)
+          if (strain[i]! > 1) leave(i, 'gave_way')
+        } else {
+          // by its hands, its feet with nothing under them: it sinks as its grip goes
+          if (hasUnder(place[i]!)) {
+            phase[i] = SWARM_PHASE.HOLDS
+            continue
+          }
+          timer[i]! -= dt
+          at[i * 3 + 1]! -= 0.25 * dt
+          if (timer[i]! > 0) continue
+          const p = place[i]!
+          const beside = [p - depth, p + depth].find((q) => q >= 0 && q < size && rowOf(q) === rowOf(p) && isHeld(q))
+          if (beside !== undefined && unit(known[i]!, p, SALT.REGRIPS) < N.regrips) {
+            // it gets hold of the one beside it, which may not bear the two of them
+            timer[i] = draw(N.hangs, known[i]!, p + 1, SALT.HANGS) * 3
+            strain[holder[beside]!]! += 0.6
+            continue
+          }
+          leave(i, 'unsupported')
+        }
+      }
+    },
+    clear() {
+      for (const i of on) {
+        place[i] = -1
+        phase[i] = SWARM_PHASE.NONE
+      }
+      on.length = 0
+      holder.fill(-1)
+      bound.fill(-1)
+      held = swing = swingSpeed = 0
+    },
+  }
+}
+/** How many times as slender as its numbers it may be at most, and the share of the bodies it is made of: the rest go up it. */
+const [SLENDEREST, SPARES] = [4, 0.7]
+/** How high over its feet (m) the sill may be for one at the top of it to get in: what it gets its chest over (`traits.scales.reach`). */
+const REACH = 1.5
