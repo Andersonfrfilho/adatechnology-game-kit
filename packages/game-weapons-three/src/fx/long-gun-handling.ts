@@ -261,9 +261,8 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
       if (active !== 'whip') return 0
       const { raised, off, seconds } = def.butt!
       const out = guarded.out ? 1 - eased(0, raised * GUARD_TO, time) : 0, back = guarded.back ? eased(off + (seconds - off) * GUARD_FROM, seconds, time) : 0
-      // out of a guard that is gone by then, a blow that lunges comes back by its own way alone: mixed with what was left of the guard, the gun leapt 35 degrees in the frame that ran out in
-      const home = lunging ? 0 : 1 - awayAt()
-      return Math.max(time < off ? (guarded.out ? out : 1 - awayAt()) : guarded.back ? back : home, 1 - weight)
+      // out of a guard that is gone by then it comes back by its own way alone: mixed with what was left of the guard, the gun leapt 35 degrees in the frame that ran out in
+      return Math.max(time < off ? (guarded.out ? out : 1 - awayAt()) : back, 1 - weight)
     },
     guards(way) {
       // too near the shoulder it ends there

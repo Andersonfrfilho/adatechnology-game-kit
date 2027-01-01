@@ -17,6 +17,8 @@ const EYE_CLEAR = 0.11
 const OFF_CENTRE = 12, OFF_POINT = 0.03
 /** The deepest the gun is in the trunk, the neck or the head, mm: what `long-gun-lunge.test.ts` allows the blow seen from outside. */
 const IN_BODY = 15
+/** How far the gun turns in a frame once the blow has landed, degrees: struck at nobody out of the guard, it leapt 34 in the frame the guard ran out in. */
+const GUN_TURN = 18
 const TRUNK = /^(skin:(pelvis|thoracic|neck|thigh)|cranium)/
 
 vi.setConfig({ testTimeout: 240_000 })
@@ -48,7 +50,7 @@ const BODIES = GUNS.flatMap((weapon) => (['R', 'L'] as const).flatMap((side) => 
 describe('the blow with the butt of a long gun, from its own eyes', () => {
   it.each(BODIES)('$weapon $side $sex, $posture: both hands stay on the gun, the butt lands in the middle of the view, nothing through the body or the eye', ({ weapon, side, sex, crouched }) => {
     const { gunner, step, part, aim, goes, model, support } = scene(weapon, side, 'first', sex)
-    const gun = part('pump').parent!, view = new THREE.PerspectiveCamera()
+    const gun = part('pump').parent!, view = new THREE.PerspectiveCamera(), was = new THREE.Quaternion(), now = new THREE.Quaternion()
     const on = (x: number, y: number): THREE.Vector3 => gun.localToWorld(new THREE.Vector3(x, y, 0))
     const lands = Math.round(LONG_GUNS[weapon]!.butt.lands / FRAME) + 1
     goes.crouch = crouched
@@ -70,10 +72,14 @@ describe('the blow with the butt of a long gun, from its own eyes', () => {
         const shoulder = gunner.shoulder(new THREE.Vector3()), at = under === null ? null : view.position.clone().setY(view.position.y + under)
         if (at) at.z = shoulder.z - Math.sqrt(REACH ** 2 - (at.y - shoulder.y) ** 2 - (at.x - shoulder.x) ** 2)
         expect(gunner.whip(at && ((point) => void point.copy(at)))).toBe(true)
+        gun.getWorldQuaternion(was)
         for (let i = 1; gunner.gun!.tool.action; i++) {
           step()
           look()
           const wrongIf = (is: boolean, what: string): void => void (is && wrong.push(`${who}, blow ${blow}, frame ${i}: ${what}`))
+          const turnedBy = THREE.MathUtils.radToDeg(was.angleTo(gun.getWorldQuaternion(now)))
+          was.copy(now)
+          wrongIf(i > lands && turnedBy > GUN_TURN, `the gun turns ${turnedBy.toFixed(0)} degrees in a frame`)
           for (const hand of [side, support] as const) {
             const { positionError, angleError } = gunner.reach![hand as 'R' | 'L']
             wrongIf(positionError > handOff || angleError > turned, `hand ${hand} ${(positionError * 1000).toFixed(0)} mm, ${angleError.toFixed(2)} rad off`)
