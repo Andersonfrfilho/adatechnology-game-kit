@@ -79,8 +79,8 @@ export type WallHold = {
   open(pose: MixablePose, turn?: number): void
   /** Remembers the limbs of `pose`, the frame before. */
   keep(pose: MixablePose): void
-  /** Leaves each joint of a limb no farther than `most` degrees from where the frame before had it. */
-  slow(limb: WallLimb, most: number): void
+  /** Leaves each joint of a limb no farther than `most` degrees from where the frame before had it, and neither its end nor the joint between farther than `reach` metres. */
+  slow(limb: WallLimb, most: number, reach: number): void
   /** Leaves a limb `share` of the way from the pose that was opened to what it was turned to. */
   ease(limb: WallLimb, share: number): void
   /** Turns a limb of the open pose to what it is asked for, out of `wall`. Returns how far its end is from there (m). */
@@ -136,7 +136,7 @@ const createWallHold = (skeleton: Skeleton): WallHold => {
   const ended = new Uint8Array(AXES)
   const given = new Float64Array(AXES)
   const [opened, kept] = [createPose(skeleton), createPose(skeleton)]
-  const [a, b] = [new Float64Array(3), new Float64Array(3)]
+  const [a, b, c] = [new Float64Array(3), new Float64Array(3), new Float64Array(3)]
   const placeOf = (joint: number, into: Float64Array): void => {
     const at = posed.position
     const [x, y, z] = [at[joint * 3]! - at[0]!, at[joint * 3 + 1]! - at[1]!, at[joint * 3 + 2]! - at[2]!]
@@ -269,8 +269,24 @@ const createWallHold = (skeleton: Skeleton): WallHold => {
     keep(pose) {
       kept.set(pose.angles)
     },
-    slow(name, most) {
-      for (const slot of limbs[name].slots) angles[slot] = kept[slot]! + Math.min(most, Math.max(-most, angles[slot]! - kept[slot]!))
+    slow(name, most, reach) {
+      const { slots, chain, mid, end } = limbs[name]
+      for (let n = 0; n < slots.length; n++) {
+        const slot = slots[n]!
+        turn[n] = Math.min(most, Math.max(-most, angles[slot]! - kept[slot]!))
+        angles[slot] = kept[slot]!
+      }
+      poseJoints(skeleton, angles, posed, chain, 0, chain.length)
+      placeOf(end, a)
+      placeOf(mid, c)
+      for (let n = 0; n < slots.length; n++) angles[slots[n]!] = kept[slots[n]!]! + turn[n]!
+      poseJoints(skeleton, angles, posed, chain, 0, chain.length)
+      placeOf(end, b)
+      // each joint within its own pace, they still add up at the hand
+      let far = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!)
+      placeOf(mid, b)
+      far = Math.max(far, Math.hypot(b[0]! - c[0]!, b[1]! - c[1]!, b[2]! - c[2]!))
+      if (far > reach) for (let n = 0; n < slots.length; n++) angles[slots[n]!] = kept[slots[n]!]! + (turn[n]! * reach) / far
     },
     ease(name, share) {
       if (share < 1) for (const slot of limbs[name].slots) angles[slot] = opened[slot]! + (angles[slot]! - opened[slot]!) * share
@@ -371,8 +387,8 @@ export const wallHoldOf = (skeleton: Skeleton): WallHold => {
 
 // ---- a change of what it does, at a wall
 
-/** The wall a body changes what it does at, from where it is now. `turn`: radians the body is still turned from square to it (a yaw). `since`: seconds since the frame that `out` still has, of the same change; its limbs go on from there, no faster than a limb goes. `hands`: they take hold of the top of it, let go of it on the way over, or go over it from wherever they were; left out, none of it. */
-export type WallAtHand = WallAcross & { readonly turn?: number; readonly since?: number | undefined; readonly hands?: 'take' | 'leave' | 'over' | undefined }
+/** The wall a body changes what it does at, from where it is now. `turn`: radians the body is still turned from square to it (a yaw). `since`: seconds since the frame that `out` still has, of the same change; its limbs go on from there, no faster than a limb goes. `starts`: this is the first frame of the change, and the one before had the body as it was. `hands`: they take hold of the top of it, let go of it on the way over, or go over it from wherever they were; left out, none of it. */
+export type WallAtHand = WallAcross & { readonly turn?: number; readonly since?: number | undefined; readonly starts?: boolean; readonly hands?: 'take' | 'leave' | 'over' | undefined }
 /** Seconds the hand that is nearer takes to the top, and how much later the other is there. */
 const [TAKES, LATER] = [0.19, 0.1]
 /** Seconds in which a hand that does not hold on comes up to the top. */
@@ -406,6 +422,8 @@ export const isOnWallTop = (skeleton: Skeleton, pose: MixablePose, height: numbe
   SIDES.every((side) => Math.abs(pose.position[skeleton.index.get(`wrist${side}`)! * 3 + 1]! - height - WALL_GRIP.over) < HELD_BY)
 /** Degrees a second at most that a joint of an arm turns. */
 const FASTEST = 1200
+/** Metres a second at most that a hand goes from its own body: one that is thrown at an edge. */
+const HAND_FASTEST = 6
 const AIM = createLimbAim()
 const SIDE = new Float64Array(3)
 const CHEST = new Float64Array(3)
@@ -491,7 +509,7 @@ export const followAtWall = (skeleton: Skeleton, was: MixablePose, next: Mixable
     }
     hold.solve(limb, AIM, wall, STEPS)
     // the same place may be had by the arm turned another way: it does not go over to that at once
-    if (wall.since !== undefined) hold.slow(limb, FASTEST * wall.since)
+    if (wall.since !== undefined) hold.slow(limb, FASTEST * wall.since, HAND_FASTEST * wall.since)
     // the wall has the last word
     AIM.holds = AIM.lies = AIM.bends = 0
     hold.solve(limb, AIM, wall, LAST_STEPS)

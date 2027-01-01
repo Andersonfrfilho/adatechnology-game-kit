@@ -24,6 +24,8 @@ describe('a pack that goes over a wall, as it is drawn', () => {
     for (let n = 0; n < 25; n++) store.state[crowd.spawn(((n % 5) - 2) * 1.1, 8 + Math.floor(n / 5) * 1.2, crowd.typeIndex('runner'), { age: 'recent' })] = STATE.CHASE
     const was = new Map<number, number>()
     const held = new Map<number, { seconds: number; x: number; z: number }>()
+    const arms = new Map<number, number[][]>()
+    let [throws, floats, drops] = [0, 0, 0]
     let [leap, hauls, offTop, slides, offHands, offFace] = [0, 0, 0, 0, 0, 0]
     for (let k = 0; k < 14 / STEP; k++) {
       crowd.update(STEP)
@@ -36,6 +38,21 @@ describe('a pack that goes over a wall, as it is drawn', () => {
         // (a body that is thrown or knocked down goes as fast as it was hit)
         const isOnWall = store.over[i]! > 0 || crowd.hauling[i]! > 0
         if (middle !== undefined && before !== undefined && isOnWall && store.balance[i] === BALANCE.STANDING) leap = Math.max(leap, Math.abs(middle - before))
+        // one that falls from the top falls as it is drawn too
+        if (middle !== undefined && before !== undefined && store.over[i]! > 0 && store.vy[i]! < -4) {
+          drops++
+          if ((before - middle) / STEP < -store.vy[i]! * 0.6) floats++
+          if (process.env.SHOW) console.log('D', id % 999, store.y[i]!.toFixed(2), 'vy', store.vy[i]!.toFixed(1), 'drawn', ((middle - before) / STEP).toFixed(1))
+        }
+        // the elbows and wrists from the middle of the body: no arm is somewhere else in the next frame
+        const ends = middle === undefined ? [] : volumes.filter(({ region }) => region === 2 || region === 3).map(({ end }) => [end[0]! - store.x[i]!, end[1]! - middle, end[2]! - store.z[i]!])
+        const lastEnds = arms.get(id)
+        if (crowd.hauling[i]! > 0 && lastEnds?.length === ends.length) ends.forEach((end, n) => {
+          const far = Math.hypot(...end.map((v, c) => v - lastEnds[n]![c]!))
+          if (process.env.SHOW && far > 0.12) console.log('A', id, crowd.hauling[i]!.toFixed(3), n, far.toFixed(2))
+          throws = Math.max(throws, far)
+        })
+        arms.set(id, ends)
         if (crowd.hauling[i]! > 0) {
           hauls++
           if (horde.clipOf(i) !== 'climb') offTop++
@@ -58,12 +75,15 @@ describe('a pack that goes over a wall, as it is drawn', () => {
     horde.dispose()
     if (high > 1.2) expect(hauls).toBeGreaterThan(0)
     expect(offTop).toBe(0)
+    if (process.env.SHOW) console.log('T', high, 'throws', throws.toFixed(3), 'floats', floats, drops)
     expect(offHands).toBeLessThan(0.15)
     expect(offFace).toBeLessThan(0.08)
     // those beside it do not shove it along the wall at once
     expect(slides).toBeLessThan(0.05)
-    // as fast as a fall from there, and no faster
-    expect(leap / STEP).toBeLessThan(Math.sqrt(2 * 9.81 * (high + 1)) + 1)
+    // as fast as a fall from there and the turn of the body over as it falls, and no faster
+    expect(leap / STEP).toBeLessThan(Math.sqrt(2 * 9.81 * (high + 1)) + 2)
+    expect(floats).toBe(0)
+    expect(throws).toBeLessThan(0.2)
   }, 90_000)
 })
 

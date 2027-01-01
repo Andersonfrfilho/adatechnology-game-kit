@@ -1242,7 +1242,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const leftWall = new Uint8Array(crowd.store.capacity)
   /** Which way the wall is that it goes up by its hands. */
   const wallYaw = new Float32Array(crowd.store.capacity)
-  const wallAt: { -readonly [K in keyof pure.WallAtHand]: pure.WallAtHand[K] } = { height: 0, half: pure.WALL_HALF, along: 0, turn: 0, since: undefined, hands: undefined }
+  const wallAt: { -readonly [K in keyof pure.WallAtHand]: pure.WallAtHand[K] } = { height: 0, half: pure.WALL_HALF, along: 0, turn: 0, since: undefined, starts: false, hands: undefined }
   const isLeftAhead = (skeleton: pure.Skeleton, pose: pure.MixablePose): boolean => pose.position[skeleton.index.get('ankleL')! * 3 + 2]! > pose.position[skeleton.index.get('ankleR')! * 3 + 2]!
   /** How fast each goes up or down onto the others, m/s. */
   const heapPace = new Float32Array(crowd.store.capacity)
@@ -1253,18 +1253,20 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const store = crowd.store
     const id = store.identity[i]!
     const isOver = store.over[i]! > 0
+    // (one that falls goes on falling all the way down: near the floor it is not set down)
+    const isDropping = isOver && (store.y[i]! > DROPS_FROM || store.vy[i]! < 0)
     // on a slab, on the water, on the living steps: the crowd has it there, whoever lies round it
     const stands = pileClimb.standsAt(i, groundAt !== undefined)
     const high = isLying(i) ? stands + heap.baseOf(id)
       // over a high wall from the others' backs: it drops as the crowd has it
-      : isOver && store.y[i]! > DROPS_FROM ? store.y[i]!
+      : isDropping ? store.y[i]!
       : isOver ? (store.over[i]! > pure.OVER_WALL_DOWN / 2 ? heap.top(store.x[i]!, store.z[i]!) : 0)
       : stands > 0 ? stands
       // who kneels to eat or holds somebody has its knees on the floor beside them
       : meals.has(id) || bites.has(id) ? 0 : heap.top(store.x[i]!, store.z[i]!)
     const off = high - heaped[i]!
     // in the air and by its hands it goes as the crowd has it, and what it was drawn off that goes out meanwhile
-    const isCarried = (isOver && store.y[i]! > DROPS_FROM) || (stands > 0 && (store.state[i] === STATE.AIRBORNE || (crowd.hauling?.[i] ?? 0) > 0))
+    const isCarried = isDropping || (stands > 0 && (store.state[i] === STATE.AIRBORNE || (crowd.hauling?.[i] ?? 0) > 0))
     if (isNew || isCarried) {
       heapOff[i] = isNew ? 0 : (wasCarried[i] ? heapOff[i]! : -off) * Math.exp(-HEAP_SPRING * dt)
       wasCarried[i] = isCarried ? 1 : 0
@@ -1861,7 +1863,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     wallAt.hands = isHauling ? 'take' : isOver ? (leftWall[i] === 1 ? 'leave' : 'over') : undefined
     wallAt.along = (place.x - store.overX[i]!) * Math.sin(yaw) + (place.z - store.overZ[i]!) * Math.cos(yaw)
     // (the frame before is still in the memory it is mixed in)
-    wallAt.since = fade[i]! > dt * 1.5 ? dt : undefined
+    wallAt.since = dt
+    wallAt.starts = fade[i]! <= dt * 1.5
     wallAt.turn = Math.atan2(Math.sin(place.yaw - yaw), Math.cos(place.yaw - yaw))
     wallAt.height = grid.occH[cell]! - heaped[i]! - (isOver ? pure.overWallLiftAt(store.over[i]!, store.overHeight[i]!, store.overWay[i]!) : 0)
     return wallAt

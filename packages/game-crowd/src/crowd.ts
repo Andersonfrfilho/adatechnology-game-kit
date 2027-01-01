@@ -755,9 +755,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (Z.y[i]! > lies && (Z.y[i]! > lies + WALK_DOWN || Z.vy[i]! < 0)) {
       const since = seconds - LEAVES_TOP[Z.overWay[i]!]!
       if (since > 0) {
-        Z.vy[i] = -N.gravity * since
-        Z.y[i] = Math.max(lies, Z.y[i]! + Z.vy[i]! * dt)
-        if (Z.y[i] <= lies) Z.vy[i] = 0
+        const falls = -N.gravity * since
+        const next = Z.y[i]! + falls * dt
+        Z.y[i] = Math.max(lies, next)
+        Z.vy[i] = next > lies ? falls : 0
       }
     } else {
       Z.y[i]! += (lies - Z.y[i]!) * ease
@@ -1019,6 +1020,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const HEAVES = { off: 0.25, within: 0.1, left: 0.35, over: 0.12 } as const
   /** How readily it gets to where it hangs from (1/s), and how fast at most (m/s). */
   const [HANGS_BY, HANGS_PACE] = [14, 1.6]
+  /** Radians a second at most that one caught side on turns to the wall it takes hold of: its arms go round with it. */
+  const HANGS_TURNS = 5
   /** What it may go over from where its hands are: written at each try, read at once. */
   const fromHands = { minHeight: 0, maxHeight: 0 }
   /** Takes hold of the top of `hitCell`, when there is a way over it and down the other side; else it is as any wall to agent `i`. */
@@ -1047,7 +1050,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.vx[i] = Z.vz[i] = Z.vy[i] = Z.pushX[i] = Z.pushZ[i] = Z.renderSpeed[i] = 0
     Z.dvx[i] = Math.sin(Z.yaw[i]!)
     Z.dvz[i] = Math.cos(Z.yaw[i]!)
-    Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * (1 - Math.exp(-dt * 12))
+    const turns = Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * (1 - Math.exp(-dt * 12))
+    Z.renderYaw[i]! += Math.max(-HANGS_TURNS * dt, Math.min(HANGS_TURNS * dt, turns))
     if (top > CHEST_OVER) {
       // its hands first; then all its weight on them, and slower as its chest gets there
       haulTime[i]! += dt

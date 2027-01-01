@@ -377,7 +377,7 @@ export const undeadFollow = (skeleton: Skeleton, was: MixablePose, next: Mixable
     const [from, lasts] = parts[group]
     WEIGHTS[n] = smooth(clamp01((seconds - from) / lasts))
   })
-  if (wall?.since !== undefined) wallHoldOf(skeleton).keep(out)
+  if (wall?.since !== undefined) wallHoldOf(skeleton).keep(wall.starts ? was : out)
   mixPosesByGroup(skeleton, was, next, WEIGHTS, out)
   const share = WEIGHTS[HIPS]!
   const feet = feetOver(skeleton, was) * (1 - share) + feetOver(skeleton, next) * share
