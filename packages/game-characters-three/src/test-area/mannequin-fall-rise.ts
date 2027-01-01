@@ -14,6 +14,10 @@ export const fallRiseClipIdsOf = (causes: readonly pure.FallCause[], handedness:
   ...new Set(causes.flatMap((cause) => (handedness === 'both' ? HANDS : [handedness]).flatMap((hand) => pure.fallClipIdsOf(cause, undefined, hand)))),
 ]
 
+/** The clips a body goes down with, of every fall: the ones it needs to fall (4 to 50 ms of solving each; a rise takes 2.5 to 3.6 s). */
+const FALL_DOWNS: ReadonlySet<string> = new Set([pure.SWEEP_CLIPS, pure.KNOCKOUT_CLIPS, pure.SHOVE_CLIPS, pure.GROIN_CLIPS, { partial: pure.PARTIAL_CLIPS }].flatMap((clips) => Object.values(clips).map(({ down }) => down)))
+export const isFallDown = (clip: string): boolean => FALL_DOWNS.has(clip)
+
 /** Fall `request` of a body of `handedness`, as tired as `tiredness` (0 to 1; left out, what the request says). */
 export const handedFallOf = (request: pure.FallRequest, handedness: pure.Handedness, tiredness?: number): pure.FallRequest => ({
   ...request,
@@ -22,11 +26,15 @@ export const handedFallOf = (request: pure.FallRequest, handedness: pure.Handedn
 })
 
 /**
- * Whether a body's fall of `cause` (`side`) can be played now: `handed` with its one-leg rises there (`pure.fallClipIdsOf` with the handedness), `firm` with only the fall's own clips (it
- * falls and gets up firm: the rise's clips, asked last, never hold a fall back), null without them.
+ * Whether a body's fall of `cause` (`side`) can be played now: `handed` with its one-leg rises there (`pure.fallClipIdsOf` with the handedness), `firm` with only the clips it goes down with
+ * (`isFallDown`: no rise ever holds a fall back; what it gets up by is seen to at the rise, `riseAtLastOf`), null without them. `way` (its frame): the way it is thrown, when only the clip
+ * of that one is needed.
  */
-export const fallReadinessOf = (skeleton: pure.Skeleton, cause: pure.FallCause, side: pure.ShoveSide | undefined, handedness: pure.Handedness): 'handed' | 'firm' | null =>
-  pure.fallReady(skeleton, cause, side, handedness) ? 'handed' : pure.fallReady(skeleton, cause, side) ? 'firm' : null
+export const fallReadinessOf = (skeleton: pure.Skeleton, cause: pure.FallCause, side: pure.ShoveSide | undefined, handedness: pure.Handedness, way?: readonly [number, number]): 'handed' | 'firm' | null =>
+  pure.fallReady(skeleton, cause, side, handedness) ? 'handed' : downsReady(skeleton, way ? [downOf(cause, way)] : pure.fallClipIdsOf(cause, side)) ? 'firm' : null
+/** The clip a fall of `cause` thrown `way` goes down with. */
+export const downOf = (cause: pure.FallCause, way: readonly [number, number]): string => pure.fallClipsOf({ cause, direction: way })?.down ?? ''
+const downsReady = (skeleton: pure.Skeleton, clips: readonly string[]): boolean => clips.length > 0 && clips.every((clip) => !isFallDown(clip) || pure.ground.groundKeysReady(skeleton, clip))
 
 /** `request` as `readiness` lets it be played: without its handedness (a firm rise) when only the fall's own clips are there. */
 export const fallRequestFor = (request: pure.FallRequest, readiness: 'handed' | 'firm'): pure.FallRequest => {
@@ -90,6 +98,10 @@ export type DownState = {
   pending?: pure.FallRequest
   /** The fall was joined on its way by a body that was getting up (`pure.fallAgainOf`). */
   readonly again?: pure.FallAgain
+  /** The clips of its rise (`risesOf`): how many are on their way, how many failed with none there, and when (the room's clock) they were asked for last. */
+  rises?: { readonly clips: readonly string[]; flying: number; fails: number; at: number }
+  /** Since when (the room's clock) it lies on for want of any of them. */
+  waits?: number
   /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
   held?: number
   /** It was punched or kicked as it lay: it gets up from where it lies, however long ago the blow was. (Not for a shove, which the player's legs do not keep out for.) */
@@ -99,21 +111,39 @@ export type DownState = {
 /**
  * The rise of a body down, chosen as it begins (after the fall and the seconds lying, when its one-leg rises have mostly come): a fall made firm for want of them (`pending`) takes the
  * rise `planOf` gives its handed request (the same seed: the fall itself does not change) if that rise's clip is there now, else it gets up firm. `handed` or `firm` for such a fall
- * (the caller counts the firm ones), null for any other.
+ * (the caller counts the firm ones), null for any other; `waits` for a body with no rise there yet: it lies on, and asks again here.
  */
 export const riseAtLastOf = (
   skeleton: pure.Skeleton,
   down: DownState,
   planOf: (request: pure.FallRequest, seed: number) => pure.FallPlan | null,
-): 'handed' | 'firm' | null => {
+): 'handed' | 'firm' | 'waits' | null => {
   const want = down.pending
-  if (!want) return null
-  delete down.pending
+  const planned = pure.ground.groundKeysReady(skeleton, down.plan.up)
+  if (!want) return planned ? null : 'waits'
   const plan = planOf(want, down.seed ?? pure.fallSeedOf(want))
-  if (!plan || !pure.ground.groundKeysReady(skeleton, plan.up)) return 'firm'
+  const handed = plan !== null && pure.ground.groundKeysReady(skeleton, plan.up)
+  if (!handed && !planned) return 'waits'
+  delete down.pending
+  if (!handed) return 'firm'
   const { rise: _rise, wobble: _wobble, ...kept } = down.plan
   down.plan = { ...kept, up: plan.up, ...(plan.rise ? { rise: plan.rise } : {}), ...(plan.wobble ? { wobble: true } : {}) }
   return 'handed'
+}
+
+/** The clips a body down may get up by, the one it would rather first (`riseAtLastOf`). */
+export const risesOf = (down: DownState, planOf: (request: pure.FallRequest, seed: number) => pure.FallPlan | null): readonly string[] => {
+  const handed = down.pending && planOf(down.pending, down.seed ?? pure.fallSeedOf(down.pending))
+  return handed ? [handed.up, down.plan.up] : [down.plan.up]
+}
+
+/** Every rise from where rise `up` begins: firm and on one leg, of either hand (`up` alone, for one that has no other form). */
+export const risesLikeOf = (up: string): readonly string[] => {
+  for (const base of pure.ground.TIRED_RISE_BASES) {
+    const all = (['l', 'r'] as const).flatMap((side) => [pure.ground.firmRiseIdOf(base, side), pure.ground.tiredRiseIdOf(base, side, false), pure.ground.tiredRiseIdOf(base, side, true)])
+    if (all.includes(up)) return all
+  }
+  return [up]
 }
 
 /**

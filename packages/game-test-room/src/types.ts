@@ -988,4 +988,4 @@ export type UseStatus = TriggerResult['status']
  * while it lasts (a blow struck with the feet on the floor).
  */
 export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' | 'none'; readonly planted?: boolean }
-export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean }
+export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean; /** The knockout on now lasts `lieSeconds` more at least: the same one, not told again. Nothing with the player on its feet. */ readonly longer?: boolean }
