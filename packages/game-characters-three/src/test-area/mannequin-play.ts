@@ -12,7 +12,7 @@ import { FIGHT_BLEND_IN, FIGHT_STRIKES, GUARD_CLIP, createFight, legSlotsOf } fr
 import type { Fight } from '../avatar/mannequin-fight'
 import { ROLL_FROM_SEAT, crawlFromOf, createFallSeeds, createPlayerFallRise, createRiseCarry, createRiseView, fallReadinessOf, fallRequestFor, fallRiseClipIdsOf, handedFallOf, loseToneOf, riseAtLastOf, roomToRiseOf, sampleDownOf } from './mannequin-fall-rise'
 import type { DownState } from './mannequin-fall-rise'
-import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP, STOOP_SPARE } from '../avatar/mannequin-avatar'
+import { aimWeightOf, createMannequinAvatar, naturalSpeedOf, PRONE_CLIP, SHOVE_ROOM, STOOP_SPARE } from '../avatar/mannequin-avatar'
 import type { AvatarDownSource, AvatarHit, FacedBody, MannequinAvatar, StrikeAim } from '../avatar/mannequin-avatar'
 import { closeMoveOf, createFighterHop, freeBehindOf } from './mannequin-back-hop'
 import type { FighterHop } from './mannequin-back-hop'
@@ -699,6 +699,8 @@ const BATTERED = 2.25
 /** A blow that comes this soon after the last one was over, seconds, goes on with it. In time and not in frames: thrown every 1.4 s they leave a few hundredths between them. Chosen. */
 const SPARED = 0.25
 const RECOIL = 0.3
+/** With the player's blow this near its contact, seconds, a body that shoves takes its hips back no faster than one that only stands there. Chosen: three frames. */
+const SHOVE_HELD = 0.05
 /** A seeded roll (mulberry32): the defences against kicks and the luck of a sweep, the same run after run. */
 const seededRoll = (seed: number): (() => number) => {
   let a = seed >>> 0
@@ -1276,10 +1278,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The player as a solid the bodies about keep out of, where it is drawn now. */
   const playerSolid = (me: MannequinAvatar): pure.ClearanceBody =>
     (PLAYER_SOLID[0] = solidOf((PLAYER_SOLID[0] ??= { skeleton: me.skeleton, posed: me.drawn, x: 0, y: 0, z: 0, yaw: 0, arms: false }), me.skeleton, me.drawn, me.root.position.x, me.root.position.y, me.root.position.z, me.root.rotation.y, false))
-  /** A body near the player keeps its head off the player's, folding over a blow or leaning in its guard, over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
+  /** A body near the player keeps its head off the player's, folding over a blow, leaning in its guard or over a shove of its own (as the player's: the head comes forward faster than the hips of one that only stands near go back), over all it plays (not while it strikes: its fist is aimed from where it stands). `own` false (a staged action has it): the hips come home. */
   const giveHeadRoom = (other: Other, npc: Npc, dt: number, own: boolean): void => {
     const near = own && !npc.attack && avatar && !playerDown && distanceOf(other) < ARMS_NEAR ? playerSolid(avatar) : null
-    npc.headRoom.lay(other.shown, other.place, near, own && (npc.hurt !== null || npc.kicked !== null || other.blows.playing > 0), dt)
+    // (the fist about to touch follows the skin: the hips it goes to hold their own pace then)
+    const shoves = npc.shoving !== null && !(avatar && isStruckAt(other) && toContactOf(avatar.fight) < SHOVE_HELD)
+    const taking = npc.hurt !== null || npc.kicked !== null || shoves || other.blows.playing > 0
+    npc.headRoom.lay(other.shown, other.place, near, own && taking, dt, npc.shoving ? SHOVE_ROOM : 0)
   }
   /** Poses a body from its `pose` (or the rest pose breathing when `pose` was left at rest), at its place; `layered` lays the body's own layers over it (`layerNpc`). */
   const poseOther = (other: Other, lids: number, layered = false, dt = 0): void => {

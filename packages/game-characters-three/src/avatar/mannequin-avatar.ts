@@ -368,7 +368,7 @@ const FOLLOW_FROM = 0.03
 /** CHOSEN: the palms that landed give way to the clearance again within this long (seconds): the body they pushed moves on its own from there. */
 const SHOVE_LEAVES = 0.05
 /** CHOSEN: how much farther the head stays from the one shoved standing, metres: folding over the palms, that head comes this much nearer before its hips and those of who shoves go back. */
-const SHOVE_ROOM = 0.03
+export const SHOVE_ROOM = 0.03
 /** CHOSEN: of a shove down on a body on the floor, over which share of the weight the arms leave the guard, the wide one of the first person and what holds them off each other, for the palms' own way (`palm-push.ts`): it keeps them out of who lies there and of its own legs. */
 const PRESS_FROM_GUARD = [0.1, 0.3] as const
 /** The share of the way to its contact a kick gathers its leg in, before it goes out to its target. */
