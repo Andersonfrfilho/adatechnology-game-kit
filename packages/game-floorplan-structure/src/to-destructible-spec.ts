@@ -16,7 +16,8 @@ import { frameRebarOf } from './lot-parts'
 export interface DestructibleSpecOptions {
   /** Fraction of its capacity a pillar or bearing wall uses at rest (default 0.65). */
   safety?: number
-  /** After losing any other pillar or bearing wall, the most of its capacity one of them uses (default 0.97: the house holds one loss and falls with two). */
+  /** After losing any other pillar or bearing wall, the most of its capacity one of them uses (default 0.97: the house holds one loss and falls with two).
+   * `Infinity`: sized for what it carries at rest alone; what a loss would take is not worked out (most of the time a building of many pillars takes to enter the world). */
   redundancy?: number
   /** Fraction of capacity beams, slabs, roofs, stairs and partitions use at rest (default 0.45). */
   safetyOthers?: number

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { lotWallFaults } from '../../../test-support/lot-wall-faults'
 import type { LotPlan } from '../../../test-support/lot-wall-faults'
 
-import { buildResidentialTower, register, residentialStyles, residentialTemplateIds } from '../src'
+import { RESIDENTIAL_TOWER_DEFAULTS, buildResidentialTower, register, residentialTowerTemplate, residentialStyles, residentialTemplateIds } from '../src'
 
 register(engine, { region: 'br' })
 registerStructure(engine)
@@ -31,6 +31,16 @@ describe('residential construction', () => {
   it('residential_tower: the frame, core and piles reach the ground with NBR 6118 sections', () => {
     expect(validateSpec(buildResidentialTower({ storeys: 20 }))).toEqual([])
   }, 180000)
+
+  it('a low block whose ground floor is level with the ground: its balconies lie on it, and nothing is past its strength at rest', () => {
+    engine.registerTemplate({ ...residentialTowerTemplate({ ...RESIDENTIAL_TOWER_DEFAULTS, storeys: 5, range: [2, 8], bays: [3, 3], bay: [5, 5] }, { entrance: 1.6 }), id: 'low_block' })
+    const { structure } = engine.generate('low_block', { seed: 4 }) as unknown as { structure: Structure }
+    const world = createDestruction()
+    const id = world.add(toDestructibleSpec(structure, { wallDetail: 'coarse', redundancy: Number.POSITIVE_INFINITY }))
+    const over = world.state(id)!.parts.filter((part) => Math.max(part.flexure ?? 0, part.stress ?? 0) > 0.9).map((part) => part.id)
+    expect(over).toEqual([])
+    expect(structure.supports.filter((s) => /^slab_0_.*balcony$/.test(s.part)).map((s) => s.on)).toEqual([GROUND, GROUND])
+  })
 
   /**
    * A crater under a corner of the house (3 m in radius, 2 m deep): the ground beams, the pillars and the wall pillars over it lose their support and fall, and

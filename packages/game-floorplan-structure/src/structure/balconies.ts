@@ -2,7 +2,7 @@ import { GROUND } from '../types'
 import { unionOf } from '../geometry'
 import type { BuildContext } from './context'
 
-/** Cantilevered balconies: a slab tied to the floor of its storey, or on a pillar of its own when it is at ground level. */
+/** Cantilevered balconies: a slab tied to the floor of its storey, or, on the ground floor, on a pillar of its own where that floor stands above the ground and on the ground itself where it does not. */
 export function addBalconies(context: BuildContext): void {
   const { builder, construction, system } = context
   for (const room of context.source.rooms.filter((r) => r.type === 'balcony' && r.floor >= 0)) {
@@ -12,6 +12,11 @@ export function addBalconies(context: BuildContext): void {
     const deck = builder.add({ id: `slab_${floor}_${room.id}`, role: 'slab', material: construction.frame.slabs, aabb: box, y0: context.level(floor) - system.slabThickness, y1: context.level(floor) }, { floor })
     if (base) {
       builder.rest(deck, base, system.joints.slab)
+      continue
+    }
+    if (!context.visorSections && context.level(floor) - system.slabThickness <= 0) {
+      // no room for a pillar under it: it lies on the ground over all of itself (held by one corner it is past its strength at rest)
+      builder.rest(deck, GROUND, 'resting')
       continue
     }
     // a 20 cm pillar (NBR 6118); the Visor de casas 3D drew 16 cm
