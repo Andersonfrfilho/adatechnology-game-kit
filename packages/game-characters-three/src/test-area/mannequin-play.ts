@@ -215,6 +215,8 @@ export type MannequinNpcState = {
   readonly clinch: ClinchRead | null
   /** Hopping back out of a clinch with the player. */
   readonly hopping: boolean
+  /** Seconds the player has been right against it, and seconds it has been under the player's blows. */
+  readonly pressed: { readonly close: number; readonly battered: number }
   /** Steps taken (two to a turn, one to a step back). */
   readonly steps: number
   readonly armed: number
@@ -692,8 +694,10 @@ const SHOVE_STRIKE = 'shove_two_hands'
 const SHOVE_EVERY = 0.5
 /** Pressed against for this long, seconds, a body no longer waits for the end of its defence or for its hand to leave the place hurt to hop out or to grab: under blow after blow that end never comes. The blow itself it still takes to the end (`isTakingBlow`). Chosen. */
 const PRESSED = 0.8
-/** Under blows with no gap between them for this long, seconds, it no longer waits for the end of what the last one does to it, only for the worst of it (`RECOIL`, seconds from the contact). Chosen: a blow thrown and answered takes 1.3. */
+/** Under blows for this long, seconds, it no longer waits for the end of what the last one does to it, only for the worst of it (`RECOIL`, seconds from the contact). Chosen: a blow thrown and answered takes 1.3. */
 const BATTERED = 2.25
+/** A blow that comes this soon after the last one was over, seconds, goes on with it. In time and not in frames: thrown every 1.4 s they leave a few hundredths between them. Chosen. */
+const SPARED = 0.25
 const RECOIL = 0.3
 /** A seeded roll (mulberry32): the defences against kicks and the luck of a sweep, the same run after run. */
 const seededRoll = (seed: number): (() => number) => {
@@ -783,8 +787,9 @@ type Npc = {
   /** The hop back out of a clinch, and how long the player has been against it (`mannequin-back-hop.ts`). */
   readonly hop: FighterHop
   close: pure.CloseState
-  /** Seconds it has been taking blows with no gap between them, and the clock of the last one that touched it (`isTakingBlow`). */
+  /** Seconds it has been taking blows, how long ago the last of them was over, and the clock of the last one that touched it (`isTakingBlow`). */
   battered: number
+  spared: number
   struckAt: number
   readonly range: pure.GazeRange
   readonly gaze: GazeState
@@ -1148,6 +1153,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     hop: createFighterHop(skeleton, legSlotsOf(skeleton)),
     close: pure.CLOSE_STATE_START,
     battered: 0,
+    spared: 0,
     struckAt: -Infinity,
     range: pure.gazeRangeOf(skeleton),
     gaze: newGaze(),
@@ -2795,6 +2801,9 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** One frame of a body down: it falls (fast: the plan's `rate`), lies the plan's `lie` s, gets up; on its feet it stands where the getting up left it, wary. */
   const stepDown = (other: Other, npc: Npc, down: NonNullable<Npc['down']>, dt: number): void => {
+    // (nobody is against it there: it gets up with neither count, and the clocks of its last hop and grab go on)
+    npc.close = pure.closeStateAfter({ state: npc.close, distance: Infinity, dt })
+    npc.battered = 0
     const lay = down.phase === 'lie' && (down.again || down.struck) ? drawnPlaceOf(other, other.posed, LAY) : null
     // with no leg to stand on it does not get up
     const stays = npc.limp.wounds.isCrawling && down.phase === 'lie' && down.t + dt >= down.plan.lie
@@ -3327,10 +3336,22 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     if (playerFloored() || distance > pure.CLOSE_QUARTERS.near || close.since < pure.CLOSE_QUARTERS.cooldown / 2) return false
     return canGrabPlayer(other, npc) || (pure.closeHopReady({ ...close, sinceHop: (close.sinceHop ?? Infinity) + pure.CLOSE_QUARTERS.cooldown / 2 }, vitals.tiredness()) && pure.closeHopOf({ distance, room: hopRoomOf(other), longest: pure.backHopLongestOf(other.skeleton.measures) }) > 0)
   }
+  /** Whether the player's blow in flight goes at `other`. */
+  const isStruckAt = (other: Other): boolean => {
+    const fight = avatar?.fight
+    const id = fight?.strike
+    if (!fight || !id || toContactOf(fight) <= 0) return false
+    // (pressed, its aim begins in the avatar's next frame)
+    if (pure.isKickClip(id)) return (playerKickStarted === fight.started ? playerKick : pressedKick)?.other === other
+    if (id === SHOVE_STRIKE) return (playerShove ?? pressedShove)?.other === other
+    return targetOf(id, roundFor === fight.started ? playerStrike : pressedStrike) === other
+  }
   /** Whether the body is taking a blow, its feet where they stand: one of the player is on its way, or it still answers the last one; battered, only the worst of the last one. Counts how long that has gone on. */
   const isTakingBlow = (other: Other, npc: Npc, dt: number): boolean => {
-    const isUnderBlows = (avatar !== null && toContactOf(avatar.fight) > 0) || other.blows.playing > 0
-    npc.battered = isUnderBlows ? npc.battered + dt : 0
+    const isUnderBlows = isStruckAt(other) || other.blows.playing > 0
+    npc.spared = isUnderBlows ? 0 : npc.spared + dt
+    if (isUnderBlows) npc.battered += dt
+    else if (npc.spared >= SPARED) npc.battered = 0
     return clock - npc.struckAt < RECOIL || (isUnderBlows && npc.battered < BATTERED)
   }
   /** A body in the fight with the player right against it hops back out to its range, or takes it in its arms (`closeActionOf`). */
@@ -3364,6 +3385,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       if (npc.hurt) npc.hurt.backed = true
     } else {
       npc.hurt = null
+      npc.battered = 0
       npc.hand.reset()
       reactions.delete(other)
       grabPlayer(other, npc, avatar)
@@ -4135,6 +4157,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   const endHop = (npc: Npc): void => {
     npc.hop.drop()
     npc.close = pure.CLOSE_STATE_START
+    npc.battered = 0
   }
   const cardOf = (name: string, vitals: FightVitals, note: string): VitalsCard => ({ name, health: vitals.state.health / vitals.maxHealth, stamina: vitals.state.stamina / vitals.maxStamina, stun: vitals.state.stun / vitals.rules.knockoutStun, note })
 
@@ -4909,13 +4932,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /**
    * Whether `other`'s raised guard covers the line of a strike to its head (owner, 2026-12-19: "a guarda levantada bloqueia de verdade"): the player within `GUARD_COVER` of its front, its guard
    * up (`armed`, as `answerBlow` reads it), not
-   * throwing a blow or a shove of its own (its arm is out), not hurt, and no staged answer playing (a block or a dodge of its own has its arms). The fist then goes to the glove or the forearm that covers the
+   * throwing a blow or a shove of its own (its arms are out until they are back: `fight`), not hurt, and no staged answer playing (a block or a dodge of its own has its arms). The fist then goes to the glove or the forearm that covers the
    * line (`landingOn` with `block`: the duel's block point on the body as it is drawn), never through it to the face.
    */
   const guardCovers = (other: Other, id: string): boolean => {
     const npc = other.npc
     const target = pure.interaction.strikeKindOf(id)?.target
-    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.shoving || npc.hurt || clock < npc.caughtUntil || reactions.has(other)) return false
+    if (npc === null || target === undefined || target === 'chest' || npc.armed <= 0.85 || npc.attack || npc.shoving || npc.fight?.state === 'strike' || npc.hurt || clock < npc.caughtUntil || reactions.has(other)) return false
     // a body that did not see the blow thrown answers it with nothing (`defenceOf`): the guard it raises turning to the sound of it comes too late for it
     if (playerStrike?.id === id && playerStrike.blind.has(npc)) return false
     // a guard covers what comes from in front of the body (as the player's: `GUARD_COVER`), not a blow from behind it
@@ -5550,7 +5573,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     const player = playerPlace()
     const news: BlowNews = { attack: id, toContact, armed: npc.armed > 0.85, sees: sees(other.place.yaw + npc.head.yaw * DEG, bearingTo(other.place, player)), inReach: reached }
     // a body throwing its own blow is committed to it: it takes the player's
-    const defence = npc.vitals.state.knockedOut || npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf(npc.casting, news)
+    const read = npc.vitals.state.knockedOut || npc.attack || clock < npc.caughtUntil ? 'receive' : defenceOf(npc.casting, news)
+    // (nor is a guard there with its arms still on their way back from its own blow or shove as the fist comes: `guardCovers`)
+    const own = npc.fight?.state === 'strike' ? npc.fight.timeline : null
+    const defence = read === 'block' && own && own.times.end - own.times.start - own.time > toContact ? 'receive' : read
     npc.outcome = null
     const action = ASSISTED_ACTIONS.find((entry) => entry.id === id)
     const me = playerBody()
@@ -6313,6 +6339,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         clinching: clinched.other === other,
         clinch: clinched.other === other ? readClinch(clinched.move) : null,
         hopping: npc.hop.active,
+        pressed: { close: npc.close.seconds, battered: npc.battered },
         steps: npc.steps,
         armed: npc.armed,
         outcome: npc.outcome,
