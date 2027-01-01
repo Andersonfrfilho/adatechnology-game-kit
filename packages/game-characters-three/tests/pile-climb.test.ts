@@ -2,7 +2,7 @@ import { CELL, STATE, createNavGrid } from '@adatechnology/game-crowd'
 import { describe, expect, it } from 'vitest'
 
 import { CLIMB_WAYS, createPileClimb } from '../src/runtime/pile-climb'
-import type { HordeCrowd } from '../src/runtime/mannequin-horde'
+import type { HordeCrowd } from '../src/runtime/horde-crowd'
 
 const STEP = 0.48
 /** One of them a hand from a high wall, in a cell where the steps stand `pile` m high. */

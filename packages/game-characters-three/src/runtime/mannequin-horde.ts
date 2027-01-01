@@ -1,7 +1,7 @@
 import { CORPSE_SINK_DEPTH, skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
 import { CELL, BALANCE, CARRIED_BODY, CROWD_DEFAULTS, DROPS, FALL_SIDE, FREE_SLOT, HURLED, LIMB_WINDUP, MISSING, STATE, corpsePlaceAt, cutOfLimb, corpseYawAt, fallSideOf, hitSecondsOf, mix32, unit } from '@adatechnology/game-crowd'
-import type { CrowdBodyHit, CrowdNumbers, CrowdPack, NavGrid, CrowdShotBodyVolume, Region, Corpse, CrowdStore, ThrownPool } from '@adatechnology/game-crowd'
+import type { CrowdBodyHit, CrowdShotBodyVolume, Region, Corpse, CrowdStore } from '@adatechnology/game-crowd'
 import type { Vec3 } from '@adatechnology/game-contracts'
 
 import { defaultHairOf } from '../mannequin'
@@ -10,6 +10,7 @@ import { MARKS_PER_BODY, bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, CrowdLook, CrowdSolve, MannequinClothes, MannequinCrowd, MarkRay, SkinMark } from '../mannequin-gpu'
 import { CROSS_FADE, naturalSpeedOf } from '../avatar/mannequin-avatar'
 import type { AvatarActionSource } from '../avatar/mannequin-avatar'
+import type { HordeCrowd } from './horde-crowd'
 import { CLIMB_WAYS, createPileClimb } from './pile-climb'
 import { createBodyHeap, HEAP_DOWN, HEAP_UP } from './body-heap'
 import { createBodySurroundings } from './body-surroundings'
@@ -79,24 +80,6 @@ export type HordeLook = {
   readonly cast?: string
   /** The same body at each infection age of the pack (by `store.age`): what the ages add to `decay`. An age without an entry shows `decay`. */
   readonly stages?: readonly Decay[]
-}
-
-/** What the drawing reads of the crowd (`Crowd` of `game-crowd` is one). */
-export type HordeCrowd = {
-  readonly store: CrowdStore
-  /** The real crowd carries this; optional for small drawing-only fixtures. */
-  readonly pack?: CrowdPack
-  readonly corpses: { readonly entries: readonly { readonly id: number; readonly age: number; readonly sink: number; readonly data: Corpse }[] }
-  /** The bodies in the air (`Crowd.thrown`); left out, a thrown agent is drawn falling where the store has it, and a dead one not until it lands. */
-  readonly thrown?: ThrownPool
-  /** Where the walls are and how high the living steps against them stand (`traits.scales`); left out, nobody is drawn climbing on the others. */
-  readonly grid?: NavGrid
-  readonly pile?: ArrayLike<number>
-  /** How high the top of the wall each goes up by its hands is over its feet (`Crowd.hauling`). */
-  readonly hauling?: ArrayLike<number>
-  /** How high the ones on the floor lie by the cell, thousandths of a metre (`Crowd.mound`): the drawing has its own height for them. */
-  readonly mound?: ArrayLike<number>
-  readonly numbers?: Pick<CrowdNumbers, 'pileStep'>
 }
 
 export type MannequinHordeOptions = {

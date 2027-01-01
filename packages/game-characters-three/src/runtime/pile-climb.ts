@@ -1,7 +1,7 @@
 import type { skeleton as pure } from '@adatechnology/game-characters'
 import { CELL, STATE } from '@adatechnology/game-crowd'
 
-import type { HordeCrowd } from './mannequin-horde'
+import type { HordeCrowd } from './horde-crowd'
 
 /** The cycles of a body of the pile at a wall, by their place in `Kind.climbs`. */
 export const CLIMB_WAYS: readonly pure.UndeadClimb[] = ['crushed', 'reaches', 'scrambles', 'hauls']
