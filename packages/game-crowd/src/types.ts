@@ -63,6 +63,8 @@ export type CrowdTraits = {
    * itself on a wall. Of a horde at the same prey one goes every `apart` seconds.
    */
   readonly charge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number; readonly warns: number; readonly speed: number; readonly lasts: number; readonly square: number; readonly graze: number }
+  /** Slows down as it gets to what it chases: from `from` metres off down to `speed` m/s at `to`. Omitted: it gets there at its full speed. */
+  readonly arrives?: { readonly from: number; readonly to: number; readonly speed: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */
   readonly moans?: readonly [from: number, to: number]
   /** The fastest it goes on a hurt leg (m/s), however fast it was: what a limp can keep up with. Omitted: `numbers.limpSpeed` of its speed. */

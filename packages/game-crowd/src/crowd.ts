@@ -720,10 +720,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
     return count
   }
   /** Another of them stands between `i` and what is `d` metres on along (ux, uz). */
-  const isBehindAnother = (i: number, ux: number, uz: number, d: number): boolean => {
+  const isBehindAnother = (i: number, ux: number, uz: number, d: number, isOwnKind = false): boolean => {
     for (let k = nearTo(i, d + LUNGE_WIDE) - 1; k >= 0; k--) {
       const j = near[k]!
-      if (Z.floor[j] !== Z.floor[i]) continue
+      if (Z.floor[j] !== Z.floor[i] || (isOwnKind && Z.type[j] !== Z.type[i])) continue
       const [rx, rz] = [Z.x[j]! - Z.x[i]!, Z.z[j]! - Z.z[i]!]
       const on = rx * ux + rz * uz
       if (on > 0 && on < d && Math.abs(rx * uz - rz * ux) < LUNGE_WIDE) return true
@@ -794,6 +794,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const prey = Z.hunts[i]!
     const last = chargedAt.get(prey)
     if (last !== undefined && moanClock >= last && moanClock - last < rules.apart) return false
+    // it does not mind who it runs over to get there, but for its own kind
+    if (isBehindAnother(i, ux, uz, d, true)) return false
     chargedAt.set(prey, moanClock)
     Z.charge[i] = 1e-3
     Z.cooldown[i] = rules.every[0] + (rules.every[1] - rules.every[0]) * unit(Z.identity[i]!, beat, SALT.PACE)
@@ -817,7 +819,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const prey = target && alive && Z.hunts[i]! < 0 ? target : null
     if (now < rules.warns && prey) {
       const wants = Math.atan2(prey.state.x - Z.x[i]!, prey.state.z - Z.z[i]!) - Z.yaw[i]!
-      Z.yaw[i]! += Math.atan2(Math.sin(wants), Math.cos(wants)) * (1 - Math.exp(-dt * 7))
+      Z.yaw[i]! += Math.atan2(Math.sin(wants), Math.cos(wants)) * (1 - Math.exp(-dt * 13))
     }
     Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * (1 - Math.exp(-dt * 12))
     const speed = Math.hypot(Z.vx[i]!, Z.vz[i]!)
@@ -1927,6 +1929,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
               sp = Z.pause[i]! > 0 ? 0 : Z.wanderSpeed[i]!
             } // pauses of 1 to 3.5 s between walks
           }
+          const arrives = tr.arrives
+          if (arrives && Z.state[i] === STATE.CHASE && d < arrives.from) sp = Math.min(sp, arrives.speed + (sp - arrives.speed) * clamp((d - arrives.to) / (arrives.from - arrives.to), 0, 1))
           if (Z.crawl[i]) sp = Math.min(sp, N.crawlSpeed)
           else if (Z.limp[i]) sp = Math.min(sp * N.limpSpeed, tr.limpMax ?? Infinity)
           if (Z.balance[i] === BALANCE.STAGGERING) sp = isRecoiling(i) ? 0 : sp * staggerSpeed
