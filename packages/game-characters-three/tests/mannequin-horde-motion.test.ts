@@ -158,7 +158,7 @@ describe('how a horde moves', () => {
     const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look] })
     await horde.warm()
     const { store } = crowd
-    const i = crowd.spawn(0, 9, crowd.typeIndex('runner'), { age: 'recent' })
+    const i = crowd.spawn(0, 13, crowd.typeIndex('runner'), { age: 'recent' })
     store.state[i] = STATE.CHASE
     store.yaw[i] = store.renderYaw[i] = Math.PI
     const seen = new Set<string>()

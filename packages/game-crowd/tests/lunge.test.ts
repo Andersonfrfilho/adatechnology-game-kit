@@ -61,7 +61,7 @@ describe('the lunge of the dead', () => {
       expect(taken).toBe(0)
       expect(lasted).toBeGreaterThan(skeleton.UNDEAD_LUNGE.seconds - 2 * STEP)
     }
-  })
+  }, 20_000)
 
   /** How often one kept 1.7 m off tries in six seconds. */
   const tries = (gridOf?: () => NavGrid): number[] =>

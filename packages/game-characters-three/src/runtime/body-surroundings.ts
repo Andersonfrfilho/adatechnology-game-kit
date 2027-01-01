@@ -5,11 +5,16 @@
  */
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
+import { HEAP_DROOP } from './body-heap'
+import type { BodyHeap } from './body-heap'
+
 /** A stretch of wall that stands: its rectangle over the floor (metres, the world's) and its height. */
 export type StandingBox = { readonly rect: readonly [x0: number, z0: number, x1: number, z1: number]; readonly height: number }
 export type SurroundingsOptions = {
   readonly walls?: () => readonly StandingBox[]
   readonly groundAt?: (x: number, z: number) => number
+  /** The bodies one may lie on. */
+  readonly heap?: BodyHeap
 }
 type Placed = { x: number; y: number; z: number; yaw: number }
 
@@ -33,7 +38,7 @@ const HANGS = 0.12
 export type LimbsOff = { readonly armL: boolean; readonly armR: boolean; readonly legL: boolean; readonly legR: boolean }
 type Moved = { x: number; z: number; seen: number }
 
-export const createBodySurroundings = ({ walls, groundAt }: SurroundingsOptions) => {
+export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOptions) => {
   const slots = new WeakMap<pure.Skeleton, { readonly joints: Int32Array; readonly partOf: Int32Array; readonly rises: Float64Array }>()
   const slotsOf = (skeleton: pure.Skeleton) => {
     const known = slots.get(skeleton)
@@ -134,15 +139,19 @@ export const createBodySurroundings = ({ walls, groundAt }: SurroundingsOptions)
       return true
     },
     /** `pose`, drawn at `place`, with each part on the ground that is under it: `into` is written only when some of it is on another height than its middle. */
-    settle(skeleton: pure.Skeleton, pose: pure.MixablePose, place: Placed, into: pure.MixablePose, copy: (from: pure.MixablePose, to: pure.MixablePose) => void): pure.MixablePose {
-      if (!groundAt) return pose
+    settle(skeleton: pure.Skeleton, pose: pure.MixablePose, place: Placed, into: pure.MixablePose, copy: (from: pure.MixablePose, to: pure.MixablePose) => void, lies?: { readonly id: number; /** How high `place` is for the ones under it. */ readonly base: number }): pure.MixablePose {
+      if (!groundAt && !(heap && lies)) return pose
       const { joints, partOf, rises } = slotsOf(skeleton)
       const [s, c] = [Math.sin(place.yaw), Math.cos(place.yaw)]
       let isUneven = false
       for (let n = 0; n < joints.length; n++) {
         const at = joints[n]! * 3
         const [px, py, pz] = [pose.position[at]!, pose.position[at + 1]!, pose.position[at + 2]!]
-        const ground = groundAt(place.x + c * px + s * pz, place.z - s * px + c * pz) - place.y
+        const [x, z] = [place.x + c * px + s * pz, place.z - s * px + c * pz]
+        // over the ones under it, its limbs hang from its trunk only so far
+        const droop = HEAP_DROOP * Math.hypot(px, pz)
+        const under = heap && lies ? Math.min(droop, Math.max(-droop, heap.under(lies.id, x, z) - lies.base)) : 0
+        const ground = (groundAt ? groundAt(x, z) - (place.y - (lies?.base ?? 0)) : 0) + under
         const over = Math.max(0, py - PARTS[n]![1])
         rises[n] = ground > 0 ? Math.max(0, ground - over) : ground * Math.max(0, 1 - over / HANGS)
         isUneven ||= Math.abs(rises[n]!) > 1e-3

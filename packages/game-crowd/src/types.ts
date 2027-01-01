@@ -63,6 +63,11 @@ export type CrowdTraits = {
    * itself on a wall. Of a horde at the same prey one goes every `apart` seconds.
    */
   readonly charge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number; readonly warns: number; readonly speed: number; readonly lasts: number; readonly square: number; readonly graze: number }
+  /**
+   * Fast and without a thought: of what is between it and its prey it sees only the prey. It goes straight at it (that `share` of the time; the rest it finds the way round), and what it runs into at `speed` m/s or more stops
+   * only its legs: over a low wall (`foldsOver`) it goes head first, whoever lies on the other side; a high one throws it back on its back.
+   */
+  readonly heedless?: { readonly speed: number; readonly share: number }
   /** Slows down as it gets to what it chases: from `from` metres off down to `speed` m/s at `to`. Omitted: it gets there at its full speed. */
   readonly arrives?: { readonly from: number; readonly to: number; readonly speed: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */

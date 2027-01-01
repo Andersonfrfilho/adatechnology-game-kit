@@ -10,6 +10,7 @@ import { MARKS_PER_BODY, bakeOf, createMannequinCrowd } from '../mannequin-gpu'
 import type { CrowdBody, CrowdLook, CrowdSolve, MannequinClothes, MannequinCrowd, MarkRay, SkinMark } from '../mannequin-gpu'
 import { CROSS_FADE, naturalSpeedOf } from '../avatar/mannequin-avatar'
 import type { AvatarActionSource } from '../avatar/mannequin-avatar'
+import { createBodyHeap } from './body-heap'
 import { createBodySurroundings } from './body-surroundings'
 import type { StandingBox } from './body-surroundings'
 import type { JointCover } from '../mannequin/joint-skin'
@@ -334,6 +335,8 @@ const FEEDING_CLIP = 15
 const ROLL_CLIP = 16
 const LUNGE_CLIP = 17
 /** The last strides of one that charges, the shoulder first (a run), and its two steps to a stop. */
+/** Metres a second at most up onto the bodies under one, and down off them. */
+const [HEAP_UP, HEAP_DOWN] = [1.6, 2.6]
 const CHARGE_CLIP = 18
 const BRAKE_CLIP = 19
 /** Metres the hips are under those of a body on its feet from which a fall begins lower down. */
@@ -955,9 +958,12 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const row = owner[i] === identity ? i : owner.indexOf(identity)
     return row >= 0 && bodies[row] ? row : -1
   }
+  const leaverHeaped = new Float32Array(LEAVERS)
   const leaverAt = Array.from({ length: LEAVERS }, (): Placed => ({ x: 0, y: 0, z: 0, yaw: 0 }))
   let lastN = 0
   type CorpseDrawn = {
+  /** How high it is drawn for the ones under it. */
+  heaped: number
     /** On its way off a wall. */
     isMoving?: boolean
     readonly body: CrowdBody
@@ -1179,7 +1185,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     ]).then(() => undefined))
 
   const groundAt = options.groundAt
-  const surroundings = createBodySurroundings({ walls: options.walls, groundAt })
+  /** Those who lie on one another. */
+  const heap = createBodyHeap(crowd.store.capacity * 2)
+  const surroundings = createBodySurroundings({ walls: options.walls, groundAt, heap })
   /** The ground each body stood on in the last frame, and what is left of the last edge it crossed: it climbs onto a slab, it does not appear on it. */
   const stoodAt = new Float32Array(crowd.store.capacity)
   /** Bodies first drawn as another drawing had them (`arriveAs`). */
@@ -1192,6 +1200,32 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     stoodAt[i] = ground
     stepLeft[i] = stepLeft[i]! * Math.exp(-dt / STEP_SECONDS)
     return ground + stepLeft[i]!
+  }
+
+  /** How high each body is drawn for the ones who lie under it: it drops onto them as it falls and climbs them as it goes. */
+  const heaped = new Float32Array(crowd.store.capacity)
+  const isLying = (i: number): boolean => crowd.store.balance[i] === BALANCE.FALLEN || crowd.store.balance[i] === BALANCE.GETTING_UP
+  const corpseHeapId = (id: number, identity: number | undefined): number => identity ?? -1 - id
+  const layHeap = (): void => {
+    const store = crowd.store
+    heap.begin()
+    for (let i = 0; i < store.n; i++) if (isLying(i)) heap.lie(store.identity[i]!, store.x[i]!, store.z[i]!, store.renderYaw[i]!)
+    for (const { id, data, sink } of crowd.corpses.entries) if (sink === 0) heap.lie(corpseHeapId(id, data.identity), data.x, data.z, data.yaw)
+    heap.stack()
+  }
+  const heapedAt = (i: number, dt: number, isNew: boolean): number => {
+    const store = crowd.store
+    const id = store.identity[i]!
+    const isOver = store.over[i]! > 0
+    const high = isLying(i) ? heap.baseOf(id)
+      : isOver ? (store.over[i]! > pure.OVER_WALL_DOWN / 2 ? heap.top(store.x[i]!, store.z[i]!) : 0)
+      : store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE ? store.y[i]!
+      // who kneels to eat or holds somebody has its knees on the floor beside them
+      : meals.has(id) || bites.has(id) ? 0 : heap.top(store.x[i]!, store.z[i]!)
+    const off = high - heaped[i]!
+    const most = (off > 0 ? HEAP_UP : HEAP_DOWN) * dt
+    heaped[i] = isNew ? high : heaped[i]! + Math.max(-most, Math.min(most, off))
+    return heaped[i]!
   }
 
   const release = (i: number): void => {
@@ -1237,6 +1271,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const l = remember(owner[i]!, bodyKind[i]!, shown[i]!, clip[i]! as ClipCode)
     if (l < 0) return
     copyPlace(drawnAt[i]!, leaverAt[l]!)
+    leaverHeaped[l] = heaped[i]!
     leaver.clipT[l] = clipT[i]!
     leaver.attackOn[l] = attackOn[i]!
     leaver.runOn[l] = runOn[i]!
@@ -1264,6 +1299,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       const was = (from[i] = fitted(from[i]!, kind.skeleton))
       copyPose(leaver.pose[l]!, was)
       copyPlace(leaverAt[l]!, drawnAt[i]!)
+      heaped[i] = leaverHeaped[l]!
       shown[i] = was
       fade[i] = 0
       return
@@ -1839,6 +1875,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       for (let slot = 0; slot < flights.length; slot++) if (flights[slot]!.on && (thrown!.agent[slot] === FREE_SLOT || flights[slot]!.identity !== thrown!.identity[slot])) endFlight(slot)
       for (let i = store.n; i < lastN; i++) release(i)
       lastN = store.n
+      layHeap()
       for (let i = 0; i < store.n; i++) {
         const d2 = seen(store.x[i]!, store.z[i]!)
         const k = lookIndex(store.height[i]!, store.identity[i], store.outfit[i])
@@ -1870,7 +1907,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         surroundings.move(owner[i]!, place)
         // a flight's height is in its pose
         const flies = slotOf(i) >= 0 && kind.fall !== null
-        place.y = groundAt ? steppedGround(i, groundAt(place.x, place.z), dt, fresh) : flies ? 0 : store.y[i]!
+        place.y = (groundAt ? steppedGround(i, groundAt(place.x, place.z), dt, fresh) : 0) + (flies ? 0 : heapedAt(i, dt, fresh))
         if (store.over[i]! > 0) place.y += pure.overWallLiftAt(store.over[i]!, store.overHeight[i]!, store.overWay[i]!)
         place.yaw = store.renderYaw[i]!
         const sample = agentPose(kind, i, dt, frame.target, d2 <= full2)
@@ -1916,7 +1953,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const isGrounded = !flies && clip[i] !== 3 && clip[i] !== CHARGE_CLIP && clip[i] !== BRAKE_CLIP && clip[i] !== THROWN_CLIP && clip[i] !== OVER_CLIP && clip[i] !== LUNGE_CLIP
         const isDown = isGrounded && (store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) && !bites.has(owner[i]!)
         const flat = isGrounded && d2 <= full2 ? onFloor(kind.skeleton, brokenPose, store.missing[i]!, ownPose) : brokenPose
-        const drawnPose = (drawnPoses[i] = isDown && d2 <= full2 ? surroundings.settle(kind.skeleton, flat, place, ownPose, copyPose) : flat)
+        const drawnPose = (drawnPoses[i] = isDown && d2 <= full2 ? surroundings.settle(kind.skeleton, flat, place, ownPose, copyPose, isLying(i) ? { id: owner[i]!, base: heaped[i]! } : undefined) : flat)
         surroundings.look(owner[i]!, kind.skeleton, drawnPose, store.x[i]!, store.z[i]!, place.yaw, limbsOffOf(store.missing[i]!), isGrounded && !bites.has(owner[i]!), dt, frameNo)
         if (undead && clip[i] === RISE_CLIP && options.onBodySound && d2 <= full2) soundRise(kind, i, dt, drawnPose)
         wounds?.draw(kind.skeleton, drawnPose, place, store.missing[i])
@@ -2017,7 +2054,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
           // it falls the way it faces: the lying pose turned to its heading, or it would spin on the floor to the clip's
           const rest = rising && takePose(kind.skeleton)
           if (rest) pure.facePose(kind.skeleton, restOf(kind, rising), rising, rest)
-          held = { body, kind: k, seen: frameNo, side: n, pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(corpseIdentityOf(data), 0, SALT.PACE) - 1), start: corpseStartOf(fallOf(kind, n), data), rest, from: was, mixed: mix, jerked: data.flinch ? takePose(kind.skeleton) : null, sampled: takePose(kind.skeleton), load: -1, struck: null, last: null, x: data.x, z: data.z }
+          held = { body, kind: k, seen: frameNo, side: n, heaped: l >= 0 ? leaverHeaped[l]! : heap.baseOf(corpseHeapId(entry.id, data.identity)), pace: 1 + CORPSE_PACE_SPREAD * (2 * unit(corpseIdentityOf(data), 0, SALT.PACE) - 1), start: corpseStartOf(fallOf(kind, n), data), rest, from: was, mixed: mix, jerked: data.flinch ? takePose(kind.skeleton) : null, sampled: takePose(kind.skeleton), load: -1, struck: null, last: null, x: data.x, z: data.z }
           corpseBodies.set(entry.id, held)
         } else held.seen = frameNo
         drawn++
@@ -2026,11 +2063,14 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         // the fall from where the body was when it died, at the corpse's pace; the body goes on from where it died at the speed it had, then slides to a stop where the crowd says it lies
         const t = rolls ? data.roll!.from + entry.age : held.start + entry.age * held.pace
         const sample = held.rest ?? (d2 <= full2 ? poseAt(kind.skeleton, fall, t, held.sampled) : frameAt(fall, t))
+        const heapId = corpseHeapId(entry.id, data.identity)
         // past the fall, the slide and the fade the pose holds: its bones are written again only when it is new, still falling, sliding or sinking
-        const still = held.last === sample && entry.sink === 0 && t >= fall.duration && held.x === lies && held.z === liesZ && lies === data.x && liesZ === data.z && !held.isMoving
+        const still = held.last === sample && entry.sink === 0 && t >= fall.duration && held.x === lies && held.z === liesZ && lies === data.x && liesZ === data.z && !held.isMoving && Math.abs(heap.baseOf(heapId) - held.heaped) < 1e-3
+        const onto = heap.baseOf(heapId) - held.heaped
+        held.heaped += Math.max(-HEAP_DOWN * dt, Math.min(HEAP_UP * dt, onto))
         held.x = lies
         held.z = liesZ
-        place.y = (groundAt ? groundAt(place.x, place.z) : 0) - entry.sink * CORPSE_SINK_DEPTH
+        place.y = (groundAt ? groundAt(place.x, place.z) : 0) + held.heaped - entry.sink * CORPSE_SINK_DEPTH
         place.yaw = corpseYawAt(data, entry.age)
         if (still && !held.struck) {
           wounds?.draw(kind.skeleton, sample, place, data.missing)
@@ -2064,7 +2104,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         pose = withBrokenFoot(kind.skeleton, corpseIdentityOf(data), data.missing, pose)
         if (d2 <= full2) {
           const laid = (held.laid ??= takePose(kind.skeleton))
-          pose = surroundings.settle(kind.skeleton, onFloor(kind.skeleton, pose, data.missing, laid), place, laid, copyPose)
+          pose = surroundings.settle(kind.skeleton, onFloor(kind.skeleton, pose, data.missing, laid), place, laid, copyPose, { id: heapId, base: held.heaped })
         }
         held.isMoving = data.identity !== undefined && surroundings.look(data.identity, kind.skeleton, pose, lies, liesZ, place.yaw, limbsOffOf(data.missing), true, dt, frameNo)
         wounds?.draw(kind.skeleton, pose, place, data.missing)

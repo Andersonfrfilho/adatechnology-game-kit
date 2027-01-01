@@ -594,6 +594,27 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
   /** Metres round where a body comes down over a low wall in which another one already lies, rises or is coming down: along the way it goes, and to its sides. */
   const LANDS_ON = { along: 0.95, aside: 0.5 } as const
+  /**
+   * One that runs into a low wall: how many of them go down in a heap instead of over their heads, the second of each way (`skeleton.OVER_WALL_WAYS`) at which the wall has them by the hips, up to how much later, and how
+   * many times as fast they go through it, from and up to. Design values: two that hit it together are not to go over it as one.
+   */
+  const THROWN = { heaps: 0.25, from: [0.5, 0.3], later: 0.12, pace: 1.05, quicker: 0.35 } as const
+  /** Seconds into the way over a low wall from which on it comes down. */
+  const OVER_FALLS = 1
+  /** Seconds a heedless one keeps to what it does about the way: straight, or round. */
+  const KEEPS_TO = 6
+  /** Whether agent `i` runs at its prey whatever is between them. */
+  const isHeedless = (i: number, rules: NonNullable<CrowdTraits['heedless']>): boolean => !Z.limp[i] && !Z.crawl[i] && unit(Z.identity[i]!, Math.floor(moanClock / KEEPS_TO + ownShare(Z.identity[i]!)), SALT.HEEDLESS) < rules.share
+  /** Agent `i` ran into `hitCell` at `speed` m/s, the way it was going along (ux, uz): over it, or onto its back. False: it is neither. */
+  const runsInto = (i: number, hitCell: number, speed: number, ux: number, uz: number): boolean => {
+    const tr = traits(i)
+    if (!tr.heedless || speed < tr.heedless.speed || !engine.active || Z.balance[i] !== BALANCE.STANDING || Z.crawl[i]) return false
+    if (occ[hitCell] !== 1 && occ[hitCell] !== 2) return false
+    sound('impact', 1, Z.x[i]!, 1.1, Z.z[i]!, target ? Math.hypot(Z.x[i]! - target.state.x, Z.z[i]! - target.state.z) : 0)
+    if (tr.foldsOver && foldOver(i, hitCell, tr.foldsOver, true)) return true
+    engine.knockDown(i, ux * speed * RAM.bounces, uz * speed * RAM.bounces)
+    return true
+  }
   /** Seconds the dead lean on a low wall before their weight takes them over: the soonest, and how much later the last of them goes. */
   const LEANS_FOR = { least: 0.3, more: 1.9 } as const
   const leansFor = (i: number): number => LEANS_FOR.least + LEANS_FOR.more * ((Z.identity[i]! * 0.618034) % 1)
@@ -614,7 +635,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     return false
   }
   /** Agent `i`, stopped by `hitCell`, starts over it (true; also while it leans there, the floor on the other side taken) when it is a low wall with floor on the other side. */
-  const foldOver = (i: number, hitCell: number, rule: NonNullable<CrowdTraits['foldsOver']>): boolean => {
+  const foldOver = (i: number, hitCell: number, rule: NonNullable<CrowdTraits['foldsOver']>, isThrown = false): boolean => {
     if (!isFoldable(hitCell, rule) || Z.crawl[i] || (engine.active && Z.balance[i] !== BALANCE.STANDING)) return false
     // square to the wall: the axis it is walking along the most
     const dx = Z.dvx[i]!
@@ -636,17 +657,19 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (enter < 0 || leave < 0 || leave - enter > FOLD_THICKEST) return false
     const middle = (enter + leave) / 2
     // its left is (uz, -ux) of the way it goes
-    const way = isPushedOn(i, ux, uz) ? 1 : 0
+    const way = isThrown ? (unit(Z.identity[i]!, 1, SALT.HEEDLESS) < THROWN.heaps ? 0 : 1) : isPushedOn(i, ux, uz) ? 1 : 0
     const { to, aside } = skeleton.OVER_WALL_WAYS[way]!
     const landsX = Z.x[i]! + ux * (middle + to) + uz * aside
     const landsZ = Z.z[i]! + uz * (middle + to) - ux * aside
     if (blockedAt(i, landsX, landsZ)) return false
-    if (isLandingTaken(i, landsX, landsZ, ux, uz)) {
+    // (one that is thrown over falls on whoever is there)
+    if (!isThrown && isLandingTaken(i, landsX, landsZ, ux, uz)) {
       // it goes the moment there is room
       Z.stuck[i] = leansFor(i)
       return true
     }
-    Z.over[i] = 1e-3
+    // one that came at a run is at it already: it does not lean first
+    Z.over[i] = isThrown ? THROWN.from[way]! + THROWN.later * unit(Z.identity[i]!, 2, SALT.HEEDLESS) : 1e-3
     Z.overHeight[i] = occH[hitCell]!
     Z.overWay[i] = way
     Z.overX[i] = Z.x[i]! + ux * middle
@@ -657,7 +680,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
   /** Goes on over the wall: at the end it lies on the other side as any that fell, and gets up from there. */
   const stepOver = (i: number, dt: number): void => {
-    Z.over[i]! += dt
+    Z.over[i]! += dt * (traits(i).heedless ? THROWN.pace + THROWN.quicker * unit(Z.identity[i]!, 3, SALT.HEEDLESS) : 1)
     const way = skeleton.OVER_WALL_WAYS[Z.overWay[i]!]!
     const seconds = Math.min(Z.over[i]!, way.seconds)
     const along = way.alongAt(seconds)
@@ -667,8 +690,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const ease = 1 - Math.exp(-dt * 7)
     Z.x[i]! += (Z.overX[i]! + ux * along + uz * aside - Z.x[i]!) * (seconds < 0.5 ? ease : 1)
     Z.z[i]! += (Z.overZ[i]! + uz * along - ux * aside - Z.z[i]!) * (seconds < 0.5 ? ease : 1)
-    // off the bodies it may have stood on: its way over is from the floor
-    Z.y[i]! -= Z.y[i]! * ease
+    // off the bodies it may have stood on: its way over is from the floor, and it ends on the ones that lie there
+    const lies = moundOn && seconds > OVER_FALLS ? moundHeight[cellOf(Z.x[i]!, Z.z[i]!)]! / 1000 : 0
+    Z.y[i]! += (lies - Z.y[i]!) * ease
     Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * ease
     Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.renderSpeed[i] = 0
     if (Z.over[i]! < way.seconds) return
@@ -1861,6 +1885,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
               tx = -dx / d
               tz = -dz / d
             }
+            else if (tr.heedless && b === 0 && d < N.pyramidRange && sameL && isHeedless(i, tr.heedless)) {
+              tx = -dx / d
+              tz = -dz / d
+            }
             else if (c >= 0) {
               const W = flow.win
               const cx = c % FW
@@ -1993,6 +2021,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       const walkX = Z.dvx[i]!
       const walkZ = Z.dvz[i]!
       let hitCell = -1
+      const [cameX, cameZ] = [Z.vx[i]!, Z.vz[i]!]
       const shove = movables.list.length > 0 && Z.state[i] !== STATE.AIRBORNE && movables.at(nx, nz, Z.y[i]!, N.separation * Z.build[i]!) ? shoveStep(movables, { agent: i, x: Z.x[i]!, z: Z.z[i]!, nx, nz, y: Z.y[i]!, radius: N.separation * Z.build[i]!, walkX, walkZ, forceN: N.shoveForce * Z.build[i]!, blocked: (x, z) => blockedAt(i, x, z) }) : null
       Z.shoveX[i] = shove?.leanX ?? 0
       Z.shoveZ[i] = shove?.leanZ ?? 0
@@ -2011,6 +2040,12 @@ export function createCrowd(options: CrowdOptions): Crowd {
           if (Z.state[i] !== STATE.AIRBORNE) Z.vz[i] = Z.pushZ[i] = 0
           hitCell = cellOf(Z.x[i]!, nz)
         }
+      }
+      // head on, by how much of its speed the wall took
+      if (hitCell >= 0 && tr.heedless && Z.state[i] === STATE.CHASE && b === 0) {
+        const [tookX, tookZ] = [cameX - Z.vx[i]!, cameZ - Z.vz[i]!]
+        const took = Math.hypot(tookX, tookZ)
+        if (runsInto(i, hitCell, took, tookX / (took || 1), tookZ / (took || 1))) continue
       }
       if (hitCell >= 0 && Z.state[i] === STATE.CHASE && b === 0) {
         // runners and leapers jump a low obstacle (car, yard wall)
