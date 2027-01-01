@@ -88,7 +88,12 @@ it fights. `MannequinPlay.toggleBout`, `bout`, `fightVitals(id)`, `playerDown`, 
 A fighting body with the player right against it (within `skeleton.CLOSE_QUARTERS.near`), its guard up, hops back to its range and goes on (`mannequin-back-hop.ts`, over `skeleton.closeActionOf`
 and `skeleton.createBackHop`; `npcOf(id).hopping`), and so do the two of a bout against each other. It hops only with floor free behind: walls, the player, the other bodies and a body lying, where it
 is drawn. Without it a crowded body steps back as before. A fall, a knockout, a shove, a bout or a staged action in the middle of a hop takes the body from the height it is at, by gravity, with a
-little of the way back it still had, and its bent legs straighten no faster than the hop's own do. A blow taken in the air leaves the feet on the floor once they land. There is no grab yet. `tests/mannequin-back-hop.test.ts` checks it.
+little of the way back it still had, and its bent legs straighten no faster than the hop's own do. A blow taken in the air leaves the feet on the floor once they land. `tests/mannequin-back-hop.test.ts` checks it.
+
+Some of the times (more of them the more tired it is, and always with no floor behind) it grabs instead: a standing clinch (`mannequin-clinch.ts` for two bodies about and a bout's, `mannequin-player-clinch.ts` for the player; `npcOf(id).clinching`,
+`clinch: false` in the module's options turns it off). It lasts a second or two and ends by a shove, a knee or letting go. Held, the player gets out with any blow (a punch or a shove pushes, a kick is a knee), or with
+S, the down arrow or Space (a few presses or held); it throws nothing else meanwhile, and in the first person the view stays 13 cm behind the eyes so that it is never in the other's head. A fall, a knockout, a blow by a
+third, a gun drawn, a hand that does not hold (`capabilities.hands`), a bout or the way out of the mode lets both go. `tests/mannequin-clinch.test.ts` and `tests/mannequin-player-clinch*.test.ts` check it.
 
 ## Wounds in the walk
 

@@ -4,8 +4,10 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
+import { legSlotsOf } from '../src/avatar/mannequin-fight'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
-import { freeBehindOf } from '../src/test-area/mannequin-back-hop'
+import { createFighterHop, freeBehindOf } from '../src/test-area/mannequin-back-hop'
+import { mannequinGridOf, mannequinMeasuresOf } from '../src/test-area/mannequin-bodies'
 import type { MannequinBoutOptions } from '../src/test-area/mannequin-bout'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -119,6 +121,36 @@ describe('the hop back out of a clinch', { timeout: 170_000 }, () => {
     expect(freeBehindOf({ place, bodies: [], lets: (_, to) => to[1] >= -0.35 })).toBeLessThanOrEqual(0.35)
   })
 
+  it('a hop begun on other legs (a step) hands them over to the guard little by little as it ends: no hip, knee nor foot turns at once', () => {
+    const skeleton = pure.buildSkeleton(mannequinMeasuresOf(mannequinGridOf().find((body) => body.id === ID)!))
+    const guard = pure.createPose(skeleton)
+    // what a step had them at over the guard's, degrees, as read in the room
+    const step = { 'hipR.internalRotation': 23, 'kneeR.flexion': 48, 'kneeL.flexion': 30, 'hipL.flexion': 27, 'ankleR.dorsiflexion': 10 }
+    const slots = Object.keys(step).map((name) => pure.poseSlot(skeleton, ...(name.split('.') as [string, string])))
+    const stepping = Float64Array.from(guard)
+    Object.values(step).forEach((degrees, k) => (stepping[slots[k]!] = degrees))
+    const hop = createFighterHop(skeleton, legSlotsOf(skeleton))
+    hop.begin(stepping, { x: 0, z: 0, yaw: 0 }, 0.45)
+    let previous = stepping, turn = 0, after = 0, back = 0
+    const frames = Math.ceil(hop.seconds * 60)
+    for (let i = 1; i <= frames + 30; i++) {
+      if (hop.active) back = -hop.step(1 / 60).z
+      hop.drift(1 / 60)
+      const shown = Float64Array.from(guard)
+      hop.lay(shown)
+      hop.blend(shown)
+      hop.keep(shown)
+      // (from the last frames of the hop on: before them its legs push and land)
+      if (i >= frames - 1) for (const slot of slots) turn = Math.max(turn, Math.abs(shown[slot]! - previous[slot]!))
+      if (!hop.active) after = Math.max(...slots.map((slot) => Math.abs(shown[slot]!)))
+      previous = shown
+    }
+    console.log(`back hop: the legs of a step go to the guard by ${turn.toFixed(1)} degrees a frame at most as the hop ends`)
+    expect(back).toBeCloseTo(0.45, 2)
+    expect(turn).toBeLessThan(8)
+    expect(after).toBeLessThan(1e-6)
+  })
+
   it('a body in guard against the player hops out to its range: no slip of its feet on the floor, no jump of its pose from one frame to the next', async () => {
     const opened = await open()
     opened.guardAt(0.5)
@@ -208,17 +240,17 @@ describe('the hop back out of a clinch', { timeout: 170_000 }, () => {
     opened.guardAt(0.5)
     const starts: number[] = []
     let was = false
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 1500; i++) {
       opened.frames(1)
       const hopping = opened.hopping()
       if (hopping && !was) starts.push(i / 60)
       // the player goes back against it, again and again, sooner than the interval
-      if (!hopping && i % 20 === 0 && opened.distance() > 0.55) opened.standAt(0.5)
+      if (!hopping && !opened.play.npcOf(ID)!.clinching && i % 20 === 0 && opened.distance() > 0.55) opened.standAt(0.5)
       was = hopping
     }
     console.log(`back hop: hops at ${starts.map((t) => t.toFixed(2)).join(', ')} s`)
     expect(starts.length).toBeGreaterThan(1)
-    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(pure.CLOSE_QUARTERS.cooldown)
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(pure.CLOSE_QUARTERS.hopEvery)
   })
 
   it('two bodies of a bout against each other: one hops out of it', async () => {

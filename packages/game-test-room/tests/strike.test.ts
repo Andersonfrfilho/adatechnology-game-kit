@@ -834,6 +834,22 @@ describe('clicks in a row chain the combo (owner, 2026-12-21: "estou clicando co
     expect(avatar.struck).toEqual(['jab'])
   })
 
+  it('a knockout made longer is the same one: the player lies the seconds more, told once, and nothing happens to one on its feet', () => {
+    const room = makeRoom({ strikeCombo: COMBO, strikeComboOn: true })
+    room.knockOutPlayer({ away: [0, 0, 1], lieSeconds: 3, longer: true })
+    run(room, 0.1)
+    expect(room.playerKnock).toBeNull()
+    room.knockOutPlayer({ away: [0, 0, 1], lieSeconds: 1 })
+    for (let i = 0; i < 6; i++) {
+      run(room, 0.5)
+      room.knockOutPlayer({ away: [0, 0, 1], lieSeconds: 1, longer: true })
+      expect(room.playerKnockout?.down).toBe(true)
+    }
+    for (let i = 0; i < 10 * 60 && room.playerKnock; i++) room.update(1 / 60)
+    expect(room.playerKnock).toBeNull()
+    expect(room.log.entries({ type: 'player_knocked_out' })).toHaveLength(1)
+  })
+
   it('a click kept when the player sits down is let go: nothing is thrown from the seat, nor once it stands', () => {
     const avatar = fakeAvatar({ jab: IMPACT, punch_right: IMPACT, hook: IMPACT, uppercut: IMPACT })
     avatar.strikePhases = () => ({ strike: 0.15, impact: IMPACT, recover: 0.35, end: END })

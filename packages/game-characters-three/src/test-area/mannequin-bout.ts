@@ -3,13 +3,15 @@ import { createFightVitals } from '@adatechnology/game-player'
 import type { FightVitals } from '@adatechnology/game-player'
 
 import type { Mannequin } from '../mannequin'
-import { createFighterHop, hopBackOf } from './mannequin-back-hop'
-import type { FighterHop } from './mannequin-back-hop'
+import { createFighterHop } from './mannequin-back-hop'
+import type { FighterHop, RoomLets } from './mannequin-back-hop'
 import { CHEST_HEIGHT, HEAD_SHARE } from './mannequin-blow-sounds'
 import type { BlowSounds } from './mannequin-blow-sounds'
 import { fallRiseClipIdsOf, handedFallOf } from './mannequin-fall-rise'
 import { aimWeightOf, naturalSpeedOf } from '../avatar/mannequin-avatar'
 import type { MannequinBody } from './mannequin-bodies'
+import { createFighterClinch, overOf, readClinch } from './mannequin-clinch'
+import type { ClinchBody, ClinchRead } from './mannequin-clinch'
 import { GUARD_CLIP, createFight, legSlotsOf } from '../avatar/mannequin-fight'
 import type { Fight } from '../avatar/mannequin-fight'
 import { solidOf } from './mannequin-near'
@@ -46,6 +48,12 @@ export type MannequinBoutOptions = {
   readonly blows?: BlowSounds
   /** Free floor behind a fighter at `place`, metres (`freeBehindOf`); left out, open floor. */
   readonly room?: (place: FloorPlace) => number
+  /** The bodies about the two and the ways the room allows, for a clinch that moves; left out, open floor. */
+  readonly around?: { readonly bodies: () => readonly FloorPlace[]; readonly lets: RoomLets }
+  /** Whether they grab each other when they are too close (default true). */
+  readonly clinch?: boolean | undefined
+  /** Whether a body has both its hands to hold with (its wounds); left out, it has. */
+  readonly hands?: ((id: string) => boolean) | undefined
 }
 
 /** One fighter as the bench and the tests read it. */
@@ -61,6 +69,10 @@ export type BoutFighterView = {
   readonly guard: number
   /** Hopping back out of a clinch. */
   readonly hopping: boolean
+  /** Holding the other in a clinch, or held by it. */
+  readonly clinching: 'holder' | 'held' | null
+  /** Where that clinch is, and how it ends. */
+  readonly clinch: ClinchRead | null
   readonly move: string | null
   readonly down: 'fall' | 'lie' | 'rise' | null
   readonly downClip: string | null
@@ -192,6 +204,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
   let falls = 0
   let centre = { x: 0, z: 0 }
   const log: string[] = []
+  const clinch = createFighterClinch()
   const AIM = new Float64Array(6)
   const SHOULDER = new Float64Array(3)
   const LOCAL = new Float64Array(3)
@@ -396,9 +409,11 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     }
   }
 
-  /** The two right against each other: one of them hops back out of it (the more tired first), standing in its guard with no blow of either on its way. */
+  /** The two right against each other: one of them hops back out of it or grabs the other (the more tired first), standing in its guard with no blow of either on its way. */
   let close = pure.CLOSE_STATE_START
-  const weighHop = (b: pure.Bout, dt: number): void => {
+  /** The luck of each against the other, drawn once until it acts: one that would grab waits for its moment, it does not draw again. */
+  const luck: (number | null)[] = [null, null]
+  const weighClose = (b: pure.Bout, dt: number): void => {
     const [a, z] = b.fighters
     const distance = Math.hypot(a.place.x - z.place.x, a.place.z - z.place.z)
     close = pure.closeStateAfter({ state: close, distance, dt })
@@ -411,13 +426,52 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       const other = b.fighters[1 - i]!
       const facing = Math.abs(yawDelta(fighter.place.yaw, Math.atan2(other.place.x - fighter.place.x, other.place.z - fighter.place.z))) <= pure.BOUT_RULES.faceOver * DEG
       const busy = fighter.phase !== 'guard' || fighter.t <= 0 || !facing || corner.attack !== null || (corner.hurt !== null && corner.hurt.t < HURT_SHOWN) || corner.vitals.state.stun > 0.5 || other.phase === 'strike' || other.phase === 'walk' || corners![1 - i]!.down !== null
-      const hop = hopBackOf({ state: close, distance, tiredness: corner.vitals.tiredness(), temperament: (options.casting ?? castingOf)(corner.who.body.id).temperament, busy, skeleton: corner.who.skeleton, room: () => options.room?.(fighter.place) ?? Infinity })
-      if (hop <= 0) continue
-      corner.hop.begin(corner.shown, fighter.place, hop)
+      const pair = [0, 1].map((k) => ({ skeleton: corners![k]!.who.skeleton, place: b.fighters[k]!.place })) as [ClinchBody, ClinchBody]
+      const mayGrab = (options.clinch ?? true) && haveHands()
+      if (mayGrab) clinch.solve(pair, overOf(pair, i))
+      const canGrab = mayGrab && clinch.ready(pair, overOf(pair, i))
+      if (busy || close.seconds < pure.CLOSE_QUARTERS.dwell || close.since < pure.CLOSE_QUARTERS.cooldown) continue
+      const action = pure.closeActionOf({ state: close, distance, room: options.room?.(fighter.place) ?? Infinity, tiredness: corner.vitals.tiredness(), temperament: (options.casting ?? castingOf)(corner.who.body.id).temperament, busy, roll: canGrab ? (luck[i] ??= b.roll()) : 0, longest: pure.backHopLongestOf(corner.who.skeleton.measures), canGrab })
+      if (action.kind === 'none') continue
+      if (action.kind === 'grab') {
+        // (a blow landed is still on its way back while the bout has the fighter in its guard: it waits, it does not hop for it)
+        const isItsMoment = corners!.every(({ fight }) => fight.state !== 'strike') && (corners![1 - i]!.hurt?.t ?? HURT_SHOWN) >= HURT_SHOWN
+        if (!isItsMoment || !b.clinch(i)) continue
+        luck[i] = null
+        // the fighting stance held all along: the feet come back to where it stands
+        for (const { fight } of corners!) fight.guard(true)
+        clinch.begin({ bodies: pair, holder: overOf(pair, i), by: i, shown: [corners![0]!.shown, corners![1]!.shown], tiredness: [corners![0]!.vitals.tiredness(), corners![1]!.vitals.tiredness()], rolls: [b.roll(), b.roll(), b.roll(), b.roll()] })
+        return
+      }
+      corner.hop.begin(corner.shown, fighter.place, action.distance)
       if (!b.hop(i, { seconds: corner.hop.seconds, backAt: corner.hop.backAt })) corner.hop.cancel()
-      else close = pure.closeStateActed(close)
+      else {
+        close = pure.closeStateActed(close)
+        luck[i] = null
+      }
       return
     }
+  }
+
+  const haveHands = (): boolean => corners!.every(({ who }) => options.hands?.(who.body.id) ?? true)
+
+  /** One frame of a clinch: where the two stand, its knee, its end. */
+  const stepClinch = (b: pure.Bout, dt: number): void => {
+    const { move } = clinch
+    if (!move) return
+    b.fighters.forEach((fighter, i) => {
+      if (fighter.phase !== 'clinch') clinch.lose(i)
+    })
+    if (!haveHands()) move.clinch.letGo()
+    for (const event of clinch.step(dt, options.around?.bodies() ?? [], options.around?.lets ?? (() => true))) if (event === 'knee') b.knee(move.clinch.by === 0 ? clinch.holder : 1 - clinch.holder)
+    b.fighters.forEach((fighter, i) => {
+      if (fighter.phase === 'clinch') fighter.place = clinch.placeOf(i)
+    })
+    if (!move.over) return
+    clinch.cancel()
+    for (const { fight } of corners!) fight.guard(false)
+    b.part()
+    close = pure.closeStateActed(close)
   }
 
   /** One frame of a body down: falling at the plan's rate, lying, getting up; on its feet it stands where the getting up left its pelvis. */
@@ -527,11 +581,23 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
     const pitch = Math.atan2(-(other.who.skeleton.measures.eyeHeight - skeleton.measures.eyeHeight), near) / DEG
     stepGaze(corner.gaze, fighter.phase === 'walk' ? { yaw: 0, pitch: 0 } : lookWanted(corner.range, err, pitch), dt)
     pure.applyGazeToward(skeleton, shown, lookWanted(corner.range, corner.gaze.yaw, corner.gaze.pitch))
+    if (clinch.move) return
+    drawStanding(i, dt)
+  }
+  /** The end of it: the fist aimed, the arms out of the other, drawn. */
+  const drawStanding = (i: number, dt: number): void => {
+    const corner = corners![i]!
+    const other = corners![1 - i]!
+    const { shown } = corner
+    const skeleton = corner.who.skeleton
+    const place = bout!.fighters[i]!.place
     if (corner.attack) aim(corner, other, dt)
     else corner.arms.settle(shown, corner.fight.weight, dt)
     const { x, z, yaw } = other.who.place
     solidOf(other.solid[0], other.who.skeleton, other.posed, x, 0, z, yaw, corner === corners?.[0] && !other.attack)
-    corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
+    // in a clinch the arms are on the other: what keeps them out of it is the clinch's own
+    if (clinch.move) corner.clearance.reset()
+    else corner.clearance.clear(shown, true, place, other.solid, other.down ? 0 : 1, corner.attack?.hand ?? 'L', dt)
     corner.who.settle?.(shown, dt)
     corner.hop.blend(shown)
     corner.hop.keep(shown)
@@ -573,6 +639,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       place: fighter?.place ?? corner.who.place,
       guard: corner.guard,
       hopping: fighter?.phase === 'hop',
+      clinching: fighter?.phase !== 'clinch' ? null : clinch.holder === i ? 'holder' : 'held',
+      clinch: fighter?.phase === 'clinch' ? readClinch(clinch.move) : null,
       move: fighter?.move?.id ?? null,
       down: corner.down?.phase ?? null,
       downClip: corner.down ? (corner.down.phase === 'rise' ? corner.down.plan.up : corner.down.plan.down) : null,
@@ -589,6 +657,7 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
       clock = 0
       falls = 0
       close = pure.CLOSE_STATE_START
+      clinch.cancel()
       preparing = 0
       stage = 'preparing'
       log.length = 0
@@ -639,7 +708,8 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         const drift = hop.drift(dt)
         if (drift) fighter.place = { ...fighter.place, x: fighter.place.x + drift.x, z: fighter.place.z + drift.z }
       }
-      weighHop(b, dt)
+      stepClinch(b, dt)
+      if (!clinch.move) weighClose(b, dt)
       if (b.over) stage = 'over'
       for (let i = 0; i < 2; i++) {
         const corner = corners[i]!
@@ -653,12 +723,17 @@ export const createMannequinBout = (options: MannequinBoutOptions): MannequinBou
         }
         poseStanding(i, dt)
       }
+      if (clinch.move) {
+        clinch.lay([corners[0].shown, corners[1].shown])
+        for (const i of [0, 1]) if (!corners[i]!.down) drawStanding(i, dt)
+      }
     },
     stop() {
       if (!corners) return null
       const places: [FloorPlace, FloorPlace] = [bout?.fighters[0].place ?? corners[0].who.place, bout?.fighters[1].place ?? corners[1].who.place]
       corners = null
       bout = null
+      clinch.cancel()
       return places
     },
     get view(): BoutView | null {
