@@ -1249,7 +1249,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // the one its shove felled: the palms stay on the skin of the chest that goes away, not in it
       const pushed = down?.phase === 'fall' && avatar?.fight.strike === SHOVE_STRIKE && shovedLast === other
       // (shoved down again as it got to its feet, the player still stands: its arms come down over the hands going back)
-      const overHands = pushed && shoveLock?.onSkin === true && !(roundFor === avatar?.fight.started && playerStrike?.lock?.lying)
+      // (and the one shoved from half a metre, with no lock: a palm that rests on its arm stays on it as it goes, and does not fly 12 cm off it in the frame of the contact)
+      const overHands = pushed && shoveLock?.onSkin !== false && !(roundFor === avatar?.fight.started && playerStrike?.lock?.lying)
       // (the one struck where it lies curls up round the fist in this very frame: it is kept out of as it will be drawn, and it no longer goes on from there)
       const curls = down?.phase === 'lie' && struckOf(other) !== null && playerStrike?.lock?.body === other
       if (curls) visit({ skeleton: other.skeleton, posed: nextPosed(other, frameSeconds), place: other.place }, false, true)
@@ -1683,8 +1684,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // asked again only once nothing of this asking is on its way (`failed` is told of each clip as it is over): one that failed is then asked once more
     let left = 0
     const done = (): void => {
-      // the firm clips are enough to fall (its one-leg rises may come by the rise: `riseAtLastOf`)
-      if (fallReadinessOf(other.skeleton, 'sweep', undefined, npcHandOf(npc)) !== null && npc.fallRate === 0) npc.fallRate = pure.fallRateOf(other.skeleton)
+      // the firm clips are enough to fall (its one-leg rises may come by the rise: `riseAtLastOf`); ready is when a sweep fells it, not before
+      if (felledReadinessOf(other, npc, 'sweep') !== null && npc.fallRate === 0) npc.fallRate = pure.fallRateOf(other.skeleton)
     }
     left += askFallClips(other.skeleton, done, () => {
       if (--left === 0) npc.fallAsked = false
@@ -1693,6 +1694,12 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   }
   /** Whether the ground clips are solved in workers: a rise (seconds of solving) then waits for the fall it is of (`askRises`). Without them it is solved here, ahead, while nothing plays. */
   const pooled = (): boolean => (options.host()?.workers?.stats?.().workers ?? 0) > 0
+  /**
+   * `fallReadinessOf` of a body for a blow it has another answer to (it trips, staggers, recoils): with no workers it only goes down once the rise is there too. Solved here, between frames, a rise takes the page
+   * seconds: the body would lie on for it in the middle of the fight. (A knockout has no other answer: it never waits.)
+   */
+  const felledReadinessOf = (other: Other, npc: Npc, cause: pure.FallCause, side?: pure.ShoveSide): 'handed' | 'firm' | null =>
+    pooled() || pure.fallReady(other.skeleton, cause, side) ? fallReadinessOf(other.skeleton, cause, side, npcHandOf(npc)) : null
   /** Asks off the frame the ground clips of every fall a body may take (the sweep's and the knockout's, each side's) that are not there yet; its rises only with `rises`. */
   const askFallClips = (skeleton: pure.Skeleton, done: () => void, failed: () => void, extra: readonly string[] = [], first: readonly string[] = [], rises = !pooled()): number => {
     const falls = [...pure.fallClipIdsOf('sweep'), ...pure.fallClipIdsOf('knockout'), ...pure.fallClipIdsOf('shove'), ...extra]
@@ -2479,7 +2486,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     }
     if (kicked.lock?.groin) {
       kickCount.groins++
-      if (pure.groinKickOutcomeOf(bodyAt(other), kicked.lock.gap, [player.x, player.z]) === 'falls' && fallReadinessOf(other.skeleton, 'groin', undefined, npcHandOf(npc))) {
+      if (pure.groinKickOutcomeOf(bodyAt(other), kicked.lock.gap, [player.x, player.z]) === 'falls' && felledReadinessOf(other, npc, 'groin')) {
         // down on the side of the leg that kicked him
         const request: pure.FallRequest = { direction: [thrown.leg === 'R' ? 1 : -1, -1], cause: 'groin', energy: 1 }
         const seed = seedOf(other.body.id, request)
@@ -2494,7 +2501,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       const c = Math.cos(other.place.yaw)
       const sn = Math.sin(other.place.yaw)
       const request: pure.FallRequest = { direction: [(dx * c - dz * sn) / length, (dx * sn + dz * c) / length], cause: 'sweep', energy: 1 }
-      const ready = outcome === 'fall' && npc.fallRate > 0 ? fallReadinessOf(other.skeleton, 'sweep', undefined, npcHandOf(npc)) : null
+      const ready = outcome === 'fall' && npc.fallRate > 0 ? felledReadinessOf(other, npc, 'sweep') : null
       const seed = ready ? seedOf(other.body.id, request) : 0
       const plan = ready ? pure.fallOf(other.skeleton, fallRequestFor(npcFallOf(npc, request), ready), seed) : null
       if (plan) {
@@ -3579,7 +3586,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     npc.armedUntil = clock + 3
     if (outcome.kind === 'fall') {
       const request: pure.FallRequest = { direction, cause: 'shove', energy, balance }
-      const ready = fallReadinessOf(other.skeleton, 'shove', outcome.side, npcHandOf(npc))
+      const ready = felledReadinessOf(other, npc, 'shove', outcome.side)
       const seed = ready ? seedOf(other.body.id, request) : 0
       const plan = ready ? pure.fallOf(other.skeleton, fallRequestFor(npcFallOf(npc, request), ready), seed) : null
       if (plan) {
