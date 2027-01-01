@@ -12,6 +12,8 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /** A wall across the way (z): its middle is `along` metres behind the body's place, `half` of its thickness, and how high it is. */
 export type WallAcross = { readonly along: number; readonly half: number; readonly height: number }
+/** Half of how thick a wall is that the dead go up and over (m): what every clip at a wall keeps its limbs out of. */
+export const WALL_HALF = 0.122
 
 /** A stretch of a limb and its flesh at either end, metres (the rings of `groundVolumeOf` on an adult, and what it wears: a boot, a trouser leg). */
 type Stretch = readonly [from: string, to: string, atFrom: number, atTo: number]
@@ -80,8 +82,8 @@ const reachAhead = (turns: readonly Float64Array[], slot: number): void => {
   for (let k = last - 1; k > 0; k--) follow(k, k + 1)
 }
 
-/** Turns the limbs of `frames`, one movement, out of the wall each has at that moment (`wallAt`). In place. `areLegsAlone`: its arms are where they hold on to it. */
-export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], wallAt: (k: number) => WallAcross, areLegsAlone = false): void => {
+/** Turns the limbs of `frames`, one movement, out of the wall each has at that moment (`wallAt`). In place. */
+export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], wallAt: (k: number) => WallAcross): void => {
   const { min, max } = limitsOf(skeleton)
   const posed = createPosedSkeleton(skeleton)
   const angles = createPose(skeleton)
@@ -98,7 +100,7 @@ export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], 
     build(frame)
   }
   const turns = frames.map(() => createPose(skeleton))
-  const limbs = (['L', 'R'] as const).flatMap((side) => (areLegsAlone ? LIMBS.slice(0, 1) : LIMBS).map(({ stretches, joints }) => ({
+  const limbs = (['L', 'R'] as const).flatMap((side) => LIMBS.map(({ stretches, joints }) => ({
     stretches: stretches.map(([from, to, a, b]) => [skeleton.index.get(from + side)! * 3, skeleton.index.get(to + side)! * 3, a, b] as const),
     slots: joints.map(([joint, axis]) => poseSlot(skeleton, joint + side, axis)),
     gives: joints.map(([, , gives]) => gives as number),

@@ -66,3 +66,44 @@ describe('a pack that goes over a wall, as it is drawn', () => {
     expect(leap / STEP).toBeLessThan(Math.sqrt(2 * 9.81 * (high + 1)) + 1)
   }, 90_000)
 })
+
+describe('two that lie across one another, as they are drawn', () => {
+  it('lifts the hands and feet of the one on top by degrees as it moves over the other, never in one frame', async () => {
+    const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed: 17, capacity: 4 })
+    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look], drawDistance: 200, nearAll: 200, fullRate: 200 })
+    await horde.warm()
+    const { store } = crowd
+    const [under, over] = [crowd.spawn(0, 0, crowd.typeIndex('walker')), crowd.spawn(-2, 0, crowd.typeIndex('walker'))]
+    store.renderYaw[under] = 0
+    store.renderYaw[over] = Math.PI / 2
+    const frame = (): void => horde.update(STEP, { camera: { x: 0, z: -8 }, viewYaw: Math.PI })
+    for (const i of [under, over]) {
+      store.balance[i] = BALANCE.FALLEN
+      store.fallSide[i] = 0
+      for (let k = 0; k < 2 / STEP; k++) {
+        store.balanceTimer[i] = k * STEP
+        frame()
+      }
+    }
+    // how high the wrists (arms) and the ankles (legs) of the one on top are drawn
+    const ends = (): number[] => [...horde.bodyVolumes(over)!].filter(({ region, segment }) => region >= 2 && segment === 1).map(({ end }) => end[1]!)
+    const apart = ends()
+    let [was, jump, lift] = [apart, 0, 0]
+    // dragged over the other and off it again, at a slow walk
+    for (let k = 0; k < 8 / STEP; k++) {
+      store.x[over] = -2 + 0.5 * k * STEP
+      frame()
+      const now = ends()
+      now.forEach((y, n) => {
+        jump = Math.max(jump, Math.abs(y - was[n]!))
+        lift = Math.max(lift, y - apart[n]!)
+      })
+      was = now
+    }
+    horde.dispose()
+    expect(apart.length).toBe(4)
+    expect(lift).toBeGreaterThan(0.15)
+    // no faster than a trunk goes onto another and off it
+    expect(jump).toBeLessThan(2.6 * STEP + 0.005)
+  }, 60_000)
+})

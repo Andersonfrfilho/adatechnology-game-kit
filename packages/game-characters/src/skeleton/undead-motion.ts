@@ -11,6 +11,8 @@ import { UNDEAD_BACK_CRACKS, UNDEAD_BACK_EXIT } from './undead-back-rise'
 import { createFloorSettler } from './undead-floor'
 import { settleByWeight } from './undead-weight'
 import type { Carried } from './undead-weight'
+import { followAtWall, wallHoldOf } from './wall-hold'
+import type { WallAtHand } from './wall-hold'
 
 /**
  * How a dead body moves when nobody is at home: it stands crooked and never quite still, its muscles fire by themselves now and then, its parts follow one another, and it gets off the floor
@@ -355,7 +357,7 @@ export const createUndeadLife = (skeleton: Skeleton): UndeadLife => {
 /** When each part of the body starts to change and how long it takes, seconds: the hips and the legs lead, the arms hang on and come last. */
 const FOLLOW: Readonly<Record<(typeof MOTION_GROUPS)[number], readonly [from: number, lasts: number]>> = { pelvis: [0, 0.3], legs: [0, 0.26], trunk: [0.05, 0.36], head: [0.15, 0.42], arms: [0.1, 0.52] }
 /** The same for one that takes hold of something to go up by: the hands are there first, and have its weight by the time it hangs by them (`UNDEAD_HAUL.grips`). */
-const GRIPS: typeof FOLLOW = { arms: [0, 0.22], trunk: [0, 0.24], pelvis: [0, 0.24], legs: [0.06, 0.3], head: [0.06, 0.34] }
+const GRIPS: typeof FOLLOW = { arms: [0, 0.22], trunk: [0, 0.24], pelvis: [0, 0.24], legs: [0, 0.3], head: [0.06, 0.34] }
 /** Seconds a change lasts, all of its parts. */
 export const UNDEAD_FOLLOW_SECONDS = Math.max(...Object.values(FOLLOW).map(([from, lasts]) => from + lasts))
 /** Metres the lower of its ankles is over the floor from which something else starts to carry it (a wall, its hands), and from which that is all that does: no stride has both so high. */
@@ -366,21 +368,25 @@ const WEIGHTS = new Float64Array(MOTION_GROUPS.length)
 const HIPS = MOTION_GROUPS.indexOf('pelvis')
 /**
  * `out` the body `seconds` into the change from `was` to `next`, its parts one after another. On the floor it is as high as its lowest point has it; off it, lying on a wall or hung by its hands,
- * its hips go from where the one has them to where the other does: a hand that hangs to the floor does not carry it. `isByHands`: it takes hold of something as it goes.
+ * its hips go from where the one has them to where the other does: a hand that hangs to the floor does not carry it. `wall`: the one it does it at, from where it is now: its limbs stay out of it, and its hands take
+ * hold of the top of it or let go of it (`followAtWall`).
  */
-export const undeadFollow = (skeleton: Skeleton, was: MixablePose, next: MixablePose, seconds: number, out: MixablePose, isByHands = false): void => {
-  const parts = isByHands ? GRIPS : FOLLOW
+export const undeadFollow = (skeleton: Skeleton, was: MixablePose, next: MixablePose, seconds: number, out: MixablePose, wall?: WallAtHand): void => {
+  const parts = wall?.hands === 'take' ? GRIPS : FOLLOW
   MOTION_GROUPS.forEach((group, n) => {
     const [from, lasts] = parts[group]
     WEIGHTS[n] = smooth(clamp01((seconds - from) / lasts))
   })
+  if (wall?.since !== undefined) wallHoldOf(skeleton).keep(out)
   mixPosesByGroup(skeleton, was, next, WEIGHTS, out)
   const share = WEIGHTS[HIPS]!
   const feet = feetOver(skeleton, was) * (1 - share) + feetOver(skeleton, next) * share
   const carried = smooth(clamp01((feet - CARRIED[0]) / (CARRIED[1] - CARRIED[0])))
-  if (carried <= 0) return
-  const high = was.position[1]! + (next.position[1]! - was.position[1]!) * share
-  liftPose(out, out.position[1]! + (high - out.position[1]!) * carried)
+  if (carried > 0) {
+    const high = was.position[1]! + (next.position[1]! - was.position[1]!) * share
+    liftPose(out, out.position[1]! + (high - out.position[1]!) * carried)
+  }
+  if (wall) followAtWall(skeleton, was, next, seconds, out, wall)
 }
 
 // ---- off the floor

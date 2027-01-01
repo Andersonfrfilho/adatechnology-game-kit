@@ -5,7 +5,7 @@
  */
 import type { skeleton as pure } from '@adatechnology/game-characters'
 
-import { HEAP_DROOP } from './body-heap'
+import { HEAP_DOWN, HEAP_DROOP, HEAP_UP } from './body-heap'
 import type { BodyHeap } from './body-heap'
 
 /** A stretch of wall that stands: its rectangle over the floor (metres, the world's) and its height. */
@@ -37,6 +37,8 @@ const HANGS = 0.12
 
 export type LimbsOff = { readonly armL: boolean; readonly armR: boolean; readonly legL: boolean; readonly legR: boolean }
 type Moved = { x: number; z: number; seen: number }
+/** How high over the floor each part of a lying body is drawn for the ones under it, and whether it is still on the way. */
+type Borne = { readonly heights: Float32Array; isMoving: boolean; seen: number }
 
 export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOptions) => {
   const slots = new WeakMap<pure.Skeleton, { readonly joints: Int32Array; readonly partOf: Int32Array; readonly rises: Float64Array }>()
@@ -58,6 +60,7 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
   }
   const moved = new Map<number, Moved>()
   const push = { x: 0, z: 0 }
+  const borne = new Map<number, Borne>()
 
   /** What moves a point of thickness `r` at (x, y, z), of a body whose middle is at (ox, oz), out of the wall it is in or through; the farthest of each way is kept in `push`. */
   const pushOut = (box: StandingBox, ox: number, oz: number, x: number, y: number, z: number, r: number): void => {
@@ -139,18 +142,33 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
       return true
     },
     /** `pose`, drawn at `place`, with each part on the ground that is under it: `into` is written only when some of it is on another height than its middle. */
-    settle(skeleton: pure.Skeleton, pose: pure.MixablePose, place: Placed, into: pure.MixablePose, copy: (from: pure.MixablePose, to: pure.MixablePose) => void, lies?: { readonly id: number; /** How high `place` is for the ones under it. */ readonly base: number }): pure.MixablePose {
+    settle(skeleton: pure.Skeleton, pose: pure.MixablePose, place: Placed, into: pure.MixablePose, copy: (from: pure.MixablePose, to: pure.MixablePose) => void, lies?: { readonly id: number; /** How high `place` is for the ones under it. */ readonly base: number; /** Seconds since the frame before: its parts go up and down no faster than its trunk. */ readonly dt: number; readonly frame: number }): pure.MixablePose {
       if (!groundAt && !(heap && lies)) return pose
       const { joints, partOf, rises } = slotsOf(skeleton)
       const [s, c] = [Math.sin(place.yaw), Math.cos(place.yaw)]
       let isUneven = false
+      let part = heap && lies ? borne.get(lies.id) : undefined
+      const isNew = !part
+      if (heap && lies) {
+        if (!part) borne.set(lies.id, (part = { heights: new Float32Array(joints.length), isMoving: false, seen: lies.frame }))
+        part.isMoving = false
+        part.seen = lies.frame
+      }
       for (let n = 0; n < joints.length; n++) {
         const at = joints[n]! * 3
         const [px, py, pz] = [pose.position[at]!, pose.position[at + 1]!, pose.position[at + 2]!]
         const [x, z] = [place.x + c * px + s * pz, place.z - s * px + c * pz]
         // over the ones under it, its limbs hang from its trunk only so far
         const droop = HEAP_DROOP * Math.hypot(px, pz)
-        const under = heap && lies ? Math.min(droop, Math.max(-droop, heap.under(lies.id, x, z) - lies.base)) : 0
+        let under = 0
+        if (heap && lies && part) {
+          const high = lies.base + Math.min(droop, Math.max(-droop, heap.under(lies.id, x, z) - lies.base))
+          const was = isNew ? high : part.heights[n]!
+          const now = was + Math.max(-HEAP_DOWN * lies.dt, Math.min(HEAP_UP * lies.dt, high - was))
+          part.heights[n] = now
+          part.isMoving ||= Math.abs(high - now) > 1e-3
+          under = now - lies.base
+        }
         const ground = (groundAt ? groundAt(x, z) - (place.y - (lies?.base ?? 0)) : 0) + under
         const over = Math.max(0, py - PARTS[n]![1])
         rises[n] = ground > 0 ? Math.max(0, ground - over) : ground * Math.max(0, 1 - over / HANGS)
@@ -161,8 +179,16 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
       for (let joint = 0; joint < skeleton.count; joint++) into.position[joint * 3 + 1] = into.position[joint * 3 + 1]! + rises[partOf[joint]!]!
       return into
     },
+    /** True while a part of body `id` has still to go up or down onto the ones under it. */
+    isSettling: (id: number): boolean => borne.get(id)?.isMoving === true,
+    /** Body `id` lies as it was last drawn: how high its parts are is not forgotten. */
+    keep(id: number, frame: number): void {
+      const part = borne.get(id)
+      if (part) part.seen = frame
+    },
     /** Forgets the bodies nobody looked at in the last `kept` frames. */
     sweep(frame: number, kept = 600): void {
+      for (const [id, part] of borne) if (frame - part.seen > kept) borne.delete(id)
       for (const [id, by] of moved) if (frame - by.seen > kept) moved.delete(id)
     },
   }

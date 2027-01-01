@@ -1,8 +1,11 @@
+import { curveThrough } from './keyed-poses'
 import type { MixablePose } from './pose-mix'
+import { poseSlot } from './skeleton'
 import type { Skeleton } from './skeleton'
 import { stepMoveOf } from './step-move'
 import type { StepKey, StepMove } from './step-move'
-import { keepOffWall } from './wall-clearance'
+import { WALL_HALF } from './wall-clearance'
+import { WALL_GRIP, createLimbAim, wallHoldOf } from './wall-hold'
 
 /**
  * The dead against a wall too high for them, one on the back of another. None of them climbs as somebody would who knows how: they go at what is over the wall, and those under them are what they stand on.
@@ -18,8 +21,6 @@ export type UndeadClimb = 'crushed' | 'reaches' | 'scrambles' | 'hauls'
 /** How high the top of a wall is over the feet of one that gets hold of it, and once its chest is over it (m), how fast it goes up (m/s), the seconds its hands take to the top first (nothing holds it up before), and how far its hips are from the middle of the wall (m). */
 export const UNDEAD_HAUL = { from: 1.5, to: 1.05, pace: 1.1, grips: 0.3, before: 0.55 } as const
 const HAUL_SECONDS = (UNDEAD_HAUL.from - UNDEAD_HAUL.to) / UNDEAD_HAUL.pace
-/** Half of how thick the wall is that it goes up (m), as for the way over it (`undead-ground.ts`). */
-const WALL_HALF = 0.122
 /** How high the top is over its feet `seconds` into it. */
 const topAt = (seconds: number): number => UNDEAD_HAUL.from - UNDEAD_HAUL.pace * Math.min(HAUL_SECONDS, seconds)
 
@@ -33,6 +34,11 @@ const ARMS = ['shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wri
 
 const SECONDS: Readonly<Record<UndeadClimb, number>> = { crushed: 2.6, reaches: 1.7, scrambles: 0.95, hauls: HAUL_SECONDS }
 const still = (): number => 0
+/** An arm that holds on to the top of the wall, before it is turned to where that is: the palm down, the fingers closed on it. */
+const GRIPPING: Readonly<Record<string, number>> = Object.fromEntries(['L', 'R'].flatMap((side) => [
+  [`shoulder${side}.flexion`, 80], [`shoulder${side}.abduction`, 30], [`elbow${side}.flexion`, 95], [`forearm${side}.pronation`, 78], [`wrist${side}.flexion`, 65],
+  ...['index', 'middle', 'ring', 'little'].flatMap((finger) => [[`${finger}MCP${side}.flexion`, 14], [`${finger}PIP${side}.flexion`, 22]]),
+]))
 const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
   crushed: {
     seconds: SECONDS.crushed,
@@ -72,31 +78,91 @@ const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
       ...cycle('arms', SECONDS.scrambles, ARMS, [[0, 72, 20, 40, -50, 138, 16, 18, -40], [0.25, 108, 26, 84, 10, 106, 18, 24, -50], [0.5, 136, 16, 20, -40, 70, 22, 42, -50], [0.75, 104, 18, 26, -50, 106, 28, 86, 8]]),
     ],
   },
+  // (where its hands and its feet are on the wall says the rest: `onWall`)
   hauls: {
     seconds: HAUL_SECONDS,
     alongAt: still,
-    holdsAt: (seconds) => [UNDEAD_HAUL.before - WALL_HALF, topAt(seconds)],
     // it hangs, and comes up by more than its feet do
     hips: [[0, 0.97], [0.5 * HAUL_SECONDS, 0.95], [HAUL_SECONDS, 0.97]],
-    // one foot pushes down the wall, on its toes, as the other looks for a hold higher up
-    left: [[0, 0.25, 0.28, 36], [0.5 * HAUL_SECONDS, 0.24, 0.17, 42], [HAUL_SECONDS, 0.21, 0.05, 48]],
-    right: [[0, 0.19, 0.03, 44], [0.35 * HAUL_SECONDS, 0.12, 0.1, 48], [0.75 * HAUL_SECONDS, 0.22, 0.24, 40], [HAUL_SECONDS, 0.25, 0.28, 36]],
+    left: [[0, 0.2, 0.3, 0], [HAUL_SECONDS, 0.2, 0.3, 0]],
+    right: [[0, 0.2, 0.1, 0], [HAUL_SECONDS, 0.2, 0.1, 0]],
     keys: [
-      { at: 0, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 4, 'thoracic.flexion': -2, 'thoracic.twist': 4, 'thoracic.lateralFlexion': 3 } },
-      { at: 0.5 * HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 8, 'thoracic.flexion': 4, 'thoracic.twist': -3, 'thoracic.lateralFlexion': -2 } },
-      { at: HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 15, 'lumbar.flexion': 9, 'thoracic.flexion': 7, 'thoracic.twist': -9, 'thoracic.lateralFlexion': -6 } },
+      // one shoulder is pulled up to the hands ahead of the other
+      { at: 0, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 4, 'thoracic.flexion': -2, 'thoracic.twist': 4, 'lumbar.lateralFlexion': 0, 'thoracic.lateralFlexion': 2, 'clavicleL.elevation': 24, 'clavicleR.elevation': 26, 'clavicleL.protraction': 12, 'clavicleR.protraction': 12 } },
+      { at: 0.4 * HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 8, 'thoracic.flexion': 3, 'thoracic.twist': -8, 'lumbar.lateralFlexion': -7, 'thoracic.lateralFlexion': -9, 'clavicleL.elevation': 8, 'clavicleR.elevation': 20, 'clavicleL.protraction': 4, 'clavicleR.protraction': 10 } },
+      { at: HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 15, 'lumbar.flexion': 9, 'thoracic.flexion': 7, 'thoracic.twist': 5, 'lumbar.lateralFlexion': 3, 'thoracic.lateralFlexion': 4, 'clavicleL.elevation': 6, 'clavicleR.elevation': 8, 'clavicleL.protraction': 6, 'clavicleR.protraction': 4 } },
       { at: 0, part: 'head', angles: { 'neck.flexion': -24, 'neck.twist': -6, 'neck.lateralFlexion': -6, 'head.flexion': -12, 'jaw.opening': 26 } },
       { at: HAUL_SECONDS, part: 'head', angles: { 'neck.flexion': -28, 'neck.twist': 7, 'neck.lateralFlexion': 7, 'head.flexion': -14, 'jaw.opening': 31 } },
-      // (where the hands are says the rest)
-      { at: 0, part: 'arms', angles: { 'shoulderL.abduction': 20, 'shoulderR.abduction': 24 } },
-      { at: HAUL_SECONDS, part: 'arms', angles: { 'shoulderL.abduction': 26, 'shoulderR.abduction': 24 } },
+      { at: 0, part: 'arms', angles: GRIPPING },
+      { at: HAUL_SECONDS, part: 'arms', angles: GRIPPING },
     ],
   },
+}
+
+/** Up the wall: how far each hand holds outside its shoulder (m), and how far to the side its elbow goes (degrees from straight down and back, by the share of the time), first of the arm that pulls ahead. */
+const HANDS = [{ out: 0.02, elbow: [[0, 30], [0.5, 62], [1, 40]] }, { out: 0.06, elbow: [[0, 38], [0.5, 30], [1, 58]] }] as const
+/**
+ * Its feet on the face: from when to when each pushes on one point of it (shares of the time) and how high that is over where its feet were (m); before and after, it scrapes up the face from or to another height, off it by `off` at most.
+ * `out`: how far it is to its side; its toes are bent up the face, the knees out past the hips (m).
+ */
+const FEET = [{ from: 0, to: 0.62, high: 0.32, next: 0.68, out: 0.16 }, { from: 0.44, to: 1, high: 0.48, next: 0.14, out: 0.19 }] as const
+const FACE = { off: 0.04, toes: 60, flesh: 0.037, kneeOut: 0.25, ankle: 0.07, flat: 0.4, kneeUnder: 0.1, kneeAhead: 0.25 } as const
+/** How high the hips of the body are that these are written for (m). */
+const HIPS_HIGH = 0.94
+/** Steps of a solve, which goes on from the one before, and how many go before the first frame. */
+const [STEPS, BEFORE] = [14, 24]
+/** What is left from one solve to the next of a wrist bent to its side and of a hip turned out: no joint hangs on its end that has another way. */
+const EASED = { wrist: 0.8, hip: 0.85 } as const
+const easeOf = (t: number): number => t * t * (3 - 2 * t)
+
+/** Puts the hands of `frames` on the top of the wall, each on one place of it all the way, and the feet on its face. In place. */
+const onWall = (skeleton: Skeleton, frames: readonly MixablePose[], samplesPerSecond: number, isMirrored: boolean): void => {
+  const hold = wallHoldOf(skeleton)
+  const aim = createLimbAim()
+  const hip = new Float64Array(3)
+  const before = new Float64Array(skeleton.poseSize)
+  const sides = (isMirrored ? ['R', 'L'] : ['L', 'R']) as readonly ['L' | 'R', 'L' | 'R']
+  const jointOf = (name: string): number => skeleton.index.get(name)!
+  const [left, right] = [jointOf('shoulderL') * 3, jointOf('shoulderR') * 3]
+  const broad = Math.hypot(...[0, 1, 2].map((c) => frames[0]!.position[left + c]! - frames[0]!.position[right + c]!)) / 2
+  // longer legs have the knees and the feet farther out
+  const tall = skeleton.measures.hipHeight / HIPS_HIGH
+  const elbowsOut = HANDS.map(({ elbow }) => curveThrough(elbow.map(([at]) => at), elbow.map(([, out]) => out)))
+  const face = UNDEAD_HAUL.before - WALL_HALF
+  const eased = (['L', 'R'] as const).flatMap((side) => [[poseSlot(skeleton, `wrist${side}`, 'radialDeviation'), EASED.wrist], [poseSlot(skeleton, `hip${side}`, 'internalRotation'), EASED.hip]] as const)
+  for (let round = -BEFORE; round < frames.length; round++) {
+    const frame = frames[Math.max(0, round)]!
+    const seconds = Math.min(HAUL_SECONDS, Math.max(0, round) / samplesPerSecond)
+    const share = seconds / HAUL_SECONDS
+    const wall = { along: -UNDEAD_HAUL.before, half: WALL_HALF, height: topAt(seconds) }
+    const risen = UNDEAD_HAUL.from - wall.height
+    hold.open(frame)
+    if (round > -BEFORE) for (const slots of Object.values(hold.slots)) for (const slot of slots) hold.angles[slot] = before[slot]!
+    for (const [slot, left] of eased) hold.angles[slot]! *= left
+    sides.forEach((side, n) => {
+      const out = side === 'L' ? 1 : -1
+      const grip = HANDS[n]!
+      Object.assign(aim, { x: out * (broad + grip.out), y: wall.height + WALL_GRIP.over, z: face + WALL_GRIP.past, holds: 1, lies: 1, tip: wall.height + WALL_GRIP.flesh })
+      // straight down and back, and to its side
+      const turned = (elbowsOut[n]!(share) * Math.PI) / 180
+      hold.bend(`arm${side}`, aim, out * Math.sin(turned), -Math.cos(turned) * Math.SQRT1_2, -Math.cos(turned) * Math.SQRT1_2)
+      hold.solve(`arm${side}`, aim, wall, STEPS)
+      const foot = FEET[n]!
+      const high = (share < foot.from ? foot.next + (foot.high - foot.next) * easeOf(share / foot.from) : share > foot.to ? foot.high + (foot.next - foot.high) * easeOf((share - foot.to) / (1 - foot.to)) : foot.high)
+      const off = share < foot.from ? Math.sin((Math.PI / 2) * (1 - share / foot.from)) : share > foot.to ? Math.sin((Math.PI / 2) * ((share - foot.to) / (1 - foot.to))) : 0
+      hold.placeOf(jointOf(`hip${side}`), hip)
+      hold.angles[poseSlot(skeleton, `toes${side}`, 'extension')] = FACE.toes
+      Object.assign(aim, { x: out * foot.out * tall, y: high - risen, z: face - FACE.flesh - FACE.off * off, lies: FACE.flat, tip: high - risen + FACE.ankle, midX: out * FACE.kneeOut * tall, midY: hip[1]! - FACE.kneeUnder, midZ: FACE.kneeAhead, bends: 0.25 })
+      hold.solve(`leg${side}`, aim, wall, STEPS)
+    })
+    before.set(hold.angles)
+    if (round >= 0) hold.close(frame)
+  }
 }
 
 /** The cycle of `climb` (`hauls`: once), the hips over the body's place and the feet from its floor up; `isMirrored`: its left is its right. */
 export const undeadClimbOf = (skeleton: Skeleton, climb: UndeadClimb, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } => {
   const made = stepMoveOf(skeleton, { ...MOVES[climb], isCyclic: climb !== 'hauls', isOnBall: true, isLooseArmed: true }, samplesPerSecond, isMirrored)
-  if (climb === 'hauls') keepOffWall(skeleton, made.frames, (k) => ({ along: -UNDEAD_HAUL.before, half: WALL_HALF, height: topAt(k / samplesPerSecond) }), true)
+  if (climb === 'hauls') onWall(skeleton, made.frames, samplesPerSecond, isMirrored)
   return made
 }

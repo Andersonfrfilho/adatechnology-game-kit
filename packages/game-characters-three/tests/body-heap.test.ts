@@ -39,4 +39,17 @@ describe('bodies that lie on one another', () => {
     frame([1, 0, 0, 0], [3, 0, 0.1, 0.7], [2, 0.1, 0, 1.5])
     expect(heap.baseOf(1)).toBeGreaterThan(heap.baseOf(3))
   })
+
+  it('goes from the floor up onto a body by degrees, and is nowhere under it over it', () => {
+    frame([21, 0, 0, 0], [22, 3, 0, 0])
+    let [was, step] = [heap.under(22, -1, 0.05), 0]
+    for (let x = -1; x <= 1; x += 0.005) {
+      const now = heap.under(22, x, 0.05)
+      step = Math.max(step, Math.abs(now - was))
+      was = now
+    }
+    expect(step).toBeLessThan(0.02)
+    for (const x of [-0.1, 0, 0.1]) expect(heap.under(22, x, 0)).toBeGreaterThanOrEqual(heap.top(x, 0) - 1e-6)
+    expect(heap.under(22, 0, 0)).toBeGreaterThan(0.1)
+  })
 })
