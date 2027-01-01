@@ -602,9 +602,9 @@ export const UNDEAD_RUNS: readonly UndeadRun[] = (['L', 'R'] as const).flatMap((
   ([
     ['flail', 'flail', 'flail', { bend: 0, tip: 0, gaze: 0, hang: 0, gape: 0, loose: 2, hips: [17, 6] }],
     ['stream', 'stream', 'stream', { bend: 9, tip: -1, gaze: 1, hang: -15, gape: 7, loose: 1.6, hips: [14, 5] }],
-    ['trail', 'flail', 'trail', { bend: -9, tip: 2, gaze: -8, hang: 9, gape: -6, loose: 2.8, hips: [19, 7] }],
+    ['trail', 'flail', 'trail', { bend: -9, tip: 2, gaze: -8, hang: 9, gape: -6, loose: 2.8, hips: [19, 4] }],
     ['flap', 'flap', 'stream', { bend: 4, tip: -2, gaze: 3, hang: -6, gape: 10, loose: 1.7, hips: [16, 4] }],
-    ['wild', 'flap', 'flap', { bend: -4, tip: 1, gaze: -3, hang: 4, gape: 9, loose: 3, hips: [20, 8] }],
+    ['wild', 'flap', 'flap', { bend: -3, tip: 0, gaze: -3, hang: 4, gape: 9, loose: 3, hips: [19, 4] }],
     ['behind', 'behind', 'flail', { bend: 6, tip: 1, gaze: 0, hang: -10, gape: 2, loose: 2.3, hips: [18, 5] }],
     ['low', 'stream', 'trail', { bend: 13, tip: 0, gaze: 5, hang: 2, gape: 4, loose: 1.4, hips: [12, 7] }],
   ] as const).map(([name, left, right, trunk]) => ({ id: short === 'L' && name === 'flail' ? 'undead_run' : `undead_run_${short === 'L' ? 'left' : 'right'}_${name}`, short, trunk, arms: short === 'L' ? { L: left, R: right } : { L: right, R: left } })))
