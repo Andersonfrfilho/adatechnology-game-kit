@@ -49,7 +49,8 @@ export const sizeRebar = (spec: DestructibleSpec, options: SizeStructureOptions 
   }
   const base = bending(out)
   const factor = new Map(targets.map((p) => [p.id, (base.get(p.id) ?? 0) / safetyOf(p.structure!.role)]))
-  if (options.redundancy !== undefined) {
+  // with no limit after a loss there is nothing to raise for it: the whole of it is not worked out once per pillar
+  if (options.redundancy !== undefined && Number.isFinite(options.redundancy)) {
     const roles: readonly StructureRole[] = options.redundancyRoles ?? ['column']
     for (const lost of out.parts) {
       if (!lost.structure || !roles.includes(lost.structure.role)) continue
@@ -112,7 +113,7 @@ export const sizeStructure = (spec: DestructibleSpec, options: SizeStructureOpti
     return b && b.stress > 0 ? b.load + (b.wind > 0 ? (gamma * b.wind) / GRAVITY : 0) : undefined
   }
   const lossesOf = function* (): Generator<(p: PartSpec) => number | undefined> {
-    if (redundancy === undefined) return
+    if (redundancy === undefined || !Number.isFinite(redundancy)) return
     for (const col of out.parts) {
       if (!col.structure || !redundancyRoles.includes(col.structure.role)) continue
       const reduced: DestructibleSpec = {

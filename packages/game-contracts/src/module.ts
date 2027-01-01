@@ -286,7 +286,8 @@ export interface GroundLayout {
 /** How the host sets the module's area up: what goes where, and where the camera starts. */
 export interface ModuleArea {
   placements: AreaPlacement[]
-  view?: { eye: Vec3; target: Vec3 }
+  /** `stands`: the player is put there and sees from the eyes of their own body, with what it holds; left out, the camera stays at `eye` itself until they move, without a body that is not at that height. */
+  view?: { eye: Vec3; target: Vec3; stands?: boolean }
 }
 
 /**

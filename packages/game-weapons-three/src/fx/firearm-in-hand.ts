@@ -509,6 +509,12 @@ const HANDGUN_VIEW_BOTH = { across: 0.08, ahead: 0.08, sights: 0.04 } as const
 const HANDGUN_VIEW_LOW = { ahead: 0.145, reach: 0.958, up: 0.02, across: 0.065, full: 0.539 } as const
 /** Before the eyes of a trunk that leans the gun is nearer the middle by `across` and nearer the eyes by `back`, metres: out where it is held upright, the shoulder of the support hand comes to its end short of it. The lean is how far ahead of the shoulder the eye is, metres on a grown arm, less what a nod alone takes it there (`nod`, for the sine of the view's way down). */
 const HANDGUN_VIEW_LEANT = { across: 0.09, back: 0.03, nod: 0.085, from: 0.09, full: 0.135 } as const
+/** The face is off the comb, and no more led by the gun, by this share of its way out of the shoulder (one over it). */
+const COMB_LEFT = 8
+/** And by a longer one the more the aim has gone up or down since, a radian: the trunk leans otherwise there, and the comb it comes back to is not quite the one it left. */
+const COMB_MOVED = 1.5
+/** How free the eye is of where the trunk has it in a guard, 0..1: held there, the neck had no turn left to face the way of the shot; let go altogether, the head swung over in the last frames. */
+const EYE_FREE = 0.9
 /** A magazine change: the gun turned about its length and lowered toward the chest, the support hand at the magazine well; how fast it eases in and out (per second). */
 const RELOAD = { roll: 0.45, down: 0.12, pull: 0.12, pitch: -0.25, ease: 4 }
 
@@ -1031,20 +1037,37 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   let propped = 0
   /** How much of a guard there is: a blow with the butt goes out of it and comes back into it, one taking over from the other. */
   const inGuard = (share: number): number => eased(share) * (gestures?.active === 'whip' ? gestures.resting : 1)
+  /** Where the comb had the eye, from the working shoulder, and the way of the sights there, as the gun last lay in it: the body goes down and up with it. Never in it yet (`hasLain`), where it is now. */
+  const combAt = new THREE.Vector3(), combWay = new THREE.Vector3(0, 0, -1), faceWay = new THREE.Vector3(), combNow = new THREE.Vector3(), combAxis = new THREE.Vector3(), combTurn = new THREE.Quaternion()
+  let combPitch = 0, hasLain = false
   const layCheek = (body: HoldFrame): void => {
     cheek = null
-    if (!longActions || !body.eye || (slingGun?.away ?? 0) > 0 || inGuard(raised) > 0 || inGuard(lowered) > 0) return
+    if (!longActions || !body.eye) return
+    // in a guard, or on its way to the back, the gun leaves the cheek and the face goes on looking where the shot goes: left to the trunk, which stands side on, it looked 50 degrees past it, and got there in one frame
+    const away = slingGun?.away ?? 0, slung = eased(away), off = Math.max(slung, inGuard(Math.min(1, raised + lowered))), leaves = eased(Math.min(1, Math.max(away, off, gestures?.active === 'whip' ? gestures.clear : 0) * COMB_LEFT / (1 + COMB_MOVED * Math.abs(pitch - combPitch))))
+    if ((view ? off : slung) >= 1 && (gestures?.clear ?? 0) <= 0) return
     // seen from its own eyes the head comes down to the sights as they are aimed, and the kick moves the gun before the eye, not the eye with it
     if (!view) readLine()
     eyeFrom.fromArray(body.eye).sub(lineFrom)
     gazeAt.copy(lineFrom).addScaledVector(lineWay, eyeFrom.dot(lineWay))
     gazeAt.y += LONG_GUN_STANCE.eyeAbove * (1 - lying)
     gazeAt.addScaledVector(eyeFrom.crossVectors(yAxis, lineWay).normalize(), (side === 'L' ? -1 : 1) * LONG_GUN_STANCE.eyeAside * (1 - lying))
-    gazeAt.toArray(cheekAt)
+    // it goes from where the comb had it, not from where the gun is by now: pulled along by a gun on its way up, down or back, the face went to the floor and came up again
+    if (leaves === 0 || !hasLain) {
+      combAt.copy(gazeAt).sub(combAxis.fromArray(body.position))
+      combWay.copy(lineWay)
+      combPitch = pitch
+      hasLain ||= leaves === 0
+    }
+    // the aim raised or lowered since takes the comb round the shoulder with it
+    combTurn.setFromAxisAngle(combAxis.set(1, 0, 0).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)), pitch - combPitch)
+    combNow.copy(combAt).applyQuaternion(combTurn).add(combAxis.fromArray(body.position))
+    gazeAt.lerp(combNow, leaves).lerp(eyeFrom.fromArray(body.eye), off).toArray(cheekAt)
+    faceWay.copy(lineWay).lerp(combNow.copy(combWay).applyQuaternion(combTurn), leaves)
     // loading, the head comes off the comb and goes on looking where the shot goes: the hand finds the port by itself, and the gun is turned aside under the look
     const loads = eased(longActions.loading)
-    aimWay.set(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)).lerp(lineWay, 1 - loads).normalize().toArray(cheekWay)
-    cheek = { point: cheekAt, way: cheekWay, slides: 1, share: view ? (view.aim ?? 0) * (1 - 0.7 * loads) : 1, loose: 1 - (1 - propped) * (1 - loads) }
+    aimWay.set(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(turn.set(...body.quaternion).premultiply(bladeTurn)).lerp(faceWay, (1 - loads) * (1 - off)).normalize().toArray(cheekWay)
+    cheek = { point: cheekAt, way: cheekWay, slides: 1 - off, share: view ? (view.aim ?? 0) * (1 - 0.7 * loads) * (1 - off) : 1 - slung, loose: 1 - (1 - propped) * (1 - loads) * (1 - EYE_FREE * off) }
     lookAt(body, cheek)
   }
   const sightShift: [number, number, number] = [0, 0, 0]

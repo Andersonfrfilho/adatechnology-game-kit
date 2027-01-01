@@ -48,9 +48,20 @@ function kitSolids(THREE: Three, house: House): HostSolid[] {
   })
 }
 
+/** The group each floor is drawn in, found once: looked for by name through the whole house for every collider, every step, it cost more than all the rest of the boxes. */
+const floors = new WeakMap<House, Map<number, ReturnType<House['house']['getObjectByName']>>>()
+
+function floorGroup(house: House, floor: number): ReturnType<House['house']['getObjectByName']> {
+  const known = floors.get(house) ?? new Map<number, ReturnType<House['house']['getObjectByName']>>()
+  floors.set(house, known)
+  const group = known.get(floor) ?? house.house.getObjectByName(`f${floor}`)
+  known.set(floor, group)
+  return group
+}
+
 /** What changed of a collider beyond its `off`: its floor not shown, or what the destruction left of its wall (the same list of units until it is cut again, or gone). */
 function cutOf(house: House, collider: House['colliders'][number]): unknown {
-  if (collider.f >= 0 && house.house.getObjectByName(`f${collider.f}`)?.visible === false) return 'unshown'
+  if (collider.f >= 0 && floorGroup(house, collider.f)?.visible === false) return 'unshown'
   if (isFurniture(collider)) return undefined
   const left = standingWall({ house, piece: (collider as BoxCollider).piece })
   return typeof left === 'string' ? left : left.spans

@@ -60,7 +60,7 @@ function isRoofFrame(part: StructurePart): boolean {
 
 export function sizeCapacities(parts: readonly StructurePart[], supports: readonly Support[], options: SizingOptions): Map<string, number> {
   const loads = loadsAtRest(parts, supports, undefined, options.sharing)
-  const losses = parts.filter(isBearing).map((lost) => {
+  const losses = (Number.isFinite(options.redundancy) ? parts.filter(isBearing) : []).map((lost) => {
     const after = loadsAtRest(parts, supports, lost.id, options.sharing)
     return (part: StructurePart): number | undefined => after.get(part.id)
   })

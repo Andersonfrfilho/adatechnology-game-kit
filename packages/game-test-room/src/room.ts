@@ -4911,7 +4911,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const piece = rendererPieces.get(objectId)
       if (piece) piece.sleeping = true
     },
-    look: (eye, target) => room.look(eye, target),
+    look: (eye, target) => room.look(eye, target), stand: standAt,
   }
 
   // ----- the test table: a group of the catalogue laid on the `test_table` piece a page at a time, and the trials on one of its items

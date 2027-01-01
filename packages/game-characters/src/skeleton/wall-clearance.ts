@@ -1,4 +1,5 @@
-import { ELEMENT_STRIDE, lowestPointOf, partIndex } from './ground/volume'
+import { groundOf } from './ground/clips'
+import { ELEMENT_STRIDE, lowestOf, lowestPointOf, partIndex } from './ground/volume'
 import type { GroundPart, GroundVolume } from './ground/volume'
 import { limitsOf, turnBody } from './pose-mix'
 import type { MixablePose } from './pose-mix'
@@ -11,6 +12,8 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /** A wall across the way (z): its middle is `along` metres behind the body's place, `half` of its thickness, and how high it is. */
 export type WallAcross = { readonly along: number; readonly half: number; readonly height: number }
+/** Half of how thick a wall is that the dead go up and over (m): what every clip at a wall keeps its limbs out of. */
+export const WALL_HALF = 0.122
 
 /** A stretch of a limb and its flesh at either end, metres (the rings of `groundVolumeOf` on an adult, and what it wears: a boot, a trouser leg). */
 type Stretch = readonly [from: string, to: string, atFrom: number, atTo: number]
@@ -166,5 +169,7 @@ export const keepOffWall = (skeleton: Skeleton, frames: readonly MixablePose[], 
     frame.position.set(posed.position)
     frame.orientation.set(posed.orientation)
     for (const { slots } of limbs) for (const slot of slots) frame.angles[slot] = angles[slot]!
+    // a limb taken off the wall may have been the lowest of it: what mixes it with another pose goes by that
+    frame.low = lowestOf(groundOf(skeleton).volume, posed)
   })
 }
