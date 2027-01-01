@@ -1,3 +1,4 @@
+import { sharedTube } from './geometry-cache'
 import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
@@ -253,7 +254,7 @@ function buildHandle({ kit, group }: Build): void {
   const local = (x: number, y: number): Point => { const [px, py] = at(x, y); return [px - pivot[0], py - pivot[1]] }
   cylinderX(handle, S(12), S(48), M.metal, 0, 0, 0, 18)
   const path = new THREE.CatmullRomCurve3(([[1100, 172], [1072, 168], [1040, 156], [1004, 152], [988, 144], [982, 126], [987, 62], [992, 44], [1004, 38], [1030, 42]] as const).map(([x, y]) => new THREE.Vector3(...local(x, y), 0)), false, 'centripetal')
-  const wire = new THREE.Mesh(new THREE.TubeGeometry(path, 48, 0.0036, 10), M.metal)
+  const wire = new THREE.Mesh(sharedTube(kit, path, 48, 0.0036, 10), M.metal)
   wire.castShadow = true
   wire.receiveShadow = true
   handle.add(wire)

@@ -2,7 +2,7 @@ import type * as THREE_NS from 'three'
 
 import { bipodLeg } from './attachments/bipod'
 import { recordFitting } from './capture'
-import { sharedGeometry } from './geometry-cache'
+import { sharedExtrusion, sharedGeometry } from './geometry-cache'
 import { rakeGrip } from './grip-rake'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
@@ -59,9 +59,7 @@ interface Build {
 /** A pressed section drawn along the gun from `from` to `to`: `section` is seen from behind, z to the right and y up, metres. */
 export const pressed = ({ kit, group }: Pick<Build, 'kit' | 'group'>, section: Outline, from: number, to: number, material: THREE_NS.Material): void => {
   const { THREE } = kit
-  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(-z, y))), { depth: to - from, bevelEnabled: false })
-  geometry.rotateY(PI / 2)
-  geometry.translate(from, 0, 0)
+  const geometry = sharedExtrusion(kit, new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(-z, y))), { depth: to - from, bevelEnabled: false }, { turnY: PI / 2, move: [from, 0, 0] })
   kit.torus(group, geometry as unknown as THREE_NS.TorusGeometry, material, 0, 0, 0)
 }
 

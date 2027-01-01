@@ -3,6 +3,7 @@ import { CALIBERS } from '@adatechnology/game-weapons'
 
 import { PUMP_TRAVEL } from '../../animation/context'
 import { buildRound } from '../cartridge'
+import { sharedGeometry } from '../geometry-cache'
 import { joinParts } from '../join-parts'
 import { solid } from '../loft'
 import type { Section } from '../loft'
@@ -38,14 +39,15 @@ const SEGMENTS = 8
 /** A tube's wall from `from` to `to` along y, open by `gap` radians towards +z. */
 function sleeve(kit: ModelKit, parent: THREE_NS.Object3D, inner: number, outer: number, from: number, to: number, gap: number, x: number, z: number): void {
   const { THREE, M } = kit
-  // in the shape's plane +y goes to -z once it is turned upright: the gap opens about -y
-  const start = -Math.PI / 2 + gap / 2, end = Math.PI * 1.5 - gap / 2
-  const ring = new THREE.Shape()
-  ring.absarc(0, 0, outer, start, end, false)
-  if (gap > 0) ring.absarc(0, 0, inner, end, start, true)
-  else ring.holes.push(new THREE.Path().absarc(0, 0, inner, 0, Math.PI * 2, true))
-  const geometry = new THREE.ExtrudeGeometry(ring, { depth: to - from, bevelEnabled: false, curveSegments: SEGMENTS })
-  geometry.rotateX(-Math.PI / 2)
+  const geometry = sharedGeometry(kit, `sleeve:${inner}:${outer}:${to - from}:${gap}`, () => {
+    // in the shape's plane +y goes to -z once it is turned upright: the gap opens about -y
+    const start = -Math.PI / 2 + gap / 2, end = Math.PI * 1.5 - gap / 2
+    const ring = new THREE.Shape()
+    ring.absarc(0, 0, outer, start, end, false)
+    if (gap > 0) ring.absarc(0, 0, inner, end, start, true)
+    else ring.holes.push(new THREE.Path().absarc(0, 0, inner, 0, Math.PI * 2, true))
+    return new THREE.ExtrudeGeometry(ring, { depth: to - from, bevelEnabled: false, curveSegments: SEGMENTS }).rotateX(-Math.PI / 2)
+  })
   const mesh = new THREE.Mesh(geometry, M.poly)
   mesh.position.set(x, from, z)
   mesh.castShadow = true
@@ -57,21 +59,22 @@ function channel(kit: ModelKit, parent: THREE_NS.Object3D, length: number, tubeY
   const { THREE, M } = kit
   const { top, bottom, halfWidth: half, corner } = FOREND
   const bore = tubeRadius + FOREND.clearance
-  // drawn across the gun (shape x is -z of the gun once turned along it), extruded along it
-  const shape = new THREE.Shape()
-  shape.moveTo(-half, top)
-  shape.lineTo(-half, bottom + corner)
-  shape.quadraticCurveTo(-half, bottom, -half + corner, bottom)
-  shape.lineTo(half - corner, bottom)
-  shape.quadraticCurveTo(half, bottom, half, bottom + corner)
-  shape.lineTo(half, top)
-  shape.lineTo(bore, top)
-  shape.lineTo(bore, tubeY)
-  shape.absarc(0, tubeY, bore, 0, Math.PI, true)
-  shape.lineTo(-bore, top)
-  shape.closePath()
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: SEGMENTS })
-  geometry.rotateY(Math.PI / 2)
+  const geometry = sharedGeometry(kit, `forend-channel:${length}:${tubeY}:${bore}`, () => {
+    // drawn across the gun (shape x is -z of the gun once turned along it), extruded along it
+    const shape = new THREE.Shape()
+    shape.moveTo(-half, top)
+    shape.lineTo(-half, bottom + corner)
+    shape.quadraticCurveTo(-half, bottom, -half + corner, bottom)
+    shape.lineTo(half - corner, bottom)
+    shape.quadraticCurveTo(half, bottom, half, bottom + corner)
+    shape.lineTo(half, top)
+    shape.lineTo(bore, top)
+    shape.lineTo(bore, tubeY)
+    shape.absarc(0, tubeY, bore, 0, Math.PI, true)
+    shape.lineTo(-bore, top)
+    shape.closePath()
+    return new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: SEGMENTS }).rotateY(Math.PI / 2)
+  })
   const mesh = new THREE.Mesh(geometry, M.poly)
   mesh.castShadow = true
   mesh.receiveShadow = true

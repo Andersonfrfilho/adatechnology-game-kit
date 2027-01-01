@@ -71,6 +71,18 @@ export const openPunchBench = async ({ perTest = false, falls = false, still = f
     const { x, z } = room.scene.getObjectByName(`play-${id}`)!.getObjectByName('pelvis')!.getWorldPosition(new THREE.Vector3())
     return [x, z]
   }
+  /** `posedOf` a body down, moved to where its mesh is drawn: from the first frame of a fall the floor holds it by its feet, not by its place (`pelvisDrawn`). */
+  const laidOf = (id: string): pure.PosedSkeleton => {
+    const posed = posedOf(id)
+    const { x, z, yaw } = bodyOf(id)
+    const at = room.scene.getObjectByName(`play-${id}`)!.getObjectByName('pelvis')!.getWorldPosition(new THREE.Vector3())
+    const pelvis = play.npcOf(id)!.skeleton.index.get('pelvis')! * 3
+    const dx = at.x - x, dz = at.z - z
+    const local = [dx * Math.cos(yaw) - dz * Math.sin(yaw), at.y, dx * Math.sin(yaw) + dz * Math.cos(yaw)]
+    const by = local.map((v, c) => v - posed.position[pelvis + c]!)
+    for (const points of [posed.position, posed.end]) for (let k = 0; k < points.length; k++) points[k] = points[k]! + by[k % 3]!
+    return posed
+  }
   /** The middle of `region` on the side of the body its front shows, from the body's own measures (not from the aim's module). */
   const placeOf = (id: string, region: pure.AimRegion): Vec => {
     const { skeleton } = play.npcOf(id)!
@@ -177,7 +189,7 @@ export const openPunchBench = async ({ perTest = false, falls = false, still = f
   /** The part of body `id` the closed fist of `hand` is nearest to, and how deep its fingers are in the body, metres (its shell of capsules, up to some centimetres under the skin drawn). */
   const fistOn = (id: string, hand: 'L' | 'R'): { readonly part: 'head' | 'torso' | 'arms'; readonly depth: number } => {
     const { joints, thick } = fingersOf(hand)
-    const posed = posedOf(id)
+    const posed = play.npcOf(id)?.kick.down ? laidOf(id) : posedOf(id)
     const gaps = (['head', 'torso', 'arms'] as const).map((part) => ({ part, gap: Math.min(...joints.map((p) => skinGap(id, posed, p, { [part]: true }))) }))
     return { part: gaps.reduce((a, b) => (b.gap < a.gap ? b : a)).part, depth: Math.max(0, ...joints.map((p) => depthAt(id, posed, p, ALL_PARTS, thick))) }
   }

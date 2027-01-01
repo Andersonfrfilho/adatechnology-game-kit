@@ -219,7 +219,14 @@ export function modelKit(host: Three): ModelKit {
       return place(parent, mesh, x, y, z)
     },
     sphere(parent, radius, material, x, y, z, detail = 1) {
-      return place(parent, shadowed(new THREE.Mesh(new THREE.IcosahedronGeometry(radius, detail), material)), x, y, z)
+      const key = `sphere:${radius},${detail}`
+      let geometry = geometries.get(key)
+      if (!geometry) {
+        geometry = new THREE.IcosahedronGeometry(radius, detail)
+        markShared(geometry)
+        geometries.set(key, geometry)
+      }
+      return place(parent, shadowed(new THREE.Mesh(geometry, material)), x, y, z)
     },
     torus: (parent, geometry, material, x, y, z) => place(parent, shadowed(new THREE.Mesh(geometry, material)), x, y, z),
     mark(parent, x, y, z) {

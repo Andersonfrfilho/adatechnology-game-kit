@@ -31,6 +31,8 @@ export const isLow = (body: Rising): boolean => !!body.npc?.down && !isNearlyUp(
 export const LIE_HELD = 1
 /** The seconds a body down goes on by in a frame of `dt` with a blow on its way at it: lying, it does not begin to get up before the blow is there (the floor it was aimed at would be 35 to 77 degrees away by then). */
 export const lyingFor = (down: DownState, dt: number): number => {
+  // (waiting for its rise it lies on anyway: none of what it may be held for goes)
+  if (down.waits !== undefined) return dt
   const left = down.plan.lie - down.t
   const held = (down.held ?? 0) + dt
   if (down.phase !== 'lie' || dt < left || held > LIE_HELD) return dt
@@ -38,7 +40,7 @@ export const lyingFor = (down: DownState, dt: number): number => {
   return Math.max(0, left - 1e-6)
 }
 /** The seconds a body lying goes on lying for the blows on their way at it (`lyingFor`). */
-export const lyingLeftOf = (down: DownState): number => down.plan.lie - down.t + LIE_HELD - (down.held ?? 0)
+export const lyingLeftOf = (down: DownState): number => Math.max(0, down.plan.lie - down.t) + LIE_HELD - (down.held ?? 0)
 
 const TOPS = new Float64Array(6)
 /** The bones of the trunk, the head and the legs, joint by joint in twos. */

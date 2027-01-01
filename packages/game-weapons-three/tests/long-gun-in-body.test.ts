@@ -54,13 +54,14 @@ const scene = (weapon: string, side: 'R' | 'L', cameraMode: 'first' | 'third', s
  * The deepest the gun may be in each part, mm, over a whole gesture: none in the head, the neck, the pelvis or the thighs; the rest is what was measured on 2026-12-28 and only goes down. `chest` is over what the
  * shouldered stance already has there (`REST`). The arms are looked at one by one, the hands left out: the stock went 30 to 42 mm into the forearm of the grip (owner, 2026-12-28), which its wrist bent past
  * its range (60 to 110 degrees) does. What is left in an upper arm is the pistol grip's butt against a woman's tucked elbow, on the way in and out.
- * Still open: the blow (`whip`), whose poses ask that of both wrists. The ones that clear the forearms bring the butt round before the hips (`long-gun-lunge.test.ts` holds the order).
+ * The blow (`whip`), measured again on 2026-12-31: 16 mm in the forearm of the grip of a man with a pistol grip, on the way back into the shoulder, and none in the others. Still open, and not held here: a second blow
+ * struck straight after one, out of the high guard.
  */
 const MOST = {
   inspect: { forearm: 5, upperArm: 24, supportForearm: 0, supportUpperArm: 0 },
   check: { forearm: 5, upperArm: 21, supportForearm: 0, supportUpperArm: 0 },
   rack: { forearm: 5, upperArm: 21, supportForearm: 0, supportUpperArm: 0 },
-  whip: { forearm: 40, upperArm: 39, supportForearm: 29, supportUpperArm: 8 },
+  whip: { forearm: 17, upperArm: 0, supportForearm: 0, supportUpperArm: 0 },
 } as const
 const CHEST_OVER_REST = 4
 /** The deepest the shouldered gun may be in the body, mm, wherever it is aimed: the toe of the butt sinks in the flesh of the pocket (measured up to 14 on 2026-12-26; 55 to 64 before). */

@@ -69,13 +69,13 @@ const open = () => {
   }
   /** The bumps with `key` since `from` (an index of `roomBumps`). */
   const bumpsOf = (key: string, from: number) => play.roomBumps.slice(from).filter((bump) => bump.id === key)
-  /** The nearest the player came to the body `id` over `count` frames, each frame given to `each`. */
+  /** The nearest the player came to the body `id` on its feet over `count` frames, each frame given to `each` (one put down by the bump stops nobody: the player goes on over it). */
   const nearest = (id: string, pair: boolean, count: number, each?: () => void): number => {
     let least = Infinity
     frames(count, () => {
       const [x, , z] = room.playerPosition
       const body = bodyOf(id, pair)
-      least = Math.min(least, Math.hypot(x - body.x, z - body.z))
+      if (pair || !play.npcOf(id)?.kick.down) least = Math.min(least, Math.hypot(x - body.x, z - body.z))
       each?.()
     })
     return least

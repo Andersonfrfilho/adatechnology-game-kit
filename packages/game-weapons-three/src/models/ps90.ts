@@ -1,3 +1,4 @@
+import { sharedExtrusion } from './geometry-cache'
 import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buttpad } from './details'
 import { heatify } from './kit'
@@ -48,8 +49,7 @@ function extrudeProfile(kit: ModelKit, parent: Parent, outline: readonly Point[]
   const toVector = ([x, y]: Point): THREE_NS.Vector2 => new THREE.Vector2(x, y)
   const shape = new THREE.Shape(outline.map(toVector))
   for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(toVector)))
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * BEVEL, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelSegments: 2 })
-  geometry.translate(0, 0, -(width - 2 * BEVEL) / 2)
+  const geometry = sharedExtrusion(kit, shape, { depth: width - 2 * BEVEL, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelSegments: 2 }, { move: [0, 0, -(width - 2 * BEVEL) / 2] })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.castShadow = true
   mesh.receiveShadow = true

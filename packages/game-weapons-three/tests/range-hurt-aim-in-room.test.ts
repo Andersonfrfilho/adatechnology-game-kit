@@ -38,7 +38,7 @@ describe.each(['third', 'first'] as const)('the gun of who aims at the player, %
     expect(loose()).toHaveLength(1)
     bench.set('wound_player', 'none')
     bench.act('npc_arm')
-    expect(document.body.textContent).toContain('Precisa de uma pistola na mão')
+    expect(document.body.textContent).toContain('Precisa de uma arma na mão')
     room.setTool('beretta_92fs')
     run(1)
     expect(loose()).toHaveLength(0)

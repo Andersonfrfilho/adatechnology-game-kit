@@ -50,6 +50,8 @@ function buildHousing(kit: ModelKit, parts: ModelParts, group: BuiltModel['group
     box(group, 0.03, 0.03, 0.1, M.poly, 0.06, -0.01, side * 0.14)
     cylinderZ(group, 0.0175, 0.07, M.poly, 0.06, -0.01, side * 0.2, 14)
   }
+  // the crossbar's end carries the trigger switch to the right spade grip
+  box(group, 0.024, 0.02, 0.055, M.dark, 0.1, 0.1, 0.1225, 0)
   parts.trigger = box(group, 0.012, 0.02, 0.016, M.dark, 0.1, 0.085, 0.14, 0.3)
   // carried at the hip: the right hand on the right spade grip, the left on the carry handle on top
   parts.holdRight = kit.mark(group, 0.06, 0.006, 0.2)

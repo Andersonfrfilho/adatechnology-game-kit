@@ -72,6 +72,8 @@ export interface Locomotion {
   /** Afloat (swimming), the body is held in the water where the pose put its eye, the floor far under it or not: it does not fall nor stand on what is below. */
   setAfloat(afloat: boolean): void
   canStand(x: number, z: number): boolean
+  /** Whether nothing solid is within `radius` of (x, z) over the floor: a wall, a piece of furniture, a vehicle. Who stands or lies there does not count. */
+  hasRoom(x: number, z: number, radius: number): boolean
   moveBy(dx: number, dz: number, beyondEdge?: boolean): void
   /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
   wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): [number, number]
@@ -93,13 +95,13 @@ export interface Locomotion {
   dispose(): void
 }
 
-export type FootingKind = 'all' | 'bodiless' | 'none'
+export type FootingKind = 'all' | 'bodiless' | 'solid' | 'none'
 
 export interface BlockedTest {
   readonly outside: (x: number, z: number) => boolean
   /**
    * Whether a body of `radius` cannot stand at (x, z): the arena's edge, the colliders, the blockers and, by `footing`, what is taller than the feet can step on: `all` of it,
-   * only what the physics world has no body for (`bodiless`), or `none`. `from` is where the walker stands (`Blocked`).
+   * only what the physics world has no body for (`bodiless`), only what is solid and never somebody in the way (`solid`), or `none`. `from` is where the walker stands (`Blocked`).
    */
   readonly blocked: (x: number, z: number, radius: number, feet: number, footing: FootingKind, from?: readonly [number, number]) => boolean
   /** The same without the arena's edge: what is in the way at (x, z), wherever that is (an area laid beyond the arena has no edge to keep a body inside). */
@@ -113,7 +115,11 @@ export const createBlockedTest = (o: LocomotionContext): BlockedTest => {
     for (const c of o.colliders) if (x > c[0] - radius && x < c[2] + radius && z > c[1] - radius && z < c[3] + radius) return true
     // a blocker with its body in the world is left to the body only where the world moves the feet (`bodiless`: the walker's intent); a move the room places
     // itself (`moveBy`: a scripted walk, a teleport the world cannot stop) and `canStand` hold it too, or the house wall is walked through
-    if (o.blockers) for (const isBlocked of o.blockers) if (!(footing === 'bodiless' && o.bodiedBlockers?.has(isBlocked)) && isBlocked(x, z, radius, from)) return true
+    if (o.blockers) for (const isBlocked of o.blockers) {
+      const isSolid = o.bodiedBlockers?.has(isBlocked) ?? false
+      if (footing === (isSolid ? 'bodiless' : 'solid')) continue
+      if (isBlocked(x, z, radius, from)) return true
+    }
     if (footing === 'none' || !o.footing) return false
     return footing === 'bodiless' ? o.footing(x, z, radius, feet, true).blocked : o.footing(x, z, radius, feet).blocked
   }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { workBench } from './revolver-work'
 import type { WorkFrame } from './revolver-work'
 import { REVOLVERS } from './revolvers'
+import { yieldToRunner } from './yield-to-runner'
 
 /** The reload of a revolver one round at a time, cut short by the trigger in each of its phases: nothing jumps. */
 const ROUNDS = 3
@@ -52,14 +53,16 @@ export const describeRevolverCut = (stance: 'standing' | 'lying'): void => {
   describe(`a revolver's reload cut short, ${stance}`, () => {
     it('has revolvers to work', () => expect(REVOLVERS.length).toBeGreaterThanOrEqual(6))
 
-    it.each(cases)('$weapon in the $side hand, $sex: no jump wherever it is cut', { timeout: 240000 }, ({ weapon, side, sex }) => {
+    it.each(cases)('$weapon in the $side hand, $sex: no jump wherever it is cut', { timeout: 240000 }, async ({ weapon, side, sex }) => {
       const faults: string[] = []
       for (const mode of ['first', 'third'] as const) {
         const bench = workBench({ weapon, side, sex, mode, lying: isLying })
+        await yieldToRunner()
         for (const cut of CUTS) {
           const steps = stepsOf(bench, side, cut)
           faults.push(...faultsOf(`${mode}, cut at ${cut.toFixed(2)}`, steps.filter(({ time }) => time > cut), isLying))
           bench.rest(60)
+          await yieldToRunner()
         }
         bench.gunner.dispose()
       }

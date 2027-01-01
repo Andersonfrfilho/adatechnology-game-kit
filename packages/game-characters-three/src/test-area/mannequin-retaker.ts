@@ -1,6 +1,7 @@
 import type { Three } from '../three'
 import { createHeldRig } from '../mannequin/held-tool-rig'
 import type { HeldRig } from '../mannequin/held-tool-rig'
+import { BACKS_TO } from './mannequin-disarmer'
 import type { DisarmRules, DisarmWay, Disarmer } from './mannequin-disarmer'
 import { armArrives } from './mannequin-hands'
 import type { GunnerStep, MannequinGunner } from './mannequin-gunner'
@@ -9,7 +10,8 @@ import type { SeizeHold } from './seize-hold'
 import { ARM, ASIDE, FLIES, GRIPS, LEAVES, OPENS, PULL, REACHES, TAKES, WRESTS, createBringingIn, createStrain, eased } from './wrest'
 
 /** The longest step to the gun, metres, how fast, m/s, and the shortest one taken. */
-const STEP = { most: 1.5, speed: 1.8, least: 0.03 } as const
+/** The longest step reaches the gun of a body that backed off as far as it goes, however near the middle of him the gun is seized: the hand's reach short of it. */
+const STEP = { most: BACKS_TO - (ARM.seize - 0.05), speed: 1.8, least: 0.03 } as const
 /** The body faces him within this, radians. */
 const FACES = 0.6
 /** He pulls his gun back this often, seconds. */

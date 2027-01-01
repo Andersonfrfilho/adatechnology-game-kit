@@ -1,4 +1,5 @@
 import type * as THREE_NS from 'three'
+import { sharedGeometry } from './geometry-cache'
 import type { ModelKit, Parent } from './kit'
 
 export type Outline = readonly (readonly [number, number])[]
@@ -6,11 +7,14 @@ export type Outline = readonly (readonly [number, number])[]
 /** A flat plate of `outline`, from `from` to `to` across the gun, with every outline of `holes` cut right through it. */
 export const piercedPlate = (kit: ModelKit, parent: Parent, outline: Outline, holes: readonly Outline[], from: number, to: number, material: THREE_NS.Material): THREE_NS.Mesh => {
   const { THREE } = kit
-  const points = (line: Outline): THREE_NS.Vector2[] => line.map(([x, y]) => new THREE.Vector2(x, y))
-  const shape = new THREE.Shape(points(outline))
-  for (const hole of holes) shape.holes.push(new THREE.Path(points(hole)))
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: to - from, bevelEnabled: false })
-  geometry.translate(0, 0, from)
+  const geometry = sharedGeometry(kit, ['side', from, to, outline.join(' '), ...holes.map((hole) => hole.join(' '))].join('|'), () => {
+    const points = (line: Outline): THREE_NS.Vector2[] => line.map(([x, y]) => new THREE.Vector2(x, y))
+    const shape = new THREE.Shape(points(outline))
+    for (const hole of holes) shape.holes.push(new THREE.Path(points(hole)))
+    const made = new THREE.ExtrudeGeometry(shape, { depth: to - from, bevelEnabled: false })
+    made.translate(0, 0, from)
+    return made
+  })
   return kit.torus(parent, geometry as unknown as THREE_NS.TorusGeometry, material, 0, 0, 0)
 }
 

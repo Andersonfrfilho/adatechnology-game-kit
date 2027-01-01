@@ -1,9 +1,12 @@
 import { skeleton } from '@adatechnology/game-characters'
 import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { CELL, STATE, createCivilians, createCrowd, createNavGrid } from '../src'
 import type { CrowdPack, NavGrid } from '../src'
+
+// 5.2 s on a runner, past the 5 s of the default on the slow ones
+vi.setConfig({ testTimeout: 20_000 })
 
 const STEP = 1 / 60
 const pack = undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack
