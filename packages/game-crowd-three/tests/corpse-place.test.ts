@@ -1,5 +1,5 @@
 import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
-import { createCrowd, createNavGrid } from '@adatechnology/game-crowd'
+import { CROWD_DEFAULTS, createCrowd, createNavGrid, deathSlideOf } from '@adatechnology/game-crowd'
 import type { Crowd, CrowdPack } from '@adatechnology/game-crowd'
 import { KIT_WORLD, createPhysicsLoop, createPhysicsServices } from '@adatechnology/game-physics'
 import { createJoltEngine } from '@adatechnology/game-physics-jolt'
@@ -12,6 +12,8 @@ import { bindCorpseBodies } from '../src/bench/corpse-bodies'
 /** Who dies running is shown, and put in the engine, where it died: the ledger's `x`, `z` are only where the slide ends. */
 const pack = undeadCrowdPack() as unknown as CrowdPack
 const SPEED = 4.6
+/** How far it goes: on at its speed until it lands, then along the floor. */
+const WAY = deathSlideOf(SPEED, CROWD_DEFAULTS.numbers.corpseLandingSeconds, Number.POSITIVE_INFINITY).distance
 
 /** An agent at the origin, running along +z, killed. */
 const killRunning = (crowd: Crowd): void => {
@@ -28,7 +30,9 @@ describe('a body that dies running starts where it died', () => {
     const crowd = newCrowd()
     killRunning(crowd)
     const entry = crowd.corpses.entries[0]!
-    expect(entry.data.z).toBeGreaterThan(3)
+    expect(entry.data.z).toBeCloseTo(WAY, 6)
+    // (far from where it died, or the two places below are one)
+    expect(WAY).toBeGreaterThan(2)
     const sizes = Array.from({ length: 20 }, () => ({ s: 1.8, bulk: 1 }))
     const frame = { camera: { x: 0, z: 0 }, viewYaw: 0, target: { x: 0, z: 0, alive: true } }
     const drawnAt = (age: number): number => {
