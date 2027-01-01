@@ -93,7 +93,10 @@ const MIXED_OUTFITS = ['civilian', 'civilian', 'civilian', 'civilian', 'civilian
 /** @type {[string, string][]} */
 const OUTFIT_NAMES = [['civilian', 'Civil'], ['police', 'Policial (colete)'], ['military', 'Militar (colete e capacete)'], ['firefighter', 'Bombeiro']]
 /** @type {[string, string][]} */
-const OTHERS = [['runner', 'Corredor'], ['crawler', 'Rastejante'], ['brute', 'Brutamonte'], ['bloater', 'Inchado']]
+/** A pack of slow ones with a runner in every few of them. */
+const PACK_MIX = 'pack'
+const RUNNER_IN = 4
+const OTHERS = [['crawler', 'Rastejante'], ['brute', 'Brutamonte'], ['bloater', 'Inchado']]
 /** @type {Record<string, { name: string, layout: string, way: string }>} */
 const SCENES = {
   moves: { name: 'Movimentos', layout: 'moves', way: 'still' },
@@ -532,6 +535,7 @@ function createBench(room, host, lent) {
     },
     hurt,
     knock: () => void bumps.pressed(),
+    rammed: (/** @type {Parameters<typeof bumps.rammed>[0]} */ ram) => bumps.rammed(ram),
     release: () => bite.end(),
   }
   const fight = createFight({ THREE, room, host, state, gore, crowdOf: () => crowd, hordeOf: () => horde, heldByLegOf: () => bite.byLeg, onHurt: (/** @type {number} */ agent, /** @type {Parameters<ReturnType<typeof createBite>['loosen']>[1]} */ what) => bite.loosen(crowd.store.identity[agent], what), onShred: tornOff, peopleOf: () => people })
@@ -550,7 +554,8 @@ function createBench(room, host, lent) {
   const outfitOf = (n) => (panel.values.outfit === MIXED ? MIXED_OUTFITS[(n * 3) % MIXED_OUTFITS.length] : /** @type {string} */ (panel.values.outfit))
   /** @param {number} x @param {number} z @param {string} age @param {string} outfit @param {number} [yaw] */
   const bring = (x, z, age, outfit, yaw) => {
-    const agent = crowd.spawn(x, z, crowd.typeIndex(WALKER), { age, outfit })
+    const asked = /** @type {string} */ (panel.values.type)
+    const agent = crowd.spawn(x, z, crowd.typeIndex(asked === PACK_MIX ? (bench.born % RUNNER_IN === RUNNER_IN - 1 ? 'runner' : WALKER) : asked), { age, outfit })
     if (agent < 0) return agent
     bench.born++
     crowd.store.yaw[agent] = crowd.store.renderYaw[agent] = yaw ?? Math.atan2(state.x - x, state.z - z)
@@ -644,7 +649,7 @@ function createBench(room, host, lent) {
   const panel = createPanel({
     scenes: Object.entries(SCENES).map(([id, { name }]) => [id, name]),
     choices: {
-      type: { label: 'Tipo', value: WALKER, options: [[WALKER, 'Lento'], ...OTHERS.map(([id, name]) => /** @type {[string, string, boolean]} */ ([id, `${name} (a fazer)`, true]))] },
+      type: { label: 'Tipo', value: WALKER, options: [[WALKER, 'Lento'], ['runner', 'Corredor'], [PACK_MIX, 'Lentos e Corredores'], ...OTHERS.map(([id, name]) => /** @type {[string, string, boolean]} */ ([id, `${name} (a fazer)`, true]))] },
       age: { label: 'Fase', value: MIXED, options: [[MIXED, 'Misturadas'], ...UNDEAD_AGES.ages.map(({ id, name }) => /** @type {[string, string]} */ ([id, name['pt-BR']]))] },
       outfit: { label: 'Roupa', value: MIXED, options: [[MIXED, 'Misturadas'], ...OUTFIT_NAMES] },
       count: { label: 'Quantos', value: 12, options: [1, 4, 8, 12, 20, 35, 60].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },

@@ -47,4 +47,5 @@ export const SALT = {
   STANDS: 0xc7051,
   PREY: 0xd8162,
   LUNGE: 0xe9273,
+  CHARGE: 0x3c6ef,
 } as const

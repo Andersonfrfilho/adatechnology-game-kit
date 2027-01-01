@@ -151,4 +151,34 @@ describe('how a horde moves', () => {
     expect(pairs.filter((far) => far > 0.05).length / pairs.length).toBeGreaterThan(0.7)
     for (const of of ways) expect(Math.max(...of.map((way) => apart(way, of[0]!)))).toBeGreaterThan(0.05)
   }, 120_000)
+
+  it('goes from the run into the charge and out of it through the stop without a jump', async () => {
+    const state = { x: 0, z: 0, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
+    const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }), seed: 3, capacity: 8, target: { state, grab() {}, hurt() {}, knock() {}, release() {} }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off' } })
+    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look] })
+    await horde.warm()
+    const { store } = crowd
+    const i = crowd.spawn(0, 9, crowd.typeIndex('runner'), { age: 'recent' })
+    store.state[i] = STATE.CHASE
+    store.yaw[i] = store.renderYaw[i] = Math.PI
+    const seen = new Set<string>()
+    let was: number[] | null = null
+    let fastest = 0
+    for (let f = 0; f < 40 * 60 && !(seen.has('brake') && store.brake[i] === 0); f++) {
+      // it steps aside of each charge, and is off again
+      if (store.charge[i]! > 0.45) state.x = Math.min(store.x[i]! + 3, state.x + 4 * FRAME)
+      else if (store.charge[i] === 0 && store.brake[i] === 0 && Math.hypot(state.x - store.x[i]!, state.z - store.z[i]!) < 3) state.z -= 5.6 * FRAME
+      crowd.update(FRAME)
+      horde.update(FRAME, { camera: { x: store.x[i]!, z: store.z[i]! }, viewYaw: 0, target: state })
+      const { position } = horde.poseOf(i)!
+      const [c, s] = [Math.cos(store.renderYaw[i]!), Math.sin(store.renderYaw[i]!)]
+      const now = [c * position[head]! + s * position[head + 2]! + store.x[i]!, position[head + 1]!, -s * position[head]! + c * position[head + 2]! + store.z[i]!]
+      if (was && (horde.clipOf(i) === 'charge' || horde.clipOf(i) === 'brake')) fastest = Math.max(fastest, travelOf(now, was, 0) / FRAME)
+      was = now
+      seen.add(horde.clipOf(i))
+    }
+    expect([...seen]).toEqual(expect.arrayContaining(['run', 'charge', 'brake']))
+    // the head of a body at 6.2 m/s, and what the trunk throws it on
+    expect(fastest).toBeLessThan(10)
+  }, 60_000)
 })

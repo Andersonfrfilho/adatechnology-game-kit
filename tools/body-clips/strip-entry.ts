@@ -125,6 +125,11 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
       frames.forEach((frame, k) => pure.movePose(body, frame, 0, 0, pure.undeadLungeAt(k / SAMPLES_PER_SECOND), 0))
       return { name: `undead:lunge${isMirrored ? '_other' : ''}`, frames, seconds: duration, cyclic: false }
     }),
+    ...[false, true].map((isMirrored) => {
+      const { frames, duration } = pure.undeadBrakeOf(body, SAMPLES_PER_SECOND, isMirrored)
+      frames.forEach((frame, k) => pure.movePose(body, frame, 0, 0, pure.undeadBrakeAt(k / SAMPLES_PER_SECOND), 0))
+      return { name: `undead:brake${isMirrored ? '_other' : ''}`, frames, seconds: duration, cyclic: false }
+    }),
     { name: 'undead:feeding', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadFeedingOf(body)), cyclic: true },
     { name: 'undead:turning', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadTurningOf(body, lying.back)), cyclic: false },
     { name: 'undead:sick', frames: (['forearm', 'shoulder', 'leg'] as const).flatMap((site) => pure.sickPosesOf(body, site, 'L').map((angles) => { const posed = pure.createPosedSkeleton(body); pure.poseSkeleton(body, angles, posed, true); return pure.mixablePoseOf(body, posed) })), seconds: 0, cyclic: false },

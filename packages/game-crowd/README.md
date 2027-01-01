@@ -82,7 +82,7 @@ dead fall from their pose to the side of the round (`Corpse.side`, `Corpse.flinc
 
 For an agent that can stagger (`balance` on and `canFall`), the stagger takes the place of the old stun: it stops for as long as the stun did (`hitStun`), then goes on at `staggerSpeed`; its swing or
 its call is cut. One that cannot stagger (a crawler, `canFall: false`, no `balance`) keeps the stun. `hitReaction: false` brings the stun back for all. The snapshot of a horde (`writeHordeSnapshot`)
-carries the reaction, 441 bytes an agent instead of 288: one written by an older version is not read by this one. 
+carries the reaction (441 bytes an agent when it came in, more since) instead of 288: one written by an older version is not read by this one. 
 `createCrowd({ hitReaction: false })` turns it off, an object changes `HIT_REACTION_DEFAULTS`, and `CrowdType.hitReaction` scales one kind of agent. A hit without an `impact` does not react.
 
 ## Civilians, herds, flocks and the region model

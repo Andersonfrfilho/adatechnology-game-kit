@@ -17,6 +17,8 @@ const PASSED_ON = 0.8
 const LIE_SECONDS = 1.1
 const UNTOUCHED_SECONDS = 4
 const SPEED_FOLLOW = 12
+/** One that charges: whoever sees it coming (the share of the way they look that is at it) and is not stood still keeps their feet; metres they are driven back in full and in passing, and seconds of it. */
+const RAM = { seenFrom: 0.5, movesFrom: 0.6, back: 0.9, brushed: 0.35, seconds: 0.55 }
 
 /**
  * @param {object} options
@@ -59,6 +61,17 @@ export function createBumps({ room, crowdOf, state, onBump, onFall }) {
   let lastBump = -Infinity
 
   return {
+    /** Run into by one that charges (`CrowdTarget.rammed`). @param {{ away: readonly [number, number], speed: number, isSquare: boolean }} ram */
+    rammed({ away: [x, z], speed, isSquare }) {
+      if (isDown() || seconds < safeUntil) return
+      onBump([state.x - x * 0.3, 1.1, state.z - z * 0.3], speed)
+      // the view looks the other way of the body's yaw
+      const isSeen = Math.sin(state.yaw) * x + Math.cos(state.yaw) * z > RAM.seenFrom
+      const isBraced = isSeen && (state.crouch || Math.hypot(vx, vz) > RAM.movesFrom)
+      if (isSquare && !isBraced && fell([x, 0, z])) return
+      room.shovePlayer({ away: [x, 0, z], distance: isSquare ? RAM.back : RAM.brushed, seconds: RAM.seconds, strength: isSquare ? 0.6 : 0.3, view: 'first' })
+      room.avatar?.hitBy?.({ direction: [x, 0, z], strength: isSquare ? 0.8 : 0.45, place: 'chest' })
+    },
     get isDown() { return isDown() },
     get isSafe() { return isDown() || seconds < safeUntil },
     /** The press of the horde took the player's feet: away from the middle of who presses. */

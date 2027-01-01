@@ -57,6 +57,12 @@ export type CrowdTraits = {
    * with this `chance`, and not again for so many seconds (`every`). Whole and on its feet only. A horde takes turns: at the same prey no other does for `apart` seconds, nor through one in its way.
    */
   readonly lunge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number }
+  /**
+   * Runs its prey down from `from` to `to` metres off: the shoulder goes down for `warns` seconds, in which it still turns after them, and from then on it goes straight at `speed`, for `lasts` seconds at the most. Whoever is
+   * within `square` metres of the middle of its way is hit in full, within `graze` in passing; whoever is not is missed, and it takes two steps to stop (`skeleton.UNDEAD_BRAKE`). It fells the others in its way, and
+   * itself on a wall. Of a horde at the same prey one goes every `apart` seconds.
+   */
+  readonly charge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number; readonly warns: number; readonly speed: number; readonly lasts: number; readonly square: number; readonly graze: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */
   readonly moans?: readonly [from: number, to: number]
   /** The fastest it goes on a hurt leg (m/s), however fast it was: what a limp can keep up with. Omitted: `numbers.limpSpeed` of its speed. */
@@ -239,6 +245,8 @@ export interface CrowdTarget {
   hurt(amount: number, by?: number): void
   knock(seconds: number): void
   release(): void
+  /** Run into by one that charges: the way it went (unit), its speed (m/s) and whether in full or in passing. What it does to the body is the host's. Omitted: `knock` of one in full. */
+  rammed?(ram: { readonly by: number; readonly away: readonly [x: number, z: number]; readonly speed: number; readonly isSquare: boolean }): void
 }
 
 export type CrowdSoundId = 'groan' | 'runner_groan' | 'scream_hoarse' | 'step' | 'impact' | 'flesh' | 'wood' | (string & {})

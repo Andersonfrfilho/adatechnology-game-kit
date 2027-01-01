@@ -6,7 +6,7 @@ import crowdData from './data/crowd.json'
  * The 13 undead types as a crowd pack for `@adatechnology/game-crowd` (`createCrowd({ pack })`): the team game's numbers (`jogo.js` CATS, IDADES,
  * ROUPAS, SEG, CIVIL_COR) and each special move as a trait. The shape is `game-crowd`'s `CrowdPack`; this package does not import it.
  */
-type WithCombat<T extends { traits?: unknown }> = T extends unknown ? Omit<T, 'traits'> & { traits?: NonNullable<T['traits']> | { limbCombat: boolean; turnRate?: number; approach?: typeof APPROACH | typeof RUNNER_APPROACH; limpMax?: number; lunge?: typeof LUNGE }; hitReaction?: { flinch?: number; numb?: boolean; shock?: number; push?: number }; balance?: { rise?: typeof skeleton.UNDEAD_RISES; rolls?: { from: number; hurled: number; landing: number; shot: { from: number; hurled: number } } } } : never
+type WithCombat<T extends { traits?: unknown }> = T extends unknown ? Omit<T, 'traits'> & { traits?: NonNullable<T['traits']> | { limbCombat: boolean; turnRate?: number; approach?: typeof APPROACH | typeof RUNNER_APPROACH; limpMax?: number; charge?: typeof CHARGE; lunge?: typeof LUNGE }; hitReaction?: { flinch?: number; numb?: boolean; shock?: number; push?: number }; balance?: { rise?: typeof skeleton.UNDEAD_RISES; rolls?: { from: number; hurled: number; landing: number; shot: { from: number; hurled: number } } } } : never
 export type UndeadCrowdPack = Omit<typeof crowdData, 'sources' | 'types'> & {
   types: WithCombat<typeof crowdData.types[number]>[]
 }
@@ -48,6 +48,9 @@ const RUNNER_TURN = 5.5
 /** Design value (m/s): what the limp of a dead body keeps up with without its feet sliding. A leg that is hurt ends its run. */
 const RUNNER_LIMP = 1
 
+/** Design values: from 3 to 8 m it puts a shoulder down about every other time it gets there; one a second and a half at the same prey, so a pack never runs anybody down together. */
+const CHARGE = { from: 3, to: 8, chance: 0.35, every: [5, 9], apart: 1.5, warns: 0.4, speed: 6.2, lasts: 1.9, square: 0.3, graze: 0.52 } as const
+
 /** A fresh copy of the pack, so a game can change a type's numbers or drop a type without touching the next call. */
 export const undeadCrowdPack = (options: { readonly limbCombat?: boolean } = {}): UndeadCrowdPack => {
   const { sources: _sources, ...pack } = structuredClone(crowdData)
@@ -58,7 +61,7 @@ export const undeadCrowdPack = (options: { readonly limbCombat?: boolean } = {})
     const walker = pack.types.find((type) => type.id === 'walker')
     if (walker) Object.assign(walker, { speed: UNDEAD_SPEED, traits: { ...walker.traits, limbCombat: true, foldsOver: FOLDS_OVER, moans: MOANS, approach: APPROACH, lunge: LUNGE, turnRate: UNDEAD_TURN }, ...slack, balance: { ...walker.balance, ...falls } })
     const runner = pack.types.find((type) => type.id === 'runner')
-    if (runner) Object.assign(runner, { traits: { ...runner.traits, limbCombat: true, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP }, ...slack, balance: { ...runner.balance, ...falls } })
+    if (runner) Object.assign(runner, { traits: { ...runner.traits, limbCombat: true, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP, charge: CHARGE }, ...slack, balance: { ...runner.balance, ...falls } })
   }
   return pack
 }

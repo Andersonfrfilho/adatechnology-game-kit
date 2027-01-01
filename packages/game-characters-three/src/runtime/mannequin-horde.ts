@@ -313,7 +313,7 @@ const LEAVERS = 128
 const NO_CLIP = 0
 const RISE_CLIP = 6
 const THROWN_CLIP = 8
-const CLIP_NAMES = ['none', 'idle', 'walk', 'run', 'strike', 'fall', 'rise', 'dead', 'thrown', 'crawl', 'limp_left', 'limp_right', 'reach', 'over', 'turning', 'feeding', 'roll', 'lunge'] as const
+const CLIP_NAMES = ['none', 'idle', 'walk', 'run', 'strike', 'fall', 'rise', 'dead', 'thrown', 'crawl', 'limp_left', 'limp_right', 'reach', 'over', 'turning', 'feeding', 'roll', 'lunge', 'charge', 'brake'] as const
 const FADE_DONE = 1e9
 /** Seconds in which what a dead body does by itself comes back after a clip that has none of it. */
 /** A run is over sooner than a walk: how much faster it goes through the ways of running (design value). */
@@ -324,7 +324,7 @@ const LIMP_IN = 0.12
 const LIMP_OUT = 0.3
 /** The bite of one that crawls: where it starts (m, middle to middle), a lunge's seconds and its angles (radians; under 0 up). Design values, no source. */
 const CRAWL_BITE = { within: 1.15, seconds: 0.9, ease: 0.3, lift: -0.45, lunge: 0.4, jaw: 0.5, reach: -0.5, pull: -0.35 } as const
-type ClipCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17
+type ClipCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19
 const REACH_CLIP = 12
 /** Folding over a low wall (`store.over`). */
 const OVER_CLIP = 13
@@ -333,11 +333,14 @@ const TURNING_CLIP = 14
 const FEEDING_CLIP = 15
 const ROLL_CLIP = 16
 const LUNGE_CLIP = 17
+/** The last strides of one that charges, the shoulder first (a run), and its two steps to a stop. */
+const CHARGE_CLIP = 18
+const BRAKE_CLIP = 19
 /** Metres the hips are under those of a body on its feet from which a fall begins lower down. */
 const LOW_BY = 0.15
 /** The place of the hurled fall among `Kind.rolls`, after the four sides. */
 const HURLED_ROLL = 4
-const isGait = (code: ClipCode): boolean => code === 2 || code === 3 || code === 10 || code === 11 || code === REACH_CLIP
+const isGait = (code: ClipCode): boolean => code === 2 || code === 3 || code === 10 || code === 11 || code === REACH_CLIP || code === CHARGE_CLIP
 /** Design values, no source: a dead body lifts its arms at its prey from here, and lets them down past there, metres. */
 const smooth = (t: number): number => {
   const u = Math.min(1, Math.max(0, t))
@@ -404,6 +407,9 @@ type Kind = {
   feeding: readonly Table[]
   /** Off the one leg and off the other. */
   lunges: readonly Table[]
+  /** By the leg that falls short (`UNDEAD_CHARGES`), and the stop after it. */
+  charges: (Table & { readonly speed: number })[]
+  brakes: readonly Table[]
   /** A hard fall and what it rolls on to, per side, and last the one hurled onto its back (`skeleton.UNDEAD_ROLLS`). */
   readonly rolls: (Table | null)[]
   /** The ways it gives way when a round switches it off (`skeleton.UNDEAD_DROPS`). */
@@ -691,7 +697,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     })
     const crowdLook: CrowdLook = { hair: look.hair ?? defaultHairOf({ sex: look.sex, age: 30 }), ...(look.colors ? { colors: look.colors } : {}), ...(look.clothes ? { clothes: look.clothes } : {}), ...(look.coverJoints ? { coverJoints: look.coverJoints } : {}), ...(look.decay ? { decay: look.decay } : {}), ...(look.wear ? { wear: look.wear } : {}), extra }
     // the strike's reach is measured once its clips are sampled (`sampleKind`), before the kind is ready
-    return { look, skeleton, crowdLook, stages: (look.stages ?? []).map((decay) => ({ ...crowdLook, decay })), walks: [], runs: [], idle: null, walk: null, walkLimpLeft: null, walkLimpRight: null, run: null, crawl: null, strikes: [], falls: [null, null, null, null], rolls: [null, null, null, null, null], drops: [], over: [], turning: null, feeding: [], lunges: [], rises: [null, null, null, null], fall: null, prone: null, stances: [], twistedStances: [], otherRises: [[], [], [], []], strikeEnter2: 0, strikeLeave2: 0, walkSpeed: 1, limpSpeeds: [1, 1], crawlSpeed: 0.4, runSpeed: 2.4, ready: false }
+    return { look, skeleton, crowdLook, stages: (look.stages ?? []).map((decay) => ({ ...crowdLook, decay })), walks: [], runs: [], charges: [], brakes: [], idle: null, walk: null, walkLimpLeft: null, walkLimpRight: null, run: null, crawl: null, strikes: [], falls: [null, null, null, null], rolls: [null, null, null, null, null], drops: [], over: [], turning: null, feeding: [], lunges: [], rises: [null, null, null, null], fall: null, prone: null, stances: [], twistedStances: [], otherRises: [[], [], [], []], strikeEnter2: 0, strikeLeave2: 0, walkSpeed: 1, limpSpeeds: [1, 1], crawlSpeed: 0.4, runSpeed: 2.4, ready: false }
   }
   const kinds: Kind[] = looks.map(kindOf)
   /** The kinds of each outfit of the pack that has looks of its own, and of everyone else. */
@@ -1040,12 +1046,12 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     kind.run = gait(HORDE_CLIPS.run)
     const runAnimation = animationOf(HORDE_CLIPS.run)
     if (runAnimation) kind.runSpeed = naturalSpeedOf(kind.skeleton, pure.compileSequence(kind.skeleton, runAnimation))
-    if (isDead) for (const { id } of pure.UNDEAD_RUNS) {
+    if (isDead) for (const { id } of [...pure.UNDEAD_RUNS, ...pure.UNDEAD_CHARGES]) {
       await later()
       if (!alive) return
       const animation = animationOf(id)
       const table = gait(id)
-      if (animation && table) kind.runs.push({ ...table, speed: naturalSpeedOf(kind.skeleton, pure.compileSequence(kind.skeleton, animation)) })
+      if (animation && table) (kind.runs.length < 2 * RUNS_PER_SIDE ? kind.runs : kind.charges).push({ ...table, speed: naturalSpeedOf(kind.skeleton, pure.compileSequence(kind.skeleton, animation)) })
     }
     if (!isLiving) for (const id of strikeIds) {
       await later()
@@ -1117,6 +1123,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const [back, left, right] = [FALL_SIDE.back, FALL_SIDE.left, FALL_SIDE.right].map(lyingOf)
     const duration = pure.knockoutRiseSecondsOf()
     if (undead) kind.lunges = [false, true].map((isMirrored) => ({ ...pure.undeadLungeOf(kind.skeleton, SAMPLES_PER_SECOND, isMirrored), cyclic: false }))
+    if (undead) kind.brakes = [false, true].map((isMirrored) => ({ ...pure.undeadBrakeOf(kind.skeleton, SAMPLES_PER_SECOND, isMirrored), cyclic: false }))
     if (undead) kind.feeding = [false, true].map((isMirrored) => ({ ...pure.undeadFeedingOf(kind.skeleton, SAMPLES_PER_SECOND, isMirrored), cyclic: true }))
     if (back && kind.look.cast !== undefined) kind.turning = { ...pure.undeadTurningOf(kind.skeleton, back, undefined, SAMPLES_PER_SECOND), cyclic: false }
     if (back && left && right) {
@@ -1518,6 +1525,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const held = bitten && (!store.crawl[i] || bitten.isLying) ? bitten : undefined
     if (store.over[i]! > 0 && kind.over.length > 0) next = OVER_CLIP
     else if (store.lunge[i]! > 0 && kind.lunges.length > 0) next = LUNGE_CLIP
+    else if (store.charge[i]! > 0 && kind.charges.length > 0) next = CHARGE_CLIP
+    else if (store.brake[i]! > 0 && kind.brakes.length > 0) next = BRAKE_CLIP
     else if (slot >= 0) next = kind.fall ? THROWN_CLIP : 1
     else if (held) next = 4
     else if (meals.size > 0 && balance === BALANCE.STANDING && !store.crawl[i] && kind.feeding.length > 0 && meals.has(id)) next = FEEDING_CLIP
@@ -1635,6 +1644,13 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const table = kind.feeding[id % 2]!
         return read(table, (clipT[i] = (meals.get(id)?.seconds ?? 0) % table.duration))
       }
+      case CHARGE_CLIP: {
+        const table = kind.charges[shortSideOf(id)]!
+        clipT[i] = (clipT[i]! + (dt * Math.min(MAX_RATE, Math.max(MIN_RATE, speed / table.speed))) / table.duration) % 1
+        return read(table, clipT[i]! * table.duration)
+      }
+      case BRAKE_CLIP:
+        return read(kind.brakes[shortSideOf(id) === 0 ? 0 : 1]!, (clipT[i] = store.brake[i]!))
       case LUNGE_CLIP:
         return read(kind.lunges[id % 2]!, (clipT[i] = store.lunge[i]!))
       case TURNING_CLIP:
@@ -1729,7 +1745,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   /** `pose` with its trunk, head and arms on their way through the ways of doing what it does, `weight` of it. */
   const medleyOf = (kind: Kind, i: number, weight: number, pose: pure.MixablePose): pure.MixablePose => {
     const code = clip[i]! as ClipCode
-    if (code !== 1 && !isGait(code)) return pose
+    if (code !== 1 && (!isGait(code) || code === CHARGE_CLIP)) return pose
     const asked = shownAs.get(owner[i]!)
     if (asked && (asked.stance !== undefined || asked.walk !== undefined)) return pose
     const pools = poolsOf(kind)
@@ -1897,7 +1913,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const ownPose = (injured[i] = fitted(injured[i]!, kind.skeleton))
         const brokenPose = withBrokenFoot(kind.skeleton, owner[i]!, store.missing[i]!, foldedPose(kind, i, dt, jerkedBody), ownPose)
         // a run leaves the floor, a flight and the way over a wall are where they are
-        const isGrounded = !flies && clip[i] !== 3 && clip[i] !== THROWN_CLIP && clip[i] !== OVER_CLIP && clip[i] !== LUNGE_CLIP
+        const isGrounded = !flies && clip[i] !== 3 && clip[i] !== CHARGE_CLIP && clip[i] !== BRAKE_CLIP && clip[i] !== THROWN_CLIP && clip[i] !== OVER_CLIP && clip[i] !== LUNGE_CLIP
         const isDown = isGrounded && (store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) && !bites.has(owner[i]!)
         const flat = isGrounded && d2 <= full2 ? onFloor(kind.skeleton, brokenPose, store.missing[i]!, ownPose) : brokenPose
         const drawnPose = (drawnPoses[i] = isDown && d2 <= full2 ? surroundings.settle(kind.skeleton, flat, place, ownPose, copyPose) : flat)

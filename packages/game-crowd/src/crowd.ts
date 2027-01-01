@@ -172,6 +172,10 @@ const LOOKS_AHEAD = 1.1
 const LUNGE_STOPS = 0.5
 /** Metres to the side of its way within which another body stops a lunge. */
 const LUNGE_WIDE = 0.4
+/** Metres a second from which on one that stops runs into a wall hard enough to go down. Design value. */
+const SHATTERS = 2.5
+/** One that charges. Metres from middle to middle at which it is on a body; the share of its speed it passes on to one it fells, and to itself on a wall, thrown back. Design values. */
+const RAM = { reach: 0.62, passesOn: 0.55, bounces: -0.25, /** Seconds into its stop a body hit in full leaves it. */ spent: 0.34 } as const
 const TURN = 6.28
 /**
  * The crowd: a literal port of the team game's horde (`jogo.js` G 66714-67430). One struct of arrays, relevance bands R0-R3 with hysteresis, perception
@@ -318,7 +322,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.vy[i] = 0
     Z.abilityTimer[i] = 0
     Z.eaten[i] = 0
-    Z.stuck[i] = Z.over[i] = Z.lunge[i] = 0
+    Z.stuck[i] = Z.over[i] = Z.lunge[i] = Z.charge[i] = Z.brake[i] = 0
     Z.stepCell[i] = -1
     Z.burn[i] = 0
     Z.hunts[i] = -1
@@ -776,6 +780,114 @@ export function createCrowd(options: CrowdOptions): Crowd {
       return
     }
     if (now >= seconds) Z.lunge[i] = 0
+  }
+  /** When one last charged at each prey. */
+  const chargedAt = new Map<number, number>()
+  const tryCharge = (i: number, ux: number, uz: number, d: number, tdt: number): boolean => {
+    const rules = traits(i).charge
+    if (!rules || Z.cooldown[i]! > 0 || d < rules.from || d > rules.to || Z.crawl[i] || Z.limp[i] || Z.balance[i] !== BALANCE.STANDING) return false
+    // twice a second it thinks of it, each at its own moment: it covers the ground it may do it from in little more than one
+    const at = moanClock * 2 + unit(Z.identity[i]!, 0, SALT.CHARGE)
+    const beat = Math.floor(at)
+    if (beat === Math.floor(at - tdt * 2) || unit(Z.identity[i]!, beat, SALT.CHARGE) >= rules.chance) return false
+    if (!isTurnedTo(i, Z.x[i]! + ux * d, Z.z[i]! + uz * d) || !isWayClear(i, ux, uz, d)) return false
+    const prey = Z.hunts[i]!
+    const last = chargedAt.get(prey)
+    if (last !== undefined && moanClock >= last && moanClock - last < rules.apart) return false
+    chargedAt.set(prey, moanClock)
+    Z.charge[i] = 1e-3
+    Z.cooldown[i] = rules.every[0] + (rules.every[1] - rules.every[0]) * unit(Z.identity[i]!, beat, SALT.PACE)
+    // heard as the shoulder goes down: whoever knows them steps aside
+    sound(voice(i), 1.2, Z.x[i]!, 1.6, Z.z[i]!, target ? Math.hypot(Z.x[i]! - target.state.x, Z.z[i]! - target.state.z) : 0)
+    return true
+  }
+  /** Down it goes, thrown `speed` the way it was going (back, under 0). */
+  const fallsCharging = (i: number, speed: number): void => {
+    Z.charge[i] = Z.brake[i] = 0
+    engine.knockDown(i, Math.sin(Z.yaw[i]!) * speed, Math.cos(Z.yaw[i]!) * speed)
+  }
+  const stepCharge = (i: number, dt: number, alive: boolean): void => {
+    const rules = traits(i).charge
+    const was = Z.charge[i]!
+    const now = (Z.charge[i] = was + dt)
+    if (!rules || Z.balance[i] !== BALANCE.STANDING || Z.state[i]! > STATE.CHASE || Z.crawl[i] || Z.limp[i]) {
+      Z.charge[i] = Z.brake[i] = 0
+      return
+    }
+    const prey = target && alive && Z.hunts[i]! < 0 ? target : null
+    if (now < rules.warns && prey) {
+      const wants = Math.atan2(prey.state.x - Z.x[i]!, prey.state.z - Z.z[i]!) - Z.yaw[i]!
+      Z.yaw[i]! += Math.atan2(Math.sin(wants), Math.cos(wants)) * (1 - Math.exp(-dt * 7))
+    }
+    Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * (1 - Math.exp(-dt * 12))
+    const speed = Math.hypot(Z.vx[i]!, Z.vz[i]!)
+    const goes = speed + (rules.speed - speed) * (1 - Math.exp(-dt * 6))
+    const [ux, uz] = [Math.sin(Z.yaw[i]!), Math.cos(Z.yaw[i]!)]
+    const [x, z] = [Z.x[i]! + ux * goes * dt, Z.z[i]! + uz * goes * dt]
+    if (blockedAt(i, x, z)) {
+      sound('impact', 1, Z.x[i]!, 1.2, Z.z[i]!, prey ? Math.hypot(Z.x[i]! - prey.state.x, Z.z[i]! - prey.state.z) : 0)
+      return fallsCharging(i, goes * RAM.bounces)
+    }
+    Z.x[i] = x
+    Z.z[i] = z
+    Z.vx[i] = Z.dvx[i] = ux * goes
+    Z.vz[i] = Z.dvz[i] = uz * goes
+    Z.renderSpeed[i] = goes
+    // the others in its way go down before it, and a second one takes it along
+    for (let k = nearTo(i, RAM.reach) - 1; k >= 0; k--) {
+      const j = near[k]!
+      if (Z.floor[j] !== Z.floor[i] || (Z.balance[j] !== BALANCE.STANDING && Z.balance[j] !== BALANCE.STAGGERING) || Z.charge[j]! > 0) continue
+      const [rx, rz] = [Z.x[j]! - x, Z.z[j]! - z]
+      const on = rx * ux + rz * uz
+      if (on <= 0 || on > RAM.reach || Math.abs(rx * uz - rz * ux) > rules.graze) continue
+      engine.knockDown(j, ux * goes * RAM.passesOn, uz * goes * RAM.passesOn)
+      sound('impact', 0.8, Z.x[j]!, 1.1, Z.z[j]!, prey ? Math.hypot(x - prey.state.x, z - prey.state.z) : 0)
+      if (Z.brake[i]! < 0) return fallsCharging(i, goes * RAM.passesOn)
+      // (one already down: under 0 it only counts)
+      Z.brake[i] = -1
+    }
+    if (prey && Math.abs(prey.state.y - Z.y[i]!) < N.attackHeight) {
+      const [rx, rz] = [prey.state.x - x, prey.state.z - z]
+      const on = rx * ux + rz * uz
+      const aside = Math.abs(rx * uz - rz * ux)
+      if (on > 0 && on < RAM.reach && aside < rules.graze) {
+        const isSquare = aside < rules.square
+        if (prey.rammed) prey.rammed({ by: i, away: [ux, uz], speed: goes, isSquare })
+        else if (isSquare) prey.knock(1)
+        sound('impact', 1.2, prey.state.x, 1.1, prey.state.z, 0)
+        Z.charge[i] = 0
+        // what it ran into took most of its speed: it has only the end of its stop left
+        Z.brake[i] = isSquare ? RAM.spent : 1e-3
+        return
+      }
+      if (now > rules.warns && on < -RAM.reach / 2) return brakes(i)
+    }
+    if (now >= rules.lasts || (now > rules.warns && !prey)) brakes(i)
+  }
+  const brakes = (i: number): void => {
+    Z.charge[i] = 0
+    Z.brake[i] = 1e-3
+  }
+  /** Two steps to a stop, the way it was going: it does not turn nor see anybody until it is under itself again. */
+  const stepBrake = (i: number, dt: number): void => {
+    const was = Z.brake[i]!
+    const now = (Z.brake[i] = was + dt)
+    if (Z.balance[i] !== BALANCE.STANDING || Z.crawl[i]) {
+      Z.brake[i] = 0
+      return
+    }
+    const step = skeleton.undeadBrakeAt(now) - skeleton.undeadBrakeAt(was)
+    const [ux, uz] = [Math.sin(Z.yaw[i]!), Math.cos(Z.yaw[i]!)]
+    const [x, z] = [Z.x[i]! + ux * step, Z.z[i]! + uz * step]
+    if (step > 0 && blockedAt(i, x, z)) {
+      // still fast, it goes down against what it runs into; all but stopped, it stands there
+      if (step / dt > SHATTERS) return fallsCharging(i, (step / dt) * RAM.bounces)
+    } else {
+      Z.x[i] = x
+      Z.z[i] = z
+    }
+    Z.vx[i] = Z.vz[i] = Z.dvx[i] = Z.dvz[i] = Z.renderSpeed[i] = 0
+    if (now >= skeleton.UNDEAD_BRAKE.seconds) Z.brake[i] = 0
   }
   const tryStep = (i: number, hitCell: number): boolean => {
     if (pileN >= N.pileMax) return false
@@ -1379,6 +1491,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (!alive) return false
     if (Z.hunts[i]! >= 0 && st <= 1 && hunt) return hunt(i, tdt)
     if (tr.lunge && st === STATE.CHASE && b === 0 && P && P.state.grabbedBy < 0 && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight && tryLunge(i, -dx / (d || 1), -dz / (d || 1), d, tdt)) return true
+    if (tr.charge && st === STATE.CHASE && b === 0 && P && P.state.grabbedBy < 0 && Math.abs(P.state.y - Z.y[i]!) < N.attackHeight && tryCharge(i, -dx / (d || 1), -dz / (d || 1), d, tdt)) return true
     // the blind one does not follow the target across the map: it only goes where it heard
     const seeks = seeksSound(i, tr)
     if (seeks && st === STATE.CHASE && d > seeks.loseChase) {
@@ -1619,6 +1732,14 @@ export function createCrowd(options: CrowdOptions): Crowd {
       }
       if (Z.lunge[i]! > 0) {
         stepLunge(i, dt, d, !!P && P.state.alive)
+        continue
+      }
+      if (Z.charge[i]! > 0) {
+        stepCharge(i, dt, !!P && P.state.alive)
+        continue
+      }
+      if (Z.brake[i]! > 0) {
+        stepBrake(i, dt)
         continue
       }
       if (Z.over[i]! > 0) {
