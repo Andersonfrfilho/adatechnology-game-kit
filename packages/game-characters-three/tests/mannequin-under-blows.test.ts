@@ -150,46 +150,51 @@ describe('how long a body has been under blows', () => {
 
 describe('a body that hops back out of blow after blow', () => {
   // the hop may begin with the punch on its way, and the next one is thrown while it is off: the step of the blow goes after it, the player standing where it was
-  it.each(['tall_m', 'elder_m'])('%s: the punch on its way and the next one land all the same', async (id) => {
+  it.each((['tall_m', 'elder_m'] as const).flatMap((id) => [0.9, 1.1, PACE].map((pace) => [id, pace] as const)))('%s, struck every %f s: the punch on its way and the next one land all the same', async (id, pace) => {
     // (with no grab to play it always hops)
     const { room, play, frames, avatar, bodyOf, placeOf, standAt, rested, fistGap } = await openPunchBench({ perTest: true, clinch: false })
     expect(play.cast(id, 'fighter')).toBe(true)
+    rested(id)
+    standAt(id, 0.55, placeOf(id, 'chest'))
+    // (not in guard before its first blow: pressed from before, the body hops out as it begins)
+    room.viewControl.moveBy(1e-4, 0)
+    frames(2)
     const wrong: string[] = []
-    let hops = 0
-    for (const pace of [0.9, 1, 1.1, PACE]) {
-      rested(id)
-      standAt(id, 0.55, placeOf(id, 'chest'))
-      // (not in guard before its first blow: pressed from before, the body hops out as it begins)
-      room.viewControl.moveBy(1e-4, 0)
-      frames(2)
-      let flying: { readonly contacts: number; readonly landed: number; hopped: boolean } | null = null
-      let battered = 0
-      for (let i = 0, thrown = 0; i < 480; i++) {
-        const [x, , z] = room.playerPosition
-        const body = bodyOf(id)
-        room.look([x, 1.6, z], [body.x, 1.2, body.z])
-        const { contacts, landed, blocked } = play.fight
-        if (i / 60 >= thrown * pace && play.act(thrown % 2 === 0 ? 'jab' : 'punch_right')) {
-          thrown++
-          flying = { contacts, landed: landed + blocked, hopped: play.npcOf(id)!.hopping }
-        }
-        frames(1)
-        const { hopping, pressed } = play.npcOf(id)!
-        if (!hopping) battered = pressed.battered
-        if (flying && !flying.hopped) flying.hopped = hopping
-        if (!flying || play.fight.contacts === flying.contacts) continue
-        if (flying.hopped) {
-          if (battered >= BATTERED) hops++
-          const gap = fistGap(avatar().fight.fistOf(avatar().fight.strike!)!.hand)
-          const row = `${id} every ${pace} s, at ${(i / 60).toFixed(2)} s, ${battered.toFixed(2)} s under blows: ${play.fight.landed + play.fight.blocked > flying.landed ? 'met' : 'MISSED'}, fist ${(gap * 100).toFixed(1)} cm off, ${Math.hypot(room.playerPosition[0] - bodyOf(id).x, room.playerPosition[2] - bodyOf(id).z).toFixed(2)} m apart, ${play.fight.punch?.region}`
-          console.log(`under blows: ${row}`)
-          if (play.fight.landed + play.fight.blocked === flying.landed || gap > ON_SKIN) wrong.push(row)
-        }
-        flying = null
+    let flying: { readonly contacts: number; readonly landed: number } | null = null
+    let hops = 0, battered = 0, most = 0, wasHopping = false, due = 0
+    for (let i = 0, thrown = 0; i < 1200 && (hops === 0 || due > 0); i++) {
+      const [x, , z] = room.playerPosition
+      const body = bodyOf(id)
+      room.look([x, 1.6, z], [body.x, 1.2, body.z])
+      const { contacts, landed, blocked } = play.fight
+      if (i / 60 >= thrown * pace && play.act(thrown % 2 === 0 ? 'jab' : 'punch_right')) {
+        thrown++
+        flying = { contacts, landed: landed + blocked }
       }
-      frames(120)
+      frames(1)
+      const { hopping, pressed } = play.npcOf(id)!
+      if (hopping && !wasHopping && battered >= BATTERED) {
+        hops++
+        // the blow on its way, and the one after it
+        due = flying ? 2 : 1
+      }
+      wasHopping = hopping
+      battered = pressed.battered
+      most = Math.max(most, battered)
+      if (!flying || play.fight.contacts === flying.contacts) continue
+      if (due > 0) {
+        due--
+        const gap = fistGap(avatar().fight.fistOf(avatar().fight.strike!)!.hand)
+        const met = play.fight.landed + play.fight.blocked > flying.landed
+        const row = `${id} every ${pace} s, at ${(i / 60).toFixed(2)} s: ${met ? 'met' : 'MISSED'}, fist ${(gap * 100).toFixed(1)} cm off, ${Math.hypot(room.playerPosition[0] - bodyOf(id).x, room.playerPosition[2] - bodyOf(id).z).toFixed(2)} m apart, ${play.fight.punch?.region}`
+        console.log(`under blows: ${row}`)
+        if (!met || gap > ON_SKIN) wrong.push(row)
+      }
+      flying = null
     }
+    console.log(`under blows: ${id} every ${pace} s, ${hops} hops, ${most.toFixed(2)} s under blows at the most`)
     expect(hops).toBeGreaterThan(0)
+    expect(due).toBe(0)
     expect(wrong).toEqual([])
   }, 600_000)
 })

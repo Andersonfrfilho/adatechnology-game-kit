@@ -1,3 +1,4 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { createHeadsApart } from './helpers/heads-apart'
@@ -52,5 +53,49 @@ describe('a punch at the hips of a body that shoves the player', () => {
     expect(depth).toBe(0)
     expect(eye).toBeGreaterThanOrEqual(EYE_CLEAR)
     expect(fist).toBeLessThanOrEqual(ON_SKIN)
+  }, 600000)
+})
+
+/** How far each body's knuckles are from the player's skin as its shove lands from half a metre, metres (measured before its head had that room, 14.9, 8.4 and 10.5 cm): its hips going back would leave the palms short of the player. */
+const PALMS = { tall_m: 0.155, average_f: 0.09, elder_m: 0.11 } as const
+const LIMBS = /^(clavicle|shoulder|elbow|wrist|hip|knee|ankle|neck|head)/
+
+describe('a shove with no punch of the player coming', () => {
+  it.each(Object.entries(PALMS))('%s: its palms get as near to the player as ever', async (id, near) => {
+    const { play, room, frames, avatar, rested, placeOf, standAt } = await openPunchBench({ perTest: true })
+    room.setCameraMode('third')
+    expect(play.cast(id, 'untrained')).toBe(true)
+    play.setKickRoll(() => 0.99)
+    rested(id)
+    frames(30)
+    standAt(id, 0.5, placeOf(id, 'pelvis'))
+    frames(6)
+    const { atPlayer } = play.shoves
+    expect(play.shoveFrom(id)).toBe(true)
+    frames(60, () => play.shoves.atPlayer > atPlayer)
+    expect(play.shoves.atPlayer).toBe(atPlayer + 1)
+    const body = room.scene.getObjectByName(`play-${id}`)!
+    const { root } = avatar()
+    body.updateMatrixWorld(true)
+    root.updateMatrixWorld(true)
+    const palms = ['L', 'R'].map((side) => body.getObjectByName(`middleMCP${side}`)!.getWorldPosition(new THREE.Vector3()))
+    const triangle = new THREE.Triangle(), closest = new THREE.Vector3()
+    const trunk: THREE.Mesh[] = []
+    const visit = (node: THREE.Object3D): void => {
+      if (LIMBS.test(node.name)) return
+      if ((node as THREE.Mesh).isMesh) trunk.push(node as THREE.Mesh)
+      node.children.forEach(visit)
+    }
+    visit(root)
+    let gap = Infinity
+    for (const { geometry, matrixWorld } of trunk) {
+      const position = geometry.getAttribute('position'), { index } = geometry
+      for (let t = 0; t < (index ? index.count : position.count); t += 3) {
+        ;[triangle.a, triangle.b, triangle.c].forEach((corner, n) => corner.fromBufferAttribute(position, index ? index.getX(t + n) : t + n).applyMatrix4(matrixWorld))
+        for (const palm of palms) gap = Math.min(gap, triangle.closestPointToPoint(palm, closest).distanceTo(palm))
+      }
+    }
+    console.log(`shove alone: ${id}: knuckles ${(gap * 100).toFixed(1)} cm from the player's skin as it lands`)
+    expect(gap).toBeLessThanOrEqual(near)
   }, 600000)
 })
