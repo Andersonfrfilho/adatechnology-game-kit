@@ -1,6 +1,6 @@
 import { skeleton } from '@adatechnology/game-characters'
 import { drawUndeadLooks, undeadCrowdPack } from '@adatechnology/game-characters-undead'
-import { BALANCE, CELL, CROWD_PHYSICS_DEFAULTS, STATE, createCrowd, createNavGrid } from '@adatechnology/game-crowd'
+import { BALANCE, CELL, CROWD_PHYSICS_DEFAULTS, FALL_SIDE, LIE_PELVIS, STATE, agentLiesAt, createCrowd, createNavGrid, liesOf } from '@adatechnology/game-crowd'
 import type { CrowdPack, CrowdTarget } from '@adatechnology/game-crowd'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
@@ -88,6 +88,49 @@ describe('a pack that goes over a wall, as it is drawn', () => {
 })
 
 describe('two that lie across one another, as they are drawn', () => {
+  it.each(['one of them', 'a dead one'])('has one that fell on the trunk of %s over it, wherever each of them stood', async (below) => {
+    const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed: 17, capacity: 4 })
+    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look], drawDistance: 200, nearAll: 200, fullRate: 200 })
+    await horde.warm()
+    const { store } = crowd
+    const lies = liesOf(crowd.downBodies)
+    const [under, over] = [crowd.spawn(0, 0, crowd.typeIndex('walker')), crowd.spawn(0, 0, crowd.typeIndex('walker'))]
+    const fallen = (i: number, side: number): { x: number; z: number } => {
+      const hips = { x: 0, z: 0 }
+      store.renderYaw[i] = 0
+      store.balance[i] = BALANCE.FALLEN
+      store.fallSide[i] = side
+      agentLiesAt(store, i, lies, LIE_PELVIS, hips)
+      return hips
+    }
+    const [hips, own] = [fallen(under, FALL_SIDE.left), fallen(over, FALL_SIDE.back)]
+    store.x[over] = hips.x - own.x
+    store.z[over] = hips.z - own.z
+    // they stood well apart: it is where they lie that they meet
+    expect(Math.hypot(store.x[over]!, store.z[over]!)).toBeGreaterThan(0.7)
+    if (below === 'a dead one') {
+      crowd.corpses.add({ x: 0, z: 0, yaw: 0, height: store.height[under]!, build: 1, missing: 0, color: 0, variant: 0, skin: 0, seed: 1, named: 0, side: FALL_SIDE.left, balance: BALANCE.THROWN })
+      store.balance[under] = BALANCE.STANDING
+      store.x[under] = 20
+      // it was there first
+      store.balance[over] = BALANCE.STANDING
+      horde.update(STEP, { camera: { x: 0, z: -8 }, viewYaw: Math.PI })
+      store.balance[over] = BALANCE.FALLEN
+    }
+    // the end of the last part of the trunk: its pelvis (the head hangs to the floor)
+    const pelvisOf = (i: number): number => [...horde.bodyVolumes(i)!].filter(({ region }) => region === 1).at(-1)!.end[1]!
+    for (let k = 0; k < 2 / STEP; k++) {
+      for (const i of [under, over]) store.balanceTimer[i] = k * STEP
+      horde.update(STEP, { camera: { x: 0, z: -8 }, viewYaw: Math.PI })
+    }
+    const high = pelvisOf(over)
+    store.x[over] = -8
+    for (let k = 0; k < 1 / STEP; k++) horde.update(STEP, { camera: { x: 0, z: -8 }, viewYaw: Math.PI })
+    expect(high - pelvisOf(over)).toBeGreaterThan(0.15)
+    horde.dispose()
+    crowd.dispose()
+  }, 60_000)
+
   it('lifts the hands and feet of the one on top by degrees as it moves over the other, never in one frame', async () => {
     const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed: 17, capacity: 4 })
     const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look], drawDistance: 200, nearAll: 200, fullRate: 200 })
