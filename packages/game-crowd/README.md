@@ -11,6 +11,8 @@ number is in `src/data/defaults.json` with its source line, and the golden `game
 
 - **The pack is data.** Types (health, speeds, damage, bite, multipliers, perception, size), ages, outfits, segments and the clothes palette come in
   `pack`. `@adatechnology/game-characters-undead` gives the undead one (`undeadCrowdPack()`, the game's 13 types); any game writes its own.
+- **Fast and without a thought** (`heedless`, `scales`): a type that runs straight at its prey and into what is between them. A low wall throws it over, a high one back; those pressed against the high one become
+  steps (`STATE.PILE_STEP`, `crowd.pile`), the next climb onto them where they stand highest, and whoever has the top within `scales.reach` goes over and falls on the other side.
 - **Special moves are traits** of a type (`vaultsLow`, `pounce`, `heavySwing`, `soundSeeker`, `caller`, `burns`, `waterWeak`, `submerged`, `ambush`,
   `burst`, `eatsCorpses`, `tracker`...). A type without traits only walks, hears, sees and hits. `plugins` add moves without touching the core.
 - **The normal world comes first.** With no target (`target: null`) nobody chases: agents wander and pause. The target is anything with the
