@@ -11,6 +11,9 @@ number is in `src/data/defaults.json` with its source line, and the golden `game
 
 - **The pack is data.** Types (health, speeds, damage, bite, multipliers, perception, size), ages, outfits, segments and the clothes palette come in
   `pack`. `@adatechnology/game-characters-undead` gives the undead one (`undeadCrowdPack()`, the game's 13 types); any game writes its own.
+- **Fast and without a thought** (`heedless`, `scales`): a type that runs straight at its prey and into what is between them. A low wall throws it over, a high one back; those pressed against the high one become
+  steps (`STATE.PILE_STEP`, `crowd.pile`), the next climb onto them where they stand highest, and whoever has the top within `scales.reach` hauls itself up by its hands (`crowd.hauling`: metres of wall over its feet, 0 when it is not), goes over and falls on
+  the other side. It takes hold only where there is a way down, and never hangs there.
 - **Special moves are traits** of a type (`vaultsLow`, `pounce`, `heavySwing`, `soundSeeker`, `caller`, `burns`, `waterWeak`, `submerged`, `ambush`,
   `burst`, `eatsCorpses`, `tracker`...). A type without traits only walks, hears, sees and hits. `plugins` add moves without touching the core.
 - **The normal world comes first.** With no target (`target: null`) nobody chases: agents wander and pause. The target is anything with the
@@ -86,7 +89,7 @@ dead fall from their pose to the side of the round (`Corpse.side`, `Corpse.flinc
 
 For an agent that can stagger (`balance` on and `canFall`), the stagger takes the place of the old stun: it stops for as long as the stun did (`hitStun`), then goes on at `staggerSpeed`; its swing or
 its call is cut. One that cannot stagger (a crawler, `canFall: false`, no `balance`) keeps the stun. `hitReaction: false` brings the stun back for all. The snapshot of a horde (`writeHordeSnapshot`)
-carries the reaction, 441 bytes an agent instead of 288: one written by an older version is not read by this one. 
+carries the reaction (441 bytes an agent when it came in, more since) instead of 288: one written by an older version is not read by this one. 
 `createCrowd({ hitReaction: false })` turns it off, an object changes `HIT_REACTION_DEFAULTS`, and `CrowdType.hitReaction` scales one kind of agent. A hit without an `impact` does not react.
 
 ## Civilians, herds, flocks and the region model

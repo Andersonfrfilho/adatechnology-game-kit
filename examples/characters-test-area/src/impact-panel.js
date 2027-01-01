@@ -1,5 +1,7 @@
 // The panel of the impact room: what comes in, how it behaves and the buttons of the bench. Tab opens and closes it (the mouse belongs to the view while it is closed).
 const STYLE = 'position:fixed;top:12px;right:12px;z-index:45;width:290px;max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:14px;border-radius:10px;background:#14161aee;color:#eee;font:14px system-ui;display:flex;flex-direction:column;gap:10px'
+/** A page that runs evenly again: so many frames in a row under so many ms; waited for at most this long (ms). */
+const SETTLED = { frame: 50, frames: 12, most: 6000 }
 export const BUTTON = 'font:600 13px system-ui;padding:9px 8px;border-radius:7px;border:1px solid #3b4048;background:#262a31;color:#eee;cursor:pointer'
 
 /**
@@ -106,6 +108,35 @@ export function createPanel({ choices, scenes, actions, toggles, onScene, onChoi
     mark(scene) { for (const [id, button] of sceneButtons) button.style.background = id === scene ? '#8a5a1c' : '#262a31' },
     /** @param {string} text */
     say(text) { if (line.textContent !== text) line.textContent = text },
+    /**
+     * Says `text` over the whole page, lets it be painted, and then does `work`, which stops the page while it lasts. It stays until the frames run evenly again (the first ones draw and settle
+     * what is new), and `then` starts what there is to see.
+     * @param {string} text @param {() => void} work @param {() => void} then
+     */
+    during(text, work, then) {
+      const cover = make('div', 'position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#0c0e11;color:#eee;font:600 20px system-ui', text)
+      document.body.append(cover)
+      const start = () => {
+        cover.remove()
+        then()
+      }
+      /** @param {number} before @param {number} even @param {number} until */
+      const settle = (before, even, until) => requestAnimationFrame((now) => {
+        const isEven = now - before < SETTLED.frame
+        if (even >= SETTLED.frames || now > until) start()
+        else settle(now, isEven ? even + 1 : 0, until)
+      })
+      requestAnimationFrame(() => setTimeout(() => {
+        try {
+          work()
+        } catch (error) {
+          cover.remove()
+          throw error
+        }
+        const now = performance.now()
+        settle(now, 0, now + SETTLED.most)
+      }))
+    },
     dispose() {
       for (const type of /** @type {const} */ (['keydown', 'keyup'])) window.removeEventListener(type, handleKey, true)
       root.remove()

@@ -70,13 +70,12 @@ describe('demo sequences', () => {
     }
   })
 
-  it('a loop ends where it starts (a move that plays once, `loop: false`, ends where the body is left: see locomotion-transitions.test.ts)', () => {
-    for (const sequence of sequences.filter((candidate) => candidate.loop !== false)) {
-      const compiled = compileSequence(skeleton, sequence)
-      const first = compiled.poses[0]!
-      const end = compiled.poses[compiled.poses.length - 1]!
-      for (let k = 0; k < first.length; k++) expect(Math.abs(first[k]! - end[k]!), `${sequence.id} slot ${k}`).toBeLessThan(1e-9)
-    }
+  // (a move that plays once, `loop: false`, ends where the body is left: see locomotion-transitions.test.ts). One test a sequence: together they take longer than one test has
+  it.each(sequences.filter(({ loop }) => loop !== false).map((sequence) => [sequence.id, sequence] as const))('a loop ends where it starts: %s', (_id, sequence) => {
+    const { poses } = compileSequence(skeleton, sequence)
+    const [first, end] = [poses[0]!, poses[poses.length - 1]!]
+    expect(end.length).toBe(first.length)
+    first.forEach((value, slot) => expect(Math.abs(value - end[slot]!), `slot ${slot}`).toBeLessThan(1e-9))
   })
 
   it('rejects a name the skeleton does not have', () => {

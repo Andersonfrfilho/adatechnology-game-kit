@@ -16,6 +16,8 @@ const LOOK = UNDEAD_MANNEQUIN_LOOKS[0]!
 const DT = 1 / 60
 const FRAME: HordeFrame = { camera: { x: 0, z: 40 }, viewYaw: 0, target: null }
 const AWAY: HordeFrame = { ...FRAME, viewYaw: Math.PI }
+/** How thick one that lies is at the trunk, metres (`body-heap.ts`). */
+const BODY_THICK = 0.21
 /** What a body lying on the floor may still come up by (m): the give of the clips' own placing on it. */
 const LYING_GIVE = 0.02
 /** What the pelvis may come up by while a body rolls over on the floor (m): from its flat over its edge. */
@@ -156,7 +158,8 @@ describe('the horde: the dead of a blast', () => {
     }
     const lived = [...heights.values()].filter(({ after }) => after.length > 0)
     expect(lived.length).toBeGreaterThan(3)
-    for (const { flying, after } of lived) expect(Math.max(...after) - flying).toBeLessThan(LYING_GIVE)
+    // it slides on over whoever lies there, as high as a body is thick; one that stood to fall would be up by its legs
+    for (const { flying, after } of lived) expect(Math.max(...after) - flying).toBeLessThan(LYING_GIVE + BODY_THICK)
     horde.dispose()
     crowd.dispose()
   })

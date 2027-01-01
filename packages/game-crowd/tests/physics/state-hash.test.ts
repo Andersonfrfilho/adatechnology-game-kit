@@ -38,7 +38,8 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // eb81a1fc: the two lines of changes above together, each recorded alone before over aa766af3 (where the body knocked down lies and what it adds to the heap: 29dedf84; the dead's fields and the
     // step aside: efa08507), and a lying body once in a cell two of its parts share
     // 704f4b33: the part that shares the cell of the hips is laid in the next one out instead of left out (`cellsOf`); left out it is eb81a1fc again
-    expect(hashCrowdState(scene.crowd)).toBe('704f4b33')
+    // 694a4073: how long a body has been charging and braking in the store (`charge`, `brake`, 0 here); left out of the hash this scene is still 704f4b33
+    expect(hashCrowdState(scene.crowd)).toBe('694a4073')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -68,6 +69,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // e4be4cc9: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still a0272229
     // 63920e: the two lines of changes above together, each recorded alone before over 54be18a (348670f6; e4be4cc9), and a lying body once in a cell two of its parts share
     // c3b37c53: the part that shares the cell of the hips is laid in the next one out (above); left out it is 63920e again
-    expect(hashCrowdState(crowd)).toBe('c3b37c53')
+    // c7d8c673: how long a body has been charging and braking in the store (`charge`, `brake`, 0 here); left out of the hash this scene is still c3b37c53
+    expect(hashCrowdState(crowd)).toBe('c7d8c673')
   })
 })

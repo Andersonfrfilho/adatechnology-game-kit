@@ -2,6 +2,10 @@
 export const STRUCTURAL_VIOLATION = {
   /** A pillar with no load path to the ground, or that starts above what it rests on. */
   PILLAR_NOT_GROUNDED: 'PILLAR_NOT_GROUNDED',
+  /** A part that carries with no height of its own (its top at or under its bottom): nothing is there to take the load. */
+  PART_WITHOUT_HEIGHT: 'PART_WITHOUT_HEIGHT',
+  /** A slab that one pillar alone carries, with its centre outside it: held by a corner. */
+  SLAB_ON_ONE_CORNER: 'SLAB_ON_ONE_CORNER',
   /** A pillar of a masonry wall that stops short of the bond beam, or that the bond beam does not rest on. */
   PILLAR_DOES_NOT_REACH_BOND_BEAM: 'PILLAR_DOES_NOT_REACH_BOND_BEAM',
   /** A masonry wall that runs more than `MAX_PILLAR_SPACING` between two of its pillars. */

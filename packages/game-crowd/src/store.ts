@@ -63,6 +63,9 @@ export const createStore = (capacity: number) => {
     overWay: u8(),
     /** Seconds it has been throwing itself at its prey (`skeleton.UNDEAD_LUNGE`; 0: it is not). */
     lunge: f32(),
+    /** Seconds it has been charging (`CrowdTraits.charge`), and seconds it has been stopping after one (`skeleton.UNDEAD_BRAKE`); 0: it is not. */
+    charge: f32(),
+    brake: f32(),
     overX: f32(),
     overZ: f32(),
     stepCell: new Int32Array(capacity),
@@ -142,7 +145,7 @@ type Arrays = Omit<CrowdStore, 'n' | 'capacity' | 'armHp' | 'legHp' | 'torn' | '
 /** The one-per-agent fields (G 66733 `FIELDS`): what a removal copies from the last agent. */
 export const AGENT_FIELDS = [
   'x', 'z', 'vx', 'vz', 'yaw', 'phase', 'type', 'age', 'outfit', 'height', 'build', 'chaseSpeed', 'wanderSpeed', 'hp', 'hpMax', 'headHp', 'missing', 'helmet', 'state', 'stateTimer', 'lost', 'attackTimer',
-  'band', 'next', 'wx', 'wz', 'crawl', 'limp', 'color', 'skin', 'alertIn', 'cooldown', 'y', 'floor', 'floorLocked', 'vy', 'abilityTimer', 'eaten', 'stuck', 'over', 'overHeight', 'overWay', 'lunge', 'overX', 'overZ', 'stepCell', 'burn', 'hunts', 'named', 'dvx', 'dvz',
+  'band', 'next', 'wx', 'wz', 'crawl', 'limp', 'color', 'skin', 'alertIn', 'cooldown', 'y', 'floor', 'floorLocked', 'vy', 'abilityTimer', 'eaten', 'stuck', 'over', 'overHeight', 'overWay', 'lunge', 'charge', 'brake', 'overX', 'overZ', 'stepCell', 'burn', 'hunts', 'named', 'dvx', 'dvz',
   'steering', 'renderYaw', 'renderSpeed', 'pause', 'lod', 'variant', 'attackPose', 'strikeArm', 'grabArm', 'arms', 'stepDir',
   'pushX', 'pushZ', 'mass', 'pressure', 'field', 'fieldPrev', 'aimX', 'aimZ', 'directShove', 'blastStep', 'balance', 'balanceTimer', 'fallCause', 'fallSide', 'riseWay', 'landed', 'rolling', 'identity', 'stability', 'tripFactor', 'driveFactor', 'reaction',
   'cadenceFactor', 'aggression', 'idle', 'gaitStyle', 'wounds', 'leanX', 'leanZ', 'shoveX', 'shoveZ', 'thrown', 'hitLeft', 'hitShock', 'hitX', 'hitZ', 'hitSide', 'prevX', 'prevZ', 'prevY',
