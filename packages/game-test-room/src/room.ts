@@ -2827,7 +2827,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flush: (id, state, hand) => flushEvents(id, state, undefined, hand),
     settle: (id, state, res, dt, hand) => void settleTrigger(id, state, res, dt, hand),
     apply: applyUses,
-    isBusy: () => heldPiece !== null || dualReload.busy,
+    isBusy: () => heldPiece !== null || dualReload.busy, pace: () => beltPace?.('reload') ?? 1,
   })
   const releaseTrigger = toolTrigger.release
 

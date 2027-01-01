@@ -3,7 +3,7 @@ import { isDudWithoutJam, rollFault } from './faults'
 import { manualCycleSeconds, planRounds, weaponNoise, weaponSpeed } from './fire'
 import { doubleActionSecondsOf, handgunOf } from './handguns'
 import { burstNoise, heatPerRound } from './heat'
-import { REVOLVER_CLOSE_SECONDS, REVOLVER_SEATED_SHARE } from './reload'
+import { REVOLVER_CLOSE_SECONDS, REVOLVER_SEATED_SHARE, handBackSeconds } from './reload'
 import { normalize, sampleCone } from './rng'
 import type { CaliberDef, FaultId, FirearmAction, Shot, TriggerResult, Vec3, WeaponRules } from './types'
 import { WeaponAttachments } from './weapon-attachments'
@@ -18,6 +18,8 @@ export abstract class WeaponFirearm extends WeaponAttachments {
   private spinSince: number | undefined
   private spinFrameEnd = Number.NEGATIVE_INFINITY
   private lastRoundAt = Number.NEGATIVE_INFINITY
+  /** When the hand that was loading a pump gun is back on its forend: the action is not worked before. */
+  private handBackAt = Number.NEGATIVE_INFINITY
 
   /** When the barrels of a rotary gun are at speed: `upSeconds` after the pull began, and at once while they still spin from the last round. */
   private spunUpAt(spin: FirearmAction['spin'], start: number, end: number): number {
@@ -43,6 +45,7 @@ export abstract class WeaponFirearm extends WeaponAttachments {
           this.reserve -= 1
           this.emit({ type: 'feed', at: start })
         }
+        if (a.family === 'pump') this.handBackAt = start + handBackSeconds({ share: 1 - (this.reloadEnd - start) / this.loadStep, perRound: this.loadStep / this.loadPace, pace: this.beltPace })
         this.stopReload(start) // a round-by-round reload is interrupted by the trigger
         // an open cylinder is closed before anything is fired
         if (a.family === 'revolver') this.readyAt = start + REVOLVER_CLOSE_SECONDS * this.beltPace
@@ -170,8 +173,9 @@ export abstract class WeaponFirearm extends WeaponAttachments {
 
   /** Cooldown, the cycle of a manual action and the pistol slide that stays back on the last round. */
   protected afterRounds(a: FirearmAction, lastAt: number): void {
-    const cycle = manualCycleSeconds(a, this.mode)
-    if (cycle > 0) {
+    const work = manualCycleSeconds(a, this.mode)
+    if (work > 0) {
+      const cycle = work + Math.max(0, this.handBackAt - lastAt)
       this.readyAt = Math.max(this.readyAt, lastAt + cycle)
       this._phase = { id: 'cycle', start: lastAt, end: lastAt + cycle }
       this.emit({ type: 'cycle', phase: 'start', at: lastAt })
