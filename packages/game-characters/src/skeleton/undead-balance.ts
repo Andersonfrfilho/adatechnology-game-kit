@@ -1,4 +1,6 @@
+import { bendPose, createMixablePose, limitsOf } from './pose-mix'
 import type { MixablePose } from './pose-mix'
+import { createPose, poseSlot } from './skeleton'
 import type { Skeleton } from './skeleton'
 import { drawOf } from './undead-medley'
 
@@ -51,119 +53,217 @@ export const undeadBalanceAt = (id: number, seconds: number, out: Float64Array):
   fallInto(id, seconds - HEAD_LATE, out, 4)
 }
 
-/** Metres the hips go the other way, and degrees they tip that way, for a degree of the trunk. */
-const [HIPS_GO, HIPS_TIP] = [0.0028, 0.3]
-/** What the loins and the chest take of the fold, and how much of it the neck takes back, its eyes on its prey. */
-const [LOINS, CHEST, NECK] = [0.5, 0.8, 0.55]
-type Carried = { readonly pelvis: readonly number[]; readonly lumbar: readonly number[]; readonly thoracic: readonly number[]; readonly neck: readonly number[]; readonly legs: readonly (readonly [hip: number, knee: number, ankle: number])[] }
+/** Metres the hips go the other way, and degrees they tip the trunk's way (its joints alone have no more than half of it), for a degree of the trunk: hardly back, where the leg behind it is near its end. */
+const [HIPS_GO, HIPS_TIP, HIPS_TIP_BACK] = [0.0028, 0.25, 0.1]
+/** What the loins and the chest take of the fold, and how much of it the neck takes back, its eyes on its prey. What one of them has no room for goes to the other. */
+const [LOINS, CHEST, NECK] = [0.55, 0.75, 0.55]
+/** Share of a leg's length past which it does not straighten: the hips come down by what is missing. */
+const STRAIGHTEST = 0.999
+/** Times a leg is solved: its bones are not quite in one plane, and a heel that had to come up moves the ankle. */
+const PASSES = 3
+const DEG = 180 / Math.PI
+
+type Bend = { readonly lumbar: number; readonly thoracic: number; readonly neck: number }
+type Leg = { readonly hip: number; readonly knee: number; readonly ankle: number; readonly toes: number; /** The end of its ankle, degrees, and the axis it bends about in the frame of the shin. */ readonly bends: number; readonly axis: readonly [number, number, number] }
+type Carried = { readonly upper: readonly number[]; readonly legs: readonly Leg[]; readonly ahead: Bend; readonly aside: Bend; readonly delta: Float64Array; readonly bent: MixablePose }
 const CARRIED = new WeakMap<Skeleton, Carried>()
 const carriedOf = (skeleton: Skeleton): Carried => {
   let carried = CARRIED.get(skeleton)
   if (!carried) {
-    const under = (name: string, without: readonly string[] = []): readonly number[] => {
-      const left = new Set(without.map((joint) => skeleton.index.get(joint)!))
-      const root = skeleton.index.get(name)!
-      const all = new Set([root])
-      for (let i = root + 1; i < skeleton.count; i++) if (all.has(skeleton.parent[i]!) && !left.has(i)) all.add(i)
-      return [...all]
+    const at = (name: string): number => skeleton.index.get(name)!
+    const legged = new Set([at('hipL'), at('hipR')])
+    for (let i = 0; i < skeleton.count; i++) if (legged.has(skeleton.parent[i]!)) legged.add(i)
+    const bendOf = (axis: string): Bend => ({ lumbar: poseSlot(skeleton, 'lumbar', axis), thoracic: poseSlot(skeleton, 'thoracic', axis), neck: poseSlot(skeleton, 'neck', axis) })
+    carried = {
+      upper: Array.from({ length: skeleton.count }, (_, i) => i).filter((i) => !legged.has(i)),
+      legs: (['L', 'R'] as const).map((side) => {
+        const ankle = at(`ankle${side}`)
+        return { hip: at(`hip${side}`), knee: at(`knee${side}`), ankle, toes: at(`toes${side}`), bends: skeleton.max[ankle * 3]!, axis: [skeleton.axis[ankle * 9]!, skeleton.axis[ankle * 9 + 1]!, skeleton.axis[ankle * 9 + 2]!] }
+      }),
+      ahead: bendOf('flexion'), aside: bendOf('lateralFlexion'), delta: createPose(skeleton), bent: createMixablePose(skeleton),
     }
-    carried = { pelvis: [...under('pelvis', ['hipL', 'hipR']), skeleton.index.get('hipL')!, skeleton.index.get('hipR')!], lumbar: under('lumbar'), thoracic: under('thoracic'), neck: under('neck'), legs: (['L', 'R'] as const).map((side) => [skeleton.index.get(`hip${side}`)!, skeleton.index.get(`knee${side}`)!, skeleton.index.get(`ankle${side}`)!] as const) }
     CARRIED.set(skeleton, carried)
   }
   return carried
 }
-type Posed = Pick<MixablePose, 'position' | 'orientation'>
-/** Turns `joints` about the place of the first by the rotation (a, b, c, d); the last `bare` of them go to their new places as they are. */
-const turnJoints = ({ position: p, orientation: q }: Posed, joints: readonly number[], a: number, b: number, c: number, d: number, bare = 0): void => {
-  let left = joints.length - bare
-  const root = joints[0]! * 3
-  const [px, py, pz] = [p[root]!, p[root + 1]!, p[root + 2]!]
-  for (const joint of joints) {
-    const [i, o] = [joint * 3, joint * 4]
-    const [vx, vy, vz] = [p[i]! - px, p[i + 1]! - py, p[i + 2]! - pz]
-    const [tx, ty, tz] = [2 * (b * vz - c * vy), 2 * (c * vx - a * vz), 2 * (a * vy - b * vx)]
-    p[i] = px + vx + d * tx + b * tz - c * ty
-    p[i + 1] = py + vy + d * ty + c * tx - a * tz
-    p[i + 2] = pz + vz + d * tz + a * ty - b * tx
-    if (left-- <= 0) continue
-    const [e, f, g, h] = [q[o]!, q[o + 1]!, q[o + 2]!, q[o + 3]!]
-    q[o] = d * e + a * h + b * g - c * f
-    q[o + 1] = d * f - a * g + b * h + c * e
-    q[o + 2] = d * g + a * f - b * e + c * h
-    q[o + 3] = d * h - a * e - b * f - c * g
-  }
+
+/** A rotation, and the vector it was last applied to. */
+const TURN = new Float64Array(4)
+const V = new Float64Array(3)
+/** `V` (x, y, z) turned by `TURN`. */
+const turned = (x: number, y: number, z: number): void => {
+  const a = TURN[0]!, b = TURN[1]!, c = TURN[2]!, d = TURN[3]!
+  const tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x)
+  V[0] = x + d * tx + b * tz - c * ty
+  V[1] = y + d * ty + c * tx - a * tz
+  V[2] = z + d * tz + a * ty - b * tx
 }
-/** Tips `joints` by `aside` degrees to the left and `ahead` degrees forward. */
-const tip = (pose: Posed, joints: readonly number[], aside: number, ahead: number, bare = 0): void => {
-  const angle = (Math.hypot(aside, ahead) * Math.PI) / 180
-  if (angle < 1e-5) return
-  const s = Math.sin(angle / 2) / Math.hypot(aside, ahead)
-  turnJoints(pose, joints, ahead * s, 0, -aside * s, Math.cos(angle / 2), bare)
-}
-/** Share of a leg's length past which it does not straighten: a foot out of reach is let go by what is missing. */
-const STRAIGHTEST = 0.998
-/** The leg from a hip that went elsewhere to the ankle where it was: the knee bends in its own plane, the whole leg turns onto the ankle, the foot does not move. `were`, at `w`: the hip's place and the knee's before. */
-const reachBack = ({ position: p, orientation: q }: Posed, hip: number, knee: number, ankle: number, were: Float64Array, w: number): void => {
-  const [h, k, a] = [hip * 3, knee * 3, ankle * 3]
-  const hx = were[w]!, hy = were[w + 1]!, hz = were[w + 2]!, kx = were[w + 3]!, ky = were[w + 4]!, kz = were[w + 5]!
-  const ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!
-  const ux = kx - hx, uy = ky - hy, uz = kz - hz, vx = ax - kx, vy = ay - ky, vz = az - kz
-  const u2 = ux * ux + uy * uy + uz * uz, v2 = vx * vx + vy * vy + vz * vz
-  let dx = ax - p[h]!, dy = ay - p[h + 1]!, dz = az - p[h + 2]!
-  const asked = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1
-  dx /= asked
-  dy /= asked
-  dz /= asked
-  const far = Math.min((Math.sqrt(u2) + Math.sqrt(v2)) * STRAIGHTEST, asked)
-  // the knee stays on the side of the line it was on
-  const lx = ax - hx, ly = ay - hy, lz = az - hz
-  const on = (ux * lx + uy * ly + uz * lz) / (lx * lx + ly * ly + lz * lz || 1)
-  let ox = ux - lx * on, oy = uy - ly * on, oz = uz - lz * on
-  const off = ox * dx + oy * dy + oz * dz
-  ox -= dx * off
-  oy -= dy * off
-  oz -= dz * off
-  const wide = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1
-  const along = (u2 - v2 + far * far) / (2 * far)
-  const aside = Math.sqrt(Math.max(0, u2 - along * along)) / wide
-  p[k] = p[h]! + dx * along + ox * aside
-  p[k + 1] = p[h + 1]! + dy * along + oy * aside
-  p[k + 2] = p[h + 2]! + dz * along + oz * aside
-  swing(q, hip * 4, ux, uy, uz, p[k]! - p[h]!, p[k + 1]! - p[h + 1]!, p[k + 2]! - p[h + 2]!)
-  swing(q, knee * 4, vx, vy, vz, ax - p[k]!, ay - p[k + 1]!, az - p[k + 2]!)
-}
-/** Turns the orientation at `o` the shortest way that takes (fx, fy, fz) onto (tx, ty, tz). */
-const swing = (q: Posed['orientation'], o: number, fx: number, fy: number, fz: number, tx: number, ty: number, tz: number): void => {
-  const x = fy * tz - fz * ty, y = fz * tx - fx * tz, z = fx * ty - fy * tx
-  const w = Math.sqrt((fx * fx + fy * fy + fz * fz) * (tx * tx + ty * ty + tz * tz)) + fx * tx + fy * ty + fz * tz
-  const length = Math.sqrt(x * x + y * y + z * z + w * w) || 1
-  const a = x / length, b = y / length, c = z / length, d = w / length
+/** `TURN` before the orientation of `joint`. */
+const turnJoint = (q: Float64Array, joint: number): void => {
+  const a = TURN[0]!, b = TURN[1]!, c = TURN[2]!, d = TURN[3]!, o = joint * 4
   const e = q[o]!, f = q[o + 1]!, g = q[o + 2]!, h = q[o + 3]!
   q[o] = d * e + a * h + b * g - c * f
   q[o + 1] = d * f - a * g + b * h + c * e
   q[o + 2] = d * g + a * f - b * e + c * h
   q[o + 3] = d * h - a * e - b * f - c * g
 }
+/** `TURN`: by `radians` about the axis (x, y, z) of the frame of `joint`. */
+const turnAbout = (q: Float64Array, joint: number, x: number, y: number, z: number, radians: number): void => {
+  for (let c = 0; c < 4; c++) TURN[c] = q[joint * 4 + c]!
+  turned(x, y, z)
+  const s = Math.sin(radians / 2)
+  TURN[0] = V[0]! * s
+  TURN[1] = V[1]! * s
+  TURN[2] = V[2]! * s
+  TURN[3] = Math.cos(radians / 2)
+}
+/** `TURN`: the shortest way from (fx, fy, fz) onto (tx, ty, tz). */
+const turnOnto = (fx: number, fy: number, fz: number, tx: number, ty: number, tz: number): void => {
+  const x = fy * tz - fz * ty, y = fz * tx - fx * tz, z = fx * ty - fy * tx
+  const w = Math.sqrt((fx * fx + fy * fy + fz * fz) * (tx * tx + ty * ty + tz * tz)) + fx * tx + fy * ty + fz * tz
+  const length = Math.sqrt(x * x + y * y + z * z + w * w) || 1
+  TURN[0] = x / length
+  TURN[1] = y / length
+  TURN[2] = z / length
+  TURN[3] = w / length
+}
+/** How far the joint `b` is from `a`, metres. */
+const between = (p: Float64Array, a: number, b: number): number => Math.hypot(p[b * 3]! - p[a * 3]!, p[b * 3 + 1]! - p[a * 3 + 1]!, p[b * 3 + 2]! - p[a * 3 + 2]!)
+/** The bend of a knee with a thigh and a shin so long and the ankle `far` from the hip, radians. */
+const bendOfKnee = (thigh: number, shin: number, far: number): number => Math.PI - Math.acos(Math.max(-1, Math.min(1, (thigh * thigh + shin * shin - far * far) / (2 * thigh * shin))))
 
-/** Where the hip and the knee of each leg were. */
-const WERE = new Float64Array(12)
-/** Lays a balance (`undeadBalanceAt`) over a posed body that faces +z: the trunk goes its way, the hips the other, and the feet stay where the run has them. `share` 0 to 1 of it. Nothing is allocated. */
-export const tipBalance = (skeleton: Skeleton, pose: Posed, balance: ArrayLike<number>, share = 1): void => {
-  const { pelvis, lumbar, thoracic, neck, legs } = carriedOf(skeleton)
-  const { position: p } = pose
-  const aside = balance[0]! * share, ahead = balance[1]! * share, hipsAside = balance[2]! * share, hipsAhead = balance[3]! * share
-  for (let n = 0; n < 2; n++) for (let c = 0; c < 3; c++) {
-    WERE[n * 6 + c] = p[legs[n]![0] * 3 + c]!
-    WERE[n * 6 + 3 + c] = p[legs[n]![1] * 3 + c]!
+/** Where the shin of each leg goes from its knee, in the frame of the knee, and how long its thigh is and what reach it had: read before anything moves. */
+const LEGS = new Float64Array(10)
+/** The leg `n` from a hip that went elsewhere, hung there as it was, onto the ankle that stayed: the knee bends about its own axis, then the whole leg turns at the hip. No bone changes its length. */
+const reachBack = (skeleton: Skeleton, p: Float64Array, q: Float64Array, { hip, knee, ankle }: Leg, n: number): void => {
+  const [h, k, a, l] = [hip * 3, knee * 3, ankle * 3, n * 5]
+  const shinX = LEGS[l]!, shinY = LEGS[l + 1]!, shinZ = LEGS[l + 2]!, thigh = LEGS[l + 3]!
+  const shin = Math.hypot(shinX, shinY, shinZ)
+  const endShin = (): void => {
+    for (let c = 0; c < 4; c++) TURN[c] = q[knee * 4 + c]!
+    turned(shinX, shinY, shinZ)
   }
-  for (const joint of pelvis) {
-    p[joint * 3] = p[joint * 3]! - hipsAside * HIPS_GO
-    p[joint * 3 + 2] = p[joint * 3 + 2]! - hipsAhead * HIPS_GO
+  for (let pass = 0; pass < PASSES; pass++) {
+    const asked = between(p, hip, ankle)
+    endShin()
+    const now = Math.hypot(p[k]! + V[0]! - p[h]!, p[k + 1]! + V[1]! - p[h + 1]!, p[k + 2]! + V[2]! - p[h + 2]!)
+    turnAbout(q, knee, skeleton.axis[knee * 9]!, skeleton.axis[knee * 9 + 1]!, skeleton.axis[knee * 9 + 2]!, bendOfKnee(thigh, shin, asked) - bendOfKnee(thigh, shin, now))
+    turnJoint(q, knee)
+    endShin()
+    turnOnto(p[k]! + V[0]! - p[h]!, p[k + 1]! + V[1]! - p[h + 1]!, p[k + 2]! + V[2]! - p[h + 2]!, p[a]! - p[h]!, p[a + 1]! - p[h + 1]!, p[a + 2]! - p[h + 2]!)
+    turnJoint(q, hip)
+    turnJoint(q, knee)
+    turned(p[k]! - p[h]!, p[k + 1]! - p[h + 1]!, p[k + 2]! - p[h + 2]!)
+    for (let c = 0; c < 3; c++) p[k + c] = p[h + c]! + V[c]!
   }
-  // the thighs have the hips' places alone: they turn onto their own feet
-  tip(pose, pelvis, -hipsAside * HIPS_TIP, -hipsAhead * HIPS_TIP, 2)
-  for (let n = 0; n < 2; n++) reachBack(pose, legs[n]![0], legs[n]![1], legs[n]![2], WERE, n * 6)
-  tip(pose, lumbar, aside * LOINS, ahead * LOINS)
-  tip(pose, thoracic, aside * CHEST, ahead * CHEST)
-  tip(pose, neck, -balance[4]! * share * NECK, -balance[5]! * share * NECK)
+}
+/** Degrees the ankle is bent, its shin over its toes. */
+const bendOfAnkle = (q: Float64Array, { knee, ankle, axis }: Leg): number => {
+  const [k, a] = [knee * 4, ankle * 4]
+  const e = -q[k]!, f = -q[k + 1]!, g = -q[k + 2]!, h = q[k + 3]!, x = q[a]!, y = q[a + 1]!, z = q[a + 2]!, w = q[a + 3]!
+  const rx = h * x + e * w + f * z - g * y, ry = h * y - e * z + f * w + g * x, rz = h * z + e * y - f * x + g * w, rw = h * w - e * x - f * y - g * z
+  const sin = Math.hypot(rx, ry, rz)
+  if (sin < 1e-9) return 0
+  return ((2 * Math.atan2(sin, Math.abs(rw)) * DEG * Math.sign(rw || 1)) / sin) * (rx * axis[0] + ry * axis[1] + rz * axis[2])
+}
+/** Has the heel of a leg whose ankle is past its end come up, the toes where they are; whether it had to. */
+const liftHeel = (p: Float64Array, q: Float64Array, leg: Leg): boolean => {
+  const over = bendOfAnkle(q, leg) - leg.bends
+  if (over <= 0.05) return false
+  const [a, t] = [leg.ankle * 3, leg.toes * 3]
+  turnAbout(q, leg.knee, leg.axis[0], leg.axis[1], leg.axis[2], -over / DEG)
+  turnJoint(q, leg.ankle)
+  turned(p[a]! - p[t]!, p[a + 1]! - p[t + 1]!, p[a + 2]! - p[t + 2]!)
+  for (let c = 0; c < 3; c++) p[a + c] = p[t + c]! + V[c]!
+  return true
+}
+/** Into the two places of `delta`, the degrees the loins and the chest take of `loins` and `chest`: what one has no room for the other takes, and nobody what neither has. */
+const share2 = (skeleton: Skeleton, angles: ArrayLike<number>, delta: Float64Array, { lumbar, thoracic }: Bend, loins: number, chest: number): void => {
+  const { min, max } = limitsOf(skeleton)
+  const roomOf = (slot: number, asked: number): number => Math.min(Math.max(0, max[slot]! - angles[slot]!), Math.max(Math.min(0, min[slot]! - angles[slot]!), asked))
+  const own = roomOf(lumbar, loins)
+  const upper = roomOf(thoracic, chest + loins - own)
+  delta[thoracic] = upper
+  delta[lumbar] = roomOf(lumbar, loins + chest - upper)
+}
+
+/**
+ * Lays a balance (`undeadBalanceAt`) over a posed body that faces +z: the trunk goes its way as far as its joints let it, tipped at the hips, which go the other way under it, and the feet stay where the run has them: the hips come
+ * down when a leg would not reach, and a heel comes up when its ankle is at its end. `share` 0 to 1 of it. Nothing is allocated after a skeleton's first call; of the angles, the trunk's are written.
+ */
+export const tipBalance = (skeleton: Skeleton, pose: MixablePose, balance: ArrayLike<number>, share = 1): void => {
+  const { upper, legs, ahead, aside, delta, bent } = carriedOf(skeleton)
+  const { position: p, orientation: q } = pose
+  legs.forEach(({ hip, knee, ankle }, n) => {
+    for (let c = 0; c < 3; c++) TURN[c] = -q[knee * 4 + c]!
+    TURN[3] = q[knee * 4 + 3]!
+    turned(p[ankle * 3]! - p[knee * 3]!, p[ankle * 3 + 1]! - p[knee * 3 + 1]!, p[ankle * 3 + 2]! - p[knee * 3 + 2]!)
+    LEGS.set(V, n * 5)
+    LEGS[n * 5 + 3] = between(p, hip, knee)
+    LEGS[n * 5 + 4] = between(p, hip, ankle)
+  })
+  // the trunk, by its own joints, which turn with the hips they stand on
+  for (let c = 0; c < 4; c++) TURN[c] = q[c]!
+  turned(1, 0, 0)
+  const turn = Math.atan2(-V[2]!, V[0]!)
+  const [cos, sin] = [Math.cos(turn) * share, Math.sin(turn) * share]
+  const foldsAhead = balance[1]! * cos + balance[0]! * sin, foldsAside = balance[0]! * cos - balance[1]! * sin
+  share2(skeleton, pose.angles, delta, ahead, foldsAhead * LOINS, foldsAhead * CHEST)
+  share2(skeleton, pose.angles, delta, aside, foldsAside * LOINS, foldsAside * CHEST)
+  delta[ahead.neck] = -(balance[5]! * cos + balance[4]! * sin) * NECK
+  delta[aside.neck] = -(balance[4]! * cos - balance[5]! * sin) * NECK
+  bendPose(skeleton, pose, delta, 0, 0, bent)
+  for (const joint of upper) {
+    for (let c = 0; c < 3; c++) p[joint * 3 + c] = bent.position[joint * 3 + c]!
+    for (let c = 0; c < 4; c++) q[joint * 4 + c] = bent.orientation[joint * 4 + c]!
+  }
+  pose.angles.set(bent.angles)
+  // the hips the other way under it, tipped its way, each leg hung from its own
+  const hipsAside = balance[2]! * share, hipsAhead = balance[3]! * share
+  const [rootX, rootY, rootZ] = [p[0]!, p[1]!, p[2]!]
+  const tipsAside = hipsAside * HIPS_TIP, tipsAhead = hipsAhead * (hipsAhead > 0 ? HIPS_TIP : HIPS_TIP_BACK)
+  const far = Math.hypot(tipsAside, tipsAhead)
+  const s = far > 1e-6 ? Math.sin(far / DEG / 2) / far : 0
+  const [tx, tz, tw] = [tipsAhead * s, -tipsAside * s, Math.cos(far / DEG / 2)]
+  const tip = (): void => {
+    TURN[0] = tx
+    TURN[1] = 0
+    TURN[2] = tz
+    TURN[3] = tw
+  }
+  const goX = -hipsAside * HIPS_GO, goZ = -hipsAhead * HIPS_GO
+  for (const joint of upper) {
+    tip()
+    turnJoint(q, joint)
+    turned(p[joint * 3]! - rootX, p[joint * 3 + 1]! - rootY, p[joint * 3 + 2]! - rootZ)
+    p[joint * 3] = rootX + V[0]! + goX
+    p[joint * 3 + 1] = rootY + V[1]!
+    p[joint * 3 + 2] = rootZ + V[2]! + goZ
+  }
+  let drop = 0
+  legs.forEach(({ hip, knee, ankle }, n) => {
+    const [h, k, a] = [hip * 3, knee * 3, ankle * 3]
+    tip()
+    turned(p[h]! - rootX, p[h + 1]! - rootY, p[h + 2]! - rootZ)
+    const [x, y, z] = [rootX + V[0]! + goX, rootY + V[1]!, rootZ + V[2]! + goZ]
+    for (let c = 0; c < 3; c++) p[k + c] = p[k + c]! - p[h + c]!
+    p[h] = x
+    p[h + 1] = y
+    p[h + 2] = z
+    for (let c = 0; c < 3; c++) p[k + c] = p[k + c]! + p[h + c]!
+    const l = n * 5
+    const longest = Math.max(LEGS[l + 4]!, (LEGS[l + 3]! + Math.hypot(LEGS[l]!, LEGS[l + 1]!, LEGS[l + 2]!)) * STRAIGHTEST)
+    drop = Math.max(drop, y - p[a + 1]! - Math.sqrt(Math.max(0, longest * longest - (x - p[a]!) ** 2 - (z - p[a + 2]!) ** 2)))
+  })
+  if (drop > 0) {
+    for (const joint of upper) p[joint * 3 + 1] = p[joint * 3 + 1]! - drop
+    for (const { hip, knee } of legs) {
+      p[hip * 3 + 1] = p[hip * 3 + 1]! - drop
+      p[knee * 3 + 1] = p[knee * 3 + 1]! - drop
+    }
+  }
+  legs.forEach((leg, n) => {
+    reachBack(skeleton, p, q, leg, n)
+    for (let pass = 0; pass < PASSES && liftHeel(p, q, leg); pass++) reachBack(skeleton, p, q, leg, n)
+  })
 }

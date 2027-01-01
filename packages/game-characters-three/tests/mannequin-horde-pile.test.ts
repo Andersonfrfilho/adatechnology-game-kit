@@ -1,3 +1,4 @@
+import { skeleton } from '@adatechnology/game-characters'
 import { drawUndeadLooks, undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import { BALANCE, CELL, CROWD_PHYSICS_DEFAULTS, STATE, createCrowd, createNavGrid } from '@adatechnology/game-crowd'
 import type { CrowdPack, CrowdTarget } from '@adatechnology/game-crowd'
@@ -17,12 +18,13 @@ describe('a pack that goes over a wall, as it is drawn', () => {
     const state = { x: 0, z: 0, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
     const target = { state, grab() {}, hurt() {}, knock() {}, release() {} } as unknown as CrowdTarget
     const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed: 3, capacity: 32, hunt: { always: true }, target, grid, numbers: { attackRange: 0.8, targetBody: 0.22 }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off' } })
-    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look], ...(hasGround ? { groundAt: () => 0 } : {}), drawDistance: 200, nearAll: 200, fullRate: 200 })
+    const horde = createMannequinHorde({ THREE, scene: new THREE.Group(), crowd, looks: [look], walls: () => [{ rect: [-4, 3.9, 4, 4.1], height: high }], ...(hasGround ? { groundAt: () => 0 } : {}), drawDistance: 200, nearAll: 200, fullRate: 200 })
     await horde.warm()
     const { store } = crowd
     for (let n = 0; n < 25; n++) store.state[crowd.spawn(((n % 5) - 2) * 1.1, 8 + Math.floor(n / 5) * 1.2, crowd.typeIndex('runner'), { age: 'recent' })] = STATE.CHASE
     const was = new Map<number, number>()
-    let [leap, hauls, offTop] = [0, 0, 0]
+    const held = new Map<number, { seconds: number; x: number; z: number }>()
+    let [leap, hauls, offTop, slides, offHands, offFace] = [0, 0, 0, 0, 0, 0]
     for (let k = 0; k < 14 / STEP; k++) {
       crowd.update(STEP)
       horde.update(STEP, { camera: { x: 0, z: 4 }, viewYaw: 0, target: state })
@@ -36,8 +38,19 @@ describe('a pack that goes over a wall, as it is drawn', () => {
         if (middle !== undefined && before !== undefined && isOnWall && store.balance[i] === BALANCE.STANDING) leap = Math.max(leap, Math.abs(middle - before))
         if (crowd.hauling[i]! > 0) {
           hauls++
-          if (horde.clipOf(i) === 'none') offTop++
-        }
+          if (horde.clipOf(i) !== 'climb') offTop++
+          const before = held.get(id)
+          const seconds = (before?.seconds ?? 0) + STEP
+          if (before) slides = Math.max(slides, Math.hypot(store.x[i]! - before.x, store.z[i]! - before.z))
+          held.set(id, { seconds, x: store.x[i]!, z: store.z[i]! })
+          // its hands are on the top before it goes up by them
+          const wrists = volumes.filter(({ region, segment }) => (region === 2 || region === 3) && segment === 1).map(({ end }) => end)
+          if (seconds > skeleton.UNDEAD_HAUL.grips) for (const wrist of wrists) {
+            offHands = Math.max(offHands, Math.abs(wrist[1]! - high))
+            offFace = Math.max(offFace, Math.abs(wrist[2]! - 4.1))
+          }
+          if (process.env.SHOW) console.log('H', id % 999, seconds.toFixed(2), 'y', store.y[i]!.toFixed(2), 'top', crowd.hauling[i]!.toFixed(2), 'wrists', wrists.map((w) => `${(w[1]! - high).toFixed(2)}/${(w[2]! - 4.1).toFixed(2)}`).join(' '))
+        } else held.delete(id)
         if (middle === undefined) was.delete(id)
         else was.set(id, middle)
       }
@@ -45,6 +58,10 @@ describe('a pack that goes over a wall, as it is drawn', () => {
     horde.dispose()
     if (high > 1.2) expect(hauls).toBeGreaterThan(0)
     expect(offTop).toBe(0)
+    expect(offHands).toBeLessThan(0.15)
+    expect(offFace).toBeLessThan(0.08)
+    // those beside it do not shove it along the wall at once
+    expect(slides).toBeLessThan(0.05)
     // as fast as a fall from there, and no faster
     expect(leap / STEP).toBeLessThan(Math.sqrt(2 * 9.81 * (high + 1)) + 1)
   }, 90_000)

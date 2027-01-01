@@ -8,15 +8,15 @@ import type { Crowd, CrowdPack, CrowdTarget, NavGrid } from '../src'
 const STEP = 1 / 60
 const WALL_AT = 4
 /** A pack at a run against a wall between them and who they are after, closed at both ends. */
-const against = (type: string, high: number, count: number, seconds: number, each: (at: { readonly seconds: number; readonly state: { z: number }; readonly grid: NavGrid; readonly steps: number; readonly crowd: Crowd }) => void = () => {}, more: (grid: NavGrid) => void = () => {}) => {
+const against = (type: string, high: number, count: number, seconds: number, each: (at: { readonly seconds: number; readonly state: { x: number; z: number }; readonly grid: NavGrid; readonly steps: number; readonly crowd: Crowd }) => void = () => {}, more: (grid: NavGrid) => void = () => {}, seed = 3, shift = 0) => {
   const grid = createNavGrid({ size: 60 })
   const wall = (x0: number, z0: number, x1: number, z1: number, top: number) => grid.fillRect(x0, z0, x1, z1, top > 1.2 ? CELL.SOLID : CELL.LOW_WALL, top)
-  wall(-4, WALL_AT - 0.1, 4, WALL_AT + 0.1, high)
+  wall(-4, WALL_AT - 0.1 + shift, 4, WALL_AT + 0.1 + shift, high)
   for (const side of [-4.2, 4]) wall(side, WALL_AT, side + 0.2, 30, 4)
   more(grid)
   const state = { x: 0, z: 0, y: 0, floor: 0, alive: true, turned: false, crouch: false, bleeding: 0, scentTimer: 0, screamBoost: 0, grabbedBy: -1, blind: 0, burnTimer: 0, yaw: 0 }
   const target = { state, grab() {}, hurt() {}, knock() {}, release() {} } as unknown as CrowdTarget
-  const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed: 3, capacity: 64, hunt: { always: true }, target, grid, numbers: { attackRange: 0.8, targetBody: 0.22 }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off' } })
+  const crowd = createCrowd({ pack: undeadCrowdPack({ limbCombat: true }) as unknown as CrowdPack, seed, capacity: 64, hunt: { always: true }, target, grid, numbers: { attackRange: 0.8, targetBody: 0.22 }, physics: { ...CROWD_PHYSICS_DEFAULTS, worker: 'off' } })
   const { store } = crowd
   for (let n = 0; n < count; n++) {
     const i = crowd.spawn(((n % 5) - 2) * 1.1, WALL_AT + 4 + Math.floor(n / 5) * 1.2, crowd.typeIndex(type), { age: 'recent' })
@@ -68,7 +68,7 @@ describe('a pack that runs against a wall too high for it', () => {
       ['a block too thick to fall over', 2.7, (grid) => grid.fillRect(-4, WALL_AT - 3, 4, WALL_AT, CELL.SOLID, 2.7)],
       ['a wall with another behind it', 2.7, (grid) => grid.fillRect(-4, WALL_AT - 1.2, 4, WALL_AT - 1, CELL.SOLID, 4)],
     ]
-    for (const [name, high, more] of scenes) {
+    for (const seed of [3, 7, 11]) for (const [name, high, more] of scenes) {
       const [hangs, drops, was] = [new Map<number, number>(), new Map<number, number>(), new Map<number, number>()]
       let [longest, fastest, hauled] = [0, 0, 0]
       against('runner', high, 30, 20, ({ crowd: { store, hauling } }) => {
@@ -86,13 +86,55 @@ describe('a pack that runs against a wall too high for it', () => {
           if ((was.get(id) ?? 0) > 0 && top === 0 && store.over[i] === 0) drops.set(id, (drops.get(id) ?? 0) + 1)
           was.set(id, top)
         }
-      }, more)
-      expect(longest, name).toBeLessThan((skeleton.UNDEAD_HAUL.from - skeleton.UNDEAD_HAUL.to) / skeleton.UNDEAD_HAUL.pace + 0.1)
+      }, more, seed)
+      expect(longest, name).toBeLessThan((skeleton.UNDEAD_HAUL.from - skeleton.UNDEAD_HAUL.to) / skeleton.UNDEAD_HAUL.pace + skeleton.UNDEAD_HAUL.grips + 0.15)
       expect(fastest, name).toBe(0)
       expect(Math.max(0, ...drops.values()), name).toBeLessThan(3)
       // (between two walls some do find room to come down)
       if (name === 'a block too thick to fall over') expect(hauled, name).toBe(0)
       else expect(hauled, name).toBeGreaterThan(0)
+    }
+  }, 60_000)
+
+  it('hangs as far off the wall as its arms have it, wherever the wall is on the grid', () => {
+    for (const shift of [0, 0.06, 0.12, 0.18]) {
+      const since = new Map<number, number>()
+      const off: number[] = []
+      let fastest = 0
+      const was = new Map<number, number>()
+      against('runner', 2.4, 30, 20, ({ crowd: { store, hauling } }) => {
+        for (let i = 0; i < store.n; i++) {
+          const id = store.identity[i]!
+          const isHauling = hauling[i]! > 0
+          since.set(id, isHauling ? (since.get(id) ?? 0) + STEP : 0)
+          if (isHauling && since.get(id)! > STEP * 1.5) fastest = Math.max(fastest, Math.abs(store.z[i]! - was.get(id)!) / STEP)
+          if (since.get(id)! > skeleton.UNDEAD_HAUL.grips) off.push(store.z[i]! - WALL_AT - shift)
+          was.set(id, store.z[i]!)
+        }
+      }, undefined, 3, shift)
+      expect(off.length, `${shift}`).toBeGreaterThan(20)
+      if (process.env['SHOW']) console.log('OFF', shift, Math.min(...off).toFixed(3), Math.max(...off).toFixed(3), fastest.toFixed(2))
+      // (the grid knows where the middle of the wall is to half a cell)
+      expect(Math.min(...off), `${shift}`).toBeGreaterThan(skeleton.UNDEAD_HAUL.before - 0.13)
+      expect(Math.max(...off), `${shift}`).toBeLessThan(skeleton.UNDEAD_HAUL.before + 0.13)
+      expect(fastest, `${shift}`).toBeLessThan(2)
+    }
+  }, 60_000)
+
+  it('falls beside a prey that has its back to the wall, and does not stay standing in it', () => {
+    for (const [off, seed] of [[0.1, 3], [0.5, 7], [0.5, 10]] as const) {
+      const inside = new Map<number, number>()
+      let longest = 0
+      against('runner', 2.1, 30, 20, ({ state, crowd: { store } }) => {
+        state.z = WALL_AT - 0.1 - off
+        for (let i = 0; i < store.n; i++) {
+          const id = store.identity[i]!
+          const isIn = store.balance[i] === BALANCE.STANDING && store.y[i]! < 1 && store.z[i]! < WALL_AT - 0.1 && Math.hypot(store.x[i]! - state.x, store.z[i]! - state.z) < 0.3
+          inside.set(id, isIn ? (inside.get(id) ?? 0) + STEP : 0)
+          longest = Math.max(longest, inside.get(id)!)
+        }
+      }, undefined, seed)
+      expect(longest, `${off} m from it, seed ${seed}`).toBeLessThan(1)
     }
   }, 60_000)
 

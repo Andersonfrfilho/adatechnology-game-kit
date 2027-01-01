@@ -420,6 +420,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** How high the top of the wall that each has in its hands is over its feet (m), and its cell; 0: none. */
   const hauling = new Float32Array(Z.capacity)
   const haulCell = new Int32Array(Z.capacity)
+  /** Seconds since it reached for it. */
+  const haulTime = new Float32Array(Z.capacity)
   const remove = (i: number): void => {
     if (Z.state[i] === STATE.PILE_STEP) {
       if (engine.active) releasePileStep(i)
@@ -439,6 +441,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.legHp[i * 2 + 1] = Z.legHp[j * 2 + 1]!
     hauling[i] = hauling[j]!
     haulCell[i] = haulCell[j]!
+    haulTime[i] = haulTime[j]!
     overAt.copyWithin(i * 2, j * 2, (j + 1) * 2)
     Z.torn.copyWithin(i * TORN_SIZE, j * TORN_SIZE, (j + 1) * TORN_SIZE)
     Z.flinch.copyWithin(i * FLINCH_SIZE, j * FLINCH_SIZE, (j + 1) * FLINCH_SIZE)
@@ -694,6 +697,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const landsX = Z.x[i]! + ux * (middle + to) + uz * aside
     const landsZ = Z.z[i]! + uz * (middle + to) - ux * aside
     if (blockedAt(i, landsX, landsZ)) return false
+    Z.overX[i] = Z.x[i]! + ux * middle
+    Z.overZ[i] = Z.z[i]! + uz * middle
     if (isAsked) return true
     // (one that is thrown over falls on whoever is there)
     if (!isThrown && isLandingTaken(i, landsX, landsZ, ux, uz)) {
@@ -707,21 +712,19 @@ export function createCrowd(options: CrowdOptions): Crowd {
     overAt[i * 2] = Z.x[i]!
     overAt[i * 2 + 1] = Z.z[i]!
     Z.overWay[i] = way
-    Z.overX[i] = Z.x[i]! + ux * middle
-    Z.overZ[i] = Z.z[i]! + uz * middle
     Z.yaw[i] = Math.atan2(ux, uz)
     Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.dvx[i] = Z.dvz[i] = Z.steering[i] = Z.stuck[i] = 0
     return true
   }
-  /** Metres a second at which those beside one that goes over a wall push it off its way at most: its way has the speed of the body, and a shove of a whole overlap in one frame would be seen as a leap. */
-  const SHOVED_OVER = 2
-  /** After the contact: who goes over a wall is off its way by no more than a shove of this step. */
+  /** Metres a second at which those beside one that goes over a wall push it off its way at most: its way has the speed of the body, and a shove of a whole overlap in one frame would be seen as a leap. One that has the wall in its hands gives less. */
+  const [SHOVED_OVER, SHOVED_HOLDING] = [2, 1]
+  /** After the contact: who goes over a wall, or is at its top by its hands, is off its way by no more than a shove of this step. */
   const holdOver = (dt: number): void => {
     for (let i = 0; i < Z.n; i++) {
-      if (!(Z.over[i]! > 0) || !traits(i).heedless) continue
+      if (!(Z.over[i]! > 0 || hauling[i]! > 0) || !traits(i).heedless) continue
       const [x, z] = [overAt[i * 2]!, overAt[i * 2 + 1]!]
       const off = Math.hypot(Z.x[i]! - x, Z.z[i]! - z)
-      const most = SHOVED_OVER * dt
+      const most = (hauling[i]! > 0 ? SHOVED_HOLDING : SHOVED_OVER) * dt
       if (off <= most) continue
       Z.x[i] = x + ((Z.x[i]! - x) * most) / off
       Z.z[i] = z + ((Z.z[i]! - z) * most) / off
@@ -1003,15 +1006,24 @@ export function createCrowd(options: CrowdOptions): Crowd {
   }
   /** Of the speed it wants, what is left to one the others hold. */
   const HELD = 0.25
-  /** How high a wall may be over its feet (m) for one that hauls itself up it to fall over, and how fast it gets there (m/s). */
-  const { to: CHEST_OVER, pace: HAULS_UP } = skeleton.UNDEAD_HAUL
+  /** How high a wall may be over its feet (m) for one that hauls itself up it to fall over, and how fast it gets there (m/s); the seconds its hands take to the top, and how far from the middle of the wall it hangs by them (m). */
+  const { to: CHEST_OVER, pace: HAULS_UP, grips: GRIPS, before: HANGS } = skeleton.UNDEAD_HAUL
+  /** Of that pace: what it sets off with and the seconds to all of it, what is left of it with its chest at the top and the metres before that in which it loses it. */
+  const HEAVES = { off: 0.25, within: 0.1, left: 0.35, over: 0.12 } as const
+  /** How readily it gets to where it hangs from (1/s), and how fast at most (m/s). */
+  const [HANGS_BY, HANGS_PACE] = [14, 1.6]
+  /** What it may go over from where its hands are: written at each try, read at once. */
+  const fromHands = { minHeight: 0, maxHeight: 0 }
   /** Takes hold of the top of `hitCell`, when there is a way over it and down the other side; else it is as any wall to agent `i`. */
   const takesHold = (i: number, hitCell: number, rule: NonNullable<CrowdTraits['scales']>): boolean => {
-    const over = { minHeight: 0, maxHeight: rule.reach }
-    if (!foldOver(i, hitCell, over, true, Z.y[i]!, true)) return false
-    if (occH[hitCell]! - Z.y[i]! <= CHEST_OVER) return foldOver(i, hitCell, over, true, Z.y[i]!)
+    fromHands.maxHeight = rule.reach
+    if (!foldOver(i, hitCell, fromHands, true, Z.y[i]!, true)) return false
+    if (occH[hitCell]! - Z.y[i]! <= CHEST_OVER) return foldOver(i, hitCell, fromHands, true, Z.y[i]!)
     hauling[i] = occH[hitCell]! - Z.y[i]!
     haulCell[i] = hitCell
+    haulTime[i] = Z.vy[i] = 0
+    overAt[i * 2] = Z.x[i]!
+    overAt[i * 2 + 1] = Z.z[i]!
     const own = cellOf(Z.x[i]!, Z.z[i]!)
     Z.yaw[i] = Math.atan2(Math.sign((hitCell % grid.n) - (own % grid.n)), Math.sign(Math.floor(hitCell / grid.n) - Math.floor(own / grid.n)))
     Z.stuck[i] = 0
@@ -1030,12 +1042,43 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.dvz[i] = Math.cos(Z.yaw[i]!)
     Z.renderYaw[i]! += Math.atan2(Math.sin(Z.yaw[i]! - Z.renderYaw[i]!), Math.cos(Z.yaw[i]! - Z.renderYaw[i]!)) * (1 - Math.exp(-dt * 12))
     if (top > CHEST_OVER) {
-      Z.y[i]! += Math.min(HAULS_UP * dt, top - CHEST_OVER)
+      // its hands first; then all its weight on them, and slower as its chest gets there
+      haulTime[i]! += dt
+      const pulls = haulTime[i]! - GRIPS
+      const pace = pulls <= 0 ? 0 : HAULS_UP * Math.min(1, HEAVES.off + pulls / HEAVES.within) * Math.min(1, HEAVES.left + (top - CHEST_OVER) / HEAVES.over)
+      Z.y[i]! += Math.min(pace * dt, top - CHEST_OVER)
       hauling[i] = occH[cell]! - Z.y[i]!
+      // as far off the wall as its arms have it, wherever along the wall it is
+      const [ux, uz] = [Z.dvx[i]!, Z.dvz[i]!]
+      const off = ((Z.x[i]! - Z.overX[i]!) * ux + (Z.z[i]! - Z.overZ[i]!) * uz + HANGS) * (1 - Math.exp(-dt * HANGS_BY))
+      const goes = Math.sign(off) * Math.min(Math.abs(off), HANGS_PACE * dt)
+      Z.x[i]! -= ux * goes
+      Z.z[i]! -= uz * goes
+      overAt[i * 2] = Z.x[i]!
+      overAt[i * 2 + 1] = Z.z[i]!
       return true
     }
     hauling[i] = 0
-    return foldOver(i, cell, { minHeight: 0, maxHeight: rule.reach }, true, Z.y[i]!)
+    fromHands.maxHeight = rule.reach
+    return foldOver(i, cell, fromHands, true, Z.y[i]!)
+  }
+  /** Radians from the straight way out to each of the others tried, nearest first. */
+  const ASIDE = [0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2] as const
+  /** Metres a second it is pushed out by. */
+  const ASIDE_PACE = 2
+  /** Agent `i` against the prey at (px, pz) with a wall behind it, the straight way out being (ux, uz): out to the nearest side that is free, `keep` metres off, a step at a time. */
+  const asideOfTarget = (i: number, px: number, pz: number, ux: number, uz: number, keep: number, dt: number): void => {
+    for (const turn of ASIDE) {
+      const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+      const dx = px + (ux * cos + uz * sin) * keep - Z.x[i]!
+      const dz = pz + (uz * cos - ux * sin) * keep - Z.z[i]!
+      if (blockedAt(i, Z.x[i]! + dx, Z.z[i]! + dz)) continue
+      const share = Math.min(1, (ASIDE_PACE * dt) / Math.max(1e-6, Math.hypot(dx, dz)))
+      if (blockedAt(i, Z.x[i]! + dx * share, Z.z[i]! + dz * share)) continue
+      Z.x[i]! += dx * share
+      Z.z[i]! += dz * share
+      return
+    }
   }
   /** How many cells to its sides one that climbs feels the others go up. */
   const FEELS = 3
@@ -2259,7 +2302,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
           if (!blockedAt(i, bx, bz)) {
             Z.x[i] = bx
             Z.z[i] = bz
-          }
+          } else asideOfTarget(i, P.state.x, P.state.z, ux, uz, keep, dt)
         }
       }
       // a closed door in the way: hits it (10 per blow every 1.5 s; brute x3)

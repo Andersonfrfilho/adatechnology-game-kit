@@ -102,9 +102,9 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
     },
     /**
      * Looks at body `id`, whose middle the crowd has at (x, z), in the pose it is drawn in: what it is moved by goes to what takes it off the walls, or back to nothing (`isKept` false: it
-     * is held, or on its way over one). The next frame draws it there. True while it is on the way.
+     * is held, or on its way over one; `isThrownAt` it: as fast as it is pushed off). The next frame draws it there. True while it is on the way.
      */
-    look(id: number, skeleton: pure.Skeleton, pose: pure.MixablePose, x: number, z: number, yaw: number, off: LimbsOff, isKept: boolean, dt: number, frame: number): boolean {
+    look(id: number, skeleton: pure.Skeleton, pose: pure.MixablePose, x: number, z: number, yaw: number, off: LimbsOff, isKept: boolean, dt: number, frame: number, isThrownAt = false): boolean {
       const known = moved.get(id)
       if (!walls || (!isKept && !known)) return false
       push.x = push.z = 0
@@ -132,7 +132,7 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
         return false
       }
       const isGoing = Math.hypot(push.x, push.z) > Math.hypot(by.x, by.z)
-      const share = Math.min(1, ((isGoing ? OFF_AT : BACK_AT) * dt) / left)
+      const share = Math.min(1, ((isGoing || isThrownAt ? OFF_AT : BACK_AT) * dt) / left)
       by.x += dx * share
       by.z += dz * share
       if (!known) moved.set(id, by)

@@ -323,7 +323,7 @@ const LEAVERS = 128
 const NO_CLIP = 0
 const RISE_CLIP = 6
 const THROWN_CLIP = 8
-const CLIP_NAMES = ['none', 'idle', 'walk', 'run', 'strike', 'fall', 'rise', 'dead', 'thrown', 'crawl', 'limp_left', 'limp_right', 'reach', 'over', 'turning', 'feeding', 'roll', 'lunge', 'charge', 'brake'] as const
+const CLIP_NAMES = ['none', 'idle', 'walk', 'run', 'strike', 'fall', 'rise', 'dead', 'thrown', 'crawl', 'limp_left', 'limp_right', 'reach', 'over', 'turning', 'feeding', 'roll', 'lunge', 'charge', 'brake', 'climb'] as const
 const FADE_DONE = 1e9
 /** Seconds in which what a dead body does by itself comes back after a clip that has none of it. */
 /** A run is over sooner than a walk: how much faster it goes through the ways of running (design value). */
@@ -1850,7 +1850,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const lasts = follows ? pure.UNDEAD_FOLLOW_SECONDS : CROSS_FADE
     if (!was || fade[i]! >= Math.max(lasts, fadeSecondsOf(limp))) return sample
     const out = (mixed[i] = fitted(mixed[i]!, kind.skeleton))
-    if (follows) pure.undeadFollow(kind.skeleton, was, sample, fade[i]!, out)
+    if (follows) pure.undeadFollow(kind.skeleton, was, sample, fade[i]!, out, clip[i] === CLIMB_CLIP && CLIMB_WAYS[ownWay[i]!] === 'hauls')
     else fadeInto(kind.skeleton, was, sample, fade[i]!, limp, out, lasts)
     // in the air the body is where the flight has it, whatever pose it is leaving
     if (clip[i] === THROWN_CLIP) pure.liftPose(out, sample.position[1]!)
@@ -2045,7 +2045,9 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         const isDown = isGrounded && (store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) && !bites.has(owner[i]!)
         const flat = isGrounded && d2 <= full2 ? onFloor(kind.skeleton, brokenPose, store.missing[i]!, ownPose) : brokenPose
         const drawnPose = (drawnPoses[i] = isDown && d2 <= full2 ? surroundings.settle(kind.skeleton, flat, place, ownPose, copyPose, isLying(i) ? { id: owner[i]!, base: heaped[i]! } : undefined) : flat)
-        surroundings.look(owner[i]!, kind.skeleton, drawnPose, store.x[i]!, store.z[i]!, place.yaw, limbsOffOf(store.missing[i]!), (isGrounded || clip[i] === CLIMB_CLIP) && !bites.has(owner[i]!), dt, frameNo)
+        // by its hands it is as far off the wall as they have it, and it throws itself at the top: on it they are not in the wall
+        const isHauling = clip[i] === CLIMB_CLIP && CLIMB_WAYS[ownWay[i]!] === 'hauls'
+        surroundings.look(owner[i]!, kind.skeleton, drawnPose, store.x[i]!, store.z[i]!, place.yaw, limbsOffOf(store.missing[i]!), (isGrounded || (clip[i] === CLIMB_CLIP && !isHauling)) && !bites.has(owner[i]!), dt, frameNo, isHauling)
         if (undead && clip[i] === RISE_CLIP && options.onBodySound && d2 <= full2) soundRise(kind, i, dt, drawnPose)
         wounds?.draw(kind.skeleton, drawnPose, place, store.missing[i])
         if (lostBy[i] !== store.identity[i]) lostBy[i] = store.identity[i]!

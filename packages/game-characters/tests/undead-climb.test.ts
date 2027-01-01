@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { skeleton as pure } from '../src/index'
+import { WALL_LIMBS, depthInWall } from '../src/skeleton/wall-clearance'
 
 const RATE = 60
-const bodyOf = (stature: number, sex: 'male' | 'female'): pure.Skeleton => pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex, age: 30, build: 1 }))
-const BODIES = [['a man', bodyOf(1.76, 'male')], ['a small woman', bodyOf(1.5, 'female')], ['a tall man', bodyOf(1.95, 'male')]] as const
+const bodyOf = (stature: number, sex: 'male' | 'female', build = 1): pure.Skeleton => pure.buildSkeleton(pure.bodyMeasuresOf({ stature, sex, age: 30, build }))
+const BODIES = [['a man', bodyOf(1.76, 'male')], ['a small woman', bodyOf(1.5, 'female')], ['a tall man', bodyOf(1.95, 'male')], ['a stout man', bodyOf(1.76, 'male', 1.45)]] as const
 const JOINTS = ['head', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'elbowL', 'elbowR', 'wristL', 'wristR'] as const
 const placeOf = (body: pure.Skeleton, frame: pure.MixablePose, joint: string): readonly number[] => [0, 1, 2].map((c) => frame.position[body.index.get(joint)! * 3 + c]!)
 /** The fastest any joint goes from one frame to the next, the last to the first too in a cycle, m/s. */
@@ -37,8 +38,19 @@ describe.each(BODIES)('%s of the dead', (_, body) => {
       frames.forEach((frame, k) => {
         const top = pure.UNDEAD_HAUL.from - pure.UNDEAD_HAUL.pace * Math.min(duration, k / RATE)
         for (const wrist of ['wristL', 'wristR']) expect(Math.abs(placeOf(body, frame, wrist)[1]! - top), `${wrist} ${k}`).toBeLessThan(0.05)
+        // the hand lies on it, and nothing of a limb is in the wall
+        for (const tip of ['middleDIPL', 'middleDIPR']) {
+          expect(placeOf(body, frame, tip)[1]! - top, `${tip} ${k}`).toBeGreaterThan(0.01)
+          expect(placeOf(body, frame, tip)[1]! - top, `${tip} ${k}`).toBeLessThan(0.035)
+        }
+        const wall = { along: -pure.UNDEAD_HAUL.before, half: 0.1, height: top }
+        for (const side of ['L', 'R']) for (const [from, to, atFrom, atTo] of WALL_LIMBS.flat()) for (let n = 0; n <= 10; n++) {
+          const [a, b, share] = [placeOf(body, frame, from + side), placeOf(body, frame, to + side), n / 10]
+          const at = (c: number): number => a[c]! + (b[c]! - a[c]!) * share
+          expect(depthInWall(at(1), at(2), atFrom + (atTo - atFrom) * share, wall), `${from}${side} ${k}`).toBeLessThan(0.015)
+        }
       })
-      expect(fastestOf(body, frames)).toBeLessThan(7)
+      expect(fastestOf(body, frames)).toBeLessThan(4)
     }
   })
 

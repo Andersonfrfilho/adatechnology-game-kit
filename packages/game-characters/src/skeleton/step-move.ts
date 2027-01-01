@@ -19,7 +19,7 @@ export type StepMove = {
   readonly keys: readonly StepKey[]
   /** Goes round and round: what comes behind the hips goes on from the end of the last one. */
   readonly isCyclic?: boolean
-  /** Where both hands hold on: how far ahead of the hips and how high over the floor its feet were on (m), by the second; left out, the arms go by the keys. */
+  /** The edge both hands hold on to from above, palms down on it: how far ahead of the hips and how high over the floor its feet were on (m), by the second; left out, the arms go by the keys. */
   readonly holdsAt?: (seconds: number) => readonly [ahead: number, high: number]
   /** A heel that is up leaves the ball of the foot and the toes flat on the floor, and comes up by itself before the ankle is at its end; left out, the foot goes up on its tip. */
   readonly isOnBall?: boolean
@@ -51,6 +51,11 @@ const BALL = 0.17
 const DEG = 180 / Math.PI
 /** How many times an arm is solved for where its hand holds, and what bends the trunk it hangs from. */
 const HOLD_PASSES = 7
+/** And its wrist for how the hand lies there. */
+const LAY_PASSES = 4
+/** A hand on an edge: how far the wrist is over it and past it (m; less than 0: short of it, the forearm down the face and only the hand over), the forearm's turn that lays the palm down, how the fingers close on it (degrees), and the flesh under them (m). */
+const GRIP = { over: 0.045, past: -0.02, pronation: 78, knuckle: 14, finger: 22, flesh: 0.018 } as const
+const FINGERS = ['index', 'middle', 'ring', 'little'] as const
 const TRUNK_BENDS = ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion'] as const
 /** Shares of a leg's length: from which on it straightens ever less, and what it never goes past. A foot asked for out of reach leaves the floor, it does not lock the knee and snap it loose. */
 const [EASES, STRAIGHT] = [0.985, 0.998]
@@ -97,11 +102,16 @@ export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, r
   const pelvis = slotOf('pelvis.flexion')
   const arms = (['L', 'R'] as const).map((side) => {
     const [shoulder, elbow, wrist] = [placeOf(`shoulder${side}`), placeOf(`elbow${side}`), placeOf(`wrist${side}`)]
-    return { joint: `shoulder${side}`, wrist: `wrist${side}`, swing: slotOf(`shoulder${side}.flexion`), bend: slotOf(`elbow${side}.flexion`), upper: shoulder[1] - elbow[1], fore: Math.hypot(...elbow.map((v, c) => v - wrist[c]!)) }
+    return { joint: `shoulder${side}`, wrist: `wrist${side}`, swing: slotOf(`shoulder${side}.flexion`), bend: slotOf(`elbow${side}.flexion`), upper: shoulder[1] - elbow[1], fore: Math.hypot(...elbow.map((v, c) => v - wrist[c]!)),
+      finger: `middleDIP${side}`, turn: slotOf(`forearm${side}.pronation`), hand: slotOf(`wrist${side}.flexion`), knuckles: FINGERS.map((finger) => slotOf(`${finger}MCP${side}.flexion`)), fingers: FINGERS.map((finger) => slotOf(`${finger}PIP${side}.flexion`)) }
   })
   /** Puts both wrists of `angles` where they hold on, the elbows under them. */
-  const holdOn = (angles: Float64Array, ahead: number, over: number): void => {
-    for (const { joint, wrist, swing, bend, upper, fore } of arms) {
+  const holdOn = (angles: Float64Array, edge: number, top: number): void => {
+    const [ahead, over] = [edge + GRIP.past, top + GRIP.over]
+    for (const { joint, finger, wrist, swing, bend, upper, fore, turn, hand, knuckles, fingers } of arms) {
+      angles[turn] = fitted(turn, GRIP.pronation)
+      for (const slot of knuckles) angles[slot] = fitted(slot, GRIP.knuckle)
+      for (const slot of fingers) angles[slot] = fitted(slot, GRIP.finger)
       const [shoulderAt, wristAt] = [sideOf(joint), sideOf(wrist)]
       // what the shoulder is off the plane it is solved in is made up for by asking past the place
       let [moreAhead, moreUp] = [0, 0]
@@ -118,6 +128,14 @@ export const stepMoveOf = (skeleton: Skeleton, { seconds, alongAt, hips, left, r
         const world = Math.atan2(z, down) - Math.asin(Math.min(1, (fore * Math.sin(folds)) / far))
         angles[swing] = fitted(swing, world * DEG + TRUNK_BENDS.reduce((sum, slot) => sum + angles[slotOf(slot)]!, 0))
         angles[bend] = fitted(bend, folds * DEG)
+      }
+      // the hand lies on the top, however steep and from whichever side the forearm comes to it
+      for (let pass = 0; pass < LAY_PASSES; pass++) {
+        poseSkeleton(skeleton, angles, posed, false)
+        const [at, tip, hipsAt] = [placeOf(wristAt), placeOf(sideOf(finger)), placeOf('pelvis')]
+        const long = Math.hypot(tip[0] - at[0], tip[1] - at[1], tip[2] - at[2])
+        const falls = Math.max(-0.5, Math.min(0.5, (at[1] - hipsAt[1] - top - GRIP.flesh) / long))
+        angles[hand] = fitted(hand, angles[hand]! + (Math.asin(Math.max(-1, Math.min(1, (tip[1] - at[1]) / long))) + Math.asin(falls)) * DEG)
       }
     }
   }

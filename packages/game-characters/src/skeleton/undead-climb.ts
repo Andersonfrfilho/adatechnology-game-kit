@@ -2,6 +2,7 @@ import type { MixablePose } from './pose-mix'
 import type { Skeleton } from './skeleton'
 import { stepMoveOf } from './step-move'
 import type { StepKey, StepMove } from './step-move'
+import { keepOffWall } from './wall-clearance'
 
 /**
  * The dead against a wall too high for them, one on the back of another. None of them climbs as somebody would who knows how: they go at what is over the wall, and those under them are what they stand on.
@@ -14,11 +15,13 @@ import type { StepKey, StepMove } from './step-move'
  */
 export type UndeadClimb = 'crushed' | 'reaches' | 'scrambles' | 'hauls'
 
-/** How high the top of a wall is over the feet of one that gets hold of it, and once its chest is over it (m), and how fast it goes up (m/s). */
-export const UNDEAD_HAUL = { from: 1.5, to: 1.05, pace: 1.1 } as const
+/** How high the top of a wall is over the feet of one that gets hold of it, and once its chest is over it (m), how fast it goes up (m/s), the seconds its hands take to the top first (nothing holds it up before), and how far its hips are from the middle of the wall (m). */
+export const UNDEAD_HAUL = { from: 1.5, to: 1.05, pace: 1.1, grips: 0.3, before: 0.55 } as const
 const HAUL_SECONDS = (UNDEAD_HAUL.from - UNDEAD_HAUL.to) / UNDEAD_HAUL.pace
-/** How far before its hips the wall is that it goes up (m). */
-const WALL_BEFORE = 0.34
+/** Half of how thick the wall is that it goes up (m), as for the way over it (`undead-ground.ts`). */
+const WALL_HALF = 0.122
+/** How high the top is over its feet `seconds` into it. */
+const topAt = (seconds: number): number => UNDEAD_HAUL.from - UNDEAD_HAUL.pace * Math.min(HAUL_SECONDS, seconds)
 
 type Numbers = readonly number[]
 /** Keys of a cycle from one row of numbers a moment, in the order of `names`; the first is also the last. */
@@ -72,24 +75,28 @@ const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
   hauls: {
     seconds: HAUL_SECONDS,
     alongAt: still,
-    holdsAt: (seconds) => [WALL_BEFORE, UNDEAD_HAUL.from - UNDEAD_HAUL.pace * seconds],
-    hips: [[0, 0.97], [0.5 * HAUL_SECONDS, 0.98], [HAUL_SECONDS, 0.97]],
-    // one foot pushes down the wall as the other looks for a hold higher up
-    left: [[0, 0.16, 0.5, 20], [0.5 * HAUL_SECONDS, 0.17, 0.32, 26], [HAUL_SECONDS, 0.14, 0.1, 34]],
-    right: [[0, 0.06, 0.04, 34], [0.35 * HAUL_SECONDS, 0.02, 0.14, 40], [0.75 * HAUL_SECONDS, 0.15, 0.42, 24], [HAUL_SECONDS, 0.16, 0.5, 20]],
+    holdsAt: (seconds) => [UNDEAD_HAUL.before - WALL_HALF, topAt(seconds)],
+    // it hangs, and comes up by more than its feet do
+    hips: [[0, 0.97], [0.5 * HAUL_SECONDS, 0.95], [HAUL_SECONDS, 0.97]],
+    // one foot pushes down the wall, on its toes, as the other looks for a hold higher up
+    left: [[0, 0.25, 0.28, 36], [0.5 * HAUL_SECONDS, 0.24, 0.17, 42], [HAUL_SECONDS, 0.21, 0.05, 48]],
+    right: [[0, 0.19, 0.03, 44], [0.35 * HAUL_SECONDS, 0.12, 0.1, 48], [0.75 * HAUL_SECONDS, 0.22, 0.24, 40], [HAUL_SECONDS, 0.25, 0.28, 36]],
     keys: [
-      { at: 0, part: 'trunk', angles: { 'pelvis.flexion': 8, 'lumbar.flexion': 2, 'thoracic.flexion': -2, 'thoracic.twist': 9, 'thoracic.lateralFlexion': 6 } },
+      { at: 0, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 4, 'thoracic.flexion': -2, 'thoracic.twist': 4, 'thoracic.lateralFlexion': 3 } },
       { at: 0.5 * HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 8, 'thoracic.flexion': 4, 'thoracic.twist': -3, 'thoracic.lateralFlexion': -2 } },
       { at: HAUL_SECONDS, part: 'trunk', angles: { 'pelvis.flexion': 15, 'lumbar.flexion': 9, 'thoracic.flexion': 7, 'thoracic.twist': -9, 'thoracic.lateralFlexion': -6 } },
       { at: 0, part: 'head', angles: { 'neck.flexion': -24, 'neck.twist': -6, 'neck.lateralFlexion': -6, 'head.flexion': -12, 'jaw.opening': 26 } },
       { at: HAUL_SECONDS, part: 'head', angles: { 'neck.flexion': -28, 'neck.twist': 7, 'neck.lateralFlexion': 7, 'head.flexion': -14, 'jaw.opening': 31 } },
       // (where the hands are says the rest)
-      { at: 0, part: 'arms', angles: { 'shoulderL.abduction': 16, 'shoulderR.abduction': 20, 'wristL.flexion': -38, 'wristR.flexion': -38 } },
-      { at: HAUL_SECONDS, part: 'arms', angles: { 'shoulderL.abduction': 26, 'shoulderR.abduction': 24, 'wristL.flexion': -55, 'wristR.flexion': -55 } },
+      { at: 0, part: 'arms', angles: { 'shoulderL.abduction': 20, 'shoulderR.abduction': 24 } },
+      { at: HAUL_SECONDS, part: 'arms', angles: { 'shoulderL.abduction': 26, 'shoulderR.abduction': 24 } },
     ],
   },
 }
 
 /** The cycle of `climb` (`hauls`: once), the hips over the body's place and the feet from its floor up; `isMirrored`: its left is its right. */
-export const undeadClimbOf = (skeleton: Skeleton, climb: UndeadClimb, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } =>
-  stepMoveOf(skeleton, { ...MOVES[climb], isCyclic: climb !== 'hauls', isOnBall: true, isLooseArmed: true }, samplesPerSecond, isMirrored)
+export const undeadClimbOf = (skeleton: Skeleton, climb: UndeadClimb, samplesPerSecond = 30, isMirrored = false): { readonly frames: readonly MixablePose[]; readonly duration: number } => {
+  const made = stepMoveOf(skeleton, { ...MOVES[climb], isCyclic: climb !== 'hauls', isOnBall: true, isLooseArmed: true }, samplesPerSecond, isMirrored)
+  if (climb === 'hauls') keepOffWall(skeleton, made.frames, (k) => ({ along: -UNDEAD_HAUL.before, half: WALL_HALF, height: topAt(k / samplesPerSecond) }), true)
+  return made
+}
