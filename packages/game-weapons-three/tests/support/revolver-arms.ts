@@ -64,12 +64,23 @@ export const describeRevolverArms = (stance: 'standing' | 'lying'): void => {
     it('has revolvers to work', () => expect(REVOLVERS.length).toBeGreaterThanOrEqual(6))
 
     it.each(cases)('$weapon in the $side hand, $sex: hands on it, nothing through the body, the same work from both cameras', { timeout: 240000 }, async ({ weapon, side, sex }) => {
-      const benches = { first: workBench({ weapon, side, sex, mode: 'first', lying: isLying }), third: workBench({ weapon, side, sex, mode: 'third', lying: isLying }) }
+      // each step yields: building both benches, the first look at the body and two reloads in one go held the worker for 56 s
+      const first = workBench({ weapon, side, sex, mode: 'first', lying: isLying })
+      await yieldToRunner()
+      const third = workBench({ weapon, side, sex, mode: 'third', lying: isLying })
+      await yieldToRunner()
+      const benches = { first, third }
       const faults: string[] = []
       const heldOf = (mode: 'first' | 'third'): ReadonlyMap<string, number> => new Map(benches[mode].pressedNow().map(({ pair, depth }) => [pair, depth]))
-      const held = { first: heldOf('first'), third: heldOf('third') }
+      const heldFirst = heldOf('first')
+      await yieldToRunner()
+      const held = { first: heldFirst, third: heldOf('third') }
+      await yieldToRunner()
       for (const work of WORKS) {
-        const frames = { first: benches.first.play(work, { rounds: ROUNDS }), third: benches.third.play(work, { rounds: ROUNDS }) }
+        const firstFrames = benches.first.play(work, { rounds: ROUNDS })
+        await yieldToRunner()
+        const frames = { first: firstFrames, third: benches.third.play(work, { rounds: ROUNDS }) }
+        await yieldToRunner()
         for (const mode of ['first', 'third'] as const) {
           expect(frames[mode].length, `${work} in ${mode} person was played`).toBeGreaterThan(60)
           faults.push(...faultsOf(`${work}, ${mode}`, frames[mode], isLying, isLying && side === 'L' && work === 'rounds' ? PENDING_LYING_LEFT : LIMITS.otherTurned, held[mode]))
