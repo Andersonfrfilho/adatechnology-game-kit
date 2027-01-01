@@ -34,6 +34,8 @@ const LAYOUTS = {
   moves: [['low', 0, -7, 0]],
   // one long low wall, higher ones closing its ends: the only way to the player is over it
   crush: [['low', -3, 0, 0], ['low', 0, 0, 0], ['low', 3, 0, 0], ['wall', -4.6, -2, Math.PI / 2], ['wall', 4.6, -2, Math.PI / 2], ['screen', -9.2, 0, 0], ['screen', 9.2, 0, 0]],
+  // a high one closed at both ends as far back as they come from: the only way is over it, on one another
+  climb: [['screen', 0, 0, 0], ['screen', -4.6, -4.5, Math.PI / 2], ['screen', 4.6, -4.5, Math.PI / 2], ['screen', -4.6, -13.5, Math.PI / 2], ['screen', 4.6, -13.5, Math.PI / 2], ['screen', 0, -18, 0]],
   obstacles: [...SCREENS, ['low', -3.5, 0, 0], ['low', 3, 1.5, 0], ['wall', 0, -5, 0], ['wall', -7, -4, Math.PI / 2], ['wall', 6.5, -5, Math.PI / 2], ['low', -1, -9, 0], ['low', 5, -9.5, 0]],
   living: [...SCREENS, ['low', -5, 2, 0], ['wall', 5, -3, 0], ['wall', -8, -5, Math.PI / 2], ['low', 7, 5, Math.PI / 2]],
   destruction: [['wall', -4.5, -3, 0], ['wall', 0, -4.5, 0], ['wall', 4.5, -3, 0], ['wall', -2.5, -9, 0], ['wall', 2.5, -9, 0]],

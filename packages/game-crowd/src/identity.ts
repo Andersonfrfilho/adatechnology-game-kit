@@ -49,4 +49,5 @@ export const SALT = {
   LUNGE: 0xe9273,
   CHARGE: 0x3c6ef,
   HEEDLESS: 0x5a1d3,
+  SCALES: 0x6b2e4,
 } as const

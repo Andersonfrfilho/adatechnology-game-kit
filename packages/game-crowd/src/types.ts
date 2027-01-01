@@ -68,6 +68,11 @@ export type CrowdTraits = {
    * only its legs: over a low wall (`foldsOver`) it goes head first, whoever lies on the other side; a high one throws it back on its back.
    */
   readonly heedless?: { readonly speed: number; readonly share: number }
+  /**
+   * Gets over a wall too high for it on the backs of its own: pressed against a wall of up to `maxHeight` m it stays there as a step, the next climb onto it at `speed` m/s, and whoever has the top within `reach` m of
+   * its feet goes over and falls on the other side. `clings`: of those who run into the wall, the share that is left standing against it (the rest are thrown back, `heedless`).
+   */
+  readonly scales?: { readonly maxHeight: number; readonly reach: number; readonly speed: number; readonly clings: number }
   /** Slows down as it gets to what it chases: from `from` metres off down to `speed` m/s at `to`. Omitted: it gets there at its full speed. */
   readonly arrives?: { readonly from: number; readonly to: number; readonly speed: number }
   /** Moans by itself (`voice`) once in so many seconds, each at its own pace between the two; omitted: it is heard only when it notices someone. */

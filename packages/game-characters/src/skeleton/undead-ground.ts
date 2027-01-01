@@ -208,7 +208,11 @@ export const overWallAlongAt = PLANS[0].alongAt
 /** The same to the left of the way it came by. */
 export const overWallAsideAt = PLANS[0].asideAt
 /** Metres to lift the frame at `seconds` for a wall of `height`. */
-export const overWallLiftAt = (seconds: number, height: number, way = 0): number => PLANS[way]!.topShareAt(seconds) * (height - OVER_WALL_HEIGHT)
+export const overWallLiftAt = (seconds: number, height: number, way = 0): number => Math.max(PLANS[way]!.topShareAt(seconds), height > HAULS_FROM ? smooth(shareOf(HAULS, seconds)) * (1 - smooth(shareOf(OVER_WALL_LEFT, seconds))) : 0) * (height - OVER_WALL_HEIGHT)
+/** A wall higher than this (m, from its feet) it does not fold over as it stands: it hauls itself up first, from and to these seconds, and it has left the top between those. */
+const HAULS_FROM = 1.15
+const HAULS = [0.05, 0.42] as const
+const OVER_WALL_LEFT = [1, 1.2] as const
 
 /** The frames of the way over a wall of `OVER_WALL_HEIGHT`, the hips over the body's place, ending lying as `lying` lies (on its face, or on its back by the way that rolls: `OVER_WALL_WAYS`), turned by the way's `turn`. */
 export const overWallFramesOf = (skeleton: Skeleton, standing: MixablePose, lying: MixablePose, samples = 101, way = 0): UndeadRiseFrames => {

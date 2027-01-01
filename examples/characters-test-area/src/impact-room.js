@@ -40,7 +40,7 @@ const BODY_RADIUS = 0.26
 const START = [0, 9]
 /** Where the player stands and what they look at: beside the row of the gallery, in the middle for the rest. */
 /** @type {Record<string, [at: [number, number, number], target: [number, number, number]]>} */
-const STAND = { living: [[0, 0, 13], [0, 1.4, -4]], gallery: [[2.6, 0, 8.6], [-0.4, 1.2, 4]], shooting: [[START[0], 0, START[1]], [0, 1.4, 0]], horde: [[0, 0, 2], [0, 1.4, -8]], obstacles: [[0, 0, 5], [0, 1.4, -4]], crush: [[0, 0, 4.6], [0, 1, -1]], destruction: [[0, 0, 5], [0, 1.4, -4]] }
+const STAND = { living: [[0, 0, 13], [0, 1.4, -4]], gallery: [[2.6, 0, 8.6], [-0.4, 1.2, 4]], shooting: [[START[0], 0, START[1]], [0, 1.4, 0]], horde: [[0, 0, 2], [0, 1.4, -8]], obstacles: [[0, 0, 5], [0, 1.4, -4]], crush: [[0, 0, 4.6], [0, 1, -1]], climb: [[0, 0, 6.5], [0, 2, 0]], destruction: [[0, 0, 5], [0, 1.4, -4]] }
 /** `?descalco=1`: the player without boots, whose foot is an easier bite. The body is dressed as the page loads. */
 const BAREFOOT_PARAM = 'descalco'
 const IS_BAREFOOT = new URLSearchParams(globalThis.location?.search ?? '').get(BAREFOOT_PARAM) === '1'
@@ -105,6 +105,7 @@ const SCENES = {
   horde: { name: 'Horda', layout: 'horde', way: 'attack' },
   obstacles: { name: 'Obstáculos', layout: 'obstacles', way: 'attack' },
   crush: { name: 'Mureta cheia', layout: 'crush', way: 'attack' },
+  climb: { name: 'Muro alto', layout: 'climb', way: 'attack' },
   living: { name: 'Gente viva', layout: 'living', way: 'hunt' },
   destruction: { name: 'Destruição', layout: 'destruction', way: 'attack' },
 }
@@ -594,6 +595,11 @@ function createBench(room, host, lent) {
     crush(count) {
       const across = 7
       for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.05 + ((n * 5) % 3 - 1) * 0.12, -1 - Math.floor(n / across) * 0.85 - ((n * 7) % 4) * 0.07, ageOf(n), outfitOf(n))
+    },
+    /** All of them at a run from behind against a wall too high for one alone. */
+    climb(count) {
+      const across = 6
+      for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.1 + ((n * 5) % 3 - 1) * 0.15, -4.5 - Math.floor(n / across) * 1.1 - ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n))
     },
     living(count) {
       people.fill(Number(panel.values.people), stage.isFree)

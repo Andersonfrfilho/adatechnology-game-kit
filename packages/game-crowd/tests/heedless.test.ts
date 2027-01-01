@@ -52,8 +52,8 @@ describe('a pack that runs without a thought', () => {
     expect(ways.size).toBe(2)
   }, 20_000)
 
-  it('is thrown back by a high one, and the ones behind go down over the first', () => {
-    const { over, fell, highest } = rush('runner', 2.6)
+  it('is thrown back by one too high to climb, and the ones behind go down over the first', () => {
+    const { over, fell, highest } = rush('runner', 3.6)
     expect(over.size).toBe(0)
     expect(fell.size).toBeGreaterThan(7)
     expect(highest).toBeGreaterThan(0.5)

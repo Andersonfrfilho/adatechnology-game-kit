@@ -133,6 +133,10 @@ export const undeadClips = (body: pure.Skeleton): readonly Clip[] => {
     { name: 'undead:feeding', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadFeedingOf(body)), cyclic: true },
     { name: 'undead:turning', ...(({ frames, duration }) => ({ frames, seconds: duration }))(pure.undeadTurningOf(body, lying.back)), cyclic: false },
     { name: 'undead:sick', frames: (['forearm', 'shoulder', 'leg'] as const).flatMap((site) => pure.sickPosesOf(body, site, 'L').map((angles) => { const posed = pure.createPosedSkeleton(body); pure.poseSkeleton(body, angles, posed, true); return pure.mixablePoseOf(body, posed) })), seconds: 0, cyclic: false },
+    ...(['crushed', 'reaches', 'scrambles'] as const).map((climb) => {
+      const { frames, duration } = pure.undeadClimbOf(body, climb, SAMPLES_PER_SECOND)
+      return { name: `undead:climb_${climb}`, frames, seconds: duration, cyclic: true }
+    }),
     ...[false, true].map((isLying) => ({ name: isLying ? 'undead:leg_bite_lying' : 'undead:leg_bite', ...(({ lunge, chew, tear }) => ({ frames: [...lunge, ...chew, ...tear] }))(pure.biteFramesOf(body, pure.biteHoldOf(body, body, 'leg', 'L', isLying))), seconds: 0, cyclic: false })),
     { name: 'undead:lying', frames: [lying.back, lying.left, lying.right, lying.prone], seconds: 0, cyclic: false },
     { name: 'undead:stances', frames: [...stances, ...twisted], seconds: 0, cyclic: false },
