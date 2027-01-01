@@ -79,6 +79,8 @@ export type FistStoop = {
   /** The body is down, going down or coming up. */
   readonly active: boolean
   readonly depth: number
+  /** How deep the blow begun last was planned to take it. */
+  readonly deepest: number
   /** The pose of the blow begun at its contact, the body down for it as deep as planned, into `out`: how far the body goes down is known before it does. The depth laid there (0 for a blow that needs none, however low the body still is from the one before). */
   lowest(out: Float64Array): number
 }
@@ -112,6 +114,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
   /** The body stays up this long yet, its feet on their way (`begin`'s `later`). */
   let upFor = 0
   let active = false
+  let deepest = 0
   /** What the blow was planned from. */
   let begun: Omit<Parameters<pure.StrikeStoop['begin']>[0], 'contactIn' | 'recoverIn' | 'planned'> | null = null
   /** The fist of the punch as its clip has it, and with the body down. */
@@ -203,6 +206,7 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
       begun = { point: pointOf(fist.hand), contactPose, target: faced.slice(), bent: bentOf(fist) }
       const { depth } = made.begin({ ...begun, contactIn: downIn, recoverIn: Math.max(recoverIn, pure.stoopSecondsOf(skeleton, pure.stoopDepthOf(target[1]!, fist.shoulder[1]!)).up), planned: plannedOf(fist, contactPose) })
       active = depth > 0
+      deepest = depth
       rate = contactIn / seconds
       turnToward(angle, seconds * TURN_SHARE)
       facing = angle === 0 ? null : yaw + angle
@@ -286,6 +290,9 @@ export const createFistStoop = (skeleton: pure.Skeleton): FistStoop => {
     },
     get depth() {
       return made.depth
+    },
+    get deepest() {
+      return deepest
     },
     lowest(out) {
       if (!begun) return 0
