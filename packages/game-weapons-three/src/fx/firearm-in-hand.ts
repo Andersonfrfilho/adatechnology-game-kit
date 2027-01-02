@@ -846,7 +846,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const viewOut = new THREE.Vector3()
   const rootInverse = new THREE.Matrix4()
   let view: FirearmView | null = null
-  let pitch = 0
+  /** The look's rise, radians; `pitch`: what of it the gun and the trunk take. A blow of the whole body takes none: its poses are of a gun held level and how high it lands is the point's (`lungeLanding`); turned with an aim down, the muzzle over the shoulder went into the head of who strikes. */
+  let aimed = 0, pitch = 0
   let lying = 0
   let leaning = 0
   const pitchTurn = new THREE.Quaternion()
@@ -1129,7 +1130,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const { strike, footwork, pose } = gestures, seenBlow = view && gestures.active === 'whip' ? view : null
     // from its own eyes, with nobody there, it lands on the line they look along
     if (seenBlow) landsInView.set(0, 0, -VIEW_BLOW.ahead).applyMatrix4(seenBlow.camera.matrixWorld)
-    const landsUp = whipAt || seenBlow ? (whipAt ?? landsInView).y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
+    const landsUp = whipAt || seenBlow ? (whipAt ?? landsInView).y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(aimed)
     // the next frame's pose is for where the point struck is now
     if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)), behind: knelt ? -(body.position[0] * Math.sin(blade) + body.position[2] * Math.cos(blade)) : 0 }, knelt, body.bulk)
     else if (seenBlow) gestures.landsAt(landsUp, null, false)
@@ -1154,7 +1155,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     if (strike <= 0 || (footwork && !whipAt && !knelt)) return
     proxy.localToWorld(buttNow.set(rear, BUTT_UNDER, 0))
     if (whipAt || seenBlow) toStruck.copy(whipAt ?? landsInView)
-    else toStruck.set(mirror * -WHIP_AT_NOBODY.across, WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch), -WHIP_AT_NOBODY.ahead).applyQuaternion(turn.set(x, y, z, w)).add(gripOn.fromArray(body.position))
+    else toStruck.set(mirror * -WHIP_AT_NOBODY.across, WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(aimed), -WHIP_AT_NOBODY.ahead).applyQuaternion(turn.set(x, y, z, w)).add(gripOn.fromArray(body.position))
     // a plate that comes in at a slant touches with its edge: that is what goes to the point
     if (footwork) toStruck.sub(plateEdge(proxy.getWorldQuaternion(rootQuaternion), plateWay.set(Math.sin(blade), 0, Math.cos(blade)), plateLed))
     toStruck.sub(buttNow).clampLength(0, BUTT_REACH)
@@ -1830,7 +1831,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       view = next
     },
     setPitch(next) {
-      pitch = next
+      aimed = next
+      pitch = next * (1 - (gestures?.footwork?.level ?? 0))
     },
     update(dt, motion) {
       elapsed = dt
@@ -1858,6 +1860,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (motion.fired > 0) gestures?.stop()
       handover.update(dt)
       gestures?.update(dt)
+      pitch = aimed * (1 - (gestures?.footwork?.level ?? 0))
       selector?.update(dt)
       longActions?.hand((gestures?.stroke ?? 0) * PUMP_STROKE, (gestures?.seen ?? 0) * PUMP_STROKE, gestures?.safety, gestures?.button.name === 'lower' ? gestures.button.turned * gestures.button.reach : 0)
       if (gestures?.throws) longActions?.eject()

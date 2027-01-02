@@ -131,7 +131,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   let there = 0
   const pose = { ...REST }
   const trunk = { lean: 0, turn: 0 }
-  const footwork: LungeFootwork = { turn: 0, ahead: 0, drop: 0, stride: 0, out: 0, back: 0, follow: 0, kneels: false }
+  const footwork: LungeFootwork = { turn: 0, ahead: 0, drop: 0, stride: 0, out: 0, back: 0, follow: 0, kneels: false, level: 0 }
   const landing = { ...LUNGE_POSES.high }
   const led = { angles: LUNGE_ARMS.standing as ArrayLike<number>, share: 0 }
   let lunging = false, knelt = false
@@ -364,6 +364,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
         }
       }
       place()
+      footwork.level = lunging && active === 'whip' ? there : 0
       if (time >= endOf(active) || weight === 0) {
         active = null
         time = 0

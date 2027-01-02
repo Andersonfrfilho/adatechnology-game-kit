@@ -20,6 +20,8 @@ export interface LungeFootwork {
   follow: number
   /** The knee behind is on the floor. */
   kneels: boolean
+  /** How much of the aim's rise the body and the gun leave for the blow, 0..1: how high it lands is the point's (`lungeLanding`). */
+  level: number
 }
 
 /**
