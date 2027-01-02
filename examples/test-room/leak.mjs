@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
+import { heapSnapshotSize } from './heap-snapshot.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -139,18 +140,12 @@ let failed = 0
 /** The JS heap that is really kept: the sum of a heap snapshot's nodes (taking one runs a full GC first). */
 /** @param {import('playwright').CDPSession} cdp */
 async function heapMB(cdp) {
-  /** @type {string[]} */
-  const chunks = []
-  const onChunk = (/** @type {{ chunk: string }} */ e) => chunks.push(e.chunk)
+  const sum = heapSnapshotSize()
+  const onChunk = (/** @type {{ chunk: string }} */ e) => sum.feed(e.chunk)
   cdp.on('HeapProfiler.addHeapSnapshotChunk', onChunk)
   await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false })
   cdp.off('HeapProfiler.addHeapSnapshotChunk', onChunk)
-  const snapshot = JSON.parse(chunks.join(''))
-  const fields = snapshot.snapshot.meta.node_fields
-  const size = fields.indexOf('self_size')
-  let total = 0
-  for (let i = size; i < snapshot.nodes.length; i += fields.length) total += snapshot.nodes[i]
-  return total / 1048576
+  return sum.bytes() / 1048576
 }
 
 for (const [name, phase] of Object.entries(PHASES)) {
