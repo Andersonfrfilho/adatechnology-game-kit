@@ -228,7 +228,8 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
   let worked: MagazineGunActions['worked'] = null
   let time = 0
   let back = -1
-  let pace = 1
+  /** The pace of the body now, and of the change under way: the rule plans it whole as it begins. */
+  let paceNow = 1, pace = 1
   let lain = 0
   let flank = 0
   let loading = 0
@@ -388,6 +389,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
       startsNotched = notched
       throws = inChamber
       time = 0
+      pace = paceNow
       isStarted = hasLeft = false
       played.clear()
       return true
@@ -588,7 +590,7 @@ export const createMagazineGunActions = ({ THREE, model, side, contract, pouch, 
       return pace
     },
     set pace(times) {
-      pace = times
+      paceNow = times
     },
     atPort(gun) {
       return onGunFrom(gun)

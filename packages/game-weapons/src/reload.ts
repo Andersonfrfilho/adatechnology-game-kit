@@ -78,6 +78,20 @@ export const planChambering = (action: FirearmAction): { readonly seconds: numbe
   return { seconds: ACTION_DELAY_SECONDS + (action.timings?.cycle ?? ACTION_WORK_SECONDS), closesAt: ACTION_DELAY_SECONDS, stage: closing?.stage }
 }
 
+/** A round put into a tube lying on the belly, as shares of its time: the hand down at the belt, the shell taken, at the port. The elbow goes a metre round the shoulder each way: the most of the round is the way. */
+export const TUBE_ROUND_LYING = { atBelt: 0.41, leaves: 0.455, atPort: 0.9 } as const
+
+/**
+ * Seconds longer than from the port the support hand takes to the forend with a round cut short at `share` of its time (`perRound` seconds at the gun's own pace): a body slowed (`pace` over 1) brings it back the way round the flank it went, no quicker than
+ * it brings a shell. At the gun's own pace none: the shot's stroke begins no sooner than the hand is there.
+ */
+export const handBackSeconds = ({ share, perRound, pace }: { readonly share: number; readonly perRound: number; readonly pace: number }): number => {
+  if (pace <= 1) return 0
+  const { atBelt, leaves, atPort } = TUBE_ROUND_LYING
+  const away = share < leaves ? Math.min(1, share / atBelt) : Math.max(0, (atPort - share) / (atPort - leaves))
+  return away * (atPort - leaves) * perRound * pace
+}
+
 /** The same reload done `pace` times slower (faster under 1): lying on the belly, hurt, tired. */
 export const pacedReload = (plan: ReloadPlan, pace: number): ReloadPlan =>
   pace === 1 ? plan : { ...plan, step: plan.step === null ? null : plan.step * pace, first: plan.first * pace, total: plan.total * pace, tail: plan.tail * pace }

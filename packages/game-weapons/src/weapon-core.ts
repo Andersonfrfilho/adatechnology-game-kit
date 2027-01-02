@@ -47,7 +47,7 @@ export abstract class WeaponCore {
    */
   protected cook: { readonly start: number; readonly fuse: number; lit: boolean; origin: Vec3; direction: Vec3 } | null = null
 
-  /** How many times slower than the weapon's own what takes a hand to the belt goes, a reload or an accessory put on: what holds the weapon says it (lying on the belly, hurt); 1 is its own. */
+  /** How many times slower than the weapon's own what takes a hand to the belt goes, a reload or an accessory put on: what holds the weapon says it (lying on the belly, hurt); 1 is its own. A tube takes it anew at every round. */
   beltPace = 1
   protected _reloading = false
   /** An empty tube is being filled, or was and was left: what is in it is not in the chamber until the action is worked. */
@@ -57,6 +57,8 @@ export abstract class WeaponCore {
   protected reloadEnd = 0
   /** Seconds per round while a one-by-one reload runs; null when the magazine goes in at once. */
   protected loadStep: number | null = null
+  /** The `beltPace` that is planned at. */
+  protected loadPace = 1
   /** Seconds of the action worked after the last round of an empty tube. */
   protected reloadTail = 0
   protected _locked = false
@@ -274,7 +276,11 @@ export abstract class WeaponCore {
             this.reloadEnd = doneAt + this.reloadTail
             this.reloadTail = 0
           } else this.finishReload(doneAt)
-        } else this.reloadEnd += this.loadStep
+        } else {
+          // a revolver is loaded in one motion, planned whole as it begins
+          if (a.family !== 'revolver') this.repace(doneAt)
+          this.reloadEnd += this.loadStep
+        }
       } else if (this._chambering) {
         // only the stroke was owed: nothing goes in
         this.finishReload(doneAt)
@@ -287,6 +293,20 @@ export abstract class WeaponCore {
         this.finishReload(doneAt)
       }
     }
+  }
+
+  /** The rounds still to go in, and what comes after them, at the pace of the body now: it lay down, or got up, since the one that went in at `at` was begun. */
+  private repace(at: number): void {
+    const times = this.beltPace / this.loadPace
+    if (times === 1 || this.loadStep === null) return
+    this.loadPace = this.beltPace
+    this.loadStep *= times
+    this.reloadTail *= times
+    const moved = (then: number): number => at + (then - at) * times
+    if (this._phase) this._phase = { ...this._phase, end: moved(this._phase.end) }
+    this.scheduled = this.scheduled
+      .map((item) => (item.tag === 'reload' ? { ...item, at: moved(item.at), ...(item.event ? { event: { ...item.event, at: moved(item.event.at) } } : {}) } : item))
+      .sort((a, b) => a.at - b.at)
   }
 
   /** Rounds in the chamber that stay there while the magazine is out. */

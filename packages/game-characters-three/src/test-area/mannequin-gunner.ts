@@ -980,7 +980,8 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   /** What takes both hands on a gun of two (owner: never with one), and what a crawling body therefore does not do. */
   const isCarriedOnly = (): boolean => Boolean(main.gun?.bothHands) && isOut(main) && isPropped()
   const fitPace = (): number => (prone > 0.5 ? BELT_LYING : 1)
-  const beltPace = (gun: GunnerGun | null): number => (prone > 0.5 && gun?.feed === 'tube' ? TUBE_LYING : fitPace())
+  // by what has its arm go round the flank: a trunk going over has the long way to the belt before it is down
+  const beltPace = (gun: GunnerGun | null): number => (gun?.feed === 'tube' && gun.tool.lying > 0.5 ? TUBE_LYING : fitPace())
   /** 0 with the trunk upright, 1 on the elbows: by how far over it is drawn. */
   const tippedOver = (): number => {
     const at = avatar.drawn.position, neck = skeleton.index.get('neck')! * 3, pelvis = skeleton.index.get('pelvis')! * 3

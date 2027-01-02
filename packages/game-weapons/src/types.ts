@@ -451,7 +451,7 @@ export interface WeaponState {
   setFuseLength(metres: number | undefined): void
   /** Start putting the weapon in hand; the trigger answers `drawing` until it is ready. */
   draw(): void
-  /** How many times slower than its own what takes a hand to the belt goes, a reload or an accessory put on; 1 is its own. Whoever holds the weapon sets it (lying on the belly, hurt). */
+  /** How many times slower than its own what takes a hand to the belt goes, a reload or an accessory put on; 1 is its own. Whoever holds the weapon sets it (lying on the belly, hurt), and a tube takes it anew at every round. */
   beltPace: number
   /**
    * Start a reload; false when there is nothing to do. `auto` picks by the weapon (one by one when it loads that way, a magazine swap
