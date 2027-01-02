@@ -299,6 +299,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       const lastPose = pure.createPose(skeleton)
       let laid = false
       let touched = false
+      let passed = false
 
       const beginCarry = (pose: Float64Array, toContact: number): void => {
         if (!carried || !from || carrying) return
@@ -465,7 +466,10 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           if (!laid) kick.begin(contactPose)
           beginCarry(pose, toContact)
           laid = true
-          const landing = toContact >= 0
+          // (at one getting up, the frame of the contact still goes to it: let go there, the leg's own way out of the body took the foot 10 cm off in that frame, and the blow was judged from there)
+          const contact = lying?.rising === true && toContact < 0 && !passed
+          if (toContact < 0) passed = true
+          const landing = toContact >= 0 || contact
           // a body still turning to its target goes for the point as it will have it once it faces it
           const lands = landing && kind === 'side' && at.facesFrom ? { ...at, yaw: at.facesFrom(at.yaw) } : at
           if (!settled && landing) {
@@ -505,6 +509,12 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           pure.poseSkeleton(skeleton, pose, posed, stand)
           kick.strikingAt(posed, point)
           gap = skin.distance(at.x + point[0]! * c + point[2]! * s, at.y + point[1]!, at.z - point[0]! * s + point[2]! * c) - kick.radius
+          if (lying?.rising) {
+            // one getting up moves under the foot, and its toes may be what gets there: they are the foot too
+            const t = skeleton.index.get(`toes${leg}`)! * 3
+            const [x, y, z] = [posed.position[t]!, posed.position[t + 1]!, posed.position[t + 2]!]
+            gap = Math.min(gap, skin.distance(at.x + x * c + z * s, at.y + y, at.z - x * s + z * c) - skeleton.reference[t + 1]!)
+          }
           return short
         },
       }
