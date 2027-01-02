@@ -13,7 +13,7 @@
 //   BROWSER_CHECKS_FAIL_FAST=1  stop at the first failing step instead of running the rest
 //   GPU_SCOPE=nightly           also the suites that open the whole room (test-room, scene, cost, leak); a push leaves them to tools/gpu/nightly-gpu.mjs
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,7 +43,16 @@ const nodePath = (() => {
   const paths = (process.env.NODE_PATH ?? '').split(delimiter).filter(Boolean)
   const store = join(root, 'node_modules/.pnpm')
   const entry = existsSync(store) ? readdirSync(store).find((name) => name.startsWith('playwright-core@')) : undefined
-  if (entry) paths.push(join(store, entry, 'node_modules'))
+  if (entry) {
+    paths.push(join(store, entry, 'node_modules'))
+    // Some suites ask for `playwright` by name: answer it with playwright-core, after whatever NODE_PATH already had
+    const alias = join(root, 'node_modules/.cache/playwright-alias')
+    mkdirSync(alias, { recursive: true })
+    const link = join(alias, 'playwright')
+    rmSync(link, { recursive: true, force: true })
+    symlinkSync(join(store, entry, 'node_modules/playwright-core'), link, 'dir')
+    paths.push(alias)
+  }
   return paths.join(delimiter)
 })()
 const hasPlaywright = ['playwright', 'playwright-core'].some((id) => {
