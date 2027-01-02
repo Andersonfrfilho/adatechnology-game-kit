@@ -87,6 +87,33 @@ describe('how the dead get up', () => {
       })
     }
   }
+  for (const way of pure.UNDEAD_FAST_WAYS) {
+    const count = Math.ceil(pure.undeadRiseSecondsOf(way) * 60) + 1
+    const rises = pure.undeadRisesOf(body, lying, pure.undeadStancesOf(body)[0]!, count, way)
+    for (const side of ['back', 'left', 'right', 'front'] as const) {
+      const { runs, seconds } = pure.UNDEAD_FAST_RISES[side].others[pure.UNDEAD_RISE_WAYS.indexOf(way) - 1]!
+      if (!runs) continue
+      it(`${way} from its ${side}: on its feet and at a run when it ends, every frame of it on the floor and none a jump`, () => {
+        const { frames, exit, off } = rises[side]
+        // as it is seen: where the crowd has taken it, and the frame on that
+        const places = frames.map((frame, k) => {
+          const gone = pure.riseGoneAt(runs, k / (frames.length - 1))
+          return [at(frame, 'pelvis')[0]! + Math.sin(exit.turn) * gone, at(frame, 'pelvis')[1]!, at(frame, 'pelvis')[2]! + Math.cos(exit.turn) * gone] as const
+        })
+        const perFrame = seconds / (frames.length - 1)
+        const speeds = places.slice(1).map((place, k) => Math.hypot(place[0] - places[k]![0], place[1] - places[k]![1], place[2] - places[k]![2]) / perFrame)
+        expect(off).toBeLessThan(0.15)
+        expect(Math.max(...speeds)).toBeLessThan(6.5)
+        expect(Math.min(...speeds.slice(-8))).toBeGreaterThan(pure.UNDEAD_FAST_SPEED * 0.9)
+        expect(at(frames.at(-1)!, 'pelvis')[1]).toBeGreaterThan(0.7)
+        for (const frame of frames) expect(Math.abs(Math.min(...endsOf(body, frame), hipsOf(frame)))).toBeLessThan(0.02)
+      })
+    }
+  }
+  it('a fast one has a way up for every time it draws one, whatever it lies on', () => {
+    for (const side of ['back', 'left', 'right', 'front'] as const) expect(pure.UNDEAD_FAST_RISES[side].others.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1)
+    for (const side of ['back', 'front'] as const) expect(pure.UNDEAD_FAST_RISES[side].others.reduce((sum, { rolled = 0 }) => sum + rolled, 0)).toBeCloseTo(1)
+  })
   it('folded backwards from its back: on its feet all along, head down behind them on the way, up where it stood', () => {
     const frames = pure.undeadBackRiseOf(body, lying.back, pure.undeadStancesOf(body)[0]!, COUNT)
     const folds = new Float64Array(3)

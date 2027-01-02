@@ -391,7 +391,7 @@ export const undeadFollow = (skeleton: Skeleton, was: MixablePose, next: Mixable
 
 // ---- off the floor
 
-type RiseKey = { readonly at: number; readonly angles: Angles | 'prone' | 'stand'; readonly hold: 'belly' | 'knees' | 'floor' | 'none'; readonly ease: 'smooth' | 'lurch'; /** Its arms given way: as it lay. */ readonly arms?: 'prone' }
+type RiseKey = { readonly at: number; readonly angles: Angles | 'prone' | 'supine' | 'stand'; readonly hold: 'belly' | 'knees' | 'floor' | 'none'; readonly ease: 'smooth' | 'lurch'; /** Its arms given way: as it lay. */ readonly arms?: 'prone'; /** What it goes on over, from here on: a foot, nothing, or its own back. */ readonly on?: 'L' | 'R' | 'air' | 'rolls' }
 /**
  * From face down (shares of the time): one arm pushes and gives way, both push, the head hanging; the hips are hauled up over slack legs, the hands dragged after them; it hangs there;
  * the trunk comes up in two jerks, a shoulder first, the head last. `hold`: it lies on its hips and its thighs (`belly`, `settleByWeight`), its knees are down under them (`knees`), or both ends of
@@ -420,6 +420,93 @@ const FOLD_KEYS: readonly RiseKey[] = [
   { at: 0.86, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 46, 'lumbar.flexion': 16, 'thoracic.flexion': 14, 'thoracic.twist': 10, 'neck.flexion': 4, 'neck.lateralFlexion': -10, 'jaw.opening': 14, 'shoulderL.flexion': 48, 'shoulderR.flexion': 66, 'shoulderL.abduction': 34, 'shoulderR.abduction': 26, 'elbowL.flexion': 28, 'elbowR.flexion': 50, 'wristL.flexion': 50, 'wristR.flexion': 60, 'hipL.flexion': 112, 'hipR.flexion': 98, 'kneeL.flexion': 112, 'kneeR.flexion': 96, 'hipL.abduction': 3, 'hipR.abduction': 6, 'hipL.internalRotation': 38, 'hipR.internalRotation': 34, 'ankleL.dorsiflexion': 18, 'ankleR.dorsiflexion': 16, 'toesL.extension': 22, 'toesR.extension': 22 } },
   { at: 1, angles: 'stand', hold: 'none', ease: 'smooth' },
 ]
+/**
+ * The ways up of a fast one: it does not wait for its weight, and it is never just stood up, its first step is already the run. `on`: the foot that is down from there on, which the body goes on over (`air`: neither, as fast as
+ * it was going). Design values, no source.
+ *
+ * `blocks`: both hands throw the chest up, one foot comes down under it as far forward as it gets and it is off that foot, low, as out of the blocks.
+ */
+const SPRING_KEYS: readonly RiseKey[] = [
+  { at: 0, angles: 'prone', hold: 'belly', ease: 'smooth' },
+  { at: 0.22, hold: 'belly', ease: 'smooth', angles: { 'pelvis.flexion': 82, 'lumbar.flexion': -18, 'thoracic.flexion': -16, 'thoracic.twist': 9, 'neck.flexion': -22, 'neck.lateralFlexion': 8, 'head.flexion': -8, 'jaw.opening': 20, 'shoulderL.flexion': 48, 'shoulderL.abduction': 34, 'elbowL.flexion': 84, 'wristL.flexion': -56, 'shoulderR.flexion': 56, 'shoulderR.abduction': 28, 'elbowR.flexion': 70, 'wristR.flexion': -52, 'hipL.flexion': 34, 'hipL.abduction': 22, 'kneeL.flexion': 52, 'ankleL.dorsiflexion': -6, 'kneeR.flexion': 6, 'ankleR.dorsiflexion': -14 } },
+  { at: 0.44, hold: 'floor', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 78, 'lumbar.flexion': 10, 'thoracic.flexion': 6, 'thoracic.twist': -7, 'pelvis.lateralFlexion': 5, 'neck.flexion': -30, 'neck.lateralFlexion': -6, 'head.flexion': -10, 'jaw.opening': 26, 'shoulderL.flexion': 92, 'shoulderL.abduction': 14, 'elbowL.flexion': 14, 'wristL.flexion': -54, 'shoulderR.flexion': 84, 'shoulderR.abduction': 20, 'elbowR.flexion': 26, 'wristR.flexion': -48, 'hipL.flexion': 112, 'hipL.abduction': 15, 'kneeL.flexion': 92, 'ankleL.dorsiflexion': 16, 'hipR.flexion': 46, 'hipR.abduction': 7, 'kneeR.flexion': 44, 'ankleR.dorsiflexion': 10 } },
+  { at: 0.62, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 52, 'lumbar.flexion': 14, 'thoracic.flexion': 12, 'thoracic.twist': 10, 'pelvis.lateralFlexion': 3, 'neck.flexion': -27, 'neck.lateralFlexion': 5, 'head.flexion': -8, 'jaw.opening': 28, 'shoulderL.flexion': 22, 'shoulderL.abduction': 24, 'elbowL.flexion': 38, 'wristL.flexion': 14, 'shoulderR.flexion': 74, 'shoulderR.abduction': 14, 'elbowR.flexion': 32, 'wristR.flexion': 10, 'hipL.flexion': 78, 'hipL.abduction': 9, 'kneeL.flexion': 60, 'ankleL.dorsiflexion': 22, 'hipR.flexion': 54, 'hipR.abduction': 5, 'kneeR.flexion': 70, 'ankleR.dorsiflexion': -4 } },
+  { at: 0.82, hold: 'none', ease: 'smooth', on: 'air', angles: { 'pelvis.flexion': 36, 'lumbar.flexion': 10, 'thoracic.flexion': 12, 'thoracic.twist': -10, 'pelvis.lateralFlexion': -3, 'neck.flexion': -24, 'neck.lateralFlexion': -6, 'head.flexion': -8, 'jaw.opening': 24, 'shoulderL.flexion': -24, 'shoulderL.abduction': 22, 'elbowL.flexion': 40, 'wristL.flexion': 18, 'shoulderR.flexion': 30, 'shoulderR.abduction': 12, 'elbowR.flexion': 46, 'wristR.flexion': 16, 'hipL.flexion': 8, 'hipL.abduction': 6, 'kneeL.flexion': 14, 'ankleL.dorsiflexion': -22, 'hipR.flexion': 84, 'hipR.abduction': 6, 'kneeR.flexion': 84, 'ankleR.dorsiflexion': 8 } },
+  { at: 1, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 26, 'lumbar.flexion': 10, 'thoracic.flexion': 13, 'thoracic.twist': -6, 'thoracic.lateralFlexion': 4, 'neck.flexion': -18, 'neck.lateralFlexion': -5, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': -30, 'shoulderL.abduction': 18, 'elbowL.flexion': 34, 'wristL.flexion': 20, 'shoulderR.flexion': 4, 'shoulderR.abduction': 14, 'elbowR.flexion': 40, 'wristR.flexion': 18, 'hipL.flexion': -2, 'hipL.abduction': 5, 'kneeL.flexion': 74, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 52, 'hipR.abduction': 5, 'kneeR.flexion': 26, 'ankleR.dorsiflexion': 8 } },
+]
+/** Both knees under it and the trunk thrown up over them, back past the upright, and it falls out of that into the run. */
+const KNEES_KEYS: readonly RiseKey[] = [
+  { at: 0, angles: 'prone', hold: 'belly', ease: 'smooth' },
+  { at: 0.18, hold: 'belly', ease: 'smooth', angles: { 'pelvis.flexion': 80, 'lumbar.flexion': -20, 'thoracic.flexion': -18, 'thoracic.twist': -8, 'neck.flexion': -20, 'neck.lateralFlexion': -10, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': 44, 'shoulderL.abduction': 30, 'elbowL.flexion': 78, 'wristL.flexion': -50, 'shoulderR.flexion': 40, 'shoulderR.abduction': 36, 'elbowR.flexion': 88, 'wristR.flexion': -54, 'hipL.flexion': 10, 'hipL.abduction': 8, 'kneeL.flexion': 20, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 14, 'hipR.abduction': 8, 'kneeR.flexion': 24, 'ankleR.dorsiflexion': -20 } },
+  { at: 0.34, hold: 'knees', ease: 'lurch', angles: { 'pelvis.flexion': 36, 'lumbar.flexion': 4, 'thoracic.flexion': 2, 'thoracic.twist': 6, 'thoracic.lateralFlexion': 5, 'neck.flexion': 10, 'neck.lateralFlexion': 12, 'head.flexion': 6, 'jaw.opening': 12, 'shoulderL.flexion': 40, 'shoulderL.abduction': 16, 'elbowL.flexion': 20, 'wristL.flexion': -20, 'shoulderR.flexion': 30, 'shoulderR.abduction': 20, 'elbowR.flexion': 24, 'wristR.flexion': -16, 'hipL.flexion': 38, 'hipL.abduction': 9, 'kneeL.flexion': 96, 'ankleL.dorsiflexion': -26, 'hipR.flexion': 44, 'hipR.abduction': 8, 'kneeR.flexion': 100, 'ankleR.dorsiflexion': -26 } },
+  { at: 0.45, hold: 'knees', ease: 'smooth', angles: { 'pelvis.flexion': 6, 'lumbar.flexion': -16, 'thoracic.flexion': -16, 'thoracic.twist': 12, 'thoracic.lateralFlexion': -6, 'neck.flexion': -32, 'neck.lateralFlexion': -10, 'head.flexion': -12, 'jaw.opening': 36, 'shoulderL.flexion': -34, 'shoulderL.abduction': 30, 'elbowL.flexion': 26, 'wristL.flexion': 24, 'shoulderR.flexion': -20, 'shoulderR.abduction': 34, 'elbowR.flexion': 30, 'wristR.flexion': 26, 'hipL.flexion': 16, 'hipL.abduction': 8, 'kneeL.flexion': 92, 'ankleL.dorsiflexion': -26, 'hipR.flexion': 58, 'hipR.abduction': 10, 'kneeR.flexion': 112 } },
+  { at: 0.58, hold: 'none', ease: 'smooth', on: 'R', angles: { 'pelvis.flexion': 44, 'lumbar.flexion': 18, 'thoracic.flexion': 16, 'thoracic.twist': -9, 'thoracic.lateralFlexion': 4, 'neck.flexion': -16, 'neck.lateralFlexion': 8, 'head.flexion': -4, 'jaw.opening': 28, 'shoulderL.flexion': 30, 'shoulderL.abduction': 28, 'elbowL.flexion': 30, 'wristL.flexion': 20, 'shoulderR.flexion': -12, 'shoulderR.abduction': 26, 'elbowR.flexion': 24, 'wristR.flexion': 22, 'hipL.flexion': 34, 'hipL.abduction': 6, 'kneeL.flexion': 70, 'ankleL.dorsiflexion': -16, 'hipR.flexion': 86, 'hipR.abduction': 8, 'kneeR.flexion': 74, 'ankleR.dorsiflexion': 18 } },
+  { at: 0.82, hold: 'none', ease: 'smooth', on: 'air', angles: { 'pelvis.flexion': 46, 'lumbar.flexion': 14, 'thoracic.flexion': 14, 'thoracic.twist': 8, 'pelvis.lateralFlexion': 3, 'neck.flexion': -28, 'neck.lateralFlexion': -6, 'head.flexion': -8, 'jaw.opening': 22, 'shoulderL.flexion': 44, 'shoulderL.abduction': 20, 'elbowL.flexion': 26, 'wristL.flexion': 10, 'shoulderR.flexion': -26, 'shoulderR.abduction': 20, 'elbowR.flexion': 36, 'wristR.flexion': 20, 'hipL.flexion': 88, 'hipL.abduction': 6, 'kneeL.flexion': 80, 'ankleL.dorsiflexion': 6, 'hipR.flexion': 18, 'hipR.abduction': 6, 'kneeR.flexion': 16, 'ankleR.dorsiflexion': -20 } },
+  { at: 1, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 30, 'lumbar.flexion': 12, 'thoracic.flexion': 14, 'thoracic.twist': 6, 'thoracic.lateralFlexion': -4, 'neck.flexion': -20, 'neck.lateralFlexion': 6, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': 6, 'shoulderL.abduction': 14, 'elbowL.flexion': 38, 'wristL.flexion': 18, 'shoulderR.flexion': -30, 'shoulderR.abduction': 18, 'elbowR.flexion': 30, 'wristR.flexion': 20, 'hipL.flexion': 56, 'hipL.abduction': 5, 'kneeL.flexion': 28, 'ankleL.dorsiflexion': 8, 'hipR.flexion': 2, 'hipR.abduction': 5, 'kneeR.flexion': 72, 'ankleR.dorsiflexion': -20 } },
+]
+/** Up sooner than its feet are: three long low steps after its own weight, the arms out, before the run has it. */
+const TRIPS_KEYS: readonly RiseKey[] = [
+  { at: 0, angles: 'prone', hold: 'belly', ease: 'smooth' },
+  { at: 0.16, hold: 'belly', ease: 'smooth', angles: { 'pelvis.flexion': 84, 'lumbar.flexion': -14, 'thoracic.flexion': -12, 'thoracic.twist': 12, 'neck.flexion': -12, 'neck.lateralFlexion': 12, 'head.flexion': -4, 'jaw.opening': 20, 'shoulderL.flexion': 58, 'shoulderL.abduction': 26, 'elbowL.flexion': 62, 'wristL.flexion': -54, 'shoulderR.flexion': 40, 'shoulderR.abduction': 38, 'elbowR.flexion': 92, 'wristR.flexion': -50, 'hipL.flexion': 40, 'hipL.abduction': 24, 'kneeL.flexion': 60, 'hipR.flexion': 4, 'hipR.abduction': 2, 'kneeR.flexion': 8, 'ankleR.dorsiflexion': -16 } },
+  { at: 0.34, hold: 'floor', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 86, 'lumbar.flexion': 10, 'thoracic.flexion': 4, 'thoracic.twist': 10, 'pelvis.lateralFlexion': 6, 'neck.flexion': -24, 'neck.lateralFlexion': -8, 'head.flexion': -8, 'jaw.opening': 26, 'shoulderL.flexion': 90, 'shoulderL.abduction': 18, 'elbowL.flexion': 22, 'wristL.flexion': -50, 'shoulderR.flexion': 66, 'shoulderR.abduction': 40, 'elbowR.flexion': 20, 'wristR.flexion': -20, 'hipL.flexion': 108, 'hipL.abduction': 16, 'kneeL.flexion': 80, 'ankleL.dorsiflexion': 16, 'hipR.flexion': 40, 'hipR.abduction': 8, 'kneeR.flexion': 26, 'ankleR.dorsiflexion': 4 } },
+  { at: 0.48, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 76, 'lumbar.flexion': 16, 'thoracic.flexion': 12, 'thoracic.twist': -14, 'pelvis.lateralFlexion': -4, 'thoracic.lateralFlexion': 8, 'neck.flexion': -22, 'neck.lateralFlexion': 12, 'head.flexion': -6, 'jaw.opening': 30, 'shoulderL.flexion': 20, 'shoulderL.abduction': 58, 'elbowL.flexion': 22, 'wristL.flexion': 20, 'shoulderR.flexion': 84, 'shoulderR.abduction': 46, 'elbowR.flexion': 16, 'wristR.flexion': 10, 'hipL.flexion': 84, 'hipL.abduction': 10, 'kneeL.flexion': 52, 'ankleL.dorsiflexion': 20, 'hipR.flexion': 74, 'hipR.abduction': 6, 'kneeR.flexion': 76 } },
+  { at: 0.6, hold: 'none', ease: 'smooth', on: 'R', angles: { 'pelvis.flexion': 72, 'lumbar.flexion': 18, 'thoracic.flexion': 14, 'thoracic.twist': -16, 'pelvis.lateralFlexion': -5, 'thoracic.lateralFlexion': -9, 'neck.flexion': -24, 'neck.lateralFlexion': -14, 'head.flexion': -4, 'jaw.opening': 32, 'shoulderL.flexion': -20, 'shoulderL.abduction': 66, 'elbowL.flexion': 26, 'wristL.flexion': 26, 'shoulderR.flexion': 66, 'shoulderR.abduction': 62, 'elbowR.flexion': 20, 'wristR.flexion': 14, 'hipL.flexion': 46, 'hipL.abduction': 7, 'kneeL.flexion': 40, 'ankleL.dorsiflexion': -16, 'hipR.flexion': 100, 'hipR.abduction': 9, 'kneeR.flexion': 56, 'ankleR.dorsiflexion': 14 } },
+  { at: 0.76, hold: 'none', ease: 'smooth', on: 'R', angles: { 'pelvis.flexion': 62, 'lumbar.flexion': 18, 'thoracic.flexion': 14, 'thoracic.twist': 14, 'pelvis.lateralFlexion': 5, 'thoracic.lateralFlexion': 8, 'neck.flexion': -26, 'neck.lateralFlexion': 10, 'head.flexion': -8, 'jaw.opening': 26, 'shoulderL.flexion': 54, 'shoulderL.abduction': 58, 'elbowL.flexion': 18, 'wristL.flexion': 16, 'shoulderR.flexion': -22, 'shoulderR.abduction': 54, 'elbowR.flexion': 30, 'wristR.flexion': 22, 'hipL.flexion': 78, 'hipL.abduction': 7, 'kneeL.flexion': 84, 'ankleL.dorsiflexion': 4, 'hipR.flexion': 60, 'hipR.abduction': 8, 'kneeR.flexion': 44, 'ankleR.dorsiflexion': 20 } },
+  { at: 0.88, hold: 'none', ease: 'smooth', on: 'air', angles: { 'pelvis.flexion': 46, 'lumbar.flexion': 14, 'thoracic.flexion': 14, 'thoracic.twist': 12, 'pelvis.lateralFlexion': 3, 'thoracic.lateralFlexion': -5, 'neck.flexion': -26, 'neck.lateralFlexion': -6, 'head.flexion': -8, 'jaw.opening': 22, 'shoulderL.flexion': 40, 'shoulderL.abduction': 34, 'elbowL.flexion': 28, 'wristL.flexion': 14, 'shoulderR.flexion': -26, 'shoulderR.abduction': 34, 'elbowR.flexion': 34, 'wristR.flexion': 22, 'hipL.flexion': 90, 'hipL.abduction': 6, 'kneeL.flexion': 76, 'ankleL.dorsiflexion': 8, 'hipR.flexion': 14, 'hipR.abduction': 6, 'kneeR.flexion': 14, 'ankleR.dorsiflexion': -20 } },
+  { at: 1, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 32, 'lumbar.flexion': 12, 'thoracic.flexion': 14, 'thoracic.twist': 6, 'thoracic.lateralFlexion': 4, 'neck.flexion': -20, 'neck.lateralFlexion': 6, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': 6, 'shoulderL.abduction': 18, 'elbowL.flexion': 38, 'wristL.flexion': 18, 'shoulderR.flexion': -28, 'shoulderR.abduction': 22, 'elbowR.flexion': 32, 'wristR.flexion': 20, 'hipL.flexion': 58, 'hipL.abduction': 5, 'kneeL.flexion': 28, 'ankleL.dorsiflexion': 8, 'hipR.flexion': 2, 'hipR.abduction': 5, 'kneeR.flexion': 70, 'ankleR.dorsiflexion': -20 } },
+]
+/** From its back, without rolling over: the legs pulled in and the arms thrown, it sits up so hard that it goes on over one heel and out of that into the run, the way its feet lay. */
+const SITS_KEYS: readonly RiseKey[] = [
+  { at: 0, angles: 'supine', hold: 'belly', ease: 'smooth', on: 'rolls' },
+  { at: 0.13, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': -100, 'lumbar.flexion': 6, 'thoracic.flexion': 8, 'thoracic.twist': 8, 'neck.flexion': 24, 'neck.lateralFlexion': 8, 'head.flexion': 6, 'jaw.opening': 14, 'shoulderL.flexion': 104, 'shoulderL.abduction': 24, 'elbowL.flexion': 30, 'shoulderR.flexion': 82, 'shoulderR.abduction': 34, 'elbowR.flexion': 44, 'hipL.flexion': 58, 'hipL.abduction': 10, 'kneeL.flexion': 50, 'hipR.flexion': 70, 'hipR.abduction': 12, 'kneeR.flexion': 40, 'ankleR.dorsiflexion': -10 } },
+  { at: 0.33, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': -44, 'lumbar.flexion': 32, 'thoracic.flexion': 28, 'thoracic.twist': -10, 'neck.flexion': 22, 'neck.lateralFlexion': -8, 'head.flexion': 4, 'jaw.opening': 22, 'shoulderL.flexion': 78, 'shoulderL.abduction': 16, 'elbowL.flexion': 14, 'shoulderR.flexion': -34, 'shoulderR.abduction': 34, 'elbowR.flexion': 20, 'wristR.flexion': 40, 'hipL.flexion': 104, 'hipL.abduction': 12, 'kneeL.flexion': 126, 'ankleL.dorsiflexion': 4, 'hipR.flexion': 62, 'hipR.abduction': 12, 'kneeR.flexion': 44 } },
+  { at: 0.5, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 14, 'lumbar.flexion': 30, 'thoracic.flexion': 24, 'thoracic.twist': -8, 'pelvis.lateralFlexion': 4, 'neck.flexion': -6, 'neck.lateralFlexion': 6, 'head.flexion': -4, 'jaw.opening': 30, 'shoulderL.flexion': 96, 'shoulderL.abduction': 18, 'elbowL.flexion': 16, 'shoulderR.flexion': -30, 'shoulderR.abduction': 36, 'elbowR.flexion': 24, 'wristR.flexion': 30, 'hipL.flexion': 116, 'hipL.abduction': 12, 'kneeL.flexion': 126, 'ankleL.dorsiflexion': 22, 'hipR.flexion': 84, 'hipR.abduction': 12, 'kneeR.flexion': 64, 'ankleR.dorsiflexion': 8 } },
+  { at: 0.66, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 50, 'lumbar.flexion': 18, 'thoracic.flexion': 14, 'thoracic.twist': 8, 'pelvis.lateralFlexion': 3, 'neck.flexion': -26, 'neck.lateralFlexion': 6, 'head.flexion': -8, 'jaw.opening': 28, 'shoulderL.flexion': 40, 'shoulderL.abduction': 24, 'elbowL.flexion': 26, 'wristL.flexion': 10, 'shoulderR.flexion': 62, 'shoulderR.abduction': 22, 'elbowR.flexion': 22, 'wristR.flexion': 8, 'hipL.flexion': 92, 'hipL.abduction': 9, 'kneeL.flexion': 78, 'ankleL.dorsiflexion': 24, 'hipR.flexion': 58, 'hipR.abduction': 7, 'kneeR.flexion': 78, 'ankleR.dorsiflexion': -4 } },
+  { at: 0.83, hold: 'none', ease: 'smooth', on: 'air', angles: { 'pelvis.flexion': 38, 'lumbar.flexion': 11, 'thoracic.flexion': 12, 'thoracic.twist': -10, 'pelvis.lateralFlexion': -3, 'neck.flexion': -24, 'neck.lateralFlexion': -6, 'head.flexion': -8, 'jaw.opening': 24, 'shoulderL.flexion': -24, 'shoulderL.abduction': 22, 'elbowL.flexion': 40, 'wristL.flexion': 18, 'shoulderR.flexion': 32, 'shoulderR.abduction': 14, 'elbowR.flexion': 46, 'wristR.flexion': 16, 'hipL.flexion': 10, 'hipL.abduction': 6, 'kneeL.flexion': 15, 'ankleL.dorsiflexion': -22, 'hipR.flexion': 86, 'hipR.abduction': 6, 'kneeR.flexion': 84, 'ankleR.dorsiflexion': 8 } },
+  { at: 1, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 27, 'lumbar.flexion': 10, 'thoracic.flexion': 13, 'thoracic.twist': -6, 'thoracic.lateralFlexion': 4, 'neck.flexion': -18, 'neck.lateralFlexion': -5, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': -30, 'shoulderL.abduction': 18, 'elbowL.flexion': 34, 'wristL.flexion': 20, 'shoulderR.flexion': 4, 'shoulderR.abduction': 14, 'elbowR.flexion': 40, 'wristR.flexion': 18, 'hipL.flexion': -2, 'hipL.abduction': 5, 'kneeL.flexion': 74, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 52, 'hipR.abduction': 5, 'kneeR.flexion': 26, 'ankleR.dorsiflexion': 8 } },
+]
+/** It goes on rolling: head over heels off its belly, onto its feet and its hands, two strides on all fours, each higher than the one before, and it is up. */
+const TUMBLES_KEYS: readonly RiseKey[] = [
+  { at: 0, angles: 'prone', hold: 'belly', ease: 'smooth' },
+  { at: 0.12, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 108, 'lumbar.flexion': 26, 'thoracic.flexion': 22, 'thoracic.twist': -8, 'neck.flexion': 34, 'neck.lateralFlexion': -8, 'head.flexion': 8, 'jaw.opening': 10, 'shoulderL.flexion': 104, 'shoulderL.abduction': 24, 'elbowL.flexion': 70, 'wristL.flexion': -40, 'shoulderR.flexion': 84, 'shoulderR.abduction': 34, 'elbowR.flexion': 88, 'wristR.flexion': -44, 'hipL.flexion': 86, 'hipL.abduction': 10, 'kneeL.flexion': 74, 'ankleL.dorsiflexion': 10, 'hipR.flexion': 66, 'hipR.abduction': 9, 'kneeR.flexion': 58, 'ankleR.dorsiflexion': 6 } },
+  { at: 0.25, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': 178, 'lumbar.flexion': 34, 'thoracic.flexion': 32, 'thoracic.twist': -6, 'neck.flexion': 46, 'neck.lateralFlexion': -10, 'head.flexion': 8, 'jaw.opening': 10, 'shoulderL.flexion': 92, 'shoulderL.abduction': 28, 'elbowL.flexion': 98, 'shoulderR.flexion': 66, 'shoulderR.abduction': 48, 'elbowR.flexion': 112, 'hipL.flexion': 80, 'hipL.abduction': 9, 'kneeL.flexion': 80, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 92, 'hipR.abduction': 10, 'kneeR.flexion': 98, 'ankleR.dorsiflexion': -22 } },
+  { at: 0.36, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': 250, 'lumbar.flexion': 36, 'thoracic.flexion': 34, 'neck.flexion': 44, 'neck.lateralFlexion': -6, 'head.flexion': 8, 'jaw.opening': 10, 'shoulderL.flexion': 66, 'shoulderL.abduction': 38, 'elbowL.flexion': 74, 'shoulderR.flexion': 44, 'shoulderR.abduction': 54, 'elbowR.flexion': 90, 'hipL.flexion': 90, 'hipL.abduction': 10, 'kneeL.flexion': 92, 'ankleL.dorsiflexion': -16, 'hipR.flexion': 102, 'hipR.abduction': 11, 'kneeR.flexion': 112, 'ankleR.dorsiflexion': -16 } },
+  { at: 0.45, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': 322, 'lumbar.flexion': 34, 'thoracic.flexion': 30, 'thoracic.twist': 6, 'neck.flexion': 38, 'neck.lateralFlexion': 6, 'head.flexion': 8, 'jaw.opening': 14, 'shoulderL.flexion': 88, 'shoulderL.abduction': 26, 'elbowL.flexion': 44, 'shoulderR.flexion': 70, 'shoulderR.abduction': 38, 'elbowR.flexion': 58, 'hipL.flexion': 112, 'hipL.abduction': 12, 'kneeL.flexion': 122, 'hipR.flexion': 104, 'hipR.abduction': 14, 'kneeR.flexion': 128, 'ankleR.dorsiflexion': -6 } },
+  { at: 0.56, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 424, 'lumbar.flexion': 24, 'thoracic.flexion': 18, 'thoracic.twist': 8, 'pelvis.lateralFlexion': 4, 'neck.flexion': -20, 'neck.lateralFlexion': 8, 'head.flexion': -8, 'jaw.opening': 30, 'shoulderL.flexion': 96, 'shoulderL.abduction': 16, 'elbowL.flexion': 12, 'wristL.flexion': -50, 'shoulderR.flexion': 118, 'shoulderR.abduction': 22, 'elbowR.flexion': 22, 'wristR.flexion': -40, 'hipL.flexion': 112, 'hipL.abduction': 14, 'kneeL.flexion': 98, 'ankleL.dorsiflexion': 20, 'hipR.flexion': 104, 'hipR.abduction': 12, 'kneeR.flexion': 112, 'ankleR.dorsiflexion': 10 } },
+  { at: 0.69, hold: 'none', ease: 'smooth', on: 'R', angles: { 'pelvis.flexion': 434, 'lumbar.flexion': 14, 'thoracic.flexion': 10, 'thoracic.twist': -12, 'pelvis.lateralFlexion': -5, 'thoracic.lateralFlexion': 4, 'neck.flexion': -30, 'neck.lateralFlexion': -10, 'head.flexion': -10, 'jaw.opening': 34, 'shoulderL.flexion': 128, 'shoulderL.abduction': 18, 'elbowL.flexion': 18, 'wristL.flexion': -44, 'shoulderR.flexion': 58, 'shoulderR.abduction': 20, 'elbowR.flexion': 20, 'wristR.flexion': -30, 'hipL.flexion': 40, 'hipL.abduction': 8, 'kneeL.flexion': 34, 'ankleL.dorsiflexion': -16, 'hipR.flexion': 112, 'hipR.abduction': 13, 'kneeR.flexion': 88, 'ankleR.dorsiflexion': 16 } },
+  { at: 0.81, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 424, 'lumbar.flexion': 14, 'thoracic.flexion': 12, 'thoracic.twist': 13, 'pelvis.lateralFlexion': 5, 'thoracic.lateralFlexion': -4, 'neck.flexion': -30, 'neck.lateralFlexion': 10, 'head.flexion': -10, 'jaw.opening': 32, 'shoulderL.flexion': 50, 'shoulderL.abduction': 24, 'elbowL.flexion': 28, 'wristL.flexion': -16, 'shoulderR.flexion': 112, 'shoulderR.abduction': 20, 'elbowR.flexion': 20, 'wristR.flexion': -30, 'hipL.flexion': 108, 'hipL.abduction': 10, 'kneeL.flexion': 86, 'ankleL.dorsiflexion': 14, 'hipR.flexion': 34, 'hipR.abduction': 7, 'kneeR.flexion': 30, 'ankleR.dorsiflexion': -18 } },
+  { at: 0.92, hold: 'none', ease: 'smooth', on: 'air', angles: { 'pelvis.flexion': 406, 'lumbar.flexion': 12, 'thoracic.flexion': 14, 'thoracic.twist': -10, 'pelvis.lateralFlexion': -3, 'neck.flexion': -26, 'neck.lateralFlexion': -6, 'head.flexion': -8, 'jaw.opening': 26, 'shoulderL.flexion': -14, 'shoulderL.abduction': 26, 'elbowL.flexion': 36, 'wristL.flexion': 14, 'shoulderR.flexion': 44, 'shoulderR.abduction': 18, 'elbowR.flexion': 40, 'wristR.flexion': 8, 'hipL.flexion': 14, 'hipL.abduction': 6, 'kneeL.flexion': 16, 'ankleL.dorsiflexion': -22, 'hipR.flexion': 90, 'hipR.abduction': 6, 'kneeR.flexion': 84, 'ankleR.dorsiflexion': 8 } },
+  { at: 1, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 390, 'lumbar.flexion': 11, 'thoracic.flexion': 14, 'thoracic.twist': -6, 'thoracic.lateralFlexion': 4, 'neck.flexion': -20, 'neck.lateralFlexion': -5, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': -30, 'shoulderL.abduction': 18, 'elbowL.flexion': 34, 'wristL.flexion': 20, 'shoulderR.flexion': 6, 'shoulderR.abduction': 14, 'elbowR.flexion': 40, 'wristR.flexion': 18, 'hipL.abduction': 5, 'kneeL.flexion': 72, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 56, 'hipR.abduction': 5, 'kneeR.flexion': 28, 'ankleR.dorsiflexion': 8 } },
+]
+/** The same from its back: it rocks onto its shoulders, the legs over it, and that throws it forward onto its feet and its hands. */
+const ROCKS_KEYS: readonly RiseKey[] = [
+  { at: 0, angles: 'supine', hold: 'belly', ease: 'smooth', on: 'rolls' },
+  { at: 0.16, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': -126, 'lumbar.flexion': 30, 'thoracic.flexion': 26, 'thoracic.twist': 5, 'neck.flexion': 40, 'neck.lateralFlexion': 6, 'head.flexion': 6, 'jaw.opening': 12, 'shoulderL.flexion': 40, 'shoulderL.abduction': 36, 'elbowL.flexion': 40, 'shoulderR.flexion': 28, 'shoulderR.abduction': 48, 'elbowR.flexion': 56, 'hipL.flexion': 96, 'hipL.abduction': 10, 'kneeL.flexion': 52, 'ankleL.dorsiflexion': -12, 'hipR.flexion': 108, 'hipR.abduction': 11, 'kneeR.flexion': 74, 'ankleR.dorsiflexion': -14 } },
+  { at: 0.34, hold: 'none', ease: 'smooth', on: 'rolls', angles: { 'pelvis.flexion': -38, 'lumbar.flexion': 34, 'thoracic.flexion': 30, 'thoracic.twist': 6, 'neck.flexion': 38, 'neck.lateralFlexion': 6, 'head.flexion': 8, 'jaw.opening': 14, 'shoulderL.flexion': 88, 'shoulderL.abduction': 26, 'elbowL.flexion': 44, 'shoulderR.flexion': 70, 'shoulderR.abduction': 38, 'elbowR.flexion': 58, 'hipL.flexion': 112, 'hipL.abduction': 12, 'kneeL.flexion': 122, 'hipR.flexion': 104, 'hipR.abduction': 14, 'kneeR.flexion': 128, 'ankleR.dorsiflexion': -6 } },
+  { at: 0.47, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 64, 'lumbar.flexion': 24, 'thoracic.flexion': 18, 'thoracic.twist': 8, 'pelvis.lateralFlexion': 4, 'neck.flexion': -20, 'neck.lateralFlexion': 8, 'head.flexion': -8, 'jaw.opening': 30, 'shoulderL.flexion': 96, 'shoulderL.abduction': 16, 'elbowL.flexion': 12, 'wristL.flexion': -50, 'shoulderR.flexion': 118, 'shoulderR.abduction': 22, 'elbowR.flexion': 22, 'wristR.flexion': -40, 'hipL.flexion': 112, 'hipL.abduction': 14, 'kneeL.flexion': 98, 'ankleL.dorsiflexion': 20, 'hipR.flexion': 104, 'hipR.abduction': 12, 'kneeR.flexion': 112, 'ankleR.dorsiflexion': 10 } },
+  { at: 0.62, hold: 'none', ease: 'smooth', on: 'R', angles: { 'pelvis.flexion': 74, 'lumbar.flexion': 14, 'thoracic.flexion': 10, 'thoracic.twist': -12, 'pelvis.lateralFlexion': -5, 'thoracic.lateralFlexion': 4, 'neck.flexion': -30, 'neck.lateralFlexion': -10, 'head.flexion': -10, 'jaw.opening': 34, 'shoulderL.flexion': 128, 'shoulderL.abduction': 18, 'elbowL.flexion': 18, 'wristL.flexion': -44, 'shoulderR.flexion': 58, 'shoulderR.abduction': 20, 'elbowR.flexion': 20, 'wristR.flexion': -30, 'hipL.flexion': 40, 'hipL.abduction': 8, 'kneeL.flexion': 34, 'ankleL.dorsiflexion': -16, 'hipR.flexion': 112, 'hipR.abduction': 13, 'kneeR.flexion': 88, 'ankleR.dorsiflexion': 16 } },
+  { at: 0.77, hold: 'none', ease: 'smooth', on: 'L', angles: { 'pelvis.flexion': 64, 'lumbar.flexion': 14, 'thoracic.flexion': 12, 'thoracic.twist': 13, 'pelvis.lateralFlexion': 5, 'thoracic.lateralFlexion': -4, 'neck.flexion': -30, 'neck.lateralFlexion': 10, 'head.flexion': -10, 'jaw.opening': 32, 'shoulderL.flexion': 50, 'shoulderL.abduction': 24, 'elbowL.flexion': 28, 'wristL.flexion': -16, 'shoulderR.flexion': 112, 'shoulderR.abduction': 20, 'elbowR.flexion': 20, 'wristR.flexion': -30, 'hipL.flexion': 108, 'hipL.abduction': 10, 'kneeL.flexion': 86, 'ankleL.dorsiflexion': 14, 'hipR.flexion': 34, 'hipR.abduction': 7, 'kneeR.flexion': 30, 'ankleR.dorsiflexion': -18 } },
+  { at: 0.9, hold: 'none', ease: 'smooth', on: 'air', angles: { 'pelvis.flexion': 46, 'lumbar.flexion': 12, 'thoracic.flexion': 14, 'thoracic.twist': -10, 'pelvis.lateralFlexion': -3, 'neck.flexion': -26, 'neck.lateralFlexion': -6, 'head.flexion': -8, 'jaw.opening': 26, 'shoulderL.flexion': -14, 'shoulderL.abduction': 26, 'elbowL.flexion': 36, 'wristL.flexion': 14, 'shoulderR.flexion': 44, 'shoulderR.abduction': 18, 'elbowR.flexion': 40, 'wristR.flexion': 8, 'hipL.flexion': 14, 'hipL.abduction': 6, 'kneeL.flexion': 16, 'ankleL.dorsiflexion': -22, 'hipR.flexion': 90, 'hipR.abduction': 6, 'kneeR.flexion': 84, 'ankleR.dorsiflexion': 8 } },
+  { at: 1, hold: 'none', ease: 'smooth', angles: { 'pelvis.flexion': 30, 'lumbar.flexion': 11, 'thoracic.flexion': 14, 'thoracic.twist': -6, 'thoracic.lateralFlexion': 4, 'neck.flexion': -20, 'neck.lateralFlexion': -5, 'head.flexion': -6, 'jaw.opening': 18, 'shoulderL.flexion': -30, 'shoulderL.abduction': 18, 'elbowL.flexion': 34, 'wristL.flexion': 20, 'shoulderR.flexion': 6, 'shoulderR.abduction': 14, 'elbowR.flexion': 40, 'wristR.flexion': 18, 'hipL.abduction': 5, 'kneeL.flexion': 72, 'ankleL.dorsiflexion': -20, 'hipR.flexion': 56, 'hipR.abduction': 5, 'kneeR.flexion': 28, 'ankleR.dorsiflexion': 8 } },
+]
+/** The same by the other side: what bends or turns to a side goes to the other. */
+const otherSideOf = (keys: readonly RiseKey[]): readonly RiseKey[] => keys.map((key) => {
+  if (typeof key.angles === 'string') return key
+  const turned = Object.entries(key.angles).map(([slot, value]): [string, number] => {
+    const [joint, axis] = slot.split('.') as [string, string]
+    const pair = joint.endsWith('L') ? `${joint.slice(0, -1)}R` : joint.endsWith('R') ? `${joint.slice(0, -1)}L` : joint
+    return [`${pair}.${axis}`, pair === joint && (axis === 'twist' || axis === 'lateralFlexion') ? -value : value]
+  })
+  return { ...key, angles: Object.fromEntries(turned), ...(key.on === 'L' ? { on: 'R' as const } : key.on === 'R' ? { on: 'L' as const } : {}) }
+})
+/** The ways up of a fast one and the seconds from lying to the run. */
+type FastWay = { readonly keys: readonly RiseKey[]; readonly seconds: number; /** Only from this side. */ readonly from?: 'back' }
+const FAST_WAYS = { springs: { keys: SPRING_KEYS, seconds: 1.05 }, knees: { keys: KNEES_KEYS, seconds: 1.25 }, trips: { keys: TRIPS_KEYS, seconds: 1.3 }, tumbles: { keys: TUMBLES_KEYS, seconds: 2.05 }, rocks: { keys: ROCKS_KEYS, seconds: 1.8, from: 'back' }, sits: { keys: SITS_KEYS, seconds: 1.45, from: 'back' } } as const satisfies Readonly<Record<string, FastWay>>
+export const UNDEAD_FAST_WAYS = ['springs', 'springs_other', 'knees', 'knees_other', 'trips', 'trips_other', 'tumbles', 'tumbles_other', 'rocks', 'rocks_other', 'sits', 'sits_other'] as const
+export type UndeadFastWay = (typeof UNDEAD_FAST_WAYS)[number]
+type FastName = keyof typeof FAST_WAYS
+const fastNameOf = (way: string): FastName => way.replace('_other', '') as FastName
+const fastOf = (way: string): FastWay | undefined => FAST_WAYS[fastNameOf(way)]
 /** Seconds the way up that fails adds to the whole: up to where its legs give, down on its face, and a while there. */
 export const UNDEAD_RELAPSE_SECONDS = 3.8
 /** The way up that fails, shares of `UNDEAD_RELAPSE_SECONDS`: hauled up as far as hanging over its legs, a knee gives, it is down on its chest and lies there; what follows is a whole way up. */
@@ -472,10 +559,37 @@ const laidAt = (skeleton: Skeleton, pose: MixablePose, way: number, x: number, z
   return out
 }
 
-/** The frames from face down to its feet, facing +z, the toes where they lay, the hips of the first at the origin. */
-const offTheBelly = (skeleton: Skeleton, prone: MixablePose, standing: MixablePose, count: number, keys: readonly RiseKey[]): readonly MixablePose[] => {
+/** The speed (m/s) a fast one is at as it gets to the end of its way up, and how fast it gets there (m/s²: a sprinter off the blocks has about 10 over the first step). */
+export const UNDEAD_FAST_SPEED = 3
+const UNDEAD_RUNS_UP = 10
+/** Metres from the hips of a body rolled up to what it rolls over. */
+const ROLLS_ON = 0.28
+/** How far behind the trunk the slackest group is on a way up that runs, as a share of it. */
+const RUNS_LATE = 0.1
+/** Each slot through its values at the keys without stopping at them, and never past them (monotone cubic, Fritsch and Carlson 1980); at rest where it begins. */
+const throughKeys = (at: readonly number[], values: readonly Float64Array[]): ((slot: number, s: number) => number) => {
+  const rise = (slot: number, n: number): number => (values[n + 1]![slot]! - values[n]![slot]!) / (at[n + 1]! - at[n]!)
+  const slopes = values.map((own, n) => own.map((_, slot) => {
+    if (n === 0) return 0
+    if (n === at.length - 1) return rise(slot, n - 1)
+    const [before, after] = [rise(slot, n - 1), rise(slot, n)]
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after)
+  }))
+  return (slot, s) => {
+    let n = 0
+    while (n < at.length - 2 && s >= at[n + 1]!) n++
+    const long = at[n + 1]! - at[n]!
+    const u = clamp01((s - at[n]!) / long)
+    const [u2, u3] = [u * u, u * u * u]
+    return values[n]![slot]! * (2 * u3 - 3 * u2 + 1) + slopes[n]![slot]! * long * (u3 - 2 * u2 + u) + values[n + 1]![slot]! * (3 * u2 - 2 * u3) + slopes[n + 1]![slot]! * long * (u3 - u2)
+  }
+}
+/** The frames from face down (or from its back, `supine`) to its feet, facing +z, the toes where they lay, the hips of the first at the origin; `step`: seconds a frame, for a way that runs off (`RiseKey.on`). */
+const offTheFloor = (skeleton: Skeleton, lying: UndeadLying, standing: MixablePose, count: number, keys: readonly RiseKey[], step = 0): readonly MixablePose[] => {
   const groups = motionGroupSlotsOf(skeleton)
   const pitch = declaredPose(skeleton, { 'pelvis.flexion': 1 }).findIndex((value) => value !== 0)
+  const isSupine = keys[0]!.angles === 'supine'
+  const first = isSupine ? lying.back : lying.prone
   const posed = createPosedSkeleton(skeleton)
   const pose = createPose(skeleton)
   const slackOf = (declared: Float64Array, hold: RiseKey['hold']): Float64Array => {
@@ -485,15 +599,20 @@ const offTheBelly = (skeleton: Skeleton, prone: MixablePose, standing: MixablePo
     slackHands(skeleton, declared, claw, claw * 0.85)
     return declared
   }
-  const angles = keys.map((key) => (key.angles === 'prone' ? Float64Array.from(prone.angles) : key.angles === 'stand' ? Float64Array.from(standing.angles) : slackOf(declaredPose(skeleton, key.angles), key.hold)))
+  const angles = keys.map((key) => (key.angles === 'prone' || key.angles === 'supine' ? Float64Array.from(first.angles) : key.angles === 'stand' ? Float64Array.from(standing.angles) : slackOf(declaredPose(skeleton, key.angles), key.hold)))
   const arms = MOTION_GROUPS.indexOf('arms')
-  keys.forEach((key, n) => key.arms && angles[n]!.forEach((_, slot) => groups[slot] === arms && (angles[n]![slot] = prone.angles[slot]!)))
-  // the lying body is turned as a whole: here it lies face down, its head to the front
+  keys.forEach((key, n) => key.arms && angles[n]!.forEach((_, slot) => groups[slot] === arms && (angles[n]![slot] = first.angles[slot]!)))
+  // the lying body is turned as a whole: here it lies face down, its head to the front, or on its back, its feet to the front
   angles[0]!.fill(0, 0, 3)
-  angles[0]![pitch] = 90
+  angles[0]![pitch] = isSupine ? -90 : 90
   const settledPitch = createFloorSettler(skeleton, pitch)
+  const through = keys.some((key) => key.on) ? throughKeys(keys.map(({ at }) => at), angles) : null
+  const places = new Float64Array(MOTION_GROUPS.length)
+  const [handL, handR] = [skeleton.index.get('wristL')! * 3, skeleton.index.get('wristR')! * 3]
   const frames: MixablePose[] = []
   let anchor: readonly [number, number] | null = null
+  let flies = 0
+  let pitched = 0
   for (let k = 0; k < count; k++) {
     const s = k / (count - 1)
     let n = 0
@@ -504,7 +623,12 @@ const offTheBelly = (skeleton: Skeleton, prone: MixablePose, standing: MixablePo
       const u = clamp01((t - DRAG[group]! * 0.6) / (1 - DRAG[group]!))
       return b.ease === 'lurch' ? lurch(u) : smooth(u)
     })
-    for (let slot = 0; slot < pose.length; slot++) pose[slot] = angles[n]![slot]! + (angles[n + 1]![slot]! - angles[n]![slot]!) * weights[groups[slot]!]!
+    if (through) {
+      // a run does not stop at each pose it goes through
+      const ends = 1 - smooth(clamp01((s - 0.8) / 0.2))
+      MOTION_GROUPS.forEach((group, g) => (places[g] = Math.max(0, s - DRAG[group]! * RUNS_LATE * ends)))
+      for (let slot = 0; slot < pose.length; slot++) pose[slot] = through(slot, places[groups[slot]!]!)
+    } else for (let slot = 0; slot < pose.length; slot++) pose[slot] = angles[n]![slot]! + (angles[n + 1]![slot]! - angles[n]![slot]!) * weights[groups[slot]!]!
     const held = (a.hold !== 'none' ? 1 - smooth(clamp01(t * 1.6)) : 0) + (b.hold !== 'none' ? smooth(clamp01(t * 1.6)) : 0)
     if (held > 0) {
       const free = pose[pitch]!
@@ -512,10 +636,32 @@ const offTheBelly = (skeleton: Skeleton, prone: MixablePose, standing: MixablePo
     }
     poseSkeleton(skeleton, pose, posed, false)
     const frame = mixablePoseOf(skeleton, posed)
+    const wasPitch = pitched
+    pitched = pose[pitch]!
+    // once round is as it was
+    if (frame.angles[pitch]! > 180) frame.angles[pitch]! -= 360
     // on the floor, the toes where they lay
     const toes = (axis: 0 | 2): number => (frame.position[skeleton.index.get('toesL')! * 3 + axis]! + frame.position[skeleton.index.get('toesR')! * 3 + axis]!) / 2
     anchor ??= [toes(0) - frame.position[0]!, toes(2) - frame.position[2]!]
-    movePose(skeleton, frame, anchor[0] - toes(0), -frame.low, anchor[1] - toes(2), 0)
+    const before = frames[k - 1]
+    if (a.on === 'rolls' && before) {
+      // over its own back as a wheel goes, no more and no less than it turns
+      flies = (((pitched - wasPitch) * Math.PI) / 180) * ROLLS_ON
+      movePose(skeleton, frame, before.position[0]! - frame.position[0]!, -frame.low, before.position[2]! - frame.position[2]! + flies, 0)
+    } else if (a.on && before) {
+      // the body goes on over the foot that is down. That foot leaves the floor before the leg is done straightening: from the fastest it pushed the body, that one does not slow down again, and the run has it from there
+      const toe = a.on === 'air' ? -1 : skeleton.index.get(`toes${a.on}`)! * 3
+      const pushed = toe >= 0 ? before.position[toe + 2]! - frame.position[toe + 2]! + frame.position[2]! - before.position[2]! : 0
+      const gains = Math.max(0, UNDEAD_FAST_SPEED * step - flies)
+      if (toe >= 0 && (b.on !== 'air' || t < 0.5)) flies = Math.max(0, pushed)
+      else flies = Math.max(pushed, flies + Math.min(gains, UNDEAD_RUNS_UP * step * step))
+      const aside = toe >= 0 ? before.position[toe]! - frame.position[toe]! : before.position[0]! - frame.position[0]!
+      movePose(skeleton, frame, aside, -frame.low, before.position[2]! - frame.position[2]! + flies, 0)
+    } else if (through && before) {
+      // the trunk lies where it is until the hands have the floor; from there they hold it, and the legs come in under the body, not the body back over the feet
+      const at = (pose: MixablePose, axis: 0 | 2): number => (b.hold === 'belly' ? pose.position[axis]! : (pose.position[handL + axis]! + pose.position[handR + axis]!) / 2)
+      movePose(skeleton, frame, at(before, 0) - at(frame, 0), -frame.low, at(before, 2) - at(frame, 2), 0)
+    } else movePose(skeleton, frame, anchor[0] - toes(0), -frame.low, anchor[1] - toes(2), 0)
     frames.push(frame)
   }
   return frames
@@ -523,14 +669,20 @@ const offTheBelly = (skeleton: Skeleton, prone: MixablePose, standing: MixablePo
 
 /**
  * The ways up: hauled up over slack legs; folded, through a seat between its own heels (it stands twisted from then on); a try that fails and then a hauled one; and, only from its back, folded
- * backwards (`undeadBackRiseOf`). A crowd draws one each time a body gets up, by these numbers.
+ * backwards (`undeadBackRiseOf`); and those of a fast one (`FAST_WAYS`), each off the one foot and off the other. A crowd draws one each time a body gets up, by these numbers.
  */
-export const UNDEAD_RISE_WAYS = ['hauled', 'folded', 'relapse', 'backwards'] as const
+export const UNDEAD_RISE_WAYS = ['hauled', 'folded', 'relapse', 'backwards', ...UNDEAD_FAST_WAYS] as const
 export type UndeadRiseWay = (typeof UNDEAD_RISE_WAYS)[number]
-/** Seconds a way up lasts. */
-export const undeadRiseSecondsOf = (way: UndeadRiseWay): number => RISE_SECONDS + (way === 'relapse' ? UNDEAD_RELAPSE_SECONDS : 0)
+/** Seconds a way up lasts; those of a fast one are told from face down, and last longer from a side it has to roll off first (`UNDEAD_ROLL`). */
+export const undeadRiseSecondsOf = (way: UndeadRiseWay, side: 'back' | 'left' | 'right' | 'front' = 'front'): number => fastOf(way) ? fastOf(way)!.seconds / (1 - (fastOf(way)!.from ? 0 : rollShareOf(side))) : RISE_SECONDS + (way === 'relapse' ? UNDEAD_RELAPSE_SECONDS : 0)
+const rollShareOf = (side: 'back' | 'left' | 'right' | 'front'): number => (side === 'back' ? UNDEAD_ROLL.back : side === 'front' ? 0 : UNDEAD_ROLL.side)
+const keysOfWay = (way: UndeadRiseWay): readonly RiseKey[] => {
+  const fast = fastOf(way)
+  if (fast) return way.endsWith('_other') ? otherSideOf(fast.keys) : fast.keys
+  return way === 'folded' ? FOLD_KEYS : RISE_KEYS
+}
 
-type RisePlace = { readonly exit: RiseExit; readonly belly: RiseExit; readonly bellySeconds: number; /** By their number, from 1 on: how often, how long and where they leave the body (as above when left out). */ readonly others: readonly { readonly share: number; readonly seconds: number; readonly exit?: RiseExit }[] }
+type RisePlace = { readonly exit: RiseExit; readonly belly: RiseExit; readonly bellySeconds: number; /** By their number, from 1 on: how often, how long and where they leave the body (as above when left out). */ readonly others: readonly { readonly share: number; readonly seconds: number; readonly exit?: RiseExit; /** How often when it came down rolling. */ readonly rolled?: number; readonly runs?: RiseRun }[] }
 const FOLDED_WAY = { share: 0.3, seconds: undeadRiseSecondsOf('folded') } as const
 const RELAPSE_WAY = { share: 0.22, seconds: undeadRiseSecondsOf('relapse') } as const
 /** Where each way up leaves the hips and where they lie once it is on its belly, for whoever keeps the body's place (the frames end there for every body). */
@@ -540,6 +692,43 @@ export const UNDEAD_RISES: Readonly<Record<'back' | 'left' | 'right' | 'front', 
   right: { exit: { x: 1.02, z: 0.2, turn: -Math.PI / 2 }, belly: { x: -0.07, z: 0.08, turn: -Math.PI / 2 }, bellySeconds: UNDEAD_ROLL.side * RISE_SECONDS, others: [FOLDED_WAY, RELAPSE_WAY] },
   front: { exit: { x: 0.13, z: -0.13, turn: 0 }, belly: { x: 0, z: 0, turn: 0 }, bellySeconds: 0, others: [FOLDED_WAY, RELAPSE_WAY] },
 }
+/** What a way up runs: metres, from which share of it on, and the speed (m/s) at its end. Whoever keeps the body's place moves it by `riseGoneAt`, and its frames are told from there. */
+export type RiseRun = { readonly metres: number; readonly from: number; readonly speed: number }
+/** Metres gone at `share` of the way up, the way it faces at its end. */
+export const riseGoneAt = (run: RiseRun, share: number): number => run.metres * clamp01((share - run.from) / (1 - run.from)) ** 1.6
+/** Metres each of them ends ahead of where the others stand up, the way it then faces: it ran them. One from its back faces the way it did, and is told from where it stood. */
+const FAST_GOES: Readonly<Record<FastName, number>> = { springs: 2.6, knees: 3.24, trips: 3.04, tumbles: 6.25, rocks: 3.53, sits: 2.25 }
+/** The share of each from face down (or from its back) at which it begins to go. */
+const FAST_GOES_FROM: Readonly<Record<FastName, number>> = { springs: 0.35, knees: 0.4, trips: 0.25, tumbles: 0.1, rocks: 0.16, sits: 0.3 }
+/** Metres to its right of there they end, halfway between each and its mirror (those from its back end straight ahead). */
+const FAST_ASIDE = 0.12
+/** How often each is drawn from each side, and of those that come down rolling (`rolled`): they go on with it. */
+const FAST_SHARES: Readonly<Record<'back' | 'side' | 'front' | 'rolled', Readonly<Partial<Record<FastName, number>>>>> = {
+  back: { sits: 0.45, rocks: 0.25, springs: 0.1, knees: 0.1, trips: 0.1 },
+  side: { springs: 0.35, knees: 0.3, trips: 0.35 },
+  front: { springs: 0.28, knees: 0.22, trips: 0.28, tumbles: 0.22 },
+  rolled: { rocks: 0.7, sits: 0.3, tumbles: 1 },
+}
+/** The ways up of a fast one: none of the others, never a try that fails. */
+export const UNDEAD_FAST_RISES: Readonly<Record<'back' | 'left' | 'right' | 'front', RisePlace>> = (() => {
+  const never = { share: 0, seconds: RISE_SECONDS }
+  const placeOf = (side: 'back' | 'left' | 'right' | 'front'): RisePlace => {
+    const place = UNDEAD_RISES[side]
+    const shares = FAST_SHARES[side === 'left' || side === 'right' ? 'side' : side]
+    const ways = UNDEAD_FAST_WAYS.map((way) => {
+      const name = fastNameOf(way)
+      const from = fastOf(way)!.from
+      if (from && from !== side) return never
+      const { x, z, turn } = from ? UNDEAD_BACK_EXIT : place.exit
+      const aside = from ? 0 : FAST_ASIDE
+      const still = from ? 0 : rollShareOf(side)
+      const rolled = side === 'back' ? (from ? FAST_SHARES.rolled[name]! / 2 : 0) : side === 'front' ? (FAST_SHARES.rolled[name] ?? 0) / 2 : undefined
+      return { share: (shares[name] ?? 0) / 2, ...(rolled === undefined ? {} : { rolled }), seconds: undeadRiseSecondsOf(way, side), exit: { x: x - Math.cos(turn) * aside, z: z + Math.sin(turn) * aside, turn }, runs: { metres: FAST_GOES[name], from: still + (1 - still) * FAST_GOES_FROM[name], speed: UNDEAD_FAST_SPEED } }
+    })
+    return { ...place, others: [never, never, never, ...ways] }
+  }
+  return { back: placeOf('back'), left: placeOf('left'), right: placeOf('right'), front: placeOf('front') }
+})()
 /** The share of a `relapse` at which it is down again, from each side. */
 export const undeadRelapseDownAt = (side: 'back' | 'left' | 'right' | 'front'): number => {
   const whole = undeadRiseSecondsOf('relapse')
@@ -553,13 +742,14 @@ const CRACKS: Readonly<Record<UndeadRiseWay, readonly (readonly [at: number, for
   folded: [[0.5, 0.55], [0.6, 0.6], [0.66, 0.45], [0.8, 0.6], [0.92, 0.5]],
   relapse: [[0.2, 0.3], [0.36, 0.6], [0.9, 0.4]],
   backwards: UNDEAD_BACK_CRACKS,
+  ...(Object.fromEntries(UNDEAD_FAST_WAYS.map((way) => [way, [[0.3, 0.45]]])) as unknown as Record<UndeadFastWay, readonly (readonly [at: number, force: number])[]>),
 }
 
 /**
  * The way up of a dead body from each side it lies on (`lying`: the last frame of each fall, in the fall's own frame), in `count` frames, to `standing`; and where each leaves it. It rolls onto
- * its belly as a weight does, the hips first and the limbs thrown after them; `way`: how it goes on from there; `count` covers it all, the failed attempt of `relapse` too.
+ * its belly as a weight does, the hips first and the limbs thrown after them; `way`: how it goes on from there; `asked`: how many frames, the failed attempt of `relapse` too (of a fast way, those from face down: a side it rolls off first has more).
  */
-export const undeadRisesOf = (skeleton: Skeleton, lying: UndeadLying, standing: MixablePose, count: number, way: Exclude<UndeadRiseWay, 'backwards'> = 'hauled'): Readonly<Record<'back' | 'left' | 'right' | 'front', UndeadRise>> => {
+export const undeadRisesOf = (skeleton: Skeleton, lying: UndeadLying, standing: MixablePose, asked: number, way: Exclude<UndeadRiseWay, 'backwards'> = 'hauled'): Readonly<Record<'back' | 'left' | 'right' | 'front', UndeadRise>> => {
   const weights = new Float64Array(MOTION_GROUPS.length)
   const rollTo = (a: MixablePose, b: MixablePose, t: number): MixablePose => {
     MOTION_GROUPS.forEach((group, n) => (weights[n] = smooth(clamp01((t - DRAG[group]! * 0.8) / (1 - DRAG[group]!)))))
@@ -574,13 +764,15 @@ export const undeadRisesOf = (skeleton: Skeleton, lying: UndeadLying, standing: 
     // rolling over its left shoulder a body on its back goes to its own left: seen from its head's way, to the right of it
     const over = side === 'right' ? -1 : 1
     const [sideX, sideZ] = [-Math.cos(heading) * over, Math.sin(heading) * over]
-    const quarters = side === 'back' ? 2 : side === 'front' ? 0 : 1
-    const rolling = side === 'back' ? UNDEAD_ROLL.back : side === 'front' ? 0 : UNDEAD_ROLL.side
+    const isDirect = fastOf(way)?.from === side
+    const quarters = isDirect ? 0 : side === 'back' ? 2 : side === 'front' ? 0 : 1
+    const rolling = isDirect ? 0 : rollShareOf(side)
+    const count = fastOf(way) ? Math.round((asked - 1) / (1 - rolling)) + 1 : asked
     const relapsed = way === 'relapse' ? Math.round((UNDEAD_RELAPSE_SECONDS / undeadRiseSecondsOf('relapse')) * (count - 1)) : 0
     const rolled = Math.round(rolling * (count - relapsed - 1))
-    const upward = [...(relapsed > 0 ? offTheBelly(skeleton, lying.prone, standing, relapsed, RELAPSE_KEYS) : []), ...offTheBelly(skeleton, lying.prone, standing, count - rolled - relapsed, way === 'folded' ? FOLD_KEYS : RISE_KEYS)]
+    const upward = [...(relapsed > 0 ? offTheFloor(skeleton, lying, standing, relapsed, RELAPSE_KEYS) : []), ...offTheFloor(skeleton, lying, standing, count - rolled - relapsed, keysOfWay(way), undeadRiseSecondsOf(way, side) / (count - 1))]
     const belly = upward.map((frame) => {
-      movePose(skeleton, frame, 0, 0, 0, heading)
+      movePose(skeleton, frame, 0, 0, 0, isDirect ? heading + Math.PI : heading)
       movePose(skeleton, frame, x + sideX * ROLL_WAY * quarters, 0, z + sideZ * ROLL_WAY * quarters, 0)
       return frame
     })
@@ -593,7 +785,7 @@ export const undeadRisesOf = (skeleton: Skeleton, lying: UndeadLying, standing: 
     })
     const frames = [...roll, ...belly]
     const keysOf = (from: number, length: number, keys: readonly RiseKey[]) => ({ from, length, keys })
-    const parts = [...(relapsed > 0 ? [keysOf(rolled, relapsed, RELAPSE_KEYS)] : []), keysOf(rolled + relapsed, belly.length - relapsed, way === 'folded' ? FOLD_KEYS : RISE_KEYS)]
+    const parts = [...(relapsed > 0 ? [keysOf(rolled, relapsed, RELAPSE_KEYS)] : []), keysOf(rolled + relapsed, belly.length - relapsed, keysOfWay(way))]
     settleByWeight(skeleton, frames, (k) => {
       // it starts as the fall left it
       const since = smooth(clamp01(k / 8))
@@ -604,11 +796,16 @@ export const undeadRisesOf = (skeleton: Skeleton, lying: UndeadLying, standing: 
     })
     const last = frames[frames.length - 1]!
     const said = UNDEAD_RISES[side]
+    const own = fastOf(way) ? UNDEAD_FAST_RISES[side].others[UNDEAD_RISE_WAYS.indexOf(way) - 1]! : undefined
+    const exit = own?.exit ?? said.exit
+    const run = own?.runs
+    const ahead = run?.metres ?? 0
     // bodies differ by some centimetres: each ends where the crowd stands it, the difference gone into the roll and the first push
-    const [dx, dz] = [said.exit.x - last.position[0]!, said.exit.z - last.position[2]!]
+    const [dx, dz] = [exit.x + Math.sin(exit.turn) * ahead - last.position[0]!, exit.z + Math.cos(exit.turn) * ahead - last.position[2]!]
     const drift = Math.max(rolled, Math.round(count * 0.2))
     frames.forEach((frame, k) => movePose(skeleton, frame, dx * Math.min(1, k / drift), 0, dz * Math.min(1, k / drift), 0))
-    return { frames, exit: said.exit, belly: said.belly, bellySeconds: said.bellySeconds, off: Math.hypot(dx, dz) }
+    if (run) frames.forEach((frame, k) => movePose(skeleton, frame, -Math.sin(exit.turn) * riseGoneAt(run, k / (count - 1)), 0, -Math.cos(exit.turn) * riseGoneAt(run, k / (count - 1)), 0))
+    return { frames, exit, belly: said.belly, bellySeconds: said.bellySeconds, off: Math.hypot(dx, dz) }
   }
   return { back: riseFrom('back'), left: riseFrom('left'), right: riseFrom('right'), front: riseFrom('front') }
 }

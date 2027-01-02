@@ -1,7 +1,7 @@
 import { unit } from './identity'
 import type { CrowdStore } from './store'
 import { SWARM_PHASE, createSwarmTower } from './swarm-tower'
-import type { SwarmAnchor, SwarmLeave, SwarmPlace, SwarmTower, SwarmTowerNumbers } from './swarm-tower'
+import type { SwarmAnchor, SwarmLeave, SwarmPlace, SwarmTower, SwarmTowerNumbers, SwarmTowerOptions } from './swarm-tower'
 import { BALANCE, STATE } from './types'
 import type { CrowdTraits } from './types'
 
@@ -19,7 +19,7 @@ export type Swarms = {
   readonly phase: Uint8Array
   readonly carries: Float32Array
   readonly list: readonly SwarmTower[]
-  open(anchor: SwarmAnchor, options?: { readonly bodies?: number; readonly numbers?: Partial<SwarmTowerNumbers>; readonly wayIn?: (i: number) => boolean }): SwarmTower
+  open(anchor: SwarmAnchor, options?: { readonly bodies?: number; readonly numbers?: Partial<SwarmTowerNumbers>; readonly wayIn?: (i: number) => boolean; readonly holes?: SwarmTowerOptions['holes']; readonly through?: SwarmTowerOptions['through'] }): SwarmTower
   /** Takes it away: whoever is on it falls. */
   close(tower: SwarmTower): void
   /** One step of all of them. */
@@ -82,11 +82,12 @@ export const createSwarms = ({ store, hasBalance, traits, falls, left }: SwarmHo
           carries[i] = 0
           if (isForgetting) return
           settle(i, place)
-          const out = why === 'top' ? 0 : Math.min(THROWN_OUT, 0.5 + place.y * 0.25)
+          const isIn = why === 'top' || why === 'window'
+          const out = isIn ? 0 : Math.min(THROWN_OUT, 0.5 + place.y * 0.25)
           store.vx[i] = anchor.nx * out + place.vx * 0.5
           store.vz[i] = anchor.nz * out + place.vz * 0.5
           store.vy[i] = Math.min(0, place.vy)
-          if (why !== 'top') falls(i)
+          if (!isIn) falls(i)
           left(i, why)
         },
       })

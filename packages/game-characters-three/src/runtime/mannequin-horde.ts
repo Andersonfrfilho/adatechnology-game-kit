@@ -1,6 +1,6 @@
 import { CORPSE_SINK_DEPTH, skeleton as pure } from '@adatechnology/game-characters'
 import type { skinning } from '@adatechnology/game-characters'
-import { CELL, BALANCE, CARRIED_BODY, CROWD_DEFAULTS, DROPS, FALL_SIDE, FREE_SLOT, HURLED, LIMB_WINDUP, MISSING, STATE, corpsePlaceAt, cutOfLimb, corpseYawAt, fallSideOf, hitSecondsOf, mix32, unit } from '@adatechnology/game-crowd'
+import { CELL, BALANCE, CARRIED_BODY, CROWD_DEFAULTS, DROPS, FALL_SIDE, FREE_SLOT, HURLED, LIMB_WINDUP, MISSING, STATE, SWARM_PHASE, corpsePlaceAt, cutOfLimb, corpseYawAt, fallSideOf, hitSecondsOf, mix32, unit } from '@adatechnology/game-crowd'
 import type { CrowdBodyHit, CrowdShotBodyVolume, Region, Corpse, CrowdStore } from '@adatechnology/game-crowd'
 import type { Vec3 } from '@adatechnology/game-contracts'
 
@@ -319,6 +319,8 @@ const LIMP_OUT = 0.3
 const CRAWL_BITE = { within: 1.15, seconds: 0.9, ease: 0.3, lift: -0.45, lunge: 0.4, jaw: 0.5, reach: -0.5, pull: -0.35 } as const
 type ClipCode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20
 const REACH_CLIP = 12
+/** One that holds on high in a tower writes its bones one frame in so many. */
+const STILL_EVERY = 4
 /** Folding over a low wall (`store.over`). */
 const OVER_CLIP = 13
 /** A person that died of a bite becoming one of them where it lies (`undeadTurningOf`). */
@@ -342,6 +344,8 @@ const CLIMB_CLIP = 20
 const LOW_BY = 0.15
 /** The place of the hurled fall among `Kind.rolls`, after the four sides. */
 const HURLED_ROLL = 4
+/** How much faster than it was made the one that runs on all fours may go at most: a stride of all four in under half a second. */
+const SCRAMBLES_MOST = 2.1
 const isGait = (code: ClipCode): boolean => code === 2 || code === 3 || code === 10 || code === 11 || code === REACH_CLIP || code === CHARGE_CLIP
 /** Design values, no source: a dead body lifts its arms at its prey from here, and lets them down past there, metres. */
 const smooth = (t: number): number => {
@@ -1147,10 +1151,11 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
       const relapseSeconds = pure.undeadRiseSecondsOf('relapse')
       const folded = pure.undeadRisesOf(kind.skeleton, lying, kind.twistedStances[0]!, count, 'folded')
       const relapse = pure.undeadRisesOf(kind.skeleton, lying, standing, Math.ceil(relapseSeconds * SAMPLES_PER_SECOND), 'relapse')
+      const fast = pure.UNDEAD_FAST_WAYS.map((way) => ({ way, rises: pure.undeadRisesOf(kind.skeleton, lying, standing, Math.ceil(pure.undeadRiseSecondsOf(way) * SAMPLES_PER_SECOND) + 1, way) }))
       const backwards: Table = { frames: pure.undeadBackRiseOf(kind.skeleton, back, standing, count), duration, cyclic: false }
       for (const side of ['back', 'left', 'right', 'front'] as const) {
         kind.rises[FALL_SIDE[side]] = { frames: rises[side].frames, duration, cyclic: false }
-        kind.otherRises[FALL_SIDE[side]] = [{ frames: folded[side].frames, duration, cyclic: false }, { frames: relapse[side].frames, duration: relapseSeconds, cyclic: false }, ...(side === 'back' ? [backwards] : [])]
+        kind.otherRises[FALL_SIDE[side]] = [{ frames: folded[side].frames, duration, cyclic: false }, { frames: relapse[side].frames, duration: relapseSeconds, cyclic: false }, side === 'back' ? backwards : null, ...fast.map(({ way, rises: own }) => ({ frames: own[side].frames, duration: pure.undeadRiseSecondsOf(way, side), cyclic: false }))]
       }
     }
     kind.over = pure.OVER_WALL_WAYS.map((way, n) => ({ ...pure.overWallFramesOf(kind.skeleton, standing, (way.lies === 'back' && back) || prone, undefined, n), cyclic: false }))
@@ -1243,6 +1248,8 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
     const high = isLying(i) ? stands + heap.baseOf(id)
       // over a high wall from the others' backs: it drops as the crowd has it
       : isDropping ? store.y[i]!
+      // on its feet over it, and over who fell there
+      : isOver && pure.OVER_WALL_WAYS[store.overWay[i]!]?.lies === 'feet' ? heap.top(store.x[i]!, store.z[i]!)
       : isOver ? (store.over[i]! > pure.OVER_WALL_DOWN / 2 ? heap.top(store.x[i]!, store.z[i]!) : 0)
       : stands > 0 ? stands
       // who kneels to eat or holds somebody has its knees on the floor beside them
@@ -1518,7 +1525,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   /** Says what is heard of agent `i` as it gets up: the joints that crack since the last frame, and the fall of a try that failed. */
   const soundRise = (kind: Kind, i: number, dt: number, pose: pure.MixablePose): void => {
     const way = riseWayOf(i)
-    const seconds = pure.undeadRiseSecondsOf(way)
+    const seconds = pure.undeadRiseSecondsOf(way, FALL_SIDE_NAMES[crowd.store.fallSide[i]!]!)
     const [was, now] = [(clipT[i]! - dt) / seconds, clipT[i]! / seconds]
     const say = (sound: 'crack' | 'fall', force: number): void => options.onBodySound!(sound, [place.x + pose.position[0]! * Math.cos(place.yaw) + pose.position[2]! * Math.sin(place.yaw), place.y + pose.position[1]!, place.z + pose.position[2]! * Math.cos(place.yaw) - pose.position[0]! * Math.sin(place.yaw)], force)
     for (const [at, force] of pure.undeadCracksOf(way)) if (at > was && at <= now) say('crack', force)
@@ -1764,7 +1771,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         if (CLIMB_WAYS[ownWay[i]!] === 'hauls') wallYaw[i] = store.yaw[i]!
         if (CLIMB_WAYS[ownWay[i]!] === 'hauls') return read(table, (clipT[i] = Math.min(table.duration, Math.max(0, (pure.UNDEAD_HAUL.from - (crowd.hauling?.[i] ?? 0)) / pure.UNDEAD_HAUL.pace))))
         // each at its own pace, and one that gets nowhere claws slower than one that goes up
-        const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[ownWay[i]!] === 'scrambles' ? Math.min(1.25, Math.max(0.45, speed / 1.2)) : CLIMB_WAYS[ownWay[i]!] === 'clambers' ? Math.min(1.5, Math.max(0.35, speed / 1.3)) : 1)
+        const pace = (0.8 + 0.4 * unit(id, 1, SALT.RATE)) * (CLIMB_WAYS[ownWay[i]!] === 'scrambles' ? Math.min(SCRAMBLES_MOST, Math.max(0.45, speed / 1.2)) : CLIMB_WAYS[ownWay[i]!] === 'clambers' ? Math.min(1.5, Math.max(0.35, speed / 1.3)) : 1)
         clipT[i] = (clipT[i]! + dt * pace) % table.duration
         return read(table, clipT[i]!)
       }
@@ -1898,7 +1905,7 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
   const livingPose = (kind: Kind, k: number, i: number, dt: number, pose: pure.MixablePose): pure.MixablePose => {
     const { store } = crowd
     if (clip[i] === RISE_CLIP) {
-      sinceRise[i] = Math.min(-1e-3, store.balanceTimer[i]! - pure.undeadRiseSecondsOf(riseWayOf(i)))
+      sinceRise[i] = Math.min(-1e-3, store.balanceTimer[i]! - pure.undeadRiseSecondsOf(riseWayOf(i), FALL_SIDE_NAMES[store.fallSide[i]!]!))
     } else sinceRise[i] = Math.max(0, sinceRise[i]!) + dt
     const life = undead && !store.crawl[i] ? LIFE[clip[i]! as ClipCode] : undefined
     // with its hands or its mouth on someone it moves as the hold has it: its sway would take the hands off and the face through the skin
@@ -2014,10 +2021,13 @@ export const createMannequinHorde = (options: MannequinHordeOptions): MannequinH
         if (store.over[i]! > 0) place.y += pure.overWallLiftAt(store.over[i]!, store.overHeight[i]!, store.overWay[i]!)
         place.yaw = store.renderYaw[i]!
         const sample = agentPose(kind, i, dt, frame.target, d2 <= full2)
+        // one that holds on high in a tower barely stirs: its bones are written now and then, its place each frame
+        const isStill = clip[i] === CLIMB_CLIP && crowd.swarms?.phase[i] === SWARM_PHASE.HOLDS && fade[i]! >= pure.UNDEAD_FOLLOW_SECONDS
+        const every = isStill ? STILL_EVERY : d2 > full2 ? farEvery : 1
         copyPlace(place, drawnAt[i]!)
         drawn++
         // a far body writes its bones one frame in `farEvery`; on the others they only go to its place. One that a round jerks is over in a few frames: it writes every one, and the one it is over in
-        if (!fresh && !flies && !isJerked[i] && store.hitLeft[i]! <= 0 && d2 > full2 && (frameNo + i) % farEvery !== 0) {
+        if (!fresh && !flies && !isJerked[i] && store.hitLeft[i]! <= 0 && (frameNo + i) % every !== 0) {
           if (shown[i]) wounds?.draw(kind.skeleton, drawnPoses[i] ?? shown[i]!, place, store.missing[i])
           gpu.move(bodies[i]!, place)
           continue

@@ -31,7 +31,7 @@ import { createStomp } from './zombie-stomp.js'
 
 // the build solves the falls of these (horde-falls.mjs)
 const LOOKS_SEED = 84
-const CAPACITY = 140
+const CAPACITY = 280
 const GRID_SIZE = 40
 const PLAYER_HEALTH = 100
 const PLAYER_BODY = 0.22
@@ -100,7 +100,7 @@ const PACK_MIX = 'pack'
 const RUNNER_IN = 4
 const OTHERS = [['crawler', 'Rastejante'], ['brute', 'Brutamonte'], ['bloater', 'Inchado']]
 /** Who comes for the people in the building, and how many of them there are at once, in rows, the near ones past the low walls already; and the strip they come from behind the ones that are there (m). */
-const SIEGE = { type: 'runner', count: 80, across: 9, rows: 9, near: 3, from: 15.2, wide: 14 }
+const SIEGE = { type: 'runner', count: 260, across: 9, rows: 9, near: 5, every: 0.12, from: 15.2, wide: 14 }
 /** @type {Record<string, { name: string, layout: string, way: string }>} */
 const SCENES = {
   moves: { name: 'Movimentos', layout: 'moves', way: 'still' },
@@ -618,7 +618,7 @@ function createBench(room, host, lent, area) {
       for (let n = 0; n < first; n++) {
         const row = Math.floor(n / across)
         // apart enough not to fall over one another as they set off: each row between the ones of the row before
-        const z = row < near ? 2.6 + row * 1.7 : 10.6 + (row - near) * 1.05
+        const z = row < near ? 1.8 + row * 1.3 : 10.6 + (row - near) * 1.05
         bring(((n % across) - (across - 1) / 2 + (row % 2) * 0.5 - 0.25) * 1.55 + (((n * 5) % 3) - 1) * 0.15, z + ((n * 7) % 4) * 0.12, ageOf(n), outfitOf(n), Math.PI)
       }
     },
@@ -698,7 +698,7 @@ function createBench(room, host, lent, area) {
       type: { label: 'Tipo', value: WALKER, options: [[WALKER, 'Lento'], ['runner', 'Corredor'], [PACK_MIX, 'Lentos e Corredores'], ...OTHERS.map(([id, name]) => /** @type {[string, string, boolean]} */ ([id, `${name} (a fazer)`, true]))] },
       age: { label: 'Fase', value: MIXED, options: [[MIXED, 'Misturadas'], ...UNDEAD_AGES.ages.map(({ id, name }) => /** @type {[string, string]} */ ([id, name['pt-BR']]))] },
       outfit: { label: 'Roupa', value: MIXED, options: [[MIXED, 'Misturadas'], ...OUTFIT_NAMES] },
-      count: { label: 'Quantos', value: 12, options: [1, 4, 8, 12, 20, 35, 60, 80, 100, 120].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
+      count: { label: 'Quantos', value: 12, options: [1, 4, 8, 12, 20, 35, 60, 80, 120, 150, 180, 220, 260].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
       people: { label: 'Pessoas (na cena Gente viva)', value: 4, options: [0, 2, 4, 6, 8].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
       way: { label: 'O que fazem', value: '', options: [['', 'O da cena'], ['still', 'Parados'], ['walk', 'Andando à toa'], ['attack', 'Atacam']] },
     },
@@ -766,7 +766,7 @@ function createBench(room, host, lent, area) {
       fill()
     }
     if (bench.toCome > 0 && (bench.comeIn -= delta) <= 0 && horde.kinds.every(({ ready }) => ready)) {
-      bench.comeIn = ARRIVE_EVERY
+      bench.comeIn = bench.scene === 'building' ? SIEGE.every : ARRIVE_EVERY
       bench.toCome--
       comeIn()
     }

@@ -155,3 +155,10 @@ Uma perda de equilíbrio por impulso pode derrubar antes de a perna zerar. Ao te
 5. **Especialistas.** Introduzir um por vez no grupo de 12 substituindo um Lento. Para cada linha da direção por tipo, provar ativação, interrupção e recuperação ou morte. Usar água para o Afogado, rastro para o Farejador, ruído sem visão para o Cego e cadáver para o Devorador. Testes de lógica no CI e capturas de navegador fora dele.
 
 A captura e o teste acima cobrem o primeiro recorte. A matriz completa de câmeras, armas e cargas continua pendente.
+
+## Corredor: a torre de enxame (2027-01-02)
+
+- A torre é uma **rampa**: a base sai `slope` metros da parede por metro de altura e só as faces visíveis têm corpos; o miolo é oco. Cada um se apoia em quem está na fileira de baixo, na mesma distância da parede ou além.
+- Quem sobe pode **escorregar** (`slips`) e, passando rente a uma janela (`holes`), entrar por ela depois de quebrar o vidro (`into`, `through`). Quem está segurando fica.
+- Quem está numa torre não pesa sobre os caídos (`physics/mound.ts`): antes eles ficavam presos no pé dela para sempre.
+- Em aberto: o braço que salta 43 cm numa escalada de muro de 2,1 m (`mannequin-horde-pile`), fps abaixo de 60 enquanto a rampa se forma, e a revisão dos especialistas.

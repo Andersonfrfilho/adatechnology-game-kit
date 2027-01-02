@@ -26,7 +26,8 @@ const POSTS = [[1, 2, 0.3, 0.55], [1, 0, -0.3, 0.6], [2, 0, 0.3, 0.6], [2, 1, -0
 /** A round of a rifle at each pane, from this far outside (m), as many as it takes up to these. */
 const ROUND = { energy: 3300, caliber: 7.62, from: 1.5, most: 12 }
 /** The windows they make their towers to: the storey and which of it, how far along the front it may spread to each side (m), and the share of them it is for. */
-const SIEGED = [{ floor: LAST_FLOOR, at: 1, half: 4, share: 0.74 }, { floor: 1, at: 2, half: 2.5, share: 0.26 }]
+/** The great pile, and a climb up the wall itself by the windows of the floors it passes. */
+const SIEGED = [{ floor: LAST_FLOOR, at: 1, half: 4, share: 0.8 }, { floor: LAST_FLOOR, at: 3, half: 1.2, share: 0.2, numbers: { slope: 0 } }]
 /** What they have against a pane: a blow of their hands (J, m), one every so often (s), at so many places of it. */
 const BLOW = { energy: 420, radius: 0.35, every: 0.28, at: 3 }
 /** In over the sill and on: how fast they go over it and through the rooms (m/s), how far to a side of the middle of the window, where its bar is, and how far down the corridor they are out of sight (m). */
@@ -91,6 +92,8 @@ export function createBuilding({ room, area, host, skeletonOf }) {
   let entered = 0
   /** @type {Sieged[]} */
   let sieged = []
+  /** Those and the ones they pass on the way up. @type {Sieged[]} */
+  let ways = []
   /** @type {import('@adatechnology/game-crowd').Crowd | null} */
   let besieged = null
   const planOf = () => area.houses[0].plan
@@ -185,10 +188,25 @@ export function createBuilding({ room, area, host, skeletonOf }) {
         const y = house.y0(floor)
         return { room: own.id, x: acrossOf(window.u), y: y + window.y0, high: y + window.y1, floor: y, width: window.width, way: wayOut(floor, own.id), isOpen: false, isBroken: false, blowIn: 0, side: 1 }
       })
-      sieged.forEach((window, k) => crowd.swarms.open({ x: window.x, z: FRONT, nx: 0, nz: 1, y: 0, top: window.y, half: SIEGED[k].half }, { bodies: count * SIEGED[k].share, wayIn: () => mayGoIn(window) }))
-      stopsSwarm = crowd.on('swarm', ({ agent, why, x }) => {
-        if (why !== 'top') return
-        goesIn(agent, sieged.reduce((best, each) => (Math.abs(each.x - x) < Math.abs(best.x - x) ? each : best)))
+      // every window under the top one of a tower is a way in for whoever goes by it
+      const sill = (/** @type {number} */ floor, /** @type {number} */ at) => {
+        const window = windowsOf(floor)[at]
+        const y = house.y0(floor)
+        return { room: roomOf(floor, window.u).id, x: acrossOf(window.u), y: y + window.y0, high: y + window.y1, floor: y, width: window.width, way: wayOut(floor, roomOf(floor, window.u).id), isOpen: false, isBroken: false, blowIn: 0, side: 1 }
+      }
+      const passed = SIEGED.map(({ floor, at }) => Array.from({ length: floor }, (_, below) => below).filter((below) => windowsOf(below)[at] && roomOf(below, windowsOf(below)[at].u)).map((below) => sill(below, at)))
+      ways = [...sieged, ...passed.flat()]
+      sieged.forEach((window, k) => crowd.swarms.open({ x: window.x, z: FRONT, nx: 0, nz: 1, y: 0, top: window.y, half: SIEGED[k].half }, {
+        bodies: count * SIEGED[k].share,
+        numbers: 'numbers' in SIEGED[k] ? SIEGED[k].numbers : undefined,
+        wayIn: () => mayGoIn(window),
+        holes: passed[k].map((each) => ({ u0: each.x - window.x - each.width / 2, u1: each.x - window.x + each.width / 2, y0: each.y, y1: each.high })),
+        through: (_, hole) => mayGoIn(passed[k][hole]),
+      }))
+      stopsSwarm = crowd.on('swarm', ({ agent, why, x, y }) => {
+        if (why !== 'top' && why !== 'window') return
+        const farOf = (/** @type {Sieged} */ each) => Math.abs(each.x - x) + Math.abs(each.y - y)
+        goesIn(agent, (why === 'top' ? sieged : ways).reduce((best, each) => (farOf(each) < farOf(best) ? each : best)))
       })
       route = { sync: () => binding.sync(), dispose: () => { binding.dispose(); obstacles.dispose() } }
     },
@@ -204,7 +222,7 @@ export function createBuilding({ room, area, host, skeletonOf }) {
     },
     update(/** @type {number} */ delta) {
       route?.sync()
-      for (const window of sieged) window.blowIn -= delta
+      for (const window of ways) window.blowIn -= delta
       if (!residents || !besieged) return
       const { store, swarms } = besieged
       const highestAt = (/** @type {number} */ x) => {

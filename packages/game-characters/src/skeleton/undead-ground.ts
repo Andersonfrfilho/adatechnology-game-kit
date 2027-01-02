@@ -5,6 +5,7 @@ import { liftPose, mixPoses, createMixablePose, facePose, movePose } from './pos
 import type { MixablePose } from './pose-mix'
 import type { RiseExit } from './rise-exit'
 import type { Skeleton } from './skeleton'
+import { UNDEAD_OVER_HEAP, undeadOverHeapAt, undeadOverHeapOf, undeadOverHeapTopAt } from './undead-over-heap'
 import { evenFrames, settleByWeight } from './undead-weight'
 import { WALL_HALF, keepOffWall, overTopOf } from './wall-clearance'
 
@@ -182,8 +183,10 @@ export type OverWallWay = {
   readonly to: number
   readonly aside: number
   readonly turn: number
-  /** What it lies on at the end. */
-  readonly lies: 'prone' | 'back'
+  /** What it lies on at the end; `feet`: it does not, it runs on. */
+  readonly lies: 'prone' | 'back' | 'feet'
+  /** The wall's height its frames are made for. */
+  readonly high: number
   /** How far past the wall's middle the hips are after so many seconds, and to the left of the way it came by. */
   readonly alongAt: Curve
   readonly asideAt: Curve
@@ -196,22 +199,28 @@ const planOf = (keys: readonly OverKey[], rests: Rests, lands: number, lies: 'pr
   const last = keys[keys.length - 1]!
   const curve = (values: readonly number[]): Curve => curveThrough(times, values)
   return {
-    keys, times, rests, lands, lies, seconds: last.at, to: last.along, aside: last.aside, turn: (last.turn * Math.PI) / 180,
+    keys, times, rests, lands, lies, high: OVER_WALL_HEIGHT, seconds: last.at, to: last.along, aside: last.aside, turn: (last.turn * Math.PI) / 180,
     alongAt: curve(keys.map(({ along }) => along)), asideAt: curve(keys.map(({ aside }) => aside)), topShareAt: curve(keys.map(({ top }) => top)), turnAt: curve(keys.map(({ turn }) => turn)),
   }
 }
 const PLANS = [planOf(OVER_KEYS, RESTS, OVER_LANDS, 'prone'), planOf(ROLL_KEYS, ROLL_RESTS, ROLL_LANDS, 'back')] as const
-/** The ways over a low wall: 0 by itself, its own weight takes it down in a heap; 1 pushed by the ones behind, it rolls on over its head. */
-export const OVER_WALL_WAYS: readonly OverWallWay[] = PLANS
+/** Up over the others heaped at it and down again, all of it on all fours (`undeadOverHeapOf`). */
+const OVER_HEAP: OverWallWay = { seconds: UNDEAD_OVER_HEAP.seconds, to: UNDEAD_OVER_HEAP.to, aside: 0, turn: 0, lies: 'feet', high: UNDEAD_OVER_HEAP.high, alongAt: undeadOverHeapAt, asideAt: () => 0, topShareAt: undeadOverHeapTopAt }
+/**
+ * The ways over a low wall: 0 by itself, its own weight takes it down in a heap; 1 pushed by the ones behind, it rolls on over its head; 2 and 3 over the ones that lie heaped there, running on all fours, by the one arm and
+ * by the other first.
+ */
+export const OVER_WALL_WAYS: readonly OverWallWay[] = [...PLANS, OVER_HEAP, OVER_HEAP]
 /** How far past the wall's middle the hips are after `seconds`. */
 export const overWallAlongAt = PLANS[0].alongAt
 /** The same to the left of the way it came by. */
 export const overWallAsideAt = PLANS[0].asideAt
 /** Metres to lift the frame at `seconds` for a wall of `height`. */
-export const overWallLiftAt = (seconds: number, height: number, way = 0): number => PLANS[way]!.topShareAt(seconds) * (height - OVER_WALL_HEIGHT)
+export const overWallLiftAt = (seconds: number, height: number, way = 0): number => OVER_WALL_WAYS[way]!.topShareAt(seconds) * (height - OVER_WALL_WAYS[way]!.high)
 
 /** The frames of the way over a wall of `OVER_WALL_HEIGHT`, the hips over the body's place, ending lying as `lying` lies (on its face, or on its back by the way that rolls: `OVER_WALL_WAYS`), turned by the way's `turn`. */
 export const overWallFramesOf = (skeleton: Skeleton, standing: MixablePose, lying: MixablePose, samples = 101, way = 0): UndeadRiseFrames => {
+  if (way >= PLANS.length) return undeadOverHeapOf(skeleton, standing, samples, way > PLANS.length)
   const { keys, times, rests: RESTING, lands, seconds: lasts, alongAt, topShareAt, turnAt } = PLANS[way]!
   const curveOf = (values: readonly number[]): Curve => curveThrough(times, values)
   const root = skeleton.index.get('pelvis')! * 3

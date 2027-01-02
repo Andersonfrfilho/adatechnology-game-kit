@@ -69,9 +69,9 @@ export type CrowdTraits = {
   readonly charge?: { readonly from: number; readonly to: number; readonly chance: number; readonly every: readonly [from: number, to: number]; readonly apart: number; readonly warns: number; readonly speed: number; readonly lasts: number; readonly square: number; readonly graze: number }
   /**
    * Fast and without a thought: of what is between it and its prey it sees only the prey. It goes straight at it (that `share` of the time; the rest it finds the way round), and what it runs into at `speed` m/s or more stops
-   * only its legs: over a low wall (`foldsOver`) it goes head first, whoever lies on the other side; a high one throws it back on its back.
+   * only its legs: over a low wall (`foldsOver`) it goes head first, whoever lies on the other side; a high one throws it back on its back. `heaps`: how high (m) the others lie at a low one, or how many are down there at once, from which on it runs up over them and on, on all fours, and does not fall.
    */
-  readonly heedless?: { readonly speed: number; readonly share: number }
+  readonly heedless?: { readonly speed: number; readonly share: number; readonly heaps?: { readonly high: number; readonly bodies: number } }
   /**
    * Gets over a wall too high for it on the backs of its own: pressed against a wall of up to `maxHeight` m it stays there as a step, the next climb onto it at `speed` m/s, and whoever has the top within `reach` m of
    * its feet goes over and falls on the other side. `clings`: of those who run into the wall, the share that is left standing against it (the rest are thrown back, `heedless`).
@@ -170,11 +170,13 @@ export type CrowdBalanceTraits = {
    * `shot`: the same of a round (`from`, `hurled`), whose shock is told on another scale. Default: it lies where it falls.
    */
   readonly rolls?: { readonly from: number; readonly hurled: number; readonly landing: number; readonly shot: { readonly from: number; readonly hurled: number } }
+  /** Seconds it lies where it fell before it gets up, at least. Default: the crowd's (`fallenMin`). */
+  readonly lies?: number
   /** Its own way off the floor, by the side it lies on (`FALL_SIDE`): where it leaves the body, and for one that has to crawl how long it takes to roll onto its belly and where that is. Default: the crowd's. */
   readonly rise?: Readonly<Record<'back' | 'left' | 'right' | 'front', { readonly exit: BodyPlace; readonly belly: BodyPlace; readonly bellySeconds: number; readonly others?: readonly CrowdRiseWay[] }>>
 }
-/** Another way off the floor than the first (`store.riseWay`, from 1 on), drawn as the body starts to rise: how often (0 to 1), how long it takes, and where it leaves the body when not where the first does. */
-export type CrowdRiseWay = { readonly share: number; readonly seconds: number; readonly exit?: BodyPlace }
+/** Another way off the floor than the first (`store.riseWay`, from 1 on), drawn as the body starts to rise: how often (0 to 1; `rolled`: how often when it came down rolling or was thrown, and then it does not lie there first), how long it takes, where it leaves the body when not where the first does, and what it runs meanwhile (`skeleton.riseGoneAt`), going on at that `speed` (m/s). */
+export type CrowdRiseWay = { readonly share: number; readonly seconds: number; readonly exit?: BodyPlace; readonly rolled?: number; readonly runs?: { readonly metres: number; readonly from: number; readonly speed: number } }
 /** Metres on the floor from where the body fell, in its own frame (+x its left, +z its front), and the turn there (radians). */
 type BodyPlace = { readonly x: number; readonly z: number; readonly turn: number }
 

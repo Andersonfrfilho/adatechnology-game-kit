@@ -43,7 +43,7 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
     const cell = grid.cellOf(store.x[i]!, store.z[i]!)
     return cell >= 0 && pile[cell]! > 0
   }
-  /** One already on all fours is over the others too where no step stands but some of them lie. */
+  /** It is over the others too where no step stands but some of them lie. */
   const isOnLying = (i: number): boolean => {
     const cell = grid.cellOf(store.x[i]!, store.z[i]!)
     return cell >= 0 && (mound?.[cell] ?? 0) > 0
@@ -81,7 +81,7 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
     }
     if (store.state[i] !== STATE.CHASE) return -1
     if (isHeld(i, was)) return REACHES
-    if (store.y[i]! < (was >= 0 ? GETS_OFF : GETS_ON) || !(isOnPile(i) || (was >= 0 && (isOnLying(i) || isComingDown(i))))) return -1
+    if (store.y[i]! < (was >= 0 ? GETS_OFF : GETS_ON) || !(isOnPile(i) || isOnLying(i) || (was >= 0 && isComingDown(i)))) return -1
     return SCRAMBLES
   }
   return {

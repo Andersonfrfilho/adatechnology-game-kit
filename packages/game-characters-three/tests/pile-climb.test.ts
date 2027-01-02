@@ -44,11 +44,11 @@ describe('what a body of the pile at a wall does', () => {
     expect(changes).toBeLessThan(4)
   })
 
-  it('stays on all fours from the others onto those that lie there, and does not start on those alone', () => {
+  it('goes on all fours over the others, whether a step stands there or they only lie heaped', () => {
     const { climb } = placed(0, { state: STATE.CHASE, y: 0.4, speed: 1.5 }, true, 0.4)
     const scrambles = CLIMB_WAYS.indexOf('scrambles')
     expect(climb.wayOf(0, scrambles, 1 / 60)).toBe(scrambles)
-    expect(standing(0, { state: STATE.CHASE, y: 0.4, speed: 1.5 }, true, 0.4)).toBe(null)
+    expect(standing(0, { state: STATE.CHASE, y: 0.4, speed: 1.5 }, true, 0.4)).toBe('scrambles')
   })
 
   it('keeps on all fours while it still comes down with nothing under it, and gets up where it stays', () => {

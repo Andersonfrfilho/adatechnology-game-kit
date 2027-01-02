@@ -109,13 +109,13 @@ const quieter = (level: number, layers: readonly Layer[]): Layer[] =>
     return layer
   })
 
-const recipe = (id: string, layers: readonly Layer[], falloff: Falloff, bus: SoundRecipe['bus'] = 'world'): SoundRecipe => ({ id, bus, pan: true, layers, falloff, sources: ['sdk'] })
+const recipe = (id: string, layers: readonly Layer[], falloff: Falloff, bus: SoundRecipe['bus'] = 'world', group?: string): SoundRecipe => ({ id, bus, pan: true, layers, falloff, ...(group ? { group } : {}), sources: ['sdk'] })
 
 const takeId = (id: string, index: number): string => `${id}_${String(index + 1).padStart(2, '0')}`
 
 /** The four takes of an id and the set that names them. */
-function takes(id: string, layersOf: (take: Take, index: number) => Layer[], falloff: Falloff, rate: readonly [number, number] = [0.96, 1.04], bus?: SoundRecipe['bus']): { sounds: SoundRecipe[]; set: SoundSet } {
-  const sounds = TAKES.map((take, index) => recipe(takeId(id, index), layersOf(take, index), falloff, bus))
+function takes(id: string, layersOf: (take: Take, index: number) => Layer[], falloff: Falloff, rate: readonly [number, number] = [0.96, 1.04], bus?: SoundRecipe['bus'], group?: string): { sounds: SoundRecipe[]; set: SoundSet } {
+  const sounds = TAKES.map((take, index) => recipe(takeId(id, index), layersOf(take, index), falloff, bus, group))
   return { sounds, set: { id, variants: sounds.map((sound) => sound.id), rate } }
 }
 
@@ -241,11 +241,13 @@ const BODY: Readonly<Record<BodySoundId, (take: Take) => Layer[]>> = {
 }
 
 const BODY_BUS: Partial<Record<BodySoundId, SoundRecipe['bus']>> = { player_hurt: 'voices', player_death: 'voices', player_breath_run: 'voices', fall_damage: 'voices' }
+/** The ones many bodies make at once (`voice-groups.json`). */
+const BODY_GROUP: Partial<Record<BodySoundId, string>> = { bone_crack: 'bone_crack' }
 
 const built = [
   ...SURFACE_IDS.flatMap((surface) => GAIT_IDS.map((gait) => footstep(surface, gait))),
   ...SURFACE_IDS.flatMap((surface) => LANDING_IDS.map((l) => landing(surface, l))),
-  ...BODY_SOUND_IDS.map((id) => takes(id, BODY[id], BODY_FALLOFF, id.endsWith('_swing') ? [0.94, 1.06] : [0.96, 1.04], BODY_BUS[id])),
+  ...BODY_SOUND_IDS.map((id) => takes(id, BODY[id], BODY_FALLOFF, id.endsWith('_swing') ? [0.94, 1.06] : [0.96, 1.04], BODY_BUS[id], BODY_GROUP[id])),
 ]
 
 /**

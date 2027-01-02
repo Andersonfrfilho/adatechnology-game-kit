@@ -53,18 +53,20 @@ const rush = (type: string, high: number) => {
 }
 
 describe('a pack that runs without a thought', () => {
-  it('goes over a low wall in a heap: most of them fall, several lie on one another, and they get across', () => {
+  it('goes over a low wall in a heap: the first fall and lie on one another, the next run over them, and they get across', () => {
     const { over, fell, leap, mostDown, highest, across, ways } = rush('runner', 0.95)
     expect(over.size).toBeGreaterThan(7)
-    expect(fell.size).toBeGreaterThan(9)
-    expect(mostDown).toBeGreaterThan(3)
+    expect(fell.size).toBeGreaterThan(3)
+    expect(mostDown).toBeGreaterThan(2)
     expect(highest).toBeGreaterThan(0.5)
     expect(across).toBeGreaterThan(7)
     // thrown over it, never put there: no faster than a fall
     expect(leap / STEP).toBeLessThan(8)
     // not as one, nor all of them the same way
     expect(new Set(over.values()).size).toBeGreaterThan(5)
-    expect(ways.size).toBe(2)
+    // thrown over it by the one way or the other, and over the ones heaped there on all fours
+    expect([...ways].some((way) => way < 2)).toBe(true)
+    expect([...ways].some((way) => way >= 2)).toBe(true)
   }, 20_000)
 
   it('is thrown back by one too high to climb, and the ones behind go down over the first', () => {

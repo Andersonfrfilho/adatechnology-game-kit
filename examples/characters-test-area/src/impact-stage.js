@@ -82,7 +82,7 @@ export function createStage({ room, host }) {
   const gather = () => { boxes = walls.flatMap((wall) => wall.boxes) }
   /** @type {(() => void)[]} */
   let pavings = []
-  /** @type {((x: number, z: number) => number)[]} */
+  /** @type {{ x: number, z: number, reach: number, height: (x: number, z: number) => number }[]} */
   const heights = []
   const liftPavings = () => { for (const stop of pavings.splice(0)) stop(); heights.length = 0 }
   let sinceLook = 0
@@ -125,7 +125,7 @@ export function createStage({ room, host }) {
           const height = pavingHeightOf(root.userData.wallSpec, [wall.x, 0, wall.z], wall.turn, stands)
           // a wall is asked only by who is beside it: with a dozen of them, every foot of the horde read all their slabs
           const reach = KINDS[wall.kind].length / 2 + BESIDE
-          heights.push((x, z) => (Math.abs(x - wall.x) > reach || Math.abs(z - wall.z) > reach ? 0 : height(x, z)))
+          heights.push({ x: wall.x, z: wall.z, reach, height })
           const paving = host.addPaving?.(height)
           if (paving) pavings.push(paving)
         }
@@ -174,7 +174,10 @@ export function createStage({ room, host }) {
     /** @param {number} x @param {number} z */
     groundAt(x, z) {
       let top = 0
-      for (const height of heights) for (const [dx, dz] of FOOTPRINT) top = Math.max(top, height(x + dx, z + dz))
+      for (const { x: wx, z: wz, reach, height } of heights) {
+        if (Math.abs(x - wx) > reach || Math.abs(z - wz) > reach) continue
+        for (const [dx, dz] of FOOTPRINT) top = Math.max(top, height(x + dx, z + dz))
+      }
       return top
     },
     /** @param {import('@adatechnology/game-crowd').Crowd} crowd */

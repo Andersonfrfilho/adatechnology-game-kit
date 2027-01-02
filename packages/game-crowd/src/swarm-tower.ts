@@ -15,9 +15,10 @@ export type SwarmTowerNumbers = {
   readonly layer: number
   /** Metres from the wall to the middle of the layer against it. */
   readonly against: number
-  /** Rows after which it is a body wider to each side, and a layer deeper, counted down from its top. */
+  /** Rows after which it is a body wider to each side, counted down from its top. */
   readonly widens: number
-  readonly deepens: number
+  /** Metres its foot reaches out of the wall for each metre it goes up: its side is a ramp, not a slab. Only its faces have bodies; behind them nobody sees. */
+  readonly slope: number
   /** Metres a second over the others, the slowest and the fastest of them. */
   readonly pace: readonly [least: number, most: number]
   /** Metres one that climbs keeps from the one above it on the same way. */
@@ -28,30 +29,41 @@ export type SwarmTowerNumbers = {
   /** Metres each is off its place at the most, whichever way, and radians it is turned to a side: no two hold the same way. */
   readonly strays: number
   readonly turns: number
-  /** Share of what it carries that the wall takes off one against it. */
+  /** Share of what it carries that does not go on down: it lies on a ramp, against the wall or over the bulk of it. */
   readonly wall: number
   /** Seconds one is left hanging by its hands once what was under it goes, at least and at most; and the share of them that get hold of another beside it. */
   readonly hangs: readonly [least: number, most: number]
   readonly regrips: number
   /** Share of those on the way up that one that falls over them takes along, one at a time. */
   readonly drags: number
+  /** Share of the rows at which one on the way up loses its footing and goes down. */
+  readonly slips: number
+  /** Share of those that pass against a hole of the wall that go for it. */
+  readonly into: number
   /** Metres the top goes to and fro when nothing happens, and for each body that goes. */
   readonly sways: number
   readonly shakes: number
 }
 export const SWARM_TOWER_DEFAULTS: SwarmTowerNumbers = Object.freeze({
-  beside: 0.4, rise: 0.6, layer: 0.28, against: 0.5, widens: 2.5, deepens: 4, pace: [1.7, 2.9], apart: 0.5,
-  bears: [4.5, 11], tires: 5, strays: 0.1, turns: 0.85, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.2, sways: 0.03, shakes: 0.05,
+  beside: 0.4, rise: 0.72, layer: 0.6, against: 0.5, widens: 1.1, slope: 0.5, pace: [1.7, 2.9], apart: 0.5,
+  bears: [4.5, 11], tires: 5, strays: 0.1, turns: 0.85, wall: 0.3, hangs: [0.12, 0.6], regrips: 0.3, drags: 0.2, slips: 0.025, into: 0.7, sways: 0.03, shakes: 0.05,
 } as const)
 
 export const SWARM_PHASE = { NONE: 0, CLIMBS: 1, HOLDS: 2, HANGS: 3 } as const
-/** Why one left it: it let go under the others, had nothing under it, was pulled by one that fell, got in at the top, or was taken off it. */
-export type SwarmLeave = 'gave_way' | 'unsupported' | 'dragged' | 'top' | 'taken'
+/** Why one left it: it let go under the others, had nothing under it, was pulled by one that fell, lost its footing, got in at the top or at a hole on the way, or was taken off it. */
+export type SwarmLeave = 'gave_way' | 'unsupported' | 'dragged' | 'slipped' | 'top' | 'window' | 'taken'
 
 /** Where a tower stands: a wall it goes up, (x, z) at the foot of it under what it goes for, (nx, nz) straight out of it, the floor and the sill. `half`: metres of the wall to each side of it. */
 export type SwarmAnchor = { readonly x: number; readonly z: number; readonly nx: number; readonly nz: number; readonly y: number; readonly top: number; readonly half: number }
 
+/** An opening of the wall on the way up, in its frame: metres along it from `anchor` and over its floor. */
+export type SwarmHole = { readonly u0: number; readonly u1: number; readonly y0: number; readonly y1: number }
+
 export type SwarmTowerOptions = {
+  /** The windows they may fall into as they go up. */
+  readonly holes?: readonly SwarmHole[]
+  /** As `wayIn`, for hole `hole`. Left out: it may. */
+  readonly through?: (i: number, hole: number) => boolean
   readonly capacity: number
   readonly anchor: SwarmAnchor
   /** How many there are to make it of: with few of them it is slender, and comes down the sooner. Left out: as many as it takes. */
@@ -88,7 +100,7 @@ export type SwarmTower = {
   clear(): void
 }
 
-const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705, DRAGS: 706, STRAYS: 707, TURNS: 708 } as const
+const SALT = { PACE: 701, BEARS: 702, HANGS: 703, REGRIPS: 704, PLACE: 705, DRAGS: 706, STRAYS: 707, TURNS: 708, SLIPS: 709, INTO: 710 } as const
 /** Share of a second its swing keeps, and how stiff it is (1/s²). */
 const [SWING_KEEPS, SWING_STIFF] = [0.25, 30]
 /** Metres out of the bodies under it that one that climbs over them is. */
@@ -100,23 +112,32 @@ const TURNS_BY = 2.2
 /** Metres one may be from where it goes to be there. */
 const THERE = 0.02
 
-export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers, wayIn, onLeave }: SwarmTowerOptions): SwarmTower => {
+export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers, holes = [], wayIn, through, onLeave }: SwarmTowerOptions): SwarmTower => {
   const N: SwarmTowerNumbers = { ...SWARM_TOWER_DEFAULTS, ...numbers }
   /** The row whose hands are at the sill is the last. */
   const rows = Math.max(1, Math.ceil((anchor.top - anchor.y - REACH) / N.rise) + 1)
   let slender = 1
-  /** Rows from its top, more of them the nearer the floor: a shaft on a foot that spreads, as a heap does. */
+  /** Rows from its top, more of them the nearer the floor: an even slope whose foot spreads a little more, as a heap does. */
   const spreadOf = (row: number): number => (rows - 1 - row) * (FLARES + (2 * (1 - FLARES) * (rows - 1 - row)) / rows)
-  const sideOf = (row: number): number => Math.min(Math.floor(spreadOf(row) / (N.widens * slender)), Math.floor(anchor.half / N.beside))
-  const depthOf = (row: number): number => 1 + Math.floor(spreadOf(row) / (N.deepens * slender))
+  const sideOf = (row: number): number => Math.min(CREST + Math.floor(spreadOf(row) / (N.widens * slender)), Math.floor(anchor.half / N.beside))
+  let slope = N.slope
+  const depthOf = (row: number): number => 1 + Math.round(((rows - 1 - row) * N.rise * slope) / N.layer)
   const isBetween = (row: number): boolean => row % 2 === 1 && sideOf(row) > 0
+  const lastOf = (row: number): number => sideOf(row) - (isBetween(row) ? 1 : 0)
+  /** Laid as bricks are: each over the two under it. */
+  const uOf = (row: number, column: number): number => (column + (isBetween(row) ? 0.5 : 0)) * N.beside
+  /** Whether a body there is seen: at a side, on the front or on a step of the ramp. The rest of it has none. */
+  const isFace = (row: number, column: number, layer: number): boolean =>
+    column === -sideOf(row) || column === lastOf(row) || row === rows - 1 || layer >= depthOf(row + 1) - 1 || Math.abs(uOf(row, column)) > sideOf(row + 1) * N.beside
   const takes = (): number => {
     let count = 0
-    for (let row = 0; row < rows; row++) count += (2 * sideOf(row) + (isBetween(row) ? 0 : 1)) * depthOf(row)
+    for (let row = 0; row < rows; row++) for (let layer = 0; layer < depthOf(row); layer++) for (let column = -sideOf(row); column <= lastOf(row); column++) if (isFace(row, column, layer)) count++
     return count
   }
   while (slender > STOUTEST && takes() < bodies * SPARES * 0.9) slender -= 0.02
   while (slender < SLENDEREST && takes() > bodies * SPARES) slender += 0.02
+  // (too few even for that: it is steeper, down to a skin on the wall)
+  while (slope > 0 && takes() > bodies * ALL_BUT) slope = Math.max(0, slope - 0.02)
   const [side, depth] = [sideOf(0), depthOf(0)]
   const wide = 2 * side + 1
   const size = rows * wide * depth
@@ -124,22 +145,19 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
   const rowOf = (place: number): number => Math.floor(place / (wide * depth))
   const columnOf = (place: number): number => (Math.floor(place / depth) % wide) - side
   const layerOf = (place: number): number => place % depth
-  /** Laid as bricks are: each over the two under it. */
-  const uOf = (row: number, column: number): number => (column + (isBetween(row) ? 0.5 : 0)) * N.beside
-  /** The last column of a row, the first being `-sideOf`: a row laid between those under it has one less. */
-  const lastOf = (row: number): number => sideOf(row) - (isBetween(row) ? 1 : 0)
   const offOf = (layer: number): number => N.against + layer * N.layer
 
   const places: number[] = []
-  for (let row = 0; row < rows; row++) for (let layer = 0; layer < depthOf(row); layer++) for (let column = -sideOf(row); column <= lastOf(row); column++) places.push(indexOf(row, column, layer))
-  /** The places under each, -1 where there is none: itself a row lower, and the one towards the middle and away from it. */
+  for (let row = 0; row < rows; row++) for (let layer = 0; layer < depthOf(row); layer++) for (let column = -sideOf(row); column <= lastOf(row); column++) if (isFace(row, column, layer)) places.push(indexOf(row, column, layer))
+  /** The places under each, -1 where there is none: the two nearest of the row below that reach as far out of the wall as it, or farther: it lies on the ramp they make. */
   const under = new Int32Array(size * 2).fill(-1)
   for (const place of places) {
     const [row, column, layer] = [rowOf(place), columnOf(place), layerOf(place)]
     if (row === 0) continue
     const u = uOf(row, column)
-    let n = 0
-    for (let c = -sideOf(row - 1); c <= lastOf(row - 1) && n < 2; c++) if (Math.abs(uOf(row - 1, c) - u) < N.beside * 0.8) under[place * 2 + n++] = indexOf(row - 1, c, layer)
+    const farOf = (q: number): number => ((uOf(row - 1, columnOf(q)) - u) / N.beside) ** 2 + (layerOf(q) - layer) ** 2
+    const below = places.filter((q) => rowOf(q) === row - 1 && layerOf(q) >= layer && Math.abs(uOf(row - 1, columnOf(q)) - u) < N.beside * 1.6)
+    below.sort((a, b) => farOf(a) - farOf(b)).slice(0, 2).forEach((q, n) => (under[place * 2 + n] = q))
   }
 
   /** Who holds each place, and who is on its way to it. */
@@ -171,12 +189,13 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     for (let c = -sideOf(row); c <= lastOf(row); c++) if (Math.abs(uOf(row, c) - u) < N.beside * 0.75) for (let layer = depthOf(row) - 1; layer >= layers; layer--) if (isHeld(indexOf(row, c, layer))) layers = layer + 1
     return layers
   }
-  /** Where the next goes: the lowest row with room first, so it has a foot before it has a top, and from the middle out; each has its own mind about the side. */
-  const freePlace = (identity: number): number => {
+  /** Where the next goes: from the floor up and from the middle out, so it grows as high as it grows wide; each has its own mind about the side, and goes for what is near it. */
+  const freePlace = (identity: number, u: number): number => {
     let [best, least] = [-1, Infinity]
     for (const p of places) {
       if (holder[p]! >= 0 || bound[p]! >= 0 || !isComingUnder(p)) continue
-      const score = rowOf(p) * 1.5 + Math.abs(columnOf(p)) * 0.6 + layerOf(p) * 1.2 + unit(identity, p, SALT.PLACE) * 1.4
+      const height = rowOf(p) + Math.abs(columnOf(p)) * N.widens * 0.5
+      const score = height + Math.abs(uOf(rowOf(p), columnOf(p)) - u) * 0.6 + unit(identity, p, SALT.PLACE) * 1.2
       if (score < least) [best, least] = [p, score]
     }
     return best
@@ -221,7 +240,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     if (wasHolding && why !== 'top') swingSpeed += (unit(known[i]!, 0, SALT.HANGS) < 0.5 ? -1 : 1) * N.shakes * 6
     const [u, y] = [at[i * 3]!, at[i * 3 + 1]!]
     onLeave(i, why, leaving)
-    if (why === 'top' || why === 'taken' || y < N.rise) return
+    if (why === 'top' || why === 'window' || why === 'taken' || y < N.rise) return
     // it goes down over whoever is on the way up under it, and takes some along
     for (let k = on.length - 1; k >= 0; k--) {
       const j = on[k]
@@ -253,7 +272,7 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     for (let p = size - 1; p >= wide * depth; p--) {
       const i = holder[p]!
       if (i < 0 || phase[i] !== SWARM_PHASE.HOLDS) continue
-      const goesDown = (1 + carries[i]!) * (layerOf(p) === 0 ? 1 - N.wall : 1)
+      const goesDown = (1 + carries[i]!) * (1 - N.wall)
       const [a, b] = [under[p * 2]!, under[p * 2 + 1]!]
       const [hasA, hasB] = [isHeld(a), isHeld(b)]
       if (hasA) carries[holder[a]!]! += hasB ? goesDown / 2 : goesDown
@@ -280,13 +299,38 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     }
     return false
   }
+  /** The hole agent `i` is against, -1: none. Only from by the wall. */
+  const holeAt = (i: number): number => {
+    const [u, y, off] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]
+    if (off > N.against + N.layer * 1.5) return -1
+    return holes.findIndex((hole) => u > hole.u0 && u < hole.u1 && y > hole.y0 - 0.5 && y < hole.y1 - 0.5)
+  }
+  /** Agent `i`, on its way up, goes in at a hole beside it, if it is one to and the way is open. Who holds stays: the rest stand on it. */
+  const goesIn = (i: number): boolean => {
+    const hole = holeAt(i)
+    if (hole < 0 || unit(known[i]!, hole, SALT.INTO) >= N.into || through?.(i, hole) === false) return false
+    leave(i, 'window')
+    return true
+  }
   const climb = (i: number, dt: number): void => {
+    if (goesIn(i)) return
     const y = at[i * 3 + 1]!
     const row = Math.floor(y / N.rise + 1e-6)
-    if (row > 0 && layersAt(Math.min(rows - 1, row - 1), at[i * 3]!) === 0 && !(place[i]! >= 0 && rowOf(place[i]!) <= row && hasUnder(place[i]!))) return leave(i, 'unsupported')
+    const isBeside = (p: number): boolean => Math.abs(uOf(rowOf(p), columnOf(p)) - at[i * 3]!) < N.beside * 1.5
+    // (on the ones of the row under it, or of the one it is passing)
+    if (row > 0 && layersAt(Math.min(rows - 1, row - 1), at[i * 3]!) + layersAt(Math.min(rows - 1, row), at[i * 3]!) === 0) {
+      const to = place[i]!
+      if (!(to >= 0 && rowOf(to) <= row && hasUnder(to))) return leave(i, 'unsupported')
+      if (!isBeside(to)) {
+        // nobody under it where it is, and its place is over there: down and along, never standing in the air
+        const down = draw(N.pace, known[i]!, 0, SALT.PACE) * dt
+        towards(i, uOf(rowOf(to), columnOf(to)), Math.max(0, y - down), at[i * 3 + 2]!, down * 1.4)
+        return
+      }
+    }
     if (place[i]! < 0 || !isComingUnder(place[i]!)) {
       if (place[i]! >= 0) bound[place[i]!] = -1
-      place[i] = freePlace(known[i]!)
+      place[i] = freePlace(known[i]!, at[i * 3]!)
       if (place[i]! >= 0) bound[place[i]!] = i
     }
     // the first to get there is the one the next stands on, whoever was to be it
@@ -322,10 +366,13 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
     const over = N.against + Math.max(layersAt(own, at[i * 3]!), layersAt(Math.min(rows - 1, own + 1), at[i * 3]!)) * N.layer - N.layer + OVER
     const out = Math.max(N.against, over)
     // no higher than the others hold: it waits on the last of them for the one before it
-    const isHigher = (to: number): boolean => Math.floor(to / N.rise + 1e-6) <= row || layersAt(Math.min(rows - 1, row), at[i * 3]!) > 0 || (p >= 0 && goal <= row + 1 && hasUnder(p))
+    const isHigher = (to: number): boolean => Math.floor(to / N.rise + 1e-6) <= row || layersAt(Math.min(rows - 1, row), at[i * 3]!) + layersAt(Math.min(rows - 1, row + 1), at[i * 3]!) > 0 || (p >= 0 && goal <= row + 1 && hasUnder(p) && isBeside(p))
     const climbs = at[i * 3 + 2]! < out - 0.12 || !isHigher(y + by) ? y : Math.min(high, y + by)
     const share = Math.min(1, by / Math.max(0.05, high - y + 0.05))
-    towards(i, at[i * 3]! + (u - at[i * 3]!) * share * 1.6, climbs, out, by)
+    // with nobody to go up on where it is, it goes along the foot of them to where there is
+    towards(i, at[i * 3]! + (u - at[i * 3]!) * (climbs > y || row > 0 ? share * 1.6 : 1), climbs, out, by)
+    const reached = Math.floor(at[i * 3 + 1]! / N.rise + 1e-6)
+    if (reached > row && reached >= 2 && unit(known[i]!, reached, SALT.SLIPS) < N.slips) leave(i, 'slipped')
   }
 
   return {
@@ -335,8 +382,8 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
       if (phase[i] !== SWARM_PHASE.NONE) return false
       const u = (x - anchor.x) * anchor.nz - (z - anchor.z) * anchor.nx
       const off = (x - anchor.x) * anchor.nx + (z - anchor.z) * anchor.nz
-      if (off < 0 || Math.abs(u) > side * N.beside + STARTS || off > N.against + layersAt(0, u) * N.layer + OVER + STARTS) return false
-      const p = freePlace(identity)
+      if (off < 0 || Math.abs(u) > side * N.beside + STARTS || off > N.against + Math.max(0, layersAt(0, u) - 1) * N.layer + N.layer + OVER + STARTS) return false
+      const p = freePlace(identity, u)
       // with every place taken it is a way up, as long as its top holds
       if (p < 0 && held < places.length) return false
       for (const k of on) if (phase[k] === SWARM_PHASE.CLIMBS && at[k * 3 + 1]! < N.apart && Math.hypot(at[k * 3]! - u, at[k * 3 + 2]! - off) < N.apart) return false
@@ -442,7 +489,11 @@ export const createSwarmTower = ({ capacity, anchor, bodies = Infinity, numbers,
 }
 /** How many times as slender as its numbers it may be at least (a low one of many is a heap) and at most, and the share of the bodies it is made of: the rest go up it. */
 const [STOUTEST, SLENDEREST, SPARES] = [0.4, 4, 0.8]
-/** How much as wide as an even slope it is by its top; the foot has the rest. */
-const FLARES = 0.45
+/** Share of the bodies the faces of its ramp may take before it is made steeper. */
+const ALL_BUT = 0.92
+/** Bodies to each side of the middle that even its top has: never a post one body wide. */
+const CREST = 1
+/** How much as wide as an even slope it is by its top; the foot has the rest. Near an even one: seen from before it, it is a pyramid, not a post on a heap. */
+const FLARES = 0.7
 /** How high over its feet (m) the sill may be for one at the top of it to get in: what it gets its chest over (`traits.scales.reach`). */
 const REACH = 1.5

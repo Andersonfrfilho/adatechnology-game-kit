@@ -89,7 +89,7 @@ describe('a tower of bodies up a wall', () => {
   })
 
   it('tires in its lower half, where the weight is on few, and still gets somebody in', () => {
-    const { left, run } = world(60, { bears: [2.4, 5.5], tires: 3.5 }, 6.8)
+    const { left, run } = world(60, { bears: [1.2, 3], tires: 3.5, slips: 0 }, 6.8)
     run(120)
     const gave = left.filter(({ why }) => why === 'gave_way')
     expect(gave.length).toBeGreaterThan(0)
@@ -122,6 +122,48 @@ describe('a tower of bodies up a wall', () => {
     expect(placesFor(60)).toBeGreaterThan(placesFor(35))
     expect(placesFor(300)).toBeLessThan(300)
     expect(placesFor(1e5)).toBe(placesFor(Infinity))
+  })
+
+  it('is a ramp: it grows from a foot far out of the wall to a top against it', () => {
+    const { tower, run, all } = world(200, STRONG, 9.9)
+    const farthest = (): { low: number; high: number; wide: number; tall: number } => {
+      const held = all.filter((i) => tower.phaseOf(i) === SWARM_PHASE.HOLDS).map((i) => tower.placeOf(i, place()))
+      const tall = Math.max(0, ...held.map(({ y }) => y))
+      const foot = held.filter(({ y }) => y < 0.2)
+      return { low: Math.max(0, ...foot.map(({ z }) => z - ANCHOR.z)), high: Math.max(0, ...held.filter(({ y }) => y > tall - 0.5).map(({ z }) => z - ANCHOR.z)), wide: Math.max(0, ...foot.map(({ x }) => x)) - Math.min(ANCHOR.x, ...foot.map(({ x }) => x)), tall }
+    }
+    run(6)
+    const early = farthest()
+    run(70)
+    const late = farthest()
+    expect(late.tall).toBeGreaterThan(early.tall + 2)
+    expect(late.low).toBeGreaterThan(9.9 * 0.4)
+    expect(late.high).toBeLessThan(late.low * 0.4)
+    expect(late.wide).toBeGreaterThan(2)
+  })
+
+  it('loses some of those on the way up to their own footing', () => {
+    const { left, run } = world(45, { ...STRONG, slips: 0.1 })
+    run(40)
+    expect(left.some(({ why }) => why === 'slipped')).toBe(true)
+  })
+
+  it('lets whoever passes against a window in at it, once it is open', () => {
+    let isOpen = false
+    const why: SwarmLeave[] = []
+    // (more of them than it has places: there is always somebody on the way up)
+    const tower = createSwarmTower({ capacity: 60, bodies: 12, anchor: { ...ANCHOR, top: 6.8 }, numbers: { ...STRONG, into: 1, slope: 0 }, holes: [{ u0: -1, u1: 1, y0: 2, y1: 3.5 }], through: () => isOpen, onLeave: (_, reason) => why.push(reason) })
+    const run = (seconds: number): void => {
+      for (let n = 0; n < seconds / STEP; n++) {
+        for (let i = 0; i < 60; i++) if (tower.phaseOf(i) === SWARM_PHASE.NONE) tower.join(i, 100 + i * 7, ANCHOR.x + ((i * 0.37) % 1 - 0.5) * 2, 0, ANCHOR.z + 0.9)
+        tower.step(STEP)
+      }
+    }
+    run(20)
+    expect(why).not.toContain('window')
+    isOpen = true
+    run(5)
+    expect(why).toContain('window')
   })
 
   it('is the same twice, and when the store moves its agents about', () => {

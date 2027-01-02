@@ -30,6 +30,7 @@ export type Led = {
 type Way = { readonly points: readonly LedPoint[]; next: number; readonly speed: number; readonly onEnd: ((i: number) => void) | undefined }
 /** How readily it gets to its pace and turns to where it goes (1/s). */
 const [PICKS_UP, TURNS] = [6, 9]
+const GRAVITY = 9.8
 
 export const createLed = (store: CrowdStore, hasBalance: boolean): Led => {
   const floor = new Float32Array(store.capacity)
@@ -37,10 +38,13 @@ export const createLed = (store: CrowdStore, hasBalance: boolean): Led => {
   const over = new Uint8Array(store.capacity)
   const pace = new Float32Array(store.capacity)
   const at = new Float64Array(store.capacity * 3)
-  const isAble = (i: number): boolean => store.state[i] === STATE.CHASE && (!hasBalance || store.balance[i] === BALANCE.STANDING)
+  // whatever it has in mind: one that lost who it was after half way over a sill would be left standing in the air
+  const isAble = (i: number): boolean => store.state[i] !== STATE.GRAB && (!hasBalance || store.balance[i] === BALANCE.STANDING)
+  /** How fast one knocked off its way outside goes down, m/s. */
+  const falls = new Float32Array(store.capacity)
   const clear = (i: number): void => {
     ways[i] = null
-    floor[i] = pace[i] = over[i] = 0
+    floor[i] = pace[i] = over[i] = falls[i] = 0
   }
   return {
     floor, over,
@@ -56,6 +60,13 @@ export const createLed = (store: CrowdStore, hasBalance: boolean): Led => {
       const way = ways[i]
       if (!way) return false
       if (!isAble(i)) {
+        // not yet at the first point, which is up in the air: nothing holds it there, and down there it is the crowd's again
+        if (way.next === 0 && way.points[0]?.over && hasBalance && store.balance[i] !== BALANCE.STANDING) {
+          falls[i]! += GRAVITY * dt
+          floor[i] = Math.max(0, at[i * 3 + 1]! - falls[i]! * dt)
+          at[i * 3 + 1] = store.y[i] = floor[i]!
+          if (floor[i] === 0) clear(i)
+        }
         pace[i] = over[i] = 0
         return false
       }

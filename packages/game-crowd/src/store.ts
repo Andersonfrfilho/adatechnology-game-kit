@@ -61,7 +61,7 @@ export const createStore = (capacity: number) => {
     /** Seconds it has been going over a low wall (0: it is not), the wall's height and its middle. */
     over: f32(),
     overHeight: f32(),
-    /** The way it goes over (`skeleton.OVER_WALL_WAYS`): 0 by itself, 1 pushed by the ones behind. */
+    /** The way it goes over (`skeleton.OVER_WALL_WAYS`): 0 by itself, 1 pushed by the ones behind, 2 and 3 on its feet. */
     overWay: u8(),
     /** Seconds it has been throwing itself at its prey (`skeleton.UNDEAD_LUNGE`; 0: it is not). */
     lunge: f32(),
