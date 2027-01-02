@@ -167,6 +167,22 @@ const recordPair = (w: JoltWorldHost, k1: number, k2: number, m: JoltNS.ContactM
 }
 
 /**
+ * A dynamic vehicle takes nothing from a corpse (`WorldDesc.corpsesHoldVehicles`): its mass and inertia count as infinite in this contact, so the body alone gives way.
+ * Jolt makes the settings anew each step, so this runs for a new contact and for a kept one.
+ */
+const yieldToVehicle = (J: Jolt, e1: BodyEntry, e2: BodyEntry, settings: number): void => {
+  if (e1.layer === 'corpse' && e2.layer === 'vehicle') {
+    const cs = J.wrapPointer(settings, J.ContactSettings)
+    cs.mInvMassScale2 = 0
+    cs.mInvInertiaScale2 = 0
+  } else if (e2.layer === 'corpse' && e1.layer === 'vehicle') {
+    const cs = J.wrapPointer(settings, J.ContactSettings)
+    cs.mInvMassScale1 = 0
+    cs.mInvInertiaScale1 = 0
+  }
+}
+
+/**
  * One JS listener for the whole world. A new contact: who touches whom (`touching`, and the partners `updateFriction` reads; never a sensor), restitution mixed as the kit
  * mixes it (geometric mean; Jolt's default takes the larger), and a row in `contacts` if it closed faster than `reportSpeed`. A kept contact only records its
  * points for a body asked about (`contactPoints`): friction is the bodies' own (`updateFriction`), mixed by Jolt, so no rule runs per contact per step
@@ -211,6 +227,7 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
     if (!sensor && w.points.size > 0) recordPair(w, e1.key, e2.key, m)
     if (!sensor && w.rollers.size > 0) recordFeet(w, e1.key, e2.key, m)
     added(w, pair, m, cs)
+    if (!w.corpsesHoldVehicles) yieldToVehicle(J, e1, e2, settings)
   }
   listener.OnContactPersisted = (body1: number, body2: number, manifold: number, settings: number) => {
     const e1 = w.byPointer.get(body1)
@@ -218,6 +235,7 @@ export const makeListener = (w: JoltWorldHost): JoltNS.ContactListenerJS => {
     if (!e1 || !e2) return
     // a contact seen before the bodies met (speculative) closes in a later step with Jolt's default again (the larger of the two): mixed as the kit mixes it
     if (e1.material.restitution !== e2.material.restitution) J.wrapPointer(settings, J.ContactSettings).mCombinedRestitution = Math.sqrt(e1.material.restitution * e2.material.restitution)
+    if (!w.corpsesHoldVehicles) yieldToVehicle(J, e1, e2, settings)
     const sensor = e1.layer === 'sensor' || e2.layer === 'sensor'
     if (!sensor && w.rollers.size > 0 && (w.rollers.has(e1.key) || w.rollers.has(e2.key))) recordFeet(w, e1.key, e2.key, J.wrapPointer(manifold, J.ContactManifold))
     if (w.points.size === 0 || (!w.points.has(e1.key) && !w.points.has(e2.key))) return

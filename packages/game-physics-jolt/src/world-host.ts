@@ -43,6 +43,7 @@ export interface JoltWorldHost {
   readonly sleepSpeed: number
   readonly sleepAfter: number
   readonly reportSpeed: number
+  readonly corpsesHoldVehicles: boolean
   readonly maxContacts: number
   readonly listener: JoltNS.ContactListenerJS | null
   readonly v1: JoltNS.Vec3
