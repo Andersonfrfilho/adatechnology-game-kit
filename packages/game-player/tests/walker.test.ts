@@ -79,6 +79,43 @@ describe('createWalker: the player body in the loop (spec 008 TS.9f)', () => {
     world.dispose()
   })
 
+  it('takes one impulse from two presses with no step between them', { timeout: 60000 }, async () => {
+    const { world, walker, run, feet } = await scene()
+    run(0.5)
+    expect(walker.jump()).toBe(true)
+    expect(walker.jump()).toBe(false)
+    let peak = 0
+    for (let i = 0; i < Math.round(2 / H); i++) {
+      run(H)
+      peak = Math.max(peak, heightOf(walker, feet))
+    }
+    expect(Math.abs(peak - 0.81)).toBeLessThan(0.02)
+    world.dispose()
+  })
+
+  it('does not jump again while the jump still rises, even with something under the feet', { timeout: 60000 }, async () => {
+    const { world, walker, run } = await scene()
+    const floor = world.createBody({ shape: { kind: 'box', half: [2, 0.1, 2] }, motion: 'kinematic', position: [0, 0.1, 0], user: -1 })
+    walker.teleport([0, 0.2, 0])
+    run(0.5)
+    expect(walker.jump()).toBe(true)
+    let height = 0.1
+    let groundSteps = 0
+    const ground = new Float64Array(7)
+    let jumps = 0
+    // the floor follows the feet up faster than the jump, as the bodies of a crowd squeezed against the player do
+    for (let i = 0; i < Math.round(0.3 / H); i++) {
+      height += 5 * H
+      world.moveKinematic(floor, [0, height, 0], [0, 0, 0, 1], H)
+      run(H)
+      if (world.readCharacterGround(walker.id, ground)) groundSteps++
+      if (walker.jump()) jumps++
+    }
+    expect(groundSteps).toBeGreaterThan(0)
+    expect(jumps).toBe(0)
+    world.dispose()
+  })
+
   it('crouches under a 1.3 m beam and cannot stand up there: the stance stays', { timeout: 60000 }, async () => {
     const { world, walker, run, feet } = await scene()
     world.createBody({ shape: { kind: 'box', half: [2, 0.1, 1] }, motion: 'static', position: [0, 1.4, -4], user: -1 })

@@ -6,6 +6,7 @@ import { measureFrames } from '../../game-test-room/tests/alloc/frame-alloc'
 import { createMannequin } from '../src/mannequin'
 import type { Mannequin } from '../src/mannequin'
 import { mannequinMeasuresOf } from '../src/testing'
+import { sweptOver } from './helpers/full-sweep'
 import { GRID_ROW } from './helpers/mannequin-row'
 
 /**
@@ -13,6 +14,8 @@ import { GRID_ROW } from './helpers/mannequin-row'
  * clamped, the held postures touching and over their support) runs on every body of the grid. The drawn skin is then read against the floor: the volume the solver puts on the
  * floor is the drawn body's within `SKIN_BELOW` under it and `SKIN_CONTACT` over it at each contact (the skin of the seat is soft tissue the drawing does not compress). And a
  * frame of a ground clip (sample, pose, put on the floor, apply) allocates nothing (CLAUDE.md §15).
+ * Mode: a push (CI) runs one body of each list (average_m; average_f for the allocation); the daily run (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) runs every one, same assertions
+ * (tests/helpers/full-sweep.ts).
  */
 const { ground } = pure
 /** How far under the floor the drawn skin may go where the volume rests on it: measured worst 1.0 cm (the seat of a teenager sitting with the legs out). */
@@ -47,7 +50,7 @@ const skinOf = (mannequin: Mannequin): [number, number, number][] => {
 const HALVES = [0, 1] as const
 
 describe('ground clips on the grid', () => {
-  it.each(GRID_ROW.flatMap((body) => HALVES.map((half) => [body.id, half, body] as const)))('"%s", half %i: every clip on the floor, in range, touching and balanced', (id, half, body) => {
+  it.each(sweptOver(GRID_ROW, GRID_ROW.filter((body) => body.id === 'average_m')).flatMap((body) => HALVES.map((half) => [body.id, half, body] as const)))('"%s", half %i: every clip on the floor, in range, touching and balanced', (id, half, body) => {
     const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
     const animations = ground.groundAnimationsOf(skeleton)
     const middle = Math.ceil(animations.length / 2)
@@ -59,7 +62,7 @@ describe('ground clips on the grid', () => {
 })
 
 describe('ground postures on the drawn skin', () => {
-  it.each(['average_m', 'average_f', 'child', 'thin_f', 'full_m'].map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (id, body) => {
+  it.each(sweptOver(['average_m', 'average_f', 'child', 'thin_f', 'full_m'], ['average_m']).map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (id, body) => {
     const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
     await mannequin.levelReady()
@@ -91,7 +94,7 @@ describe('ground postures on the drawn skin', () => {
 })
 
 describe('a frame of a ground clip allocates nothing', () => {
-  it.each(['child', 'average_f', 'full_m', 'elder_m'].map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
+  it.each(sweptOver(['child', 'average_f', 'full_m', 'elder_m'], ['average_f']).map((id) => [id, GRID_ROW.find((body) => body.id === id)!] as const))('"%s"', async (_id, body) => {
     const skeleton = pure.buildSkeleton(mannequinMeasuresOf(body))
     const mannequin = createMannequin(skeleton, { THREE })
     mannequin.setLevel('skeleton')

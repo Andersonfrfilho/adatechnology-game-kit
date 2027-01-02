@@ -85,7 +85,7 @@ export type MannequinTestOptions = {
   readonly playerAvatar?: MannequinPlayerSlot
   /**
    * The mannequin is the room's body from the start, not only after 'Jogar': in this area the bodies about and the pair are laid and the player's body is the mannequin. The digit row
-   * throws the strikes and the actions (the room's tool bar gives way to them). There is no old body to go back to. Needs `playerAvatar`.
+   * throws the strikes and the actions (the room's tool bar gives way to them). 'Jogar / sair' leaves it for the room's own body until pressed again or the area is opened anew. Needs `playerAvatar`.
    */
   readonly defaultBody?: boolean
   /** Writes the region of the body under the aim below the crosshair, with a dot on the point of contact (`createAimReadout`): a reading for tests, off by default. */
@@ -941,15 +941,18 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     for (const object of [...row.map((mannequin) => mannequin.root), ...rowLabels, board, pair?.group, label, obstacle?.group]) if (object) object.visible = visible
     if (stage) stage.root.visible = visible && !pairMode
   }
+  /** The player left the play mode by 'Jogar / sair': `defaultBody` does not put it back until it is pressed again or the area is opened anew. */
+  let left = false
   const togglePlay = (): void => {
     if (!playMode) return
     if (playMode.active) playMode.exit()
     else playMode.enter()
+    left = !playMode.active
     setClutter(!playMode.active)
   }
   /** `defaultBody`: puts the mannequin in as the room's body when this area is open (with the bodies about). */
   const keepBody = (): void => {
-    if (!options.defaultBody || !playMode || playMode.active || !host) return
+    if (!options.defaultBody || left || !playMode || playMode.active || !host) return
     if (shown) {
       // opening, the player is moved to the view after the area is laid: the bodies are laid round it where it ends
       const player = host.player()
@@ -1385,6 +1388,7 @@ export function createMannequinTestModule(options: MannequinTestOptions = {}): M
     if (!host || !shown) return
     street?.stop()
     playMode?.exit()
+    left = false
     const scene = host.scene as THREE_NS.Object3D
     shown = false
     clearPair(scene)

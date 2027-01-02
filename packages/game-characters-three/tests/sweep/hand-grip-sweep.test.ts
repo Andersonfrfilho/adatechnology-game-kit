@@ -3,11 +3,13 @@
  * os dedos tocam o sólido do item (folga de poucos milímetros). O que ainda falha fica em `hand-grip-known.json`, que só diminui: item novo que falha
  * reprova, e item da lista que passou a tocar tem de sair dela. A mão esquerda e a direita são medidas à parte e a lista é a união.
  * Medir só uma parte: `SWEEP_FROM=<n> SWEEP_LIMIT=30 vitest run tests/sweep/hand-grip-sweep.test.ts`.
+ * Quanto roda: o push (CI) roda 1 de cada 16 itens mais os da lista conhecida; a rodada diária (`tools/gpu/nightly-gpu.mjs`, `CHARACTERS_FULL_SWEEP=1`) roda o catálogo inteiro, com as mesmas asserções (tests/helpers/full-sweep.ts).
  */
 import { GOODS_ITEMS } from '@adatechnology/game-items-goods'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import known from './hand-grip-known.json'
+import { itemsSwept } from '../helpers/full-sweep'
 import { distanceToSegment, fingerSegments, handGroupOf, holdingAny, settle, surfaceGapOf, verticesOf } from '../support/hand-measure'
 import type { Side } from '../support/hand-measure'
 
@@ -16,7 +18,7 @@ const TOUCH_GAP = 0.015
 const FROM = Number(process.env.SWEEP_FROM ?? 0)
 const LIMIT = Number(process.env.SWEEP_LIMIT ?? Infinity)
 
-const holdable = GOODS_ITEMS.filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT)
+const holdable = itemsSwept(GOODS_ITEMS.filter((item) => (item.size as readonly number[]).every((side) => side > 0)).slice(FROM, FROM + LIMIT), new Set(known.ids))
 
 /** The smallest gap (m) between the fingers and the surface of the thing held, null when the room cannot take the thing up. */
 const gapOf = (id: string, side: Side): number | null => {

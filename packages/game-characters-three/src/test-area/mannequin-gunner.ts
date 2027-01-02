@@ -136,6 +136,8 @@ export type GunnerGun = {
   readonly works: boolean
   /** It takes both hands (the rule of the gun): no hurt hand or arm uses it, and it is never held or fired with one by choice. */
   readonly bothHands?: boolean
+  /** `tube`: its rounds go in one at a time, each fetched from the belt. */
+  readonly feed?: 'tube' | null
   readonly holster: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   readonly pouch: { readonly socket: string; readonly root: THREE_NS.Object3D } | null
   /** The bandoliers on the chest of who carries a long gun. */
@@ -245,6 +247,8 @@ const SCOOP = { from: 0.1, to: 0.3, up: 0.035, inward: 0.5, aside: 0.9 } as cons
 const BACK_TO_GUN = 0.6
 /** Lying on the belly a reload or an accessory takes this many times as long: the hand goes to the belt round the outside of the ribs. */
 const BELT_LYING = 1.5
+/** And a gun fed one round at a time this many: every round is that way there and back, and in less the elbow goes over 60 mm in a frame. */
+const TUBE_LYING = 2
 /** What the neck and the arms still reach of the view from the elbows, radians; and how fast the gun is drawn in to them, 1/s. */
 const PRONE_PITCH = { down: 0.16, up: 0.24 } as const
 const PRONE_RATE = 5
@@ -361,8 +365,10 @@ export type MannequinGunner = {
   low: boolean
   /** Face down on its elbows; false gets it up to its knee. */
   lying: boolean
-  /** How many times slower than the gun's own a reload, or an accessory put on, goes as the body is now. */
+  /** How many times slower than the gun's own a reload goes as the body is now. */
   readonly beltPace: number
+  /** The same of an accessory put on or taken off. */
+  readonly fitPace: number
   /** Why it cannot lie down with what it carries now, or null. */
   readonly upright: 'pair' | 'shield' | null
   /** The body is down at its ankle for a gun, or on its way there: it does not walk. */
@@ -708,7 +714,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     blade = null
   }
   /** What the working hand has: the body turns by its stance, and the eyes back. */
-  const toolInHand = (): (HeldTool & { readonly footwork?: object | null }) | null => blade?.tool ?? main.gun?.tool ?? null
+  const toolInHand = (): (HeldTool & { readonly footwork?: pure.LungeShares | null }) | null => blade?.tool ?? main.gun?.tool ?? null
   /** How far the strike playing is, 0..1 of its clip; null: none plays. */
   const strikeShare = (): number | null => {
     const timeline = avatar.fight.state === 'strike' ? avatar.fight.timeline : null
@@ -973,7 +979,9 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
   }
   /** What takes both hands on a gun of two (owner: never with one), and what a crawling body therefore does not do. */
   const isCarriedOnly = (): boolean => Boolean(main.gun?.bothHands) && isOut(main) && isPropped()
-  const beltPace = (): number => (prone > 0.5 ? BELT_LYING : 1)
+  const fitPace = (): number => (prone > 0.5 ? BELT_LYING : 1)
+  // by what has its arm go round the flank: a trunk going over has the long way to the belt before it is down
+  const beltPace = (gun: GunnerGun | null): number => (gun?.feed === 'tube' && gun.tool.lying > 0.5 ? TUBE_LYING : fitPace())
   /** 0 with the trunk upright, 1 on the elbows: by how far over it is drawn. */
   const tippedOver = (): number => {
     const at = avatar.drawn.position, neck = skeleton.index.get('neck')! * 3, pelvis = skeleton.index.get('pelvis')! * 3
@@ -1016,7 +1024,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     const tipped = isProne ? tippedOver() : 0
     for (const { gun } of all) if (gun) {
       gun.tool.lying = gun.tool.slung ? Math.max(prone, tipped) : prone
-      gun.tool.pace = beltPace()
+      gun.tool.pace = beltPace(gun)
     }
     const canCrawl = isDown && lying && pure.ground.groundKeysReady(skeleton, PRONE_CLIPS.crawl)
     avatar.setProne(isProne ? { speed: canCrawl ? pure.PRONE_RULES.crawlSpeed : 0, eye: avatar.eye(eyesAt).y - avatar.root.position.y, depth: 1, crouched: true, pitch: PRONE_PITCH } : null)
@@ -1062,7 +1070,10 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
       low = on
     },
     get beltPace() {
-      return beltPace()
+      return beltPace(main.gun)
+    },
+    get fitPace() {
+      return fitPace()
     },
     get lying() {
       return lying

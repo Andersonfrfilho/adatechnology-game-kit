@@ -13,6 +13,8 @@ export const createToolTrigger = (room: {
   apply(result: TriggerResult, dt: number, hand: ToolHand): void
   /** The hands are at something else: a pull on its way is lost. */
   isBusy(): boolean
+  /** How many times slower than its own the tool is reloaded, as the body is now. */
+  pace(): number
 }) => ({
   /** One step of a tool's clock; `hand` null: it is in no hand (put away, stowed, taken), and a pull it had is lost. */
   step(id: string, state: WeaponState, hand: ToolHand | null, dt: number): void {
@@ -23,6 +25,7 @@ export const createToolTrigger = (room: {
       const { origin, direction } = room.aim()
       early = state.followPull(origin, direction)
     }
+    state.beltPace = room.pace()
     state.update(dt)
     const done = early ?? (hand ? state.followPull() : null)
     if (done && hand) room.settle(id, state, done, dt, hand)

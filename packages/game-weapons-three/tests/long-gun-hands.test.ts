@@ -1,10 +1,13 @@
 import { LONG_GUNS } from '@adatechnology/game-weapons'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { sightLineOf } from '../src/models/sight-line'
 import { buildWeaponModelById } from '../src/models'
 import { deepestInGun, scene } from './support/long-gun-scene'
+
+// a case is 18 to 30 s on a runner, and the slow ones take a third longer: past the 30 s of the package
+vi.setConfig({ testTimeout: 120_000 })
 
 // Owner, 2026-12-25: the 12 gauge in the new mannequin, the stock in the shoulder, the cheek on it, the hand on the forend, the pump, the rounds one at a time and the kick.
 const GUNS = Object.keys(LONG_GUNS)

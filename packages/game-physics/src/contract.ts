@@ -503,6 +503,12 @@ export interface WorldDesc {
   /** Report only contacts that closed faster than this (m/s), and at most `maxContacts` per step. */
   readonly contactReportSpeed?: number
   readonly maxContacts?: number
+  /**
+   * Whether a corpse (layer `corpse`) holds a dynamic `vehicle` back. False (the default): the car takes nothing from the contact and the body gives way, pushed or
+   * driven over (a car with low clearance rode up on a lying person, its driven wheels left the ground and it stopped). True: the two push each other by their masses.
+   * Needs the contact callbacks: a world run with `contactCallbacks: 'none'` behaves as true.
+   */
+  readonly corpsesHoldVehicles?: boolean
 }
 
 /** The kit's world (what spec 008 conditions 1-3 measured; owner decision 2026-11-14: 32 velocity passes, the least that keeps a 20:1 mass stack from making energy): 120 Hz, 32/2 solver passes, sleep after 0.5 s under 8 cm/s, 2 mm slop and push-out. Game, room and tests start from it. */
@@ -659,7 +665,7 @@ export interface PhysicsWorld {
   readCharacter(id: CharacterId, out: Float32Array | Float64Array, offset: number): void
   /** Puts the feet here at once (a respawn, a loaded game, the end of a vault), with no sweep and no speed carried over. */
   teleportCharacter(id: CharacterId, position: Vec3): void
-  /** Whether the feet stand on something. */
+  /** Whether the feet stand on something; false while a jump or a shove upwards still rises. */
   characterSupported(id: CharacterId): boolean
   /**
    * Changes the capsule (a stance): the feet stay where they are and the head goes up or down. False, and nothing changes, when the new capsule would

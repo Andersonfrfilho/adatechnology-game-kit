@@ -22,8 +22,8 @@ const FOOT = 0.1
 /** A hand on its way to or from the belt round the flank of a body lying down (27 mm measured, the last loop, behind the flank), and as the shell leaves its loop (10 mm measured). */
 const OFF_ROUND_THE_FLANK = 0.03
 const OFF_THE_SHELL = 0.014
-/** Seconds of a round lying on the belly, the rule's: its own time and a half. */
-const ROUND_LYING = 0.55 * 1.5
+/** Seconds of a round lying on the belly, the rule's: twice its own. */
+const ROUND_LYING = 0.55 * 2
 
 const scene = (weapon: string, side: 'R' | 'L', sex: 'male' | 'female', cameraMode: 'first' | 'third' = 'third', lent?: (guns: ReturnType<typeof createBodyGuns>) => void) => {
   const guns = createBodyGuns()

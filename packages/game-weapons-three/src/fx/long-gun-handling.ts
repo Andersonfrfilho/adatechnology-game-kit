@@ -3,7 +3,7 @@ import type { LongGunDef } from '@adatechnology/game-weapons'
 
 import { PUMP_CYCLE } from '../animation/cycle-clips'
 import type { OnSidearmSound } from './sidearm-sound'
-import { KNELT_ASIDE, KNELT_CLEAR, KNELT_POSES, LUNGE_ARMS, LUNGE_CLEAR, LUNGE_CLEAR_UPRIGHT, LUNGE_OVER_VEST, LUNGE_OVER_VEST_UPRIGHT, LUNGE_POSES, LUNGE_VEST_MOST, kneltLunge, lungeAt, lungeLanding, lungeLeads, lungeRoom } from './long-gun-lunge'
+import { KNELT_ASIDE, KNELT_CLEAR, KNELT_POSES, LUNGE_ARMS, LUNGE_HEIGHTS, LUNGE_CLEAR, LUNGE_CLEAR_UPRIGHT, LUNGE_OVER_VEST, LUNGE_OVER_VEST_UPRIGHT, LUNGE_POSES, LUNGE_VEST_MOST, kneltLunge, lungeAt, lungeLanding, lungeLeads, lungeRoom } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
 import { GRIP_LOOKS, LONG_GUN_CLEAR, LONG_GUN_LEFT_POSES, LONG_GUN_POSES } from './long-gun-stance'
 import type { LongGunPose } from './long-gun-stance'
@@ -92,8 +92,8 @@ export interface LongGunHandling {
   readonly footwork: LungeFootwork | null
   /** How the working arm is led in a blow that lunges (`HeldTool.led`), null in any other. */
   readonly led: { readonly angles: ArrayLike<number>; readonly share: number } | null
-  /** Where a blow lands, metres: how high from the pocket, and how far ahead of where the body stands and to the working side (null: at nobody); `behind`: how far behind there the shoulders are, which it turns about; `knelt`: the blow is struck from the knee; `bulk`: how far what is worn stands off the chest (`HoldFrame.bulk`). */
-  landsAt(up: number, at: { readonly ahead: number; readonly aside: number; readonly behind: number } | null, knelt: boolean, bulk?: number): void
+  /** Where a blow lands, metres: how high from the pocket, and how far ahead of where the body stands and to the working side (null: at nobody); `behind`: how far behind there the shoulders are, which it turns about; `knelt`: the blow is struck from the knee; `bulk`: how far what is worn stands off the chest (`HoldFrame.bulk`); `rises`: the look is up. */
+  landsAt(up: number, at: { readonly ahead: number; readonly aside: number; readonly behind: number } | null, knelt: boolean, bulk?: number, rises?: boolean): void
   /** `lunges`: as seen from outside: a blow is the whole body's, with the feet free to step, and a look has its own poses (`HandledGun.looks`). */
   start(gesture: LongGunGesture, /** The chamber is empty. */ empty?: boolean, lunges?: boolean, /** What is pressed is on the support hand's own side of the gun. */ own?: boolean): boolean
   /** Given up: the gun goes back to the shoulder. */
@@ -131,12 +131,12 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
   let there = 0
   const pose = { ...REST }
   const trunk = { lean: 0, turn: 0 }
-  const footwork: LungeFootwork = { turn: 0, ahead: 0, drop: 0, stride: 0, out: 0, back: 0, follow: 0, kneels: false }
+  const footwork: LungeFootwork = { turn: 0, ahead: 0, drop: 0, stride: 0, out: 0, back: 0, follow: 0, kneels: false, level: 0 }
   const landing = { ...LUNGE_POSES.high }
   const led = { angles: LUNGE_ARMS.standing as ArrayLike<number>, share: 0 }
   let lunging = false, knelt = false
-  let pressesOwn = false
-  let room = 1, height = 1, aside = 0, bulk = 0
+  let pressesOwn = false, rises = false
+  let room = 1, height = 1, under = 0, aside = 0, bulk = 0
   const guarded = { out: false, back: false }
   const button = { name: null as LongGunButton | null, reach: 0, turned: 0 }
 
@@ -290,13 +290,15 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
       led.share = lungeLeads(def.butt!, time) * weight
       return led
     },
-    landsAt(up, at, isKnelt, stands = 0) {
+    landsAt(up, at, isKnelt, stands = 0, isUp = false) {
+      rises = isUp
       bulk = Math.min(stands, LUNGE_VEST_MOST)
       knelt = isKnelt
       const most = knelt ? KNELT_ASIDE : Math.PI
       aside = at ? Math.max(-most, Math.min(most, Math.atan2(at.aside, at.ahead + at.behind))) : 0
       height = lungeLanding(blowPoses(), up, aside, landing, lunging ? undefined : VIEW_BLOW_HEIGHTS)
       room = at ? lungeRoom(at.ahead) : 1
+      under = Math.max(0, LUNGE_HEIGHTS.low - up)
     },
     start(gesture, isEmpty = false, lunges = false, own = false) {
       if (active) return false
@@ -354,7 +356,7 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
         landed = !givenUp && before < lands && time >= lands
         if (lunging) {
           // from the knee it is the trunk that turns, and short of its turn by what the blow goes to the working side, the drawn stock was 111 mm in the chest
-          lungeAt(def.butt!, time, weight, room, height, knelt ? Math.min(0, aside) : aside, footwork, trunk)
+          lungeAt(def.butt!, time, weight, room, height, under, knelt ? Math.min(0, aside) : aside, footwork, trunk)
           footwork.kneels = knelt
           if (knelt) kneltLunge(footwork, trunk)
         } else {
@@ -364,6 +366,8 @@ export const createLongGunHandling = (def: HandledGun, sound?: OnSidearmSound): 
         }
       }
       place()
+      // an aim up is left as the gun goes: taken back before the gun is home, the stock turned up with it went 34 mm into the trunk
+      if (lunging && active === 'whip' && rises) footwork.level = there
       if (time >= endOf(active) || weight === 0) {
         active = null
         time = 0

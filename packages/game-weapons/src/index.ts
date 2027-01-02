@@ -18,7 +18,7 @@ export { backblastEffect, blastEffect, tripwireSegment } from './explosive-effec
 export type { BlastEffect, TripwireSegment } from './explosive-effect'
 export { nominalFuse, sampleFuse } from './fuse'
 export { RELOAD_STAGES } from './reload-stages'
-export { REVOLVER_CLOSE_SECONDS, REVOLVER_OPEN_SECONDS, REVOLVER_SEATED_SHARE } from './reload'
+export { REVOLVER_CLOSE_SECONDS, REVOLVER_OPEN_SECONDS, REVOLVER_SEATED_SHARE, TUBE_ROUND_LYING, handBackSeconds } from './reload'
 export { resolveStrings, locales } from './locale'
 export type { WeaponsLocale, WeaponsStrings } from './locale'
 export { MUZZLE_SMOKE, muzzleSmokeOf } from './muzzle-smoke'

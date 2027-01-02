@@ -113,6 +113,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
   readonly sleepAfter: number
   readonly reportSpeed: number
   readonly maxContacts: number
+  readonly corpsesHoldVehicles: boolean
   /** The kit's contact listener; null when the world runs with `contactCallbacks: 'none'` (Jolt's job threads cannot call JS). */
   readonly listener: JoltNS.ContactListenerJS | null
   readonly threading: JoltThreading
@@ -197,6 +198,7 @@ export class JoltWorld implements PhysicsWorld, JoltWorldHost {
     this.sleepSpeed = desc.sleepSpeed ?? DEFAULT_SLEEP_SPEED
     this.sleepAfter = desc.sleepAfter ?? DEFAULT_SLEEP_AFTER
     this.reportSpeed = desc.contactReportSpeed ?? 0.5
+    this.corpsesHoldVehicles = desc.corpsesHoldVehicles ?? false
     this.maxContacts = Math.min(ROW_CAPACITY, desc.maxContacts ?? ROW_CAPACITY)
     checkVec3Layout(J)
     const settings = new J.JoltSettings()

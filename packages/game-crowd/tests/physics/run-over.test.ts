@@ -208,8 +208,9 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     // 90f62ab6: the torn flesh of each side of the chest in `torn` (two numbers more, 0 here); hashed without them this scene is still 3c8d8db6
     // c34e3536: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still 90f62ab6
     // d59c12b6: how long a body has been charging and braking in the store (`charge`, `brake`, 0 here); left out of the hash this scene is still c34e3536
-    // bbb10f76: who is held by the others of a tower or is on another floor, in the store (`heldUp`, 0 here); left out of the hash this scene is still d59c12b6
-    expect(first.hash).toBe('bbb10f76')
+    // 8f456a78: a lying corpse no longer holds a slow car, so the cars go on and the scene after the first body differs
+    // d71fe3f2: who is held by the others of a tower or is on another floor, in the store (`heldUp`, 0 here); left out of the hash this scene is still 8f456a78
+    expect(first.hash).toBe('d71fe3f2')
   })
 
   it('the heap is what it was after three warm-up cycles: makes and throws away the run-over, the agents and the corpses', { timeout: 120000 }, async () => {

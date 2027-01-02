@@ -286,7 +286,8 @@ export interface GroundLayout {
 /** How the host sets the module's area up: what goes where, and where the camera starts. */
 export interface ModuleArea {
   placements: AreaPlacement[]
-  view?: { eye: Vec3; target: Vec3 }
+  /** `stands`: the player is put there and sees from the eyes of their own body, with what it holds; left out, the camera stays at `eye` itself until they move, without a body that is not at that height. */
+  view?: { eye: Vec3; target: Vec3; stands?: boolean }
 }
 
 /**
@@ -740,8 +741,8 @@ export interface ModuleHost {
   setShoulderAim?(share: number): void
   /** Asked as a reload of `weapon` begins: whether it is filled all at once (a revolver with its speed loader) even where it can be loaded round by round. Null: as the rule has it. */
   setFullReload?(asks: ((weapon: string) => boolean) | null): void
-  /** Asked as a reload or the putting on of an accessory begins: how many times slower than the weapon's own it goes (a body lying on its belly). Null: as the rule has it. */
-  setBeltPace?(asks: (() => number) | null): void
+  /** Asked as a reload or the putting on of an accessory begins, and as each round of a reload goes in: how many times slower than the weapon's own it goes (a body lying on its belly). Null: as the rule has it. */
+  setBeltPace?(asks: ((work: 'reload' | 'accessory') => number) | null): void
   /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);

@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { fightMoveOf } from '../src/avatar/mannequin-avatar'
-import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
+import { MANNEQUIN_AREA_ID, PLAY_TOGGLE, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
 import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
@@ -110,6 +110,33 @@ describe('the mannequin as the room body from the start, on this page', () => {
     await settle()
     expect(room.avatar).toBe(play.avatar)
     expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
+  })
+
+  it('Jogar / sair leaves the play mode and stays out: the room body is back and free; pressed again, the mannequin is back', async () => {
+    const { module, room, play, old, frames, settle } = open()
+    frames(2)
+    await settle()
+    expect(room.avatar).toBe(play.avatar)
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    frames(10)
+    expect(play.active).toBe(false)
+    expect(room.avatar).toBe(old)
+    expect(module.row.some((mannequin) => mannequin.root.visible)).toBe(true)
+    // the keys are the room's again
+    const digit = new KeyboardEvent('keydown', { code: 'Digit1', cancelable: true })
+    window.dispatchEvent(digit)
+    expect(digit.defaultPrevented).toBe(false)
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    expect(play.active).toBe(true)
+    await settle()
+    expect(room.avatar).toBe(play.avatar)
+    expect(module.row.every((mannequin) => !mannequin.root.visible)).toBe(true)
+    // left again and the area opened anew: the default body once more
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    room.openArea('plain')
+    room.openArea(MANNEQUIN_AREA_ID)
+    frames(2)
+    expect(play.active).toBe(true)
   })
 
   it('the digit row throws the strikes (the numpad too), and 0 is not a swap of body any more', async () => {

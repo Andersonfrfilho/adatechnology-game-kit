@@ -2827,7 +2827,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     flush: (id, state, hand) => flushEvents(id, state, undefined, hand),
     settle: (id, state, res, dt, hand) => void settleTrigger(id, state, res, dt, hand),
     apply: applyUses,
-    isBusy: () => heldPiece !== null || dualReload.busy,
+    isBusy: () => heldPiece !== null || dualReload.busy, pace: () => beltPace?.('reload') ?? 1,
   })
   const releaseTrigger = toolTrigger.release
 
@@ -4460,12 +4460,12 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
     }
   }
   let fullReload: ((weapon: string) => boolean) | null = null
-  let beltPace: (() => number) | null = null
+  let beltPace: ((work: 'reload' | 'accessory') => number) | null = null
   /** Reloads the tool of a hand; answers whether the reload started. */
   function startReload(hand: ToolHand = 'R', request: ReloadRequest = 'auto'): boolean {
     const slot = toolOf(hand)
     if (!slot) return false
-    slot.state.beltPace = beltPace?.() ?? 1
+    slot.state.beltPace = beltPace?.('reload') ?? 1
     const started = slot.state.reload(request === 'auto' && fullReload?.(slot.id) ? 'full' : request)
     flushEvents(slot.id, slot.state, undefined, hand)
     return started
@@ -4584,7 +4584,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       ...(offTool && offToolId ? { offHand: { ...hostToolOf(offToolId, offTool), ...(dualReload.stowed('L') ? { stowed: true } : {}) } } : {}),
     }),
     command(request) {
-      tool.beltPace = beltPace?.() ?? 1
+      tool.beltPace = beltPace?.(request.type === 'fit' || request.type === 'remove' ? 'accessory' : 'reload') ?? 1
       const result = runToolCommand(tool, request, toolHands)
       flushEvents(toolId, tool)
       return result
@@ -4911,7 +4911,7 @@ const thumbnailOfTool = (id: string): string | undefined => toolThumbnails.get(i
       const piece = rendererPieces.get(objectId)
       if (piece) piece.sleeping = true
     },
-    look: (eye, target) => room.look(eye, target),
+    look: (eye, target) => room.look(eye, target), stand: standAt,
   }
 
   // ----- the test table: a group of the catalogue laid on the `test_table` piece a page at a time, and the trials on one of its items

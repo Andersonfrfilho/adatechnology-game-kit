@@ -9,6 +9,8 @@ import { createPlantedLegs } from './strike-stoop'
  * onto the leg that lands, and all of it comes back. It knows no weapon: who strikes says how far each part is on its way.
  */
 export type LungeShares = {
+  /** How much of the aim's rise the trunk and the head leave for it, 0..1. */
+  readonly level?: number
   /** The pelvis: turned about the vertical (radians, positive with the body's right side ahead), taken along the way of the blow and down, metres. */
   readonly turn: number
   readonly ahead: number

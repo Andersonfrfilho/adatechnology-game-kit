@@ -86,7 +86,8 @@ never depends on the folder it was installed from), which fetches and checks out
 only prints the commit and the steps, without touching the worktree; with no network the fetch is retried 3 times and the run goes on with the local `origin/main`). It waits
 until the machine is idle and on the charger, builds it and runs them under the GPU lock, comparing the frame times with the last `main` that passed on
 this machine. Each run writes `~/Documents/personal/adatechnology-game-kit-shots/nightly/YYYY-MM-DD/` (`summary.md`, one log per step, `STATUS`) and a
-failure raises a desktop notice. From any worktree up to date with main:
+failure raises a desktop notice. The same local run (user timer `game-kit-nightly-gpu`, not CI) walks the mannequin's heavy sweeps over every body, head, item and sequence (`characters-full-sweep` step: `CHARACTERS_FULL_SWEEP=1`, files listed
+in `FULL_SWEEP_FILES` of `nightly-gpu.mjs`); a push's CI runs the same tests on one sample (`packages/game-characters-three/tests/helpers/full-sweep.ts`). From any worktree up to date with main:
 
 ```sh
 sh tools/gpu/systemd/install-nightly.sh       # turn it on (run it again to refresh the unit and the launcher copy): user systemd timer, every day at 04:30 (a missed run runs at the next boot)

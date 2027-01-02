@@ -1133,7 +1133,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     },
     area: () => {
       show()
-      return { placements: [], view: { eye: [0, gunner?.avatar.eye().y ?? EYE_HEIGHT, 0], target: [0, 1.25, -3] } }
+      return { placements: [], view: { eye: [0, gunner?.avatar.eye().y ?? EYE_HEIGHT, 0], target: [0, 1.25, -3], stands: true } }
     },
     controls: (): ModuleControl[] => [
       ...(options.player
@@ -1210,7 +1210,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
       const heading = (): { readonly yaw: number; readonly free: boolean } | null => gunner?.heading ?? null
       options.player?.heading?.(heading)
       const stopEvents = lent.on(onEvent)
-      lent.setBeltPace?.(() => gunner?.beltPace ?? 1)
+      lent.setBeltPace?.((work) => (work === 'reload' ? gunner?.beltPace : gunner?.fitPace) ?? 1)
       const stopFrame = lent.onFrame(onFrame)
       const stopSettling = lent.onFrame(() => bearer?.settle(), { phase: 'input', order: 1 })
       if (options.player) {
