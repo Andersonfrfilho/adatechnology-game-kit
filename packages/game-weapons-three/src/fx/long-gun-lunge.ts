@@ -77,7 +77,7 @@ export const LUNGE_LEADS = { most: 0.12, from: 0.2, full: 0.7, by: 0.25, until: 
 export const LUNGE_HEIGHTS = { high: 0.32, level: 0.04, low: -0.31 }
 
 /** The turns, radians: back as the butt is drawn, and round with the blow; the pelvis and, on top of it, the chest. The pelvis goes ahead onto the leg that lands and down, metres. */
-export const LUNGE = { hips: { back: 0, round: 0.95, ahead: 0.467, drop: 0.04 }, chest: { back: 0.12, round: 0.32, lean: 0.41 }, stride: 0.5, slides: -0.025, rolls: 1.4 }
+export const LUNGE = { hips: { back: 0, round: 0.95, ahead: 0.467, drop: 0.04 }, chest: { back: 0.12, round: 0.32, lean: 0.41 }, sinks: 0.2, stride: 0.5, slides: -0.025, rolls: 1.4 }
 /**
  * How far ahead of where the body stood the butt lands with all of it, metres; somebody nearer is struck with less of the step and the hips, down to `least` of them, over `gives` metres.
  * `reach`: how far from the shoulder it gets, and `step` how much farther the body is taken for it; `room`: nearer than this from the shoulder to the middle of who is struck there is none for it, and the body gives ground.
@@ -97,7 +97,7 @@ const eased = (from: number, to: number, at: number): number => {
 const share = (from: number, to: number, at: number): number => Math.min(1, Math.max(0, (at - from) / (to - from)))
 
 /** What the legs, the hips and the trunk do `time` seconds into the blow. `weight`: how much of it is left when it is given up. */
-export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], time: number, weight: number, /** How much of the step and of the way ahead there is room for, 0..1. */ room: number, /** How high it lands (`lungeLanding`). */ height: number, /** How far to the working side of the aim it goes, radians: the body turns to it. */ aside: number, feet: LungeFootwork, trunk: { lean: number; turn: number }): void => {
+export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], time: number, weight: number, /** How much of the step and of the way ahead there is room for, 0..1. */ room: number, /** How high it lands (`lungeLanding`). */ height: number, /** How far under the lowest of its poses the point is, metres: the pelvis goes down by as much, `LUNGE.sinks` at the most. */ under: number, /** How far to the working side of the aim it goes, radians: the body turns to it. */ aside: number, feet: LungeFootwork, trunk: { lean: number; turn: number }): void => {
   const goes = (time - raised) / (lands - raised), comes = (time - off) / (seconds - off)
   const { hips, chest } = LUNGE
   // a blow up at the head is not bowed under
@@ -107,7 +107,8 @@ export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], tim
   const turnedTo = aside > 0 ? aside * (1 - eased(0, COMES.aside, comes)) : aside
   feet.turn = (-hips.back * hipsBack * (1 - hipsRound) + (hips.round - turnedTo) * hipsRound) * hipsHome
   feet.ahead = hips.ahead * room * hipsRound * hipsHome
-  feet.drop = hips.drop * bows * Math.max(hipsBack * 0.6, hipsRound) * hipsHome
+  // under the belly the arms have no pose to reach with: the knees take the body down to it (without it a point at the height of the thigh was 108 mm short)
+  feet.drop = (hips.drop * bows * Math.max(hipsBack * 0.6, hipsRound) + Math.min(LUNGE.sinks, under) * hipsRound) * hipsHome
   // the foot goes farther than the weight: with little room it still comes down ahead of the body
   feet.stride = (LUNGE.stride * (1 + room)) / 2
   feet.out = share(GOES.step[0], GOES.step[1], goes)
@@ -116,6 +117,8 @@ export const lungeAt = ({ raised, lands, off, seconds }: LongGunDef['butt'], tim
   const chestBack = eased(raised * 0.1, raised * 0.95, time), chestRound = eased(GOES.chest[0], GOES.chest[1], goes), chestHome = (1 - eased(COMES.chest[0], COMES.chest[1], comes)) * weight
   trunk.lean = chest.lean * bows * chestRound * chestHome
   trunk.turn = (-chest.back * chestBack * (1 - chestRound) + chest.round * chestRound) * chestHome
+  // the aim is left over the way to the impact (from the middle of the draw back) and taken back with the hips: on the legs of the gun's own way, shorter, an aim 75 degrees down came and went in a few frames (an aim up: `createLongGunHandling`)
+  feet.level = eased(raised / 2, lands, time) * hipsHome
 }
 
 /**
