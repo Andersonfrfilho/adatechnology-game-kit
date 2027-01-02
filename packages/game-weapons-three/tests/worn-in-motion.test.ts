@@ -59,6 +59,8 @@ const scene = (sex: 'male' | 'female', vest: boolean, side: 'R' | 'L', thirdHols
   return { gunner, state, worst, play, aim: (pitch: number) => void (aimed = pitch) }
 }
 
+const tooDeep = (worst: ReadonlyMap<string, { readonly mm: number; readonly when: string }>): string[] => [...worst].filter(([key, { mm }]) => mm > (DEEPER[key] ?? MOST_IN_SKIN)).map(([key, { mm, when }]) => `${key} ${mm.toFixed(1)} mm (${when})`)
+
 const CASES = [['male', false, 'R', 'thigh'], ['male', true, 'R', 'waist'], ['male', true, 'L', 'waist'], ['female', false, 'L', 'thigh'], ['female', true, 'R', 'thigh']] as const
 
 describe('what a person with a long gun wears, all through the moves', () => {
@@ -116,8 +118,22 @@ describe('what a person with a long gun wears, all through the moves', () => {
     await play(60, 'back from loading on the belly')
     gunner.lying = false
     await play(220, 'getting up')
-    const deep = [...worst].filter(([key, { mm }]) => mm > (DEEPER[key] ?? MOST_IN_SKIN)).map(([key, { mm, when }]) => `${key} ${mm.toFixed(1)} mm (${when})`)
-    expect(deep).toEqual([])
+    expect(tooDeep(worst)).toEqual([])
+    gunner.dispose()
+  })
+
+  it.each(CASES)('%s, vest %s, gun on the %s, holster at the %s: nor as the hand comes back on the belly from a round left half in', async (sex, vest, side, holster) => {
+    const { gunner, worst, play } = scene(sex, vest, side, holster)
+    gunner.lying = true
+    await play(320, 'lying down')
+    worst.clear()
+    for (const frames of [20, 27, 36]) {
+      gunner.act('reload')
+      await play(frames, 'loading on the belly')
+      gunner.loaded('done')
+      await play(50, 'back to the forend')
+    }
+    expect(tooDeep(worst)).toEqual([])
     gunner.dispose()
   })
 })

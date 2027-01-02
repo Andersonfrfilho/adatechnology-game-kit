@@ -132,7 +132,7 @@ describe('a long gun off the shoulder stays out of the body', () => {
 
 /** Frames a round takes, the rule's own pace, and the rounds loaded one after the other: past the seven of the chest, so that the belt is reached too. */
 const ROUND = 33
-const ROUND_LYING = 50
+const ROUND_LYING = 66
 /** The middle of the chest of who lies on the belly is under this, metres (0.18 measured; 0.74 on the knee). */
 const CHEST_LYING = 0.3
 const ROUNDS = 9

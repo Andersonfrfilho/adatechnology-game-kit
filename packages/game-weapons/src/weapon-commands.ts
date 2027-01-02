@@ -147,6 +147,7 @@ export abstract class WeaponCommands extends WeaponCore {
     this._reloading = true
     this._hammerCocked = false
     this.loadStep = plan.step
+    this.loadPace = this.beltPace
     this.reloadTail = plan.tail
     this.reloadKind = plan.kind
     this.reloadEnd = this.clock + plan.first
