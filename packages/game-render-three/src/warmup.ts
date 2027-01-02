@@ -125,6 +125,19 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
   const textures = new Set<Parameters<WarmupRenderer['initTexture']>[0]>()
   const anchors = createMaterialAnchors()
   const linkCounters = new WeakMap<WarmupContext, LinkCounter>()
+  /** The host's fog of each scene being warmed, and how many warm-ups of it are running: they overlap (the room's frame and the page's boot), and the scene holds a temporary fog meanwhile. */
+  const hostFogs = new WeakMap<Scene, { readonly fog: Scene['fog']; warmUps: number }>()
+
+  /** Takes note of the scene's own fog before the temporary ones and returns the undo. A warm-up that starts during another one must not take that one's temporary fog for the host's. */
+  function borrowFog(scene: Scene): () => void {
+    const host = hostFogs.get(scene) ?? { fog: scene.fog, warmUps: 0 }
+    hostFogs.set(scene, host)
+    host.warmUps++
+    return () => {
+      scene.fog = host.fog
+      if (--host.warmUps === 0) hostFogs.delete(scene)
+    }
+  }
 
   function setFog(scene: Scene, state: FogState): void {
     const color = scene.fog?.color.getHex() ?? 0
@@ -363,7 +376,8 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     const { lights, target } = options
     quietLinkChecks(renderer)
     anchors.bind(renderer)
-    const originalFog = scene.fog
+    const running = hostFogs.get(scene)
+    if (running !== undefined) scene.fog = running.fog
     const states = options.fogStates ?? [fogStateOf(scene)]
     lights?.seal(renderer, scene, { fogStates: options.fogStates, cameras: [camera], target })
     scene.traverse((object) => {
@@ -373,6 +387,7 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
     const built = buildProbes(scene, options.materials)
     const surface = target ?? offScreenSurface(renderer)
     let restoreDraws = (): void => undefined
+    const restoreFog = borrowFog(scene)
     try {
       addProbes(scene, built)
       restoreDraws = forceDraws(scene)
@@ -380,6 +395,8 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
         setFog(scene, state)
         renderer.setRenderTarget(surface)
         yield 'compile'
+        // another warm-up of this scene may have run meanwhile and left its own state, or the host's fog
+        setFog(scene, state)
         drawState(renderer, scene, camera, { index, options, surface })
         // nothing that draws between two tasks lands in the stand-in
         renderer.setRenderTarget(null)
@@ -388,8 +405,8 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       if (options.scope !== 'scene') {
         // an effect's programs are keyed by the fog like the scene's: it is played in each state the scene was drawn in
         for (const state of states) {
-          setFog(scene, state)
           for (const effect of effects) {
+            setFog(scene, state)
             playEffect(renderer, scene, camera, effect, surface)
             renderer.setRenderTarget(null)
             yield 'yield'
@@ -397,10 +414,9 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
         }
         for (const texture of textures) renderer.initTexture(texture)
       }
-      scene.fog = originalFog
     } finally {
       restoreDraws()
-      scene.fog = originalFog
+      restoreFog()
       removeProbes(scene, built)
       renderer.setRenderTarget(null)
       if (surface !== target) surface.dispose()
@@ -449,8 +465,13 @@ export function createProgramWarmup(THREE: Pick<ThreeLib, 'Group' | 'Sprite' | '
       const steps = warmSteps(renderer, scene, camera, options)
       for (let step = steps.next(); ; step = steps.next()) {
         if (step.done === true) return step.value
-        if (step.value === 'compile' && parallel) await linkInParallel(renderer, scene, camera)
-        else await nextTask()
+        try {
+          if (step.value === 'compile' && parallel) await linkInParallel(renderer, scene, camera)
+          else await nextTask()
+        } catch (error) {
+          // ends the steps through their `finally` (fog, probes, render target), and rethrows
+          steps.throw(error)
+        }
       }
     },
     linkedSince(renderer) {
