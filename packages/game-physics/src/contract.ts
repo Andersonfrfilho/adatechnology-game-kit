@@ -659,7 +659,7 @@ export interface PhysicsWorld {
   readCharacter(id: CharacterId, out: Float32Array | Float64Array, offset: number): void
   /** Puts the feet here at once (a respawn, a loaded game, the end of a vault), with no sweep and no speed carried over. */
   teleportCharacter(id: CharacterId, position: Vec3): void
-  /** Whether the feet stand on something. */
+  /** Whether the feet stand on something; false while a jump or a shove upwards still rises. */
   characterSupported(id: CharacterId): boolean
   /**
    * Changes the capsule (a stance): the feet stay where they are and the head goes up or down. False, and nothing changes, when the new capsule would

@@ -44,7 +44,7 @@ export type Walker = {
   readonly parked: boolean
   /** The wanted horizontal velocity (m/s, world x and z), kept until it is changed: the key of the frame, not of the step. */
   setIntent(velocityX: number, velocityZ: number): void
-  /** A jump when the feet stand on something; false in the air or parked. */
+  /** A jump when the feet stand on something; false in the air, while the last jump is still rising or parked. */
   jump(): boolean
   /** Changes the stance; false (the stance stays) when the new capsule would penetrate something. */
   setStance(stance: WalkerStance): boolean
