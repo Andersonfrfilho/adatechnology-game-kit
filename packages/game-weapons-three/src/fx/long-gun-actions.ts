@@ -42,12 +42,12 @@ const FLANK_TURN = 3.1
  * `hand`: on a shell, from the loop behind the flank to the one farthest round to the front, evenly; those between are shared out from the two beside them. The wrist is bent back over the shell, where the way round
  * the flank has it bent the other way. On the vest every loop has its own: each lies another way against the ribs, and shared out from the ends alone the fingers were 29 mm in them. Led past its ends, or by another
  * place's, the arm leaps between there and the shell.
- * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `port`), found by a search for the least the hand and the elbow go in any frame, and on the vest with the drawn hand, as it is led
- * there from every loop (what the two ends are off the way shared out along it), over the floor and out of the trunk on both bodies.
+ * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `port`), found by a search for the least the hand and the elbow go in any frame, with the drawn hand as it is led there from every
+ * loop (what the two ends are off the way shared out along it), over the floor and out of the trunk on both bodies. Measured on the way of the arm alone, the belt's put the drawn hand 32 mm into the chest.
  * The way to a magazine ends with the palm turned 100 degrees from a shell at the port, and bends the wrist back in its first third: the hand went once round and back, 480 degrees in 15 frames.
  */
 const FETCH_ARM = {
-  belt: { hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-71, 46, -13, 183, -81, 72, -27], [15, 89, -48, 146, -57, 27, -4], [99, 105, -18, 103, -43, 27, -7]], port: [123, -16, 12, 45, -84, -17, -25] },
+  belt: { hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-70, 46, -15, 183, -91, 66, -6], [-13, 101, -37, 87, -73, 21, -16], [103, 101, -22, 98, -39, 32, 28]], port: [123, -16, 12, 45, -84, -17, -25] },
   chest: {
     hand: [
       [-35, 36, 65, 135, 35, 38, -7],

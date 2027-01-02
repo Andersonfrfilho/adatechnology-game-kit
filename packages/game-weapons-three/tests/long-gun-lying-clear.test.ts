@@ -22,8 +22,8 @@ const CLEAR: Most = { handUnder: 0, forearmUnder: 0, shellUnder: 0, inChest: 0, 
 const OWED: Readonly<Record<string, Partial<Most>>> = {
   'female chest': { inChest: 5.3 },
   'male side': { inChest: 3.7 },
-  'male waist': { handUnder: 23, forearmUnder: 5.4, inChest: 32.2, inHips: 55.6 },
-  'female waist': { handUnder: 21.9, forearmUnder: 5.5, inChest: 7.4, inHips: 46.5 },
+  'male waist': { handUnder: 23, forearmUnder: 5.4, inHips: 50.5 },
+  'female waist': { handUnder: 21.9, forearmUnder: 5.5, inHips: 42.5 },
 }
 
 type Case = { readonly weapon: string; readonly sex: 'male' | 'female'; readonly side: 'R' | 'L'; readonly shells: 'waist' | 'chest' | 'side' }
