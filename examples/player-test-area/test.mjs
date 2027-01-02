@@ -73,6 +73,10 @@ if (!playwright || !existsSync(page)) {
     })
     const first = await bodyAt()
     check(`[${lang}] the room has the player body and starts in third person with it shown`, first.has && first.mode === 'third' && first.visible && first.parent, first)
+    // V goes round three views: over the shoulder, from the front (still third person), the eyes
+    await tab.keyboard.press('KeyV')
+    const front = await bodyAt()
+    check(`[${lang}] V goes to the front view, still third person with the body shown`, front.mode === 'third' && front.visible === true && front.parent, front)
     await tab.keyboard.press('KeyV')
     const toggled = await bodyAt()
     // one body for both views (spec 004): first person keeps the body drawn, only its head is hidden from the player's camera
