@@ -4,7 +4,7 @@ import { skeleton as pure } from '../src'
 
 const RATE = 60
 const at = (id: number, seconds: number): Float64Array => {
-  const out = new Float64Array(6)
+  const out = new Float64Array(pure.UNDEAD_BALANCE_SIZE)
   pure.undeadBalanceAt(id, seconds, out)
   return out
 }
@@ -56,7 +56,7 @@ describe('the balance of a dead body that runs', () => {
         const frame = pure.mixablePoseOf(body, posed)
         const before = Float64Array.from(frame.position)
         const [aside, ahead] = [28 * Math.sin((way * Math.PI) / 4), 18 * Math.cos((way * Math.PI) / 4)]
-        pure.tipBalance(body, frame, [aside, ahead, aside, ahead, aside, ahead])
+        pure.tipBalance(body, frame, [...[aside, ahead, aside, ahead, aside, ahead], ...Array.from({ length: 4 }, () => [aside, ahead]).flat()])
         const gone = (joint: string, c: number): number => frame.position[body.index.get(joint)! * 3 + c]! - before[body.index.get(joint)! * 3 + c]!
         for (const [c, asked] of [[0, aside], [2, ahead]] as const) if (Math.abs(asked) > 1) {
           expect(Math.sign(gone('neck', c) - gone('pelvis', c))).toBe(Math.sign(asked))
@@ -75,6 +75,40 @@ describe('the balance of a dead body that runs', () => {
         }
       }
     }
+  })
+
+  it('leaves the arms loose, each its own: they come after the trunk and never stop or start at a blow, whoever runs and however', () => {
+    const body = pure.buildSkeleton(pure.bodyMeasuresOf({ stature: 1.76, sex: 'male', age: 30, build: 1 }))
+    const [angles, posed] = [pure.createPose(body), pure.createPosedSkeleton(body)]
+    const slotsOf = (side: string): number[] => [pure.poseSlot(body, `shoulder${side}`, 'flexion'), pure.poseSlot(body, `shoulder${side}`, 'abduction'), pure.poseSlot(body, `elbow${side}`, 'flexion')]
+    const slots = [...slotsOf('L'), ...slotsOf('R')]
+    let hardest: [number, string] = [0, '']
+    for (const { id: way } of pure.UNDEAD_RUNS) {
+      const run = pure.compileSequence(body, pure.DEMO_SEQUENCES.find((clip) => clip.id === way)!)
+      for (const id of [7, 42, 101, 333, 512]) {
+        const most = slots.map(() => 0)
+        let [was, speed, apart]: [number[], number[], number] = [[], [], 0]
+        for (let k = 0; k < 8 * RATE; k++) {
+          pure.samplePose(run, (k / RATE) % run.sequence.duration, angles)
+          pure.poseSkeleton(body, angles, posed, pure.standOf(run.sequence))
+          const frame = pure.mixablePoseOf(body, posed)
+          pure.tipBalance(body, frame, at(id, k / RATE))
+          const off = slots.map((slot) => frame.angles[slot]! - angles[slot]!)
+          off.forEach((v, n) => (most[n] = Math.max(most[n]!, Math.abs(v))))
+          apart = Math.max(apart, Math.abs(off[0]! - off[3]!))
+          const now = was.length ? off.map((v, n) => (v - was[n]!) * RATE) : []
+          // what the balance adds to the speed of each joint changes little from a frame to the next: degrees a second
+          if (speed.length) now.forEach((v, n) => {
+            if (Math.abs(v - speed[n]!) > hardest[0]!) hardest = [Math.abs(v - speed[n]!), `${way} ${id} joint ${n} at ${(k / RATE).toFixed(2)}`]
+          })
+          speed = now
+          was = off
+        }
+        for (const n of [0, 1, 3, 4]) expect(most[n], `${way} ${id} joint ${n}`).toBeGreaterThan(8)
+        expect(apart, `${way} ${id}`).toBeGreaterThan(3)
+      }
+    }
+    expect(hardest[0], hardest[1]).toBeLessThan(260)
   })
 
   /** The angles of joint `i` read off the bones as they are drawn: its swing about its two axes and its twist, degrees; of a hinge, its bend and what is off it. */
@@ -117,8 +151,8 @@ describe('the balance of a dead body that runs', () => {
           // eight ways, the trunk, the hips and the head each at the most it goes, and two moments of one that runs
           const way = (n * Math.PI) / 4
           const most = [28 * Math.sin(way), (Math.cos(way) > 0 ? 18 : 28) * Math.cos(way)] as const
-          pure.tipBalance(body, frame, n < 8 ? [...most, ...most, ...most] : at(n * 31 + k, 3.1 + k * 0.37))
-          for (const joint of ['lumbar', 'thoracic', 'neck', 'hipL', 'hipR', 'ankleL', 'ankleR']) {
+          pure.tipBalance(body, frame, n < 8 ? [...most, ...most, ...most, ...Array.from({ length: 4 }, () => most).flat()] : at(n * 31 + k, 3.1 + k * 0.37))
+          for (const joint of ['lumbar', 'thoracic', 'neck', 'hipL', 'hipR', 'ankleL', 'ankleR', 'shoulderL', 'shoulderR', 'elbowL', 'elbowR']) {
             const i = body.index.get(joint)!
             anglesOf(body, frame, i).slice(0, body.slotCount[i]).forEach((value, axis) => {
               const where = `${joint} ${axis} in ${id} ${k} going ${n}`

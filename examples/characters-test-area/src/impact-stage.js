@@ -38,8 +38,8 @@ const LAYOUTS = {
   crush: [['low', -3, 0, 0], ['low', 0, 0, 0], ['low', 3, 0, 0], ['wall', -4.6, -2, Math.PI / 2], ['wall', 4.6, -2, Math.PI / 2], ['screen', -9.2, 0, 0], ['screen', 9.2, 0, 0]],
   // a high one closed at both ends as far back as they come from: the only way is over it, on one another
   climb: [['screen', 0, 0, 0], ['screen', -4.6, -4.5, Math.PI / 2], ['screen', 4.6, -4.5, Math.PI / 2], ['screen', -4.6, -13.5, Math.PI / 2], ['screen', 4.6, -13.5, Math.PI / 2], ['screen', 0, -18, 0]],
-  // before a building (impact-building.js): the low walls they fall over, then a high one, closed at the sides and behind as far as they come from
-  building: [...[-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => /** @type {Placed} */ (['low', x, 9, 0])), ...[-4.5, 4.5].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 4, 0], ['screen', x, 17, 0]])), ...[-8.02, 8.02].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 2.5, Math.PI / 2], ['screen', x, 11.5, Math.PI / 2]]))],
+  // before a building (impact-building.js): the low walls they fall over, then what stands of a high one, which most go between and some over, closed at the sides and behind as far as they come from
+  building: [...[-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => /** @type {Placed} */ (['low', x, 9, 0])), ...[-6, 6].map((x) => /** @type {Placed} */ (['wall', x, 4, 0])), ...[-4.5, 4.5].map((x) => /** @type {Placed} */ (['screen', x, 17, 0])), ...[-8.02, 8.02].flatMap((x) => /** @type {Placed[]} */ ([['screen', x, 2.5, Math.PI / 2], ['screen', x, 11.5, Math.PI / 2]]))],
   obstacles: [...SCREENS, ['low', -3.5, 0, 0], ['low', 3, 1.5, 0], ['wall', 0, -5, 0], ['wall', -7, -4, Math.PI / 2], ['wall', 6.5, -5, Math.PI / 2], ['low', -1, -9, 0], ['low', 5, -9.5, 0]],
   living: [...SCREENS, ['low', -5, 2, 0], ['wall', 5, -3, 0], ['wall', -8, -5, Math.PI / 2], ['low', 7, 5, Math.PI / 2]],
   destruction: [['wall', -4.5, -3, 0], ['wall', 0, -4.5, 0], ['wall', 4.5, -3, 0], ['wall', -2.5, -9, 0], ['wall', 2.5, -9, 0]],
@@ -82,7 +82,7 @@ export function createStage({ room, host }) {
   const gather = () => { boxes = walls.flatMap((wall) => wall.boxes) }
   /** @type {(() => void)[]} */
   let pavings = []
-  /** @type {((x: number, z: number) => number)[]} */
+  /** @type {{ x: number, z: number, reach: number, height: (x: number, z: number) => number }[]} */
   const heights = []
   const liftPavings = () => { for (const stop of pavings.splice(0)) stop(); heights.length = 0 }
   let sinceLook = 0
@@ -125,7 +125,7 @@ export function createStage({ room, host }) {
           const height = pavingHeightOf(root.userData.wallSpec, [wall.x, 0, wall.z], wall.turn, stands)
           // a wall is asked only by who is beside it: with a dozen of them, every foot of the horde read all their slabs
           const reach = KINDS[wall.kind].length / 2 + BESIDE
-          heights.push((x, z) => (Math.abs(x - wall.x) > reach || Math.abs(z - wall.z) > reach ? 0 : height(x, z)))
+          heights.push({ x: wall.x, z: wall.z, reach, height })
           const paving = host.addPaving?.(height)
           if (paving) pavings.push(paving)
         }
@@ -174,7 +174,10 @@ export function createStage({ room, host }) {
     /** @param {number} x @param {number} z */
     groundAt(x, z) {
       let top = 0
-      for (const height of heights) for (const [dx, dz] of FOOTPRINT) top = Math.max(top, height(x + dx, z + dz))
+      for (const { x: wx, z: wz, reach, height } of heights) {
+        if (Math.abs(x - wx) > reach || Math.abs(z - wz) > reach) continue
+        for (const [dx, dz] of FOOTPRINT) top = Math.max(top, height(x + dx, z + dz))
+      }
       return top
     },
     /** @param {import('@adatechnology/game-crowd').Crowd} crowd */

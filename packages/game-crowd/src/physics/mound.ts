@@ -1,6 +1,6 @@
 import { wearDown } from '../limb-damage'
 import { mix32 } from '../identity'
-import { BALANCE, STATE } from '../types'
+import { BALANCE, HELD_UP, STATE } from '../types'
 import type { PhysicsContext } from './context'
 
 const CELLS_PER_BODY = 3
@@ -198,7 +198,8 @@ export function createMound(ctx: PhysicsContext, extraBodies: number, height: Ui
     let climbers = 0
     for (let i = 0; i < store.n; i++) {
       const state = store.balance[i]
-      if (store.band[i] !== 0 || store.state[i] === STATE.PILE_STEP || (state !== BALANCE.STANDING && state !== BALANCE.STAGGERING)) continue
+      // (one on a tower is borne by it, not by whoever lies metres under it)
+      if (store.band[i] !== 0 || store.state[i] === STATE.PILE_STEP || store.heldUp[i] !== HELD_UP.NONE || (state !== BALANCE.STANDING && state !== BALANCE.STAGGERING)) continue
       if (store.y[i]! >= CLIMB_HEIGHT) climbers++
       if (store.y[i]! <= ELEVATED) continue
       const cell = grid.cellOf(store.x[i]!, store.z[i]!)

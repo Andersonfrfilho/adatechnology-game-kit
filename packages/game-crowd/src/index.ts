@@ -5,6 +5,10 @@
  * The pack (types, ages, outfits) is data: `game-characters-undead` gives the undead one.
  */
 export { CROWD_DEFAULTS, createCrowd } from './crowd'
+export { SWARM_PHASE, SWARM_TOWER_DEFAULTS, createSwarmTower } from './swarm-tower'
+export type { SwarmAnchor, SwarmLeave, SwarmPlace, SwarmTower, SwarmTowerNumbers, SwarmTowerOptions } from './swarm-tower'
+export type { Led, LedPoint } from './led'
+export type { Swarms } from './swarms'
 export { relocateCorpse } from './corpse-relocate'
 export { corpsePlaceAt, corpseYawAt, deathSlideOf } from './corpse-rest'
 export { DROPS, FALL_SIDE, HURLED, fallSideOf } from './fall-side'

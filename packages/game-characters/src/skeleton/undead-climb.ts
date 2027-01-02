@@ -12,11 +12,13 @@ import { WALL_GRIP, createLimbAim, wallHoldOf } from './wall-hold'
  *
  * `crushed`: at the bottom, on one knee and folded against the wall under the others' feet, and still shoving. `reaches`: on its feet against the wall, the arms up it, one hand after the other scraping at it, a knee looking for a hold
  * that is not there. `scrambles`: up over the backs of the others on all fours, the arm and the leg of opposite sides (the order of a creeping child, `ground/crawl.ts`).
+ * `clings`, `clutches`: pressed between the others of a tower, its weight on the ones before it, an arm round one of them and the other hooked lower; the second folded up in less room, its knees in their backs.
+ * `clambers`: up over those, hand over hand, a foot on a hip or a shoulder of each.
  * `hauls`: the top of the wall in its hands, up by them and by what its feet find on it, until it has its chest over it (`UNDEAD_HAUL`); once, not round and round.
  *
  * Design values, no source: made for the eye after the crowds that run over one another in the films, drawn in strips (`tools/body-clips`).
  */
-export type UndeadClimb = 'crushed' | 'reaches' | 'scrambles' | 'hauls'
+export type UndeadClimb = 'crushed' | 'reaches' | 'scrambles' | 'hauls' | 'clings' | 'clutches' | 'clambers'
 
 /** How high the top of a wall is over the feet of one that gets hold of it, and once its chest is over it (m), how fast it goes up (m/s), the seconds its hands take to the top first (nothing holds it up before), and how far its hips are from the middle of the wall (m). */
 export const UNDEAD_HAUL = { from: 1.5, to: 1.05, pace: 1.1, grips: 0.3, before: 0.55 } as const
@@ -32,13 +34,16 @@ const TRUNK = ['pelvis.flexion', 'lumbar.flexion', 'thoracic.flexion', 'thoracic
 const HEAD = ['neck.flexion', 'neck.twist', 'neck.lateralFlexion', 'head.flexion', 'jaw.opening']
 const ARMS = ['shoulderL.flexion', 'shoulderL.abduction', 'elbowL.flexion', 'wristL.flexion', 'shoulderR.flexion', 'shoulderR.abduction', 'elbowR.flexion', 'wristR.flexion']
 
-const SECONDS: Readonly<Record<UndeadClimb, number>> = { crushed: 2.6, reaches: 1.7, scrambles: 0.95, hauls: HAUL_SECONDS }
+const SECONDS: Readonly<Record<UndeadClimb, number>> = { crushed: 2.6, reaches: 1.7, scrambles: 0.95, hauls: HAUL_SECONDS, clings: 2.3, clutches: 1.9, clambers: 0.8 }
 const still = (): number => 0
 /** An arm that holds on to the top of the wall, before it is turned to where that is: the palm down, the fingers closed on it. */
 const GRIPPING: Readonly<Record<string, number>> = Object.fromEntries(['L', 'R'].flatMap((side) => [
   [`shoulder${side}.flexion`, 80], [`shoulder${side}.abduction`, 30], [`elbow${side}.flexion`, 95], [`forearm${side}.pronation`, 78], [`wrist${side}.flexion`, 65],
   ...['index', 'middle', 'ring', 'little'].flatMap((finger) => [[`${finger}MCP${side}.flexion`, 14], [`${finger}PIP${side}.flexion`, 22]]),
 ]))
+/** Fingers shut on cloth and flesh, all the way through: no hand of a tower is held open. */
+const CLUTCHING: Readonly<Record<string, number>> = Object.fromEntries(['L', 'R'].flatMap((side) => ['index', 'middle', 'ring', 'little'].flatMap((finger, n) => [[`${finger}MCP${side}.flexion`, 42 + n * 5], [`${finger}PIP${side}.flexion`, 58 + n * 4]])))
+const clutching = (keys: readonly StepKey[]): StepKey[] => keys.map((key) => ({ ...key, angles: { ...key.angles, ...CLUTCHING } }))
 const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
   crushed: {
     seconds: SECONDS.crushed,
@@ -76,6 +81,45 @@ const MOVES: Readonly<Record<UndeadClimb, StepMove>> = {
       ...cycle('trunk', SECONDS.scrambles, TRUNK, [[0, 54, 12, 8, 14, 8], [0.25, 50, 8, 4, 2, 2], [0.5, 54, 12, 8, -14, -8], [0.75, 50, 8, 4, -2, -2]]),
       ...cycle('head', SECONDS.scrambles, HEAD, [[0, -29, -8, -6, -14, 27], [0.25, -27, -2, 2, -12, 32], [0.5, -29, 8, 8, -14, 25], [0.75, -27, 2, 0, -12, 32]]),
       ...cycle('arms', SECONDS.scrambles, ARMS, [[0, 72, 20, 40, -50, 138, 16, 18, -40], [0.25, 108, 26, 84, 10, 106, 18, 24, -50], [0.5, 136, 16, 20, -40, 70, 22, 42, -50], [0.75, 104, 18, 26, -50, 106, 28, 86, 8]]),
+    ],
+  },
+  clings: {
+    seconds: SECONDS.clings,
+    alongAt: still,
+    hips: [[0, 0.84], [0.5, 0.87], [1.15, 0.82], [1.7, 0.86], [2.3, 0.84]],
+    // one foot low behind it, the other knee up between the ones before it; it slips, and finds its hold again
+    left: [[0, 0.02, 0.3, 18], [1.05, 0.02, 0.3, 22], [1.25, -0.06, 0.2, 34], [1.5, 0.03, 0.34, 14], [2.3, 0.02, 0.3, 18]],
+    right: [[0, -0.4, 0.02, 34], [0.6, -0.4, 0.02, 42], [1.4, -0.4, 0.02, 30], [2.3, -0.4, 0.02, 34]],
+    keys: [
+      ...cycle('trunk', SECONDS.clings, TRUNK, [[0, 28, 8, 8, 16, 10], [0.28, 23, 4, 4, 22, 14], [0.52, 31, 12, 12, 8, 4], [0.77, 25, 6, 6, 18, 12]]),
+      ...cycle('head', SECONDS.clings, HEAD, [[0, -8, 34, 14, -4, 20], [0.22, -20, 26, 8, -12, 34], [0.5, -4, 40, 18, 0, 12], [0.74, -24, 18, 4, -14, 36]]),
+      ...clutching(cycle('arms', SECONDS.clings, ARMS, [[0, 128, 34, 78, 34, 74, 46, 102, 30], [0.25, 138, 28, 62, 26, 66, 52, 112, 36], [0.55, 122, 40, 88, 40, 84, 40, 90, 22], [0.8, 134, 30, 70, 28, 70, 48, 106, 34]])),
+    ],
+  },
+  clutches: {
+    seconds: SECONDS.clutches,
+    alongAt: still,
+    hips: [[0, 0.66], [0.45, 0.69], [0.95, 0.64], [1.45, 0.68], [1.9, 0.66]],
+    left: [[0, -0.18, 0.04, 36], [0.95, -0.18, 0.04, 28], [1.9, -0.18, 0.04, 36]],
+    right: [[0, 0.1, 0.24, 20], [0.5, 0.1, 0.24, 26], [0.7, 0.02, 0.16, 36], [0.95, 0.11, 0.27, 14], [1.9, 0.1, 0.24, 20]],
+    keys: [
+      ...cycle('trunk', SECONDS.clutches, TRUNK, [[0, 31, 14, 10, -18, -12], [0.3, 26, 9, 5, -24, -8], [0.55, 34, 17, 14, -10, -15], [0.8, 28, 11, 7, -20, -9]]),
+      ...cycle('head', SECONDS.clutches, HEAD, [[0, -26, -22, -10, -14, 30], [0.26, -14, -34, -16, -6, 14], [0.52, -30, -12, -4, -16, 38], [0.78, -18, -30, -14, -8, 20]]),
+      ...clutching(cycle('arms', SECONDS.clutches, ARMS, [[0, 58, 54, 116, 34, 142, 26, 66, 30], [0.27, 66, 46, 104, 26, 132, 32, 80, 38], [0.5, 52, 58, 122, 38, 148, 22, 54, 24], [0.76, 62, 50, 110, 30, 136, 30, 74, 34]])),
+    ],
+  },
+  clambers: {
+    seconds: SECONDS.clambers,
+    alongAt: still,
+    hips: [[0, 0.78], [0.2, 0.84], [0.4, 0.78], [0.6, 0.84], [0.8, 0.78]],
+    // a foot is put high, and pushed down under it as the body goes up
+    left: [[0, 0.1, 0.46, 12], [0.2, 0, 0.26, 22], [0.4, -0.26, 0.02, 44], [0.52, -0.28, 0.1, 60], [0.68, -0.06, 0.38, 40], [0.8, 0.1, 0.46, 12]],
+    right: [[0, -0.26, 0.02, 44], [0.12, -0.28, 0.1, 60], [0.28, -0.06, 0.38, 40], [0.4, 0.1, 0.46, 12], [0.6, 0, 0.26, 22], [0.8, -0.26, 0.02, 44]],
+    keys: [
+      ...cycle('trunk', SECONDS.clambers, TRUNK, [[0, 29, 6, 3, -14, -12], [0.25, 25, 3, 0, -2, -2], [0.5, 29, 6, 3, 14, 12], [0.75, 25, 3, 0, 2, 2]]),
+      ...cycle('head', SECONDS.clambers, HEAD, [[0, -30, 8, 6, -14, 28], [0.25, -27, 2, 0, -12, 34], [0.5, -30, -8, -6, -14, 26], [0.75, -27, -2, 0, -12, 34]]),
+      // the arm of the other side from the foot that is high is the one that pulls
+      ...clutching(cycle('arms', SECONDS.clambers, ARMS, [[0, 74, 34, 108, 20, 156, 16, 22, 10], [0.25, 104, 24, 92, -10, 124, 22, 62, 26], [0.5, 154, 18, 24, 10, 72, 36, 110, 20], [0.75, 122, 24, 64, 26, 106, 22, 90, -10]])),
     ],
   },
   // (where its hands and its feet are on the wall says the rest: `onWall`)

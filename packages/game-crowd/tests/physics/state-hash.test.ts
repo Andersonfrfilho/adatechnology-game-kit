@@ -31,7 +31,8 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // 317c57c7: the torn flesh of each side of the chest in `torn` (two numbers more, 0 here); hashed without them this scene is still cdffe247
     // efa08507: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still 317c57c7
     // 5afd1a47: how long a body has been charging and braking in the store (`charge`, `brake`, 0 here); left out of the hash this scene is still efa08507
-    expect(hashCrowdState(scene.crowd)).toBe('5afd1a47')
+    // 98bfe9f: who is held by the others of a tower or is on another floor, in the store (`heldUp`, 0 here); left out of the hash this scene is still 5afd1a47
+    expect(hashCrowdState(scene.crowd)).toBe('98bfe9f')
   })
 
   it('800 agents packed against a wall with the target behind it, 300 steps', () => {
@@ -57,6 +58,7 @@ describe('the full state of the crowd after N steps is pinned', () => {
     // a0272229: the torn flesh of each side of the chest in `torn` (two numbers more, 0 here); hashed without them this scene is still 20bdbc29
     // e4be4cc9: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still a0272229
     // e76adf29: how long a body has been charging and braking in the store (`charge`, `brake`, 0 here); left out of the hash this scene is still e4be4cc9
-    expect(hashCrowdState(crowd)).toBe('e76adf29')
+    // 3ec711d: who is held by the others of a tower or is on another floor, in the store (`heldUp`, 0 here); left out of the hash this scene is still e76adf29
+    expect(hashCrowdState(crowd)).toBe('3ec711d')
   })
 })

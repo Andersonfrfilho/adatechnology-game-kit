@@ -33,6 +33,14 @@
       "sdk: what one of the dead calls out for a reason (it noticed someone, comes for them, has them) is heard over the groans, two at a time: more of them is one noise and hides a gunshot"
     ]
   },
+  "bone_crack": {
+    "maxConcurrent": 2,
+    "cooldown": 0.45,
+    "maxDistance": 14,
+    "sources": [
+      "sdk: thirty of the dead getting up at once crack their joints sixteen times a second, each a handful of noise clicks: together they are a hiss. Two near ones are heard, one after the other"
+    ]
+  },
   "undead_breath": {
     "maxConcurrent": 2,
     "maxDistance": 16,

@@ -14,6 +14,10 @@ import { createNavGrid } from './grid'
 import type { NavGrid } from './grid'
 import { unit, SALT } from './identity'
 import { createPhysics } from './physics/engine'
+import { createLed } from './led'
+import type { Led } from './led'
+import { createSwarms } from './swarms'
+import type { Swarms } from './swarms'
 import { COLLAPSE_MARK, collapsePileColumns } from './physics/pile-column'
 import type { PileColumn } from './physics/pile-column'
 import { seatPhysics } from './physics/seat'
@@ -30,7 +34,7 @@ import type { CrowdMovable, CrowdShove } from './movables'
 import type { CrowdUpdateContext, CrowdView, PlayerCrowdLike } from './crowd-api'
 import { CROWD_BODY } from './shots'
 import type { CrowdStore } from './store'
-import { BALANCE, FALL_CAUSE, MISSING, STATE } from './types'
+import { BALANCE, FALL_CAUSE, HELD_UP, MISSING, STATE } from './types'
 import type { Corpse, CrowdBlast, CrowdDamageResult, CrowdEventMap, CrowdEventName, CrowdHit, CrowdImpact, CrowdPack, CrowdTraits, CrowdTarget, CrowdType } from './types'
 
 /** Seconds from committing the arm to contact (spec 033). Also the clock of the mannequin's reach. */
@@ -99,6 +103,10 @@ export type Crowd = {
   readonly pile: Float32Array
   /** How high the top of the wall each agent goes up by its hands is over its feet, metres; 0: it goes up none (`traits.scales`). */
   readonly hauling: Float32Array
+  /** The towers of bodies up a wall (`traits.swarms`): the host opens one where there is somebody to get to. */
+  readonly swarms: Swarms
+  /** Agents on another floor than the crowd's ground, along the way the host gives each. */
+  readonly led: Led
   /** Millimetres of lying bodies per navigation cell, recomputed every fixed step (empty with `physics.mound` off). */
   readonly mound: Uint16Array
   /** The thrown bodies of a blast, simulated here and only drawn by the renderer (empty with `physics.thrown` off). */
@@ -321,6 +329,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.y[i] = 0
     Z.floor[i] = 0
     Z.floorLocked[i] = 0
+    Z.heldUp[i] = 0
     Z.vy[i] = 0
     Z.abilityTimer[i] = 0
     Z.eaten[i] = 0
@@ -423,6 +432,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** Seconds since it reached for it. */
   const haulTime = new Float32Array(Z.capacity)
   const remove = (i: number): void => {
+    swarms.forget(i)
+    led.forget(i)
     if (Z.state[i] === STATE.PILE_STEP) {
       if (engine.active) releasePileStep(i)
       else stepRelease(i)
@@ -442,6 +453,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     hauling[i] = hauling[j]!
     haulCell[i] = haulCell[j]!
     haulTime[i] = haulTime[j]!
+    swarms.move(j, i)
+    led.move(j, i)
+    Z.heldUp[i] = Z.heldUp[j]!
     overAt.copyWithin(i * 2, j * 2, (j + 1) * 2)
     Z.torn.copyWithin(i * TORN_SIZE, j * TORN_SIZE, (j + 1) * TORN_SIZE)
     Z.flinch.copyWithin(i * FLINCH_SIZE, j * FLINCH_SIZE, (j + 1) * FLINCH_SIZE)
@@ -631,6 +645,13 @@ export function createCrowd(options: CrowdOptions): Crowd {
   /** How high its feet are (m) from which on a body is on the others' backs. */
   const ON_BACKS = 0.3
   const isScalable = (c: number, rule: CrowdTraits['scales']): rule is NonNullable<CrowdTraits['scales']> => rule !== undefined && (occ[c] === 1 || occ[c] === 2) && occH[c]! <= rule.maxHeight
+  /** Metres before the foot of a tower from which its wall is a way up. */
+  const SWARM_FOOT = 1.5
+  /** How high the feet of one on a tower are (m) from which on nobody on the ground runs into it. */
+  const ALOFT = 1.2
+  /** The speed (m/s) it gets there with, and the way there: written and read at once. */
+  const SWARM_COMES = 1.5
+  const footWay = new Float64Array(3)
   /** Agent `i` ran into `hitCell` at `speed` m/s, the way it was going along (ux, uz): over it, or onto its back. False: it is neither. */
   const runsInto = (i: number, hitCell: number, speed: number, ux: number, uz: number): boolean => {
     const tr = traits(i)
@@ -638,6 +659,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (occ[hitCell] !== 1 && occ[hitCell] !== 2) return false
     // on the backs of the others it climbs, it does not run
     if (tr.scales && Z.y[i]! > ON_BACKS) return false
+    if (tr.swarms && swarms.isFoot(Z.x[i]!, Z.z[i]!, SWARM_FOOT)) return false
     sound('impact', 1, Z.x[i]!, 1.1, Z.z[i]!, target ? Math.hypot(Z.x[i]! - target.state.x, Z.z[i]! - target.state.z) : 0)
     if (tr.foldsOver && foldOver(i, hitCell, tr.foldsOver, true)) return true
     if (isScalable(hitCell, tr.scales) && unit(Z.identity[i]!, Math.floor(moanClock / KEEPS_TO), SALT.SCALES) < tr.scales.clings) return false
@@ -730,11 +752,73 @@ export function createCrowd(options: CrowdOptions): Crowd {
       Z.z[i] = z + ((Z.z[i]! - z) * most) / off
     }
   }
-  /** Goes on over the wall: at the end it lies on the other side as any that fell, and gets up from there. */
+  /** One that runs at a low wall where others lie heaped goes up over them on all fours: the first of those ways (`skeleton.OVER_WALL_WAYS`, the other is the other arm first), how far off it begins (m), the pace the way is made at (m/s), how much quicker or slower it may be, and how near another that does the same may be to its sides and along. Seconds into it from which on it comes down on who lies there. How far from the wall they lie, and to either side of its way (m); the same for the ones that are down there (`wide`, `near`: this side of it, `far`: beyond). */
+  const HEAPS = { way: 2, from: skeleton.UNDEAD_OVER_HEAP.from, pace: (skeleton.UNDEAD_OVER_HEAP.from + skeleton.UNDEAD_OVER_HEAP.to) / skeleton.UNDEAD_OVER_HEAP.seconds, most: [0.8, 1.4], aside: 0.4, along: 0.9, down: 0.55, lies: [0.3, 0.6, 0.9], beside: [-0.5, 0, 0.5], wide: 1.1, near: 0.8, far: 1.6 } as const
+  /** How many are down, or going down over it, at the wall `enter` to `leave` metres before agent `i`. */
+  const downAt = (i: number, ux: number, uz: number, enter: number, leave: number): number => {
+    let down = 0
+    for (let k = 0; k < Z.n; k++) {
+      if (k === i || !((Z.over[k]! > 0 && Z.overWay[k]! < HEAPS.way) || Z.balance[k] === BALANCE.FALLEN || Z.balance[k] === BALANCE.GETTING_UP)) continue
+      const [dx, dz] = [Z.x[k]! - Z.x[i]!, Z.z[k]! - Z.z[i]!]
+      const ahead = dx * ux + dz * uz
+      if (Math.abs(dx * uz - dz * ux) < HEAPS.wide && ahead > enter - HEAPS.near && ahead < leave + HEAPS.far) down++
+    }
+    return down
+  }
+  /** Agent `i` at a run, with a low wall before it at which the others lie heaped (`heaps`), to this side or beyond it: it runs up over them and on. */
+  const runsOverHeap = (i: number, heaps: NonNullable<NonNullable<CrowdTraits['heedless']>['heaps']>, rule: NonNullable<CrowdTraits['foldsOver']>): boolean => {
+    const [vx, vz] = [Z.vx[i]!, Z.vz[i]!]
+    const speed = Math.hypot(vx, vz)
+    if (speed < HEAPS.pace * 0.6 || Z.limp[i] || Z.crawl[i] || Z.y[i]! > ON_BACKS * 2 || (engine.active && Z.balance[i] !== BALANCE.STANDING)) return false
+    // square to the wall, and going at it
+    const [ux, uz] = Math.abs(vx) > Math.abs(vz) ? [Math.sign(vx), 0] : [0, Math.sign(vz)]
+    if (vx * ux + vz * uz < speed * 0.85) return false
+    const cellAt = (along: number): number => cellOf(Z.x[i]! + ux * along, Z.z[i]! + uz * along)
+    const c = cellAt(HEAPS.from)
+    if (c < 0 || !isFoldable(c, rule)) return false
+    let [enter, leave] = [HEAPS.from, HEAPS.from]
+    while (enter > 0 && isFoldable(cellAt(enter - 0.05), rule)) enter -= 0.05
+    while (leave - enter <= FOLD_THICKEST && isFoldable(cellAt(leave + 0.05), rule)) leave += 0.05
+    if (enter <= 0 || leave - enter > FOLD_THICKEST) return false
+    let lies = 0
+    for (const off of HEAPS.lies) for (const along of [enter - off, leave + off]) for (const aside of HEAPS.beside) lies = Math.max(lies, moundHeight[Math.max(0, cellOf(Z.x[i]! + ux * along + uz * aside, Z.z[i]! + uz * along - ux * aside))] ?? 0)
+    if (lies < heaps.high * 1000 && downAt(i, ux, uz, enter, leave) < heaps.bodies) return false
+    const middle = (enter + leave) / 2
+    const way = HEAPS.way + (unit(Z.identity[i]!, 5, SALT.HEEDLESS) < 0.5 ? 0 : 1)
+    const { to } = skeleton.OVER_WALL_WAYS[way]!
+    for (let along = 0.3; along < middle + to; along += 0.3) {
+      const on = cellAt(along)
+      if (on < 0 || ((along < enter - 0.05 || along > leave + 0.05) && occ[on] !== 0)) return false
+    }
+    // not through another one that is in the air before it or beside it
+    for (let k = 0; k < Z.n; k++) {
+      if (k === i || Z.over[k] === 0) continue
+      const [dx, dz] = [Z.x[k]! - Z.x[i]!, Z.z[k]! - Z.z[i]!]
+      const ahead = dx * ux + dz * uz
+      if (Math.abs(dx * uz - dz * ux) < HEAPS.aside && ahead > -0.3 && ahead < (Z.overWay[k]! >= HEAPS.way ? HEAPS.along : HEAPS.from)) return false
+    }
+    Z.overX[i] = Z.x[i]! + ux * middle
+    Z.overZ[i] = Z.z[i]! + uz * middle
+    Z.over[i] = 1e-3
+    Z.overHeight[i] = occH[c]!
+    Z.overWay[i] = way
+    overAt[i * 2] = Z.x[i]!
+    overAt[i * 2 + 1] = Z.z[i]!
+    Z.yaw[i] = Math.atan2(ux, uz)
+    Z.pushX[i] = Z.pushZ[i] = Z.steering[i] = Z.stuck[i] = 0
+    return true
+  }
+  /** How fast agent `i` goes through its way over a wall, times the way's own. */
+  const overPace = (i: number): number => {
+    if (Z.overWay[i]! >= HEAPS.way) return Math.min(HEAPS.most[1], Math.max(HEAPS.most[0], Z.chaseSpeed[i]! / HEAPS.pace))
+    return traits(i).heedless ? THROWN.pace + THROWN.quicker * unit(Z.identity[i]!, 3, SALT.HEEDLESS) : 1
+  }
+  /** Goes on over the wall: at the end it lies on the other side as any that fell, and gets up from there; or it runs on. */
   const stepOver = (i: number, dt: number): void => {
     const before = Z.over[i]!
-    Z.over[i]! += dt * (traits(i).heedless ? THROWN.pace + THROWN.quicker * unit(Z.identity[i]!, 3, SALT.HEEDLESS) : 1)
+    Z.over[i]! += dt * overPace(i)
     const way = skeleton.OVER_WALL_WAYS[Z.overWay[i]!]!
+    const isOnFours = way.lies === 'feet'
     const seconds = Math.min(Z.over[i]!, way.seconds)
     const along = way.alongAt(seconds)
     const aside = way.asideAt(seconds)
@@ -750,7 +834,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     overAt[i * 2] = Z.x[i]!
     overAt[i * 2 + 1] = Z.z[i]!
     // off the bodies it may have stood on: its way over is from the floor, and it ends on the ones that lie there
-    const lies = moundOn && seconds > OVER_FALLS ? moundHeight[cellOf(Z.x[i]!, Z.z[i]!)]! / 1000 : 0
+    const lies = moundOn && seconds > (isOnFours ? HEAPS.down : OVER_FALLS) ? moundHeight[cellOf(Z.x[i]!, Z.z[i]!)]! / 1000 : 0
     // from high up it drops all the way to them: once it falls (`vy` under 0) it does not brake near the floor
     if (Z.y[i]! > lies && (Z.y[i]! > lies + WALK_DOWN || Z.vy[i]! < 0)) {
       const since = seconds - LEAVES_TOP[Z.overWay[i]!]!
@@ -768,6 +852,13 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.renderSpeed[i] = 0
     if (Z.over[i]! < way.seconds) return
     Z.over[i] = 0
+    if (isOnFours) {
+      const runs = Z.chaseSpeed[i]!
+      Z.vx[i] = Z.dvx[i] = ux * runs
+      Z.vz[i] = Z.dvz[i] = uz * runs
+      Z.renderSpeed[i] = runs
+      return
+    }
     // it lies the way it slumped
     Z.yaw[i] = Z.renderYaw[i] = Z.yaw[i]! + way.turn
     if (!engine.active || !balanceOn) return
@@ -1171,6 +1262,17 @@ export function createCrowd(options: CrowdOptions): Crowd {
     if (Z.stepCell[i]! >= 0) pileColumns.push({ cell: Z.stepCell[i]!, dir: Z.stepDir[i]! })
     stepRelease(i)
   }
+  // ----- towers up a wall -----
+  const led = createLed(Z, physics.balance !== null)
+  const swarms: Swarms = createSwarms({
+    store: Z, hasBalance: physics.balance !== null, traits: (i) => traits(i),
+    falls(i) {
+      Z.state[i] = STATE.AIRBORNE
+      Z.stateTimer[i] = COLLAPSE_MARK
+      Z.stepCell[i] = -1
+    },
+    left: (i, why) => emit('swarm', { agent: i, why, identity: Z.identity[i]!, x: Z.x[i]!, y: Z.y[i]!, z: Z.z[i]! }),
+  })
   // ----- alerts -----
   const voice = (i: number): string => traits(i).voice ?? 'groan'
   const groan = (i: number, d: number): void => {
@@ -1867,9 +1969,9 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     if (engine.active && (Z.balance[i] === BALANCE.FALLEN || Z.balance[i] === BALANCE.GETTING_UP)) return
     const c = cellOf(Z.x[i]!, Z.z[i]!)
-    const gy = groundAt(c, Z.y[i]!)
+    const gy = Math.max(groundAt(c, Z.y[i]!), led.floor[i]!)
     if (st === STATE.DORMANT || Z.floorLocked[i]) return
-    if (hauling[i]! > 0) return
+    if (hauling[i]! > 0 || swarms.phase[i]! > 0) return
     if (engine.active && st !== STATE.AIRBORNE && Z.vy[i] === 0 && Z.y[i]! > gy + 0.02 && Z.y[i]! - gy <= WALK_DOWN) {
       // down a step of a mound is a walk, not a fall: only a drop above this height (a base that goes) is a fall
       Z.y[i] = Math.max(gy, Z.y[i]! - N.climbSpeed * dt)
@@ -1927,6 +2029,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     flowStep(N.flowBudgetMs, flowCells)
     areCellsLaid = false
+    swarms.step(dt)
     // spatial hash for R0
     if (engine.active) {
       for (let k = 0; k < hashTouchedN; k++) hHead[hashTouched[k]!] = -1
@@ -1968,6 +2071,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       B[b as 0 | 1 | 2 | 3]++
       const moans = traits(i).moans
       if (moans) moan(i, dt, d, moans)
+      if (swarms.hold(i) || led.step(i, dt)) continue
       if (engine.active && Z.balance[i] === BALANCE.THROWN) {
         Z.over[i] = 0
         continue
@@ -2175,8 +2279,15 @@ export function createCrowd(options: CrowdOptions): Crowd {
               sp = Z.pause[i]! > 0 ? 0 : Z.wanderSpeed[i]!
             } // pauses of 1 to 3.5 s between walks
           }
+          // somebody is up there: to the foot of the tower the others make, unless there is prey on its own floor by it
+          const isDrawn = tr.swarms === true && swarms.list.length > 0 && Z.state[i] === STATE.CHASE && !(alive && d < N.directRange && Math.abs(P!.state.y - Z.y[i]!) < N.attackHeight) && swarms.wayTo(i, footWay)
+          if (isDrawn) {
+            tx = footWay[0]!
+            tz = footWay[1]!
+            sp = Math.min(chaseSpeed(i), SWARM_COMES + footWay[2]! * 1.5)
+          }
           // stopped at the foot of the wall it goes where the others are higher
-          if (tr.scales && b === 0 && Z.state[i] === STATE.CHASE && Z.stuck[i]! > 0) {
+          if (!isDrawn && tr.scales && b === 0 && Z.state[i] === STATE.CHASE && Z.stuck[i]! > 0) {
             const side = higherSide(i, tx, tz)
             if (side !== 0) [tx, tz] = Math.abs(tx) > Math.abs(tz) ? [tx * 0.3, side] : [side, tz * 0.3]
           }
@@ -2267,6 +2378,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
           hitCell = cellOf(Z.x[i]!, nz)
         }
       }
+      if (hitCell < 0 && tr.heedless?.heaps && tr.foldsOver && b === 0 && Z.state[i] === STATE.CHASE && runsOverHeap(i, tr.heedless.heaps, tr.foldsOver)) continue
       // head on, by how much of its speed the wall took
       if (hitCell >= 0 && tr.heedless && Z.state[i] === STATE.CHASE && b === 0) {
         const [tookX, tookZ] = [cameX - Z.vx[i]!, cameZ - Z.vz[i]!]
@@ -2352,6 +2464,16 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
     engine.endStep()
     holdOver(dt)
+    // (the contact moved those on a tower too, and the ones at its foot aside)
+    for (let i = 0; i < Z.n; i++) {
+      if (led.has(i)) {
+        led.hold(i)
+        Z.heldUp[i] = HELD_UP.ALOFT
+        continue
+      }
+      if (swarms.list.length > 0 && !swarms.hold(i)) swarms.join(i)
+      Z.heldUp[i] = swarms.phase[i] === 0 ? HELD_UP.NONE : Z.y[i]! > ALOFT ? HELD_UP.ALOFT : HELD_UP.FOOT
+    }
     shoves = movables.flush()
     if (pileColumns.length) collapsePileColumns(Z, pileColumns, FW * FW, stepRelease)
     killQFlush()
@@ -2458,6 +2580,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     stats,
     pile,
     hauling,
+    swarms,
+    led,
     mound: moundHeight,
     thrown: engine.thrown,
     blast: (blast) => engine.blasts.enqueue(blast),

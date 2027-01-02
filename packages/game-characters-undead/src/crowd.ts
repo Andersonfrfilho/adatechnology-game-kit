@@ -50,12 +50,14 @@ const RUNNER_LIMP = 1
 
 /** Design values: a pack that got there at a full run would go down in a heap at the feet of its prey. */
 const ARRIVES = { from: 3.2, to: 1.2, speed: 1.9 } as const
-/** Design values: fast and without a thought. Two in three run straight at what is in their way; from 2.2 m/s on it throws them over it or back. */
-const HEEDLESS = { speed: 2.2, share: 0.66 } as const
+/** Design values: fast and without a thought. Two in three run straight at what is in their way; from 2.2 m/s on it throws them over it or back. The first at a low wall fall over it; once they lie this high there (m), or so many of them are down at once, the next run over them on all fours. */
+const HEEDLESS = { speed: 2.2, share: 0.66, heaps: { high: 0.3, bodies: 3 } } as const
 /** Design values: what a grown body still gets its chest over is some 1.5 m up; a garden wall is 2 to 3 m. */
 const SCALES = { maxHeight: 3.1, reach: 1.5, speed: 2.2, clings: 0.75 } as const
 /** Design value: at its run, one in two goes down over a body on the floor (the chance is for 1.4 m/s a cell), and the next over it. */
 const RUNNER_TRIPS = 0.1
+/** Design value (s): down, it is up again at once. */
+const RUNNER_LIES = 0.25
 /** Design values: from 3 to 9 m it mostly puts a shoulder down if its turn comes; one a second and a half at the same prey, so a pack never runs anybody down together. */
 const CHARGE = { from: 3, to: 9, chance: 0.6, every: [5, 9], apart: 1.5, warns: 0.4, speed: 6.2, lasts: 1.9, square: 0.3, graze: 0.52 } as const
 
@@ -69,7 +71,7 @@ export const undeadCrowdPack = (options: { readonly limbCombat?: boolean } = {})
     const walker = pack.types.find((type) => type.id === 'walker')
     if (walker) Object.assign(walker, { speed: UNDEAD_SPEED, traits: { ...walker.traits, limbCombat: true, foldsOver: FOLDS_OVER, moans: MOANS, approach: APPROACH, lunge: LUNGE, turnRate: UNDEAD_TURN }, ...slack, balance: { ...walker.balance, ...falls } })
     const runner = pack.types.find((type) => type.id === 'runner')
-    if (runner) Object.assign(runner, { traits: { ...runner.traits, vaultsLow: undefined, limbCombat: true, foldsOver: FOLDS_OVER, heedless: HEEDLESS, scales: SCALES, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP, charge: CHARGE, arrives: ARRIVES }, ...slack, balance: { ...runner.balance, ...falls, trip: RUNNER_TRIPS } })
+    if (runner) Object.assign(runner, { traits: { ...runner.traits, vaultsLow: undefined, limbCombat: true, foldsOver: FOLDS_OVER, heedless: HEEDLESS, scales: SCALES, swarms: true, moans: RUNNER_MOANS, approach: RUNNER_APPROACH, turnRate: RUNNER_TURN, limpMax: RUNNER_LIMP, charge: CHARGE, arrives: ARRIVES }, ...slack, balance: { ...runner.balance, ...falls, rise: skeleton.UNDEAD_FAST_RISES, lies: RUNNER_LIES, trip: RUNNER_TRIPS } })
   }
   return pack
 }

@@ -31,7 +31,7 @@ import { createStomp } from './zombie-stomp.js'
 
 // the build solves the falls of these (horde-falls.mjs)
 const LOOKS_SEED = 84
-const CAPACITY = 80
+const CAPACITY = 280
 const GRID_SIZE = 40
 const PLAYER_HEALTH = 100
 const PLAYER_BODY = 0.22
@@ -99,6 +99,8 @@ const OUTFIT_NAMES = [['civilian', 'Civil'], ['police', 'Policial (colete)'], ['
 const PACK_MIX = 'pack'
 const RUNNER_IN = 4
 const OTHERS = [['crawler', 'Rastejante'], ['brute', 'Brutamonte'], ['bloater', 'Inchado']]
+/** Who comes for the people in the building, and how many of them there are at once, in rows, the near ones past the low walls already; and the strip they come from behind the ones that are there (m). */
+const SIEGE = { type: 'runner', count: 260, across: 9, rows: 9, near: 5, every: 0.12, from: 15.2, wide: 14 }
 /** @type {Record<string, { name: string, layout: string, way: string }>} */
 const SCENES = {
   moves: { name: 'Movimentos', layout: 'moves', way: 'still' },
@@ -174,9 +176,9 @@ function createBench(room, host, lent, area) {
   const group = new THREE.Group()
   room.scene.add(group)
   const stage = createStage({ room, host })
-  const building = createBuilding({ room, area })
+  const building = createBuilding({ room, area, host, skeletonOf: (person) => horde?.civilianBodyOf(person)?.skeleton ?? null })
   const watch = createWatchCamera({ THREE, host })
-  watch.look([0, 4, 1], 0.95, 0.42, 27)
+  watch.look([0, 5.2, 0], 0.72, 0.3, 24)
   const gore = createGore(room, host)
   const feast = createRoomFeast({ THREE, scene: group, crowdOf: () => crowd, hordeOf: () => horde, gore, isBusy: (/** @type {number} */ identity) => people?.isBusy(identity) ?? false, onLeft: (/** @type {number} */ identity) => {
     const row = rowOf(identity)
@@ -608,10 +610,17 @@ function createBench(room, host, lent, area) {
       const across = 6
       for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.1 + ((n * 5) % 3 - 1) * 0.15, -4.5 - Math.floor(n / across) * 1.1 - ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n))
     },
-    /** All of them at a run from before the low walls, for the people in the building. */
+    /** All of them at a run, for the people in the building: the first past the low walls, the rest from before them. */
     building(count) {
-      const across = 13
-      for (let n = 0; n < count; n++) bring(((n % across) - (across - 1) / 2) * 1.15 + ((n * 5) % 3 - 1) * 0.15, 11 + Math.floor(n / across) * 1.1 + ((n * 7) % 4) * 0.1, ageOf(n), outfitOf(n), Math.PI)
+      const { across, rows, near } = SIEGE
+      const first = Math.min(count, across * rows)
+      bench.toCome = count - first
+      for (let n = 0; n < first; n++) {
+        const row = Math.floor(n / across)
+        // apart enough not to fall over one another as they set off: each row between the ones of the row before
+        const z = row < near ? 1.8 + row * 1.3 : 10.6 + (row - near) * 1.05
+        bring(((n % across) - (across - 1) / 2 + (row % 2) * 0.5 - 0.25) * 1.55 + (((n * 5) % 3) - 1) * 0.15, z + ((n * 7) % 4) * 0.12, ageOf(n), outfitOf(n), Math.PI)
+      }
     },
     living(count) {
       people.fill(Number(panel.values.people), stage.isFree)
@@ -622,6 +631,7 @@ function createBench(room, host, lent, area) {
     },
   }
   const comeIn = () => {
+    if (bench.scene === 'building') return bring((Math.random() - 0.5) * SIEGE.wide, SIEGE.from + Math.random(), ageOf(bench.born), outfitOf(bench.born), Math.PI)
     const x = (Math.random() - 0.5) * 17
     bring(x, -16.2 - Math.random() * 1.4, ageOf(bench.born), outfitOf(bench.born))
   }
@@ -641,7 +651,7 @@ function createBench(room, host, lent, area) {
     crowd.corpses.clear()
     building.close()
     stage.lay(SCENES[scene].layout)
-    if (scene === 'building') building.open(crowd)
+    if (scene === 'building') building.open(crowd, Number(panel.values.count))
     watch.set(scene === 'building' && bench.isWatching)
     if (STAND[scene]) room.placePlayer(...STAND[scene])
     if (scene === 'moves') moves.open()
@@ -667,19 +677,34 @@ function createBench(room, host, lent, area) {
       else crowd.asPlayerCrowd().chase(i, 0)
     }
   }
+  /** @type {{ type: string | number, count: string | number } | null} */
+  let chosen = null
+  const leaveSiege = () => {
+    for (const [id, value] of Object.entries(chosen ?? {})) panel.choose(id, value)
+    chosen = null
+  }
+  /** The building is for a crowd of runners, whatever was chosen for the scene before, which has it back after; once there it is as the panel says. */
+  const siege = () => {
+    if (bench.scene !== 'building') {
+      chosen = { type: panel.values.type, count: panel.values.count }
+      panel.choose('type', SIEGE.type)
+      panel.choose('count', SIEGE.count)
+    }
+    return panel.during('Montando o prédio…', () => play('building'), fill)
+  }
   const panel = createPanel({
     scenes: Object.entries(SCENES).map(([id, { name }]) => [id, name]),
     choices: {
       type: { label: 'Tipo', value: WALKER, options: [[WALKER, 'Lento'], ['runner', 'Corredor'], [PACK_MIX, 'Lentos e Corredores'], ...OTHERS.map(([id, name]) => /** @type {[string, string, boolean]} */ ([id, `${name} (a fazer)`, true]))] },
       age: { label: 'Fase', value: MIXED, options: [[MIXED, 'Misturadas'], ...UNDEAD_AGES.ages.map(({ id, name }) => /** @type {[string, string]} */ ([id, name['pt-BR']]))] },
       outfit: { label: 'Roupa', value: MIXED, options: [[MIXED, 'Misturadas'], ...OUTFIT_NAMES] },
-      count: { label: 'Quantos', value: 12, options: [1, 4, 8, 12, 20, 35, 60].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
+      count: { label: 'Quantos', value: 12, options: [1, 4, 8, 12, 20, 35, 60, 80, 120, 150, 180, 220, 260].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
       people: { label: 'Pessoas (na cena Gente viva)', value: 4, options: [0, 2, 4, 6, 8].map((n) => /** @type {[number, string]} */ ([n, String(n)])) },
       way: { label: 'O que fazem', value: '', options: [['', 'O da cena'], ['still', 'Parados'], ['walk', 'Andando à toa'], ['attack', 'Atacam']] },
     },
     toggles: { boots: { label: 'De botas', value: !IS_BAREFOOT }, slow: { label: 'Câmera lenta', value: false }, immortal: { label: 'Imortal', value: true }, endless: { label: 'Repor mortos', value: false }, watch: { label: 'Assistir de fora (cena Prédio)', value: true } },
     actions: [['refill', 'Trazer de novo'], ['clear', 'Limpar'], ['blast', 'Explodir'], ['attack', 'Mandar atacar'], ['blind', 'Cegar todos'], ['distract', 'Barulho onde olho']],
-    onScene: (/** @type {string} */ scene) => (scene === 'building' ? panel.during('Montando o prédio…', () => play(scene), fill) : play(scene)),
+    onScene: (/** @type {string} */ scene) => (scene === 'building' ? siege() : (leaveSiege(), play(scene))),
     /** @param {string} id @param {string} value */
     onChoice: (id, value) => {
       if (id === 'way') setWay(value || SCENES[bench.scene].way)
@@ -741,7 +766,7 @@ function createBench(room, host, lent, area) {
       fill()
     }
     if (bench.toCome > 0 && (bench.comeIn -= delta) <= 0 && horde.kinds.every(({ ready }) => ready)) {
-      bench.comeIn = ARRIVE_EVERY
+      bench.comeIn = bench.scene === 'building' ? SIEGE.every : ARRIVE_EVERY
       bench.toCome--
       comeIn()
     }
@@ -759,10 +784,12 @@ function createBench(room, host, lent, area) {
     walls.sync()
     // watched from outside, they are after the ones in the building, not the player
     const isLured = building.isOpen && watch.camera !== null
-    const own = { x: state.x, z: state.z }
+    const own = { x: state.x, y: state.y, z: state.z }
     if (isLured) Object.assign(state, building.lure)
     building.update(delta)
     crowd.update(delta)
+    // one gets in, another comes
+    bench.toCome += building.settle()
     Object.assign(state, own)
     bite.settle(delta)
     people.settle(delta)

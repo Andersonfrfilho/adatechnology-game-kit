@@ -4,7 +4,7 @@ import { ROLL_SPIN, clearWayOf } from '../corpse-rest'
 import { DROPS, FALL_SIDE, FALL_SIDES, HURLED, ROLLS, fallSideOf, liesOf, rollOf } from '../fall-side'
 import { hitFallSideOf, jerkOfShove } from '../hit-reaction'
 import { SALT, unit } from '../identity'
-import { BALANCE, FALL_CAUSE, STATE } from '../types'
+import { BALANCE, FALL_CAUSE, HELD_UP, STATE } from '../types'
 import type { PhysicsContext } from './context'
 import type { CrowdBalanceOptions } from './options'
 
@@ -23,6 +23,8 @@ const COLLAPSE_STAGGER = 0.6
 const COLLAPSE_FALL = 1
 const CAUSE_ORDER = [FALL_CAUSE.PRESSURE, FALL_CAUSE.SHOVE, FALL_CAUSE.TRIP, FALL_CAUSE.LANDING, FALL_CAUSE.COLLAPSE, FALL_CAUSE.BLAST, FALL_CAUSE.SHOT]
 const CHAIN_WINDOW_STEPS = 240
+/** Metres it keeps from a wall as it gets up running. */
+const RISE_ROOM = 0.35
 /** Design values: metres a rolling body needs clear past the end of its way and to its sides, and from how near one that lies is in it. */
 const ROLL_ROOM = { ends: 0.6, aside: 0.7, near: 0.2 } as const
 
@@ -72,8 +74,11 @@ export function createBalance(ctx: PhysicsContext): Balance {
   /** A body that has lost its legs and is on its belly already: nothing is left to fall, to stagger or to get up on. */
   const isDownForGood = (i: number): boolean => store.crawl[i] !== 0 && store.balance[i] === BALANCE.STANDING
 
+  /** It runs over the ones heaped at a low wall, on all fours (`skeleton.OVER_WALL_WAYS` that end on their feet). */
+  const runsOver = (i: number): boolean => store.over[i]! > 0 && skeleton.OVER_WALL_WAYS[store.overWay[i]!]?.lies === 'feet'
   const requestFall = (i: number, cause: number, score: number): void => {
-    if (!canFall(i) || isDownForGood(i)) return
+    // who is held by those round it, or has all fours on what it runs over, is not put down by what runs into it
+    if (!canFall(i) || isDownForGood(i) || ((store.heldUp[i] !== HELD_UP.NONE || runsOver(i)) && cause <= FALL_CAUSE.TRIP)) return
     requests.push({ index: i, identity: store.identity[i]!, cause, score, born: ctx.step })
   }
 
@@ -231,6 +236,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
     const wx = store.vx[i]! + store.pushX[i]!
     const wz = store.vz[i]! + store.pushZ[i]!
     store.fallSide[i] = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
+    // what brings it down ends the way over
+    if (runsOver(i)) store.over[i] = 0
     store.landed[i] = store.rolling[i] = 0
     goOn(i, cause, score, wx, wz)
     store.vx[i] = store.vz[i] = 0
@@ -283,6 +290,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
 
   const stepStanding = (i: number, ratio: number, contactShove: number, options: Required<CrowdBalanceOptions>): void => {
     jerk(i, contactShove, options)
+    // those round it hold it: what runs into it jerks it, and no more
+    if (store.heldUp[i] !== HELD_UP.NONE) return
     if (contactShove > options.shoveFall * stabilityOf(i)) return requestFall(i, FALL_CAUSE.SHOVE, contactShove / (options.shoveFall * stabilityOf(i)))
     if (ratio > options.staggerEnter || contactShove > options.shoveStagger) stagger(i)
     else tryTrip(i)
@@ -312,12 +321,15 @@ export function createBalance(ctx: PhysicsContext): Balance {
 
   const riseOf = (i: number) => ctx.typeOf(i).balance?.rise?.[FALL_SIDES[store.fallSide[i]!]!]
 
+  /** It came down rolling, and there is a way up that goes on with that. */
+  const goesOnRolling = (i: number): boolean => store.landed[i] === 1 && !store.crawl[i] && (riseOf(i)?.others?.some(({ rolled = 0 }) => rolled > 0) ?? false)
   /** The way agent `i` gets up this time. */
   const drawnWay = (i: number): number => {
     const others = riseOf(i)?.others
     if (!others) return 0
     let left = unit(store.identity[i]!, ctx.step, SALT.RISE_WAY)
-    for (let n = 0; n < others.length; n++) if ((left -= others[n]!.share) < 0) return n + 1
+    const isRolling = goesOnRolling(i)
+    for (let n = 0; n < others.length; n++) if ((left -= (isRolling ? others[n]!.rolled : others[n]!.share) ?? 0) < 0) return n + 1
     return 0
   }
   const otherWayOf = (i: number) => (store.riseWay[i]! > 0 && !store.crawl[i] ? riseOf(i)?.others?.[store.riseWay[i]! - 1] : undefined)
@@ -325,7 +337,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
   const stepFallen = (i: number, ratio: number, options: Required<CrowdBalanceOptions>): void => {
     if (store.rolling[i]) return stepRoll(i)
     store.balanceTimer[i]! += ctx.h
-    if (store.balanceTimer[i]! < options.fallenMin + store.reaction[i]! || ratio >= options.releaseFactor || hasBodyOnTop(i)) return
+    const lies = goesOnRolling(i) ? 0 : (ctx.typeOf(i).balance?.lies ?? options.fallenMin) + store.reaction[i]!
+    if (store.balanceTimer[i]! < lies || ratio >= options.releaseFactor || hasBodyOnTop(i)) return
     // no legs to rise on: it goes on over its arms from where it lies, once it has rolled onto its belly
     if (store.crawl[i] && !(riseOf(i)?.bellySeconds)) return standUp(i, options)
     store.balance[i] = BALANCE.GETTING_UP
@@ -357,13 +370,37 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.balance[i] = BALANCE.STANDING
     store.balanceTimer[i] = 0
     const exit = exitOf(i, options)
+    const runs = Math.min(otherWayOf(i)?.runs?.speed ?? 0, store.chaseSpeed[i]!)
     stood[0] = store.x[i]!
     stood[1] = store.z[i]!
     placeOfExit(i, exit, stood)
     store.x[i] = stood[0]
     store.z[i] = stood[1]
     store.yaw[i] = store.renderYaw[i] = store.renderYaw[i]! + exit.turn
+    if (runs > 0) {
+      store.vx[i] = store.dvx[i] = Math.sin(store.yaw[i]!) * runs
+      store.vz[i] = store.dvz[i] = Math.cos(store.yaw[i]!) * runs
+      store.renderSpeed[i] = runs
+    }
     ctx.emit('stand', { agent: i, x: store.x[i]!, z: store.z[i]!, identity: store.identity[i]! })
+  }
+
+  /** One step of getting up: a way that runs takes the body along, as far as the grid lets it. */
+  const stepRising = (i: number, options: Required<CrowdBalanceOptions>): void => {
+    const way = otherWayOf(i)
+    const seconds = store.crawl[i] ? (riseOf(i)?.bellySeconds ?? 0) : (way?.seconds ?? options.getUpSeconds)
+    const was = store.balanceTimer[i]!
+    const now = (store.balanceTimer[i] = was + ctx.h)
+    if (way?.runs) {
+      const gone = skeleton.riseGoneAt(way.runs, now / seconds) - skeleton.riseGoneAt(way.runs, was / seconds)
+      const yaw = store.renderYaw[i]! + exitOf(i, options).turn
+      const [ux, uz] = [Math.sin(yaw), Math.cos(yaw)]
+      if (gone > 0 && !ctx.grid.blocked(store.x[i]! + ux * (gone + RISE_ROOM), store.z[i]! + uz * (gone + RISE_ROOM))) {
+        store.x[i] = store.x[i]! + ux * gone
+        store.z[i] = store.z[i]! + uz * gone
+      }
+    }
+    if (now >= seconds) standUp(i, options)
   }
 
   const step = (options: Required<CrowdBalanceOptions>, contactShove: Float32Array): void => {
@@ -378,7 +415,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
       if (state === BALANCE.STANDING) stepStanding(i, ratio, contactShove[i]!, options)
       else if (state === BALANCE.STAGGERING) stepStaggering(i, ratio, contactShove[i]!, options)
       else if (state === BALANCE.FALLEN) stepFallen(i, ratio, options)
-      else if ((store.balanceTimer[i]! += ctx.h) >= (store.crawl[i] ? (riseOf(i)?.bellySeconds ?? 0) : (otherWayOf(i)?.seconds ?? options.getUpSeconds))) standUp(i, options)
+      else stepRising(i, options)
       if (store.balance[i] === BALANCE.STAGGERING) staggering++
       else if (store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.GETTING_UP) fallen++
     }

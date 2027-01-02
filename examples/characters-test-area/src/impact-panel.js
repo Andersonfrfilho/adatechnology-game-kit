@@ -32,6 +32,8 @@ export function createPanel({ choices, scenes, actions, toggles, onScene, onChoi
   const root = make('div', STYLE)
   const hint = make('div', 'position:fixed;top:12px;right:12px;z-index:44;padding:6px 10px;border-radius:7px;background:#14161acc;color:#ddd;font:13px system-ui;pointer-events:none', 'Tab: painel')
   const line = make('div', 'position:fixed;left:14px;bottom:14px;z-index:44;padding:6px 10px;border-radius:7px;background:#14161acc;color:#ddd;font:13px system-ui;pointer-events:none;white-space:pre-line')
+  /** @type {Record<string, HTMLSelectElement>} */
+  const selects = {}
   const values = Object.fromEntries(Object.entries(choices).map(([id, { value }]) => [id, value]))
   const grid = () => make('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px')
   /** @param {string} label @param {(button: HTMLButtonElement) => void} act */
@@ -60,6 +62,7 @@ export function createPanel({ choices, scenes, actions, toggles, onScene, onChoi
       select.append(option)
     }
     select.value = String(values[id])
+    selects[id] = select
     select.addEventListener('change', () => {
       values[id] = select.value
       onChoice(id, select.value)
@@ -102,6 +105,11 @@ export function createPanel({ choices, scenes, actions, toggles, onScene, onChoi
   for (const type of /** @type {const} */ (['keydown', 'keyup'])) window.addEventListener(type, handleKey, true)
   return {
     values,
+    /** Puts a choice at `value`, as the scene wants it, without telling anybody. */
+    choose(/** @type {string} */ id, /** @type {string | number} */ value) {
+      values[id] = value
+      selects[id].value = String(value)
+    },
     get isOpen() { return isOpen },
     show,
     /** @param {string} scene */

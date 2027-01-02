@@ -72,7 +72,7 @@ const MIRRORED = [false, true] as const
 const FREE = { armL: false, armR: false, legL: false, legR: false }
 
 describe.each(BODIES)('%s of the dead', (_, body) => {
-  it.each(['crushed', 'reaches', 'scrambles'] as const)('on the pile at a wall, %s: it goes round without a jump, and nothing of it is in the floor', (climb) => {
+  it.each(['crushed', 'reaches', 'scrambles', 'clings', 'clutches', 'clambers'] as const)('on the pile at a wall, %s: it goes round without a jump, and nothing of it is in the floor', (climb) => {
     for (const isMirrored of [false, true]) {
       const { frames } = pure.undeadClimbOf(body, climb, RATE, isMirrored)
       expect(fastestOf(body, frames)).toBeLessThan(7)
@@ -87,6 +87,17 @@ describe.each(BODIES)('%s of the dead', (_, body) => {
     expect(highest('crushed', 'thoracic')).toBeLessThan(0.7 * highest('reaches', 'thoracic'))
     expect(highest('reaches', 'wristL')).toBeGreaterThan(highest('reaches', 'head'))
     expect(highest('reaches', 'wristR')).toBeGreaterThan(highest('reaches', 'head'))
+  })
+
+  it('pressed among the others of a tower it leans on those before it, its fists shut, no two of its limbs alike', () => {
+    for (const climb of ['clings', 'clutches', 'clambers'] as const) {
+      for (const frame of pure.undeadClimbOf(body, climb, RATE).frames) {
+        expect(placeOf(body, frame, 'head')[2]! - placeOf(body, frame, 'pelvis')[2]!, climb).toBeGreaterThan(0.2)
+        for (const side of ['L', 'R']) expect(frame.angles[pure.poseSlot(body, `indexPIP${side}`, 'flexion')]!, climb).toBeGreaterThan(40)
+      }
+    }
+    const held = (['clings', 'clutches'] as const).flatMap((climb) => pure.undeadClimbOf(body, climb, RATE).frames)
+    for (const frame of held) expect(Math.abs(placeOf(body, frame, 'wristL')[1]! - placeOf(body, frame, 'wristR')[1]!)).toBeGreaterThan(0.05)
   })
 
   it('that hauls itself up a wall keeps its hands on the top of it, and its feet off the floor it left', () => {
