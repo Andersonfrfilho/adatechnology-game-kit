@@ -714,7 +714,7 @@ export const createMannequinGunner = (options: { readonly THREE: Three; /** Solv
     blade = null
   }
   /** What the working hand has: the body turns by its stance, and the eyes back. */
-  const toolInHand = (): (HeldTool & { readonly footwork?: object | null }) | null => blade?.tool ?? main.gun?.tool ?? null
+  const toolInHand = (): (HeldTool & { readonly footwork?: pure.LungeShares | null }) | null => blade?.tool ?? main.gun?.tool ?? null
   /** How far the strike playing is, 0..1 of its clip; null: none plays. */
   const strikeShare = (): number | null => {
     const timeline = avatar.fight.state === 'strike' ? avatar.fight.timeline : null

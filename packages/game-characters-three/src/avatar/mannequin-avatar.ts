@@ -262,7 +262,7 @@ export const walkedBackwards = (moved: { readonly x: number; readonly z: number 
 export type AvatarHeld = {
   apply(pose: Float64Array, posed: pure.PosedSkeleton, motion: object | null, share: number): void
   /** The tool's bladed stance (`HeldTool.blade`): `update` turns the body by minus it about the vertical, after the caller's yaw of the frame, so the bore is on the aim. */
-  readonly tool?: { readonly blade?: number; /** The legs' part in a blow of the whole body: not null, they are its own. */ readonly footwork?: object | null } | null
+  readonly tool?: { readonly blade?: number; /** The legs' part in a blow of the whole body: not null, they are its own. */ readonly footwork?: { readonly level?: number } | null } | null
   /** It leans the trunk in a blow of the player's own (the butt of a gun, the shield): the first-person view goes with the head, only not in jolts. */
   readonly steadyView?: boolean
   /** The body stands where this frame leaves it, its feet on the floor: what is held in the world goes where the hands are. */
@@ -2202,7 +2202,8 @@ export const createMannequinAvatar = (options: MannequinAvatarOptions): Mannequi
       bare.set(pose)
       // (a clip that comes in fades from the legs the body is on, not from those of the punch it has given back)
       if (crouchLegs !== null) for (let k = 0; k < bare.length; k++) if (legs[k]) bare[k] = bare[k]! + (gaitPose[k]! - bare[k]!) * crouchLegs
-      layPitch(dt, state.pitch ?? 0, pitchW)
+      // a blow of the whole body is to where it lands, not along the look: the trunk and the head leave the aim's rise for it, as the gun does
+      layPitch(dt, state.pitch ?? 0, pitchW * (1 - (held?.tool?.footwork?.level ?? 0)))
       if (limps && choice.id !== 'prone' && !air?.committed) {
         const weight = (1 - fought) * (1 - weightOfAction)
         limps.layTrunk(pose, weight * (held ? BENT_ARMED : 1))

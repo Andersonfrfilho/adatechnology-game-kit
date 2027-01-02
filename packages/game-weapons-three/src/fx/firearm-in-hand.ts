@@ -44,7 +44,7 @@ import { WHIP_AT_NOBODY, whipLanding } from './sidearm-whip'
 import { createLongGunActions } from './long-gun-actions'
 import { createMagazineGunActions, worksByMagazine } from './magazine-gun-actions'
 import { createLongGunPress } from './long-gun-press'
-import { LUNGE, LUNGE_REACH, createPlateEdge } from './long-gun-lunge'
+import { LUNGE, LUNGE_HEIGHTS, LUNGE_REACH, createPlateEdge } from './long-gun-lunge'
 import type { LungeFootwork } from './long-gun-lunge'
 import { VIEW_BLOW } from './long-gun-view-blow'
 import { LONG_GUN_TIMES, createLongGunHandling, fedHandled } from './long-gun-handling'
@@ -620,6 +620,9 @@ const underGrip = (THREE: Three, round: { readonly anchor: HandAnchor; readonly 
   return { anchor: { part: anchor.part, offset: middle.addScaledVector(back, depth), quaternion: rolled.multiply(anchor.quaternion) }, depth }
 }
 
+/** Metres under the level of the shoulder from which a blow in the air goes all of the way a blow at somebody does. */
+const SWINGS = 0.05
+
 export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHand {
   const { THREE, weapon } = options
   const side = options.side ?? 'R'
@@ -846,7 +849,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
   const viewOut = new THREE.Vector3()
   const rootInverse = new THREE.Matrix4()
   let view: FirearmView | null = null
-  let pitch = 0
+  /** The look's rise, radians; `pitch`: what of it the gun and the trunk take. A blow of the whole body takes none: its poses are of a gun held level and how high it lands is the point's (`lungeLanding`); turned with an aim down, the muzzle over the shoulder went into the head of who strikes. */
+  let aimed = 0, pitch = 0
   let lying = 0
   let leaning = 0
   const pitchTurn = new THREE.Quaternion()
@@ -1129,9 +1133,9 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const { strike, footwork, pose } = gestures, seenBlow = view && gestures.active === 'whip' ? view : null
     // from its own eyes, with nobody there, it lands on the line they look along
     if (seenBlow) landsInView.set(0, 0, -VIEW_BLOW.ahead).applyMatrix4(seenBlow.camera.matrixWorld)
-    const landsUp = whipAt || seenBlow ? (whipAt ?? landsInView).y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch)
+    const landsUp = whipAt || seenBlow ? (whipAt ?? landsInView).y - body.position[1] : WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(aimed)
     // the next frame's pose is for where the point struck is now
-    if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)), behind: knelt ? -(body.position[0] * Math.sin(blade) + body.position[2] * Math.cos(blade)) : 0 }, knelt, body.bulk)
+    if (footwork) gestures.landsAt(landsUp, whipAt && { ahead: whipAt.x * Math.sin(blade) + whipAt.z * Math.cos(blade), aside: (side === 'L' ? 1 : -1) * (whipAt.x * Math.cos(blade) - whipAt.z * Math.sin(blade)), behind: knelt ? -(body.position[0] * Math.sin(blade) + body.position[2] * Math.cos(blade)) : 0 }, knelt, body.bulk, aimed > 0)
     else if (seenBlow) gestures.landsAt(landsUp, null, false)
     const mirror = side === 'L' ? -1 : 1
     // the ejection port is on the gun's right for either hand
@@ -1150,15 +1154,18 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
     const share = view && !seenBlow ? gestures.away : 0
     hand.position.add(gripOn).sub(gripOff).add(toStruck.set(-mirror * (pose.across + (over?.across ?? 0) * bulk), pose.up + VIEW_LIFT.up * share, -pose.ahead - VIEW_LIFT.ahead * share - (over?.ahead ?? 0) * bulk).multiplyScalar(up).applyQuaternion(turn.set(x, y, z, w)))
     hand.updateMatrixWorld(true)
-    // with nobody there the whole body's own swing says where it goes; from the knee it has no step to swing with
-    if (strike <= 0 || (footwork && !whipAt && !knelt)) return
+    // with nobody there the whole body's own swing says where it goes; from the knee it has no step to swing with. Under the level of the shoulder that swing took the muzzle through the head of who
+    // strikes: there it goes as to somebody at arm's length, as high as the look goes (all of the way from `SWINGS` under it, so an aim that moves does not make it leap)
+    const toAir = footwork && !whipAt && !knelt ? Math.min(1, Math.max(0, (LUNGE_HEIGHTS.level - landsUp) / SWINGS)) : 1
+    if (strike <= 0 || toAir <= 0) return
     proxy.localToWorld(buttNow.set(rear, BUTT_UNDER, 0))
     if (whipAt || seenBlow) toStruck.copy(whipAt ?? landsInView)
-    else toStruck.set(mirror * -WHIP_AT_NOBODY.across, WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(pitch), -WHIP_AT_NOBODY.ahead).applyQuaternion(turn.set(x, y, z, w)).add(gripOn.fromArray(body.position))
+    else if (footwork && !knelt) toStruck.set(Math.sin(blade) * LUNGE_REACH.full, body.position[1] + landsUp, Math.cos(blade) * LUNGE_REACH.full)
+    else toStruck.set(mirror * -WHIP_AT_NOBODY.across, WHIP_AT_NOBODY.up + WHIP_AT_NOBODY.look * Math.sin(aimed), -WHIP_AT_NOBODY.ahead).applyQuaternion(turn.set(x, y, z, w)).add(gripOn.fromArray(body.position))
     // a plate that comes in at a slant touches with its edge: that is what goes to the point
     if (footwork) toStruck.sub(plateEdge(proxy.getWorldQuaternion(rootQuaternion), plateWay.set(Math.sin(blade), 0, Math.cos(blade)), plateLed))
     toStruck.sub(buttNow).clampLength(0, BUTT_REACH)
-    hand.position.addScaledVector(toStruck, strike)
+    hand.position.addScaledVector(toStruck, strike * toAir)
     hand.updateMatrixWorld(true)
     // the butt goes as far as the grip hand's own arm does: a shorter body steps in
     intoReach(body, 0)
@@ -1830,7 +1837,8 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       view = next
     },
     setPitch(next) {
-      pitch = next
+      aimed = next
+      pitch = next * (1 - (gestures?.footwork?.level ?? 0))
     },
     update(dt, motion) {
       elapsed = dt
@@ -1858,6 +1866,7 @@ export function createFirearmInHand(options: FirearmInHandOptions): FirearmInHan
       if (motion.fired > 0) gestures?.stop()
       handover.update(dt)
       gestures?.update(dt)
+      pitch = aimed * (1 - (gestures?.footwork?.level ?? 0))
       selector?.update(dt)
       longActions?.hand((gestures?.stroke ?? 0) * PUMP_STROKE, (gestures?.seen ?? 0) * PUMP_STROKE, gestures?.safety, gestures?.button.name === 'lower' ? gestures.button.turned * gestures.button.reach : 0)
       if (gestures?.throws) longActions?.eject()
