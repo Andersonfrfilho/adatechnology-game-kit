@@ -143,9 +143,30 @@ export const animationsFor = (skeleton: pure.Skeleton): ((id: string) => pure.Bo
   }
 }
 
+/** Falls whose pace is still to be read, and the milliseconds between two of them (a frame at 60 Hz). */
+const fallsToWarm: { readonly skeleton: pure.Skeleton; readonly clip: string }[] = []
+const WARM_EVERY = 16
+const warmNextFall = (): void => {
+  const next = fallsToWarm.shift()
+  if (fallsToWarm.length > 0) setTimeout(warmNextFall, WARM_EVERY)
+  if (next) pure.fallRateOf(next.skeleton, next.clip)
+}
+/** Reads the pace of fall `clip` ahead of the first blow that throws the body down it (8 to 19 ms a body and clip, `fallRateOf`): one fall a frame. Any other clip has none. */
+const warmFall = (skeleton: pure.Skeleton, clip: string): void => {
+  if (!pure.isFallClip(clip)) return
+  fallsToWarm.push({ skeleton, clip })
+  if (fallsToWarm.length === 1) setTimeout(warmNextFall, WARM_EVERY)
+}
+/** Hands the keys of a ground clip solved off the frame to their body, the pace of a fall read soon after. */
+export const giveGroundKeys = (skeleton: pure.Skeleton, out: { readonly clip: string; readonly keys: readonly pure.ground.GroundSequenceKey[] }): void => {
+  pure.ground.seedGroundKeys(skeleton, out.clip, out.keys)
+  warmFall(skeleton, out.clip)
+}
+
 /** Asks the keys of ground clip `id` of `skeleton` off the frame (once per call: the caller asks each once). */
 export const askGroundKeys = (skeleton: pure.Skeleton, id: string, animationOf: (id: string) => pure.BodyAnimation | pure.ground.GroundAnimation | undefined, solve: CrowdSolve, wanted: () => boolean, settled: () => void = () => undefined): void => {
   if (pure.ground.groundKeysReady(skeleton, id)) {
+    warmFall(skeleton, id)
     settled()
     return
   }
@@ -154,7 +175,7 @@ export const askGroundKeys = (skeleton: pure.Skeleton, id: string, animationOf: 
     { measures: skeleton.measures, clip: id },
     () => ({ clip: id, keys: (animationOf(id) as pure.ground.GroundAnimation).keys }),
     wanted,
-    (out) => pure.ground.seedGroundKeys(skeleton, out.clip, out.keys),
+    (out) => giveGroundKeys(skeleton, out),
     settled,
   )
 }

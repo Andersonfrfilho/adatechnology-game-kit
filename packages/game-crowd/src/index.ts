@@ -7,6 +7,8 @@
 export { CROWD_DEFAULTS, createCrowd } from './crowd'
 export { relocateCorpse } from './corpse-relocate'
 export { corpsePlaceAt, corpseYawAt, deathSlideOf } from './corpse-rest'
+export { LIE_PARTS, LIE_PELVIS, agentLiesAt, corpseIdentityOf, corpseLiesAt, corpseSideOf, downBodyOf, liesOf, stoodPlaceOf } from './down-body'
+export type { DownBodies } from './down-body'
 export { DROPS, FALL_SIDE, HURLED, fallSideOf } from './fall-side'
 export type { Corpse, Crowd, CrowdBand, CrowdHunt, CrowdNumbers, CrowdOptions, CrowdPlugin, CrowdUpdateContext, CrowdView, MigrationOptions, PlayerCrowdLike } from './crowd'
 export { HIT_REACTION_DEFAULTS, hitSecondsOf, hitStrengthOf, jerkOfShove } from './hit-reaction'

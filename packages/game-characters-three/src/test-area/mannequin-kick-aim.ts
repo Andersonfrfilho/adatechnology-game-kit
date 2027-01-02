@@ -169,6 +169,24 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       /** The body as it will be drawn this frame: it is posed after who kicks it, and one that falls goes 5 cm in a frame. Its joints go on as they went, or as its reaction takes them: one that begins to give goes 5 cm in its first frames, from standing still. */
       const falling = pure.createPosedSkeleton(body.skeleton)
       const was = new Float64Array(falling.position.length)
+      /** The body's place `was` was read from. */
+      const wasAt: Frame = { x: 0, y: 0, z: 0, yaw: 0 }
+      const keepWas = (): void => {
+        was.set(body.posed.position)
+        Object.assign(wasAt, frame)
+      }
+      /** `was` from the place the body has now. One struck as it gets up goes back down from another place, turned (`fellAgainOf`), and is drawn where it was: read across the two places, its joints went nowhere near where they go. */
+      const rebaseWas = (): void => {
+        if (!lying || (wasAt.x === frame.x && wasAt.z === frame.z && wasAt.yaw === frame.yaw)) return
+        const c = Math.cos(wasAt.yaw - frame.yaw), s = Math.sin(wasAt.yaw - frame.yaw)
+        const cn = Math.cos(frame.yaw), sn = Math.sin(frame.yaw)
+        const dx = wasAt.x - frame.x, dz = wasAt.z - frame.z
+        for (let k = 0; k < was.length; k += 3) {
+          const x = was[k]!, z = was[k + 2]!
+          was[k] = dx * cn - dz * sn + x * c + z * s
+          was[k + 2] = dx * sn + dz * cn - x * s + z * c
+        }
+      }
       const soon: pure.AimBody = { skeleton: body.skeleton, posed: falling, frame }
       /** The shin hit gives this frame: its skin comes over the foot that hit it, the knee going to the kicker. */
       let gives = false
@@ -177,6 +195,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
         gives = region.startsWith('shin') && answering?.(dt, falling) === true
         if (gives) return
         const { position, orientation } = body.posed
+        rebaseWas()
         falling.orientation.set(orientation)
         for (let k = 0; k < was.length; k++) falling.position[k] = 2 * position[k]! - was[k]!
       }
@@ -280,6 +299,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
       const lastPose = pure.createPose(skeleton)
       let laid = false
       let touched = false
+      let passed = false
 
       const beginCarry = (pose: Float64Array, toContact: number): void => {
         if (!carried || !from || carrying) return
@@ -400,7 +420,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           if (over !== null) {
             readBody()
             readSoon(over)
-            was.set(body.posed.position)
+            keepWas()
             skin.read(soon)
           }
           const [x, z] = [pose[0]!, pose[2]!]
@@ -422,10 +442,17 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           skin.read(seen)
           drawnPose.set(pose)
           const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
-          keepOut(drawnPose, stand, at, true, spare)
+          const found = keepOut(drawnPose, stand, at, true, spare)
           const x = pose[0]! - drawnPose[0]!, z = pose[2]! - drawnPose[2]!
           out[0] = x * c + z * s
           out[1] = z * c - x * s
+          if (!found) {
+            // no way out within reach: it goes on away from who felled it. Turned back over the legs for one frame, it came down on them (4 cm in a knee)
+            const ax = frame.x - at.x, az = frame.z - at.z
+            const back = Math.min(0, (out[0]! * ax + out[1]! * az) / (ax * ax + az * az || 1))
+            out[0] = out[0]! - 2 * back * ax
+            out[1] = out[1]! - 2 * back * az
+          }
           return x !== 0 || z !== 0
         },
         lay(pose, stand, at, weight, toContact, dt) {
@@ -439,7 +466,10 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           if (!laid) kick.begin(contactPose)
           beginCarry(pose, toContact)
           laid = true
-          const landing = toContact >= 0
+          // (at one getting up, the frame of the contact still goes to it: let go there, the leg's own way out of the body took the foot 10 cm off in that frame, and the blow was judged from there)
+          const contact = lying?.rising === true && toContact < 0 && !passed
+          if (toContact < 0) passed = true
+          const landing = toContact >= 0 || contact
           // a body still turning to its target goes for the point as it will have it once it faces it
           const lands = landing && kind === 'side' && at.facesFrom ? { ...at, yaw: at.facesFrom(at.yaw) } : at
           if (!settled && landing) {
@@ -451,7 +481,7 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           const rising = landing && weight >= weightBefore
           const w = !settled ? 0 : rising ? Math.max(0, Math.min(1, (weight - since) / Math.max(1e-6, 1 - since))) : weight
           if (!landing) readSoon(dt)
-          was.set(body.posed.position)
+          keepWas()
           skin.read(landing ? seen : soon)
           if (settled && landing) {
             readPoint(region, lands)
@@ -479,6 +509,12 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           pure.poseSkeleton(skeleton, pose, posed, stand)
           kick.strikingAt(posed, point)
           gap = skin.distance(at.x + point[0]! * c + point[2]! * s, at.y + point[1]!, at.z - point[0]! * s + point[2]! * c) - kick.radius
+          if (lying?.rising) {
+            // one getting up moves under the foot, and its toes may be what gets there: they are the foot too
+            const t = skeleton.index.get(`toes${leg}`)! * 3
+            const [x, y, z] = [posed.position[t]!, posed.position[t + 1]!, posed.position[t + 2]!]
+            gap = Math.min(gap, skin.distance(at.x + x * c + z * s, at.y + y, at.z - x * s + z * c) - skeleton.reference[t + 1]!)
+          }
           return short
         },
       }

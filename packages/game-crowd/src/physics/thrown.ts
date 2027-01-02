@@ -1,3 +1,5 @@
+import { clearWayOf } from '../corpse-rest'
+import { roomOf, roomySideOf } from '../down-body'
 import { fallSideOf } from '../fall-side'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
@@ -6,6 +8,7 @@ import { takesPartInContact } from './contact'
 import type { ContactView } from './contact'
 import type { Balance } from './balance'
 import type { PhysicsContext } from './context'
+import { BALANCE_DEFAULTS } from './options'
 import type { CrowdThrownOptions } from './options'
 
 export const FREE_SLOT = -2
@@ -96,6 +99,26 @@ export function createThrown(ctx: PhysicsContext): Thrown {
   const size = Math.min(MAX_POOL, options.pool)
   const pool = createThrownPool(size)
   const identityOf = (i: number): number => store.identity[i]!
+  const room = roomOf(ctx.options.balance?.bodies ?? BALANCE_DEFAULTS.bodies)
+
+  /** The side agent `i` flies on and lands on: the one it is thrown to if it has room where the flight ends (its arc, or the first thing in its way). It is drawn on that side from the start. */
+  const landingSideOf = (i: number, { vx, vy, vz }: ThrownCandidate): number => {
+    const speed = Math.hypot(vx, vz)
+    const yaw = store.renderYaw[i]!
+    const height = store.height[i] || 1
+    const x0 = store.x[i]!
+    const z0 = store.z[i]!
+    const y0 = store.y[i]! + CENTRE_HEIGHT * height
+    const seconds = (vy + Math.sqrt(vy * vy + 2 * ctx.gravity * y0)) / ctx.gravity
+    const [dirX, dirZ] = speed > 0 ? [vx / speed, vz / speed] : [0, 0]
+    // what it flies over is not in its way: the grid is asked at the height the arc has there, as the flight asks it
+    const isInTheWay = (x: number, z: number): boolean => {
+      const t = Math.hypot(x - x0, z - z0) / speed
+      return grid.solidAt(x, z, y0 + vy * t - (ctx.gravity * t * t) / 2)
+    }
+    const way = clearWayOf(x0, z0, dirX, dirZ, speed * seconds, isInTheWay)
+    return roomySideOf(room, fallSideOf(vx, vz, yaw, store.identity[i]!), x0 + dirX * way, z0 + dirZ * way, yaw, height, store.identity[i]! % 2 === 1, grid.blocked)
+  }
 
   const assign = (candidates: ThrownCandidate[]): number => {
     let free = 0
@@ -120,7 +143,7 @@ export function createThrown(ctx: PhysicsContext): Thrown {
       if (store.state[i] === STATE.PILE_STEP) ctx.releasePileStep(i)
       store.balance[i] = BALANCE.THROWN
       store.thrown[i] = slot
-      store.fallSide[i] = fallSideOf(candidate.vx, candidate.vz, store.renderYaw[i]!, store.identity[i]!)
+      store.fallSide[i] = landingSideOf(i, candidate)
       store.vx[i] = store.vz[i] = store.pushX[i] = store.pushZ[i] = 0
       store.aimX[i] = store.aimZ[i] = 0
     }

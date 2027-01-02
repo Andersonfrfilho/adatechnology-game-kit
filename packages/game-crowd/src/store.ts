@@ -105,7 +105,7 @@ export const createStore = (capacity: number) => {
     fallSide: u8(),
     /** The way it gets up, or got up last: 0 the first of its kind's, n the n-th of `others` (`CrowdBalanceTraits.rise`). */
     riseWay: u8(),
-    /** 1 for a body on the ground that came down from a flight: it lay from the landing, it did not fall from its feet. */
+    /** 1 for a body on the ground that came down from a flight: it lay from the landing, it did not fall from its feet. 2 (`ON_HIPS`) for one a roll or the way over a wall left there: its place is under its hips, not where it stood. */
     landed: u8(),
     /** 1 while it rolls on from a hard fall (`CrowdBalanceTraits.rolls`), 2 while it is hurled onto its back: `balanceTimer` is then the second of that way (`rollOf`). */
     rolling: u8(),

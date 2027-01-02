@@ -10,7 +10,7 @@ const BODY_THICKNESS = 0.28
 const newCrowd = (physics = physicsOptions({ personality: false })): Crowd =>
   createCrowd({ pack: packWithBalance(), seed: 3, grid: createNavGrid({ size: 128 }), capacity: 200, flow: { cellsPerStep: 20000, clock: () => 0 }, physics })
 
-/** An agent that stays where it is (stunned for a long time), standing or lying. */
+/** An agent that stays where it is (stunned for a long time), standing or lying (down already, not on its way there). */
 const place = (crowd: Crowd, x: number, z: number, y: number, balance: number, yaw = 0): number => {
   const i = crowd.spawn(x, z, 0)
   const { store } = crowd
@@ -18,6 +18,7 @@ const place = (crowd: Crowd, x: number, z: number, y: number, balance: number, y
   store.state[i] = STATE.STUNNED
   store.stateTimer[i] = 1000
   store.balance[i] = balance
+  store.landed[i] = balance === BALANCE.FALLEN ? 1 : 0
   store.y[i] = y
   store.band[i] = 0
   store.height[i] = 1
@@ -47,6 +48,73 @@ describe('the mound does not depend on the order of the agents', () => {
     const backward = moundOf(true)
     expect(Math.max(...forward)).toBeGreaterThanOrEqual(3 * Math.round(BODY_THICKNESS * 1000))
     expect(Array.from(backward)).toEqual(Array.from(forward))
+  })
+})
+
+describe('a body on its way down', () => {
+  it('adds to the heap where it will lie only what it has come down of its way, and all of it once it is there', () => {
+    const crowd = newCrowd()
+    const i = place(crowd, 0.25, 0.25, 0, BALANCE.FALLEN)
+    crowd.store.landed[i] = 0
+    const heights: number[] = []
+    for (let step = 0; step < 60; step++) {
+      update(crowd, 1)
+      heights.push(Math.max(...crowd.mound))
+      // alone on the floor it lies on the floor, however much of it is there
+      expect(crowd.store.y[i]).toBe(0)
+    }
+    expect(heights[0]!).toBeLessThan(0.1 * BODY_THICKNESS * 1000)
+    for (let step = 1; step < heights.length; step++) expect(heights[step]!).toBeGreaterThanOrEqual(heights[step - 1]!)
+    expect(heights[59]).toBe(Math.round(BODY_THICKNESS * 1000))
+  })
+})
+
+describe('a body that dies before it is down', () => {
+  const CORPSE_THICKNESS = 250
+  const heapOf = (crowd: Crowd): number => crowd.mound.reduce((sum, millimetres) => sum + millimetres, 0) / 3
+  /** The heap of four bodies killed on their feet at one place, step by step. */
+  const killedStanding = (physics = physicsOptions({ personality: false }), host: (crowd: Crowd, step: number) => void = () => {}): number[] => {
+    const crowd = newCrowd(physics)
+    for (let k = 0; k < 4; k++) place(crowd, 0.25, 0.25, 0, BALANCE.STANDING)
+    update(crowd, 1)
+    while (crowd.store.n > 0) crowd.kill(crowd.store.n - 1)
+    const heights = Array.from({ length: 60 }, (_, step) => {
+      update(crowd, 1)
+      host(crowd, step)
+      return heapOf(crowd)
+    })
+    crowd.dispose()
+    return heights
+  }
+
+  it('on its feet, adds to the heap as it comes down: four killed at once are not a metre of bodies in the step they die', () => {
+    const heights = killedStanding()
+    expect(heights[0]!).toBeLessThan(0.1 * 4 * CORPSE_THICKNESS)
+    for (let step = 1; step < heights.length; step++) expect(heights[step]!).toBeGreaterThanOrEqual(heights[step - 1]!)
+    expect(heights[59]).toBe(4 * CORPSE_THICKNESS)
+  })
+
+  it('comes down by the fixed steps: the same however the host ages the ledger, and with the contact in the worker', () => {
+    const heights = killedStanding()
+    expect(killedStanding(undefined, (crowd, step) => void (step % 7 === 0 && crowd.updateCorpses(0.3)))).toEqual(heights)
+    expect(killedStanding(physicsOptions({ personality: false, worker: 'on', workerTransport: 'inline' }))).toEqual(heights)
+  })
+
+  it('halfway down, goes on from there: the heap neither jumps nor starts again', () => {
+    for (const fallen of [1, 6, 15, 25]) {
+      const alive = newCrowd()
+      const killed = newCrowd()
+      for (const crowd of [alive, killed]) {
+        crowd.store.landed[place(crowd, 0.25, 0.25, 0, BALANCE.FALLEN)] = 0
+        update(crowd, fallen)
+      }
+      killed.kill(0)
+      for (let step = 0; step < 30; step++) {
+        for (const crowd of [alive, killed]) update(crowd, 1)
+        // as high as the one that lives, by the thickness of each
+        expect(Math.abs(heapOf(killed) / CORPSE_THICKNESS - heapOf(alive) / (1000 * BODY_THICKNESS)), `dead after ${fallen} steps, ${step} later`).toBeLessThan(0.005)
+      }
+    }
   })
 })
 

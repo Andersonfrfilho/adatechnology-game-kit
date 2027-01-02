@@ -2,7 +2,8 @@ import { BUMP_RULES, bumpOutcomeOf, bumpRecoveryOf, bumpTwistOf } from './bump'
 import type { BumpTwist } from './bump'
 import { compileSequence, samplePose } from './demo-sequences'
 import type { CompiledSequence } from './demo-sequences'
-import { createFallMotion, fallProgressBelow, fallSeedOf } from './fall-motion'
+import { FALL_MEASURED_GROIN } from './fall-clock'
+import { createFallMotion, fallClockOf, fallProgressBelow, fallSeedOf } from './fall-motion'
 import { completeChanceOf, fallOutcomeOf, riseFormOf } from './fall-outcome'
 import type { FallOutcome, RiseForm } from './fall-outcome'
 import type { FallMotion, FallStyle } from './fall-motion'
@@ -13,6 +14,8 @@ import type { ShoveBalance, ShoveRecovery, ShoveSide } from './shove'
 import type { Handedness } from './handedness'
 import { createPose, createPosedSkeleton, poseSkeleton } from './skeleton'
 import type { Skeleton } from './skeleton'
+
+export { FALL_MEASURED, FALL_MEASURED_CROUCHED, FALL_MEASURED_GROIN, FALL_MEASURED_KNOCKOUT, FALL_MEASURED_SHOVE } from './fall-clock'
 
 /**
  * Falls and staggers (owner, 2026-12-19), one contract for every cause that takes a body off its feet: a sweep (`sweep`, made now), a shove (`shove`, made now: a weak one makes the body stumble, a strong one or a body with no base falls with the hands taking the fall), a
@@ -51,9 +54,6 @@ export type FallRequest = {
   readonly handedness?: Handedness
 }
 
-/** The numbers measured for a fall (CMU 90_17, 90_18): the pelvis under `pelvisBelow` of the stature `within` seconds after the body leaves its feet. */
-export const FALL_MEASURED = { pelvisBelow: 0.45, within: 0.27 } as const
-
 /**
  * The ground clips of a sweep's fall by the way it throws the body (`sweepSideOf`) and the rise after each (owner, 2026-12-21: "rasteira tira o pé de apoio"): the feet go out from under it and
  * it drops onto its back or a side, never face first, the arms out to take the floor; up as from a knockout there. No fall plays `lie_down` (a body that lies down on purpose).
@@ -74,12 +74,6 @@ export const sweepSideOf = (direction: readonly [number, number]): keyof typeof 
 export const FALL_LIE = 1.2
 
 /**
- * A knockout (owner, 2026-12-19): the body goes limp where it stands, so it drops a little slower than a body whose legs were taken (CMU 90_17, 90_18): the knees have to give first. The pelvis of
- * a 1.76 m man falls from about 53 % to 45 % of the stature (14 cm) in 0.17 s under gravity alone (sqrt(2 x 0.14 / 9.81)); with the knees folding before it, chosen 0.32 s, 0.05 s past the measured
- * sweep.
- */
-export const FALL_MEASURED_KNOCKOUT = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.32 } as const
-/**
  * The ground clips of a knockout, by the way the blow throws the body (`skeleton/ground`): flat on its back (`back`) or on its left or right side, each with the rise from there. A blow from
  * behind (the body thrown forward) lays it on the side it leans to: there is no limp face-first clip yet.
  */
@@ -88,11 +82,8 @@ export const KNOCKOUT_CLIPS = {
   left: { down: 'knockout_left', up: 'knockout_get_up_left' },
   right: { down: 'knockout_right', up: 'knockout_get_up_right' },
 } as const
-/**
- * A shove's fall (owner, 2026-12-20): the body keeps its tone, so it goes down slower than a swept or a limp one: it leans away, the feet shuffle, the hands go out and the body sits (or goes
- * to the side, onto its hands and knees) over about 0.45 s (chosen: 0.18 s past a sweep's measured 0.27, the time the arms take to reach the floor).
- */
-export const FALL_MEASURED_SHOVE = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.45 } as const
+/** The falls of a body knocked out in a crouch, to a side (`knockout_crouched_*`: down from there, never up first). Backwards it plays `KNOCKOUT_CLIPS.back` from part way down. No rise starts from them. */
+export const KNOCKOUT_CROUCHED_CLIPS = { left: 'knockout_crouched_left', right: 'knockout_crouched_right' } as const
 /** The ground clips of a shove's fall and the rise after each (`skeleton/ground`): seated with the hands behind (`back`), flat on the back after the seat (`flat`: a hard shove), the hip and a hand to a side, from behind onto the hands and knees and on down onto the belly (`forward`; caught on the hands and knees and up from there it is `PARTIAL_CLIPS`). */
 export const SHOVE_CLIPS = {
   back: { down: 'shove_fall_back', up: 'shove_get_up_back' },
@@ -115,11 +106,6 @@ export const knockoutSideOf = (direction: readonly [number, number]): keyof type
   return x >= 0 ? 'left' : 'right'
 }
 
-/**
- * A kick in the groin (owner, 2026-12-27): nobody throws the body, it folds and goes down by stages, so its pelvis is under the measured height only as the first knee nears the floor (chosen:
- * the clip's own pace on an adult, 0.55 s).
- */
-export const FALL_MEASURED_GROIN = { pelvisBelow: FALL_MEASURED.pelvisBelow, within: 0.55 } as const
 /** The ground clips of a man kicked in the groin, by the side he goes down on, and the slow rise from there (`ground/groin-fall.ts`). */
 export const GROIN_CLIPS = {
   left: { down: 'groin_fall_left', up: 'groin_get_up_left' },
@@ -218,11 +204,15 @@ export const fallStyleOf = (cause: FallCause): FallStyle => (cause === 'bump' ? 
 /** The style of a fall clip by its id (the sweep's, a shove's, else a knockout's). */
 const styleOfClip = (clip: string): FallStyle => (clip.startsWith('sweep_') ? 'sweep' : clip.startsWith('groin_') ? 'groin' : clip.startsWith('shove_') ? 'shove' : 'knockout')
 
+const FALLS: ReadonlySet<string> = new Set([...[SWEEP_CLIPS, SHOVE_CLIPS, KNOCKOUT_CLIPS, GROIN_CLIPS].flatMap((clips) => Object.values(clips).map((clip) => clip.down)), ...Object.values(KNOCKOUT_CROUCHED_CLIPS), PARTIAL_CLIPS.down])
+/** Whether ground clip `id` is a fall (`fallRateOf` reads its pace; a rise or a posture has none). */
+export const isFallClip = (id: string): boolean => FALLS.has(id)
+
 const RATES = new WeakMap<Skeleton, Map<string, number>>()
 /**
  * The rate a body plays its fall clip at (the clip's time over the real time): the one that puts its pelvis under `FALL_MEASURED.pelvisBelow` of the stature `FALL_MEASURED.within` s after it
- * leaves its balance (a sweep's; `FALL_MEASURED_KNOCKOUT`, `FALL_MEASURED_SHOVE` for a knockout's and a shove's clips) as the fall is played: with the joints in sequence and the descent
- * accelerating (`createFallMotion`). Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
+ * leaves its balance (a sweep's; `FALL_MEASURED_KNOCKOUT`, `FALL_MEASURED_SHOVE` for a knockout's and a shove's clips) and lands it as a falling body does from there (`fall-clock.ts`); a body
+ * that goes down by stages (`groin`) at the clip's own pace, under that height at `FALL_MEASURED_GROIN`. Reads the ground clip's keys (solved on first use, or seeded): ask once they are ready (`fallReady`). Kept per body and clip.
  */
 export const fallRateOf = (skeleton: Skeleton, clip: string = SWEEP_CLIPS.back.down): number => {
   let rates = RATES.get(skeleton)
@@ -230,18 +220,22 @@ export const fallRateOf = (skeleton: Skeleton, clip: string = SWEEP_CLIPS.back.d
   let rate = rates.get(clip)
   if (rate === undefined) {
     const style = styleOfClip(clip)
-    const measured = style === 'sweep' ? FALL_MEASURED : style === 'shove' ? FALL_MEASURED_SHOVE : style === 'groin' ? FALL_MEASURED_GROIN : FALL_MEASURED_KNOCKOUT
     const animation = groundClipOf(skeleton, clip)
     const compiled = compileSequence(skeleton, animation)
+    const clock = fallClockOf(skeleton, compiled, animation, style)
+    if (clock) {
+      rates.set(clip, (rate = compiled.times[compiled.times.length - 1]! / clock.duration))
+      return rate
+    }
     const posed = createPosedSkeleton(skeleton)
     const volume = groundOf(skeleton).volume
     const pelvis = skeleton.index.get('pelvis')! * 3
-    const share = fallProgressBelow(skeleton, compiled, animation, style, measured.pelvisBelow * skeleton.measures.stature, (pose, t) => {
+    const share = fallProgressBelow(skeleton, compiled, animation, style, FALL_MEASURED_GROIN.pelvisBelow * skeleton.measures.stature, (pose, t) => {
       poseSkeleton(skeleton, pose, posed, false)
       placeGroundFrame(volume, animation, t, posed)
       return posed.position[pelvis + 1]!
     })
-    rates.set(clip, (rate = (animation.duration * share) / measured.within))
+    rates.set(clip, (rate = (animation.duration * share) / FALL_MEASURED_GROIN.within))
   }
   return rate
 }

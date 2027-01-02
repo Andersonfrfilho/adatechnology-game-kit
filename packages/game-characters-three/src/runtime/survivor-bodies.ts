@@ -18,7 +18,7 @@ import type { PlayerMannequinBody } from './player-mannequin'
  * - reloading or clearing a stoppage: crouched behind the cover, the gun turned and lowered, the support hand at the magazine (`HeldTool.update`);
  * - moving to a spot: the walk or the run of the catalogue by its speed, the gun carried;
  * - dead: the knockout fall of the SDK (`fallOf`, its motion by `fallMotionOf`: never `lie_down`), to the side the attack throws it (`Survivor.blowX`/`blowZ`), blended from the pose it died in
- *   (entered at the height the body was at: a crouched one does not stand up to fall) and held on its last posture; the body stays where and as it was drawn, the gun leaves the hands.
+ *   (entered at the height the body was at; crouched and thrown to a side it is a fall of its own, `KNOCKOUT_CROUCHED_CLIPS`: neither stands up to fall) and held on its last posture; the body stays where and as it was drawn, the gun leaves the hands.
  */
 
 export type SurvivorLook = { readonly body: PlayerMannequinBody; readonly colors?: Partial<MannequinColors>; readonly hair?: HairStyle }
@@ -58,13 +58,28 @@ const fallEntryOf = (skeleton: pure.Skeleton, animation: pure.ground.GroundAnima
   const posed = pure.createPosedSkeleton(skeleton)
   const volume = pure.ground.groundOf(skeleton).volume
   const pelvis = skeleton.index.get('pelvis')! * 3
-  const share = pure.fallProgressBelow(skeleton, pure.compileSequence(skeleton, animation), animation, 'knockout', height, (pose, t) => {
+  const pose = pure.createPose(skeleton)
+  const heightAt = (seconds: number): number => {
+    const t = motion.sample(seconds, pose)
     pure.poseSkeleton(skeleton, pose, posed, false)
     pure.ground.placeGroundFrame(volume, animation, t, posed)
     return posed.position[pelvis + 1]!
-  })
-  return share * motion.duration
+  }
+  if (heightAt(0) <= height) return 0
+  let above = 0
+  let below = motion.duration
+  for (let step = 0; step < 12; step++) {
+    const middle = (above + below) / 2
+    if (heightAt(middle) > height) above = middle
+    else below = middle
+  }
+  return below
 }
+
+/** The share of a crouched fall its own pose takes to give way to the clip's (chosen: in half of it the hands went at 6.6 m/s). */
+const CROUCHED_BLEND = 0.7
+/** How much slower than the clip a survivor falls to a side: its own variety (`fallSeedOf`) takes the head up to 1.1 % faster than the plain fall (14 ids, a man and a woman), and none may be faster. */
+const SIDE_PACE = 0.985
 
 /**
  * The body of a dead survivor on the floor: the knockout fall thrown `direction` (the body's own frame), from the pose it had and the height it was at (`drawn`: the body as drawn last), then its
@@ -74,9 +89,13 @@ const fallEntryOf = (skeleton: pure.Skeleton, animation: pure.ground.GroundAnima
  */
 const deathFallOf = (skeleton: pure.Skeleton, animationOf: AnimationOf, drawn: pure.PosedSkeleton, direction: readonly [number, number], who: string): { readonly source: AvatarDownSource; readonly slide: { x: number; z: number } } => {
   const request = { cause: 'knockout', direction, energy: 1 } as const
-  const down = pure.fallClipsOf(request)!.down
-  const seed = pure.fallSeedOf(request, who)
+  const side = pure.knockoutSideOf(direction)
   const pelvis = skeleton.index.get('pelvis')! * 3
+  // crouched already, thrown to a side: that fall is its own (the end of the standing one would lift it and carry it 70 cm over the floor)
+  const crouched = side !== 'back' && drawn.position[pelvis + 1]! < pure.FALL_MEASURED_KNOCKOUT.pelvisBelow * skeleton.measures.stature
+  const down: string = crouched ? pure.KNOCKOUT_CROUCHED_CLIPS[side] : pure.KNOCKOUT_CLIPS[side].down
+  const pace = side === 'back' ? 1 : SIDE_PACE
+  const seed = pure.fallSeedOf(request, who)
   const slide = { x: 0, z: 0 }
   const off = { x: 0, z: 0 }
   let fall: { readonly motion: pure.FallMotion; readonly from: Float64Array; readonly entry: number; readonly laid: { readonly animation: pure.ground.GroundAnimation; t: number; readonly lids: number } } | null = null
@@ -84,11 +103,11 @@ const deathFallOf = (skeleton: pure.Skeleton, animationOf: AnimationOf, drawn: p
   const source: AvatarDownSource = (pose, dt) => {
     if (!fall) {
       if (!pure.ground.groundKeysReady(skeleton, down)) return null
-      const motion = pure.fallMotionOf(skeleton, pure.fallOf(skeleton, request, seed)!, undefined, true, seed)
+      const motion = pure.fallMotionOf(skeleton, { ...pure.fallOf(skeleton, request, seed)!, down, rate: pure.fallRateOf(skeleton, down) }, undefined, true, seed)
       const animation = animationOf(down) as pure.ground.GroundAnimation
       // the pose still holds what was drawn last: the fall starts from it
       const from = Float64Array.from(pose)
-      const entry = fallEntryOf(skeleton, animation, motion, drawn.position[pelvis + 1]!)
+      const entry = crouched ? 0 : fallEntryOf(skeleton, animation, motion, drawn.position[pelvis + 1]!)
       // where the first frame would draw it (the pose it has, the clip's root and floor), against where it was drawn
       const first = pure.createPose(skeleton)
       const at = motion.sample(entry, first)
@@ -100,13 +119,15 @@ const deathFallOf = (skeleton: pure.Skeleton, animationOf: AnimationOf, drawn: p
       off.z = drawn.position[pelvis + 2]! - posed.position[pelvis + 2]!
       fall = { motion, from, entry, laid: { animation, t: 0, lids: 1 } }
     }
-    seconds += dt
+    seconds += dt * pace
     const { motion, from, entry } = fall
     const share = Math.min(1, seconds / motion.duration)
-    const left = 1 - share * share * (3 - 2 * share)
+    // out of a crouch the clip starts from one too: only the arms and the trunk are far from it, and they give way before it is down
+    const given = crouched ? Math.min(1, share / CROUCHED_BLEND) : share
+    const left = 1 - given * given * (3 - 2 * given)
     fall.laid.t = motion.sample(seconds + entry * (1 - share), pose, from)
     // the pose it had gives way to the clip's over the fall (a body entered part way down: the root's slots are the floor's, `placeGroundFrame`)
-    if (entry > 0) for (let k = 3; k < pose.length; k++) pose[k] = pose[k]! + (from[k]! - pose[k]!) * left
+    if (crouched || entry > 0) for (let k = 3; k < pose.length; k++) pose[k] = pose[k]! + (from[k]! - pose[k]!) * left
     slide.x = off.x * left
     slide.z = off.z * left
     return fall.laid
@@ -131,10 +152,8 @@ export function createSurvivorBodies(options: SurvivorBodiesOptions): SurvivorBo
     avatar.root.rotation.set(0, survivor.yaw, 0)
     // the falls' keys are asked for now, their pace measured as they come back: nothing is solved in the frame it dies
     const animationOf = animationsFor(avatar.skeleton)
-    for (const { down } of Object.values(pure.KNOCKOUT_CLIPS)) {
-      askGroundKeys(avatar.skeleton, down, animationOf, solve, () => alive, () => {
-        if (alive && pure.ground.groundKeysReady(avatar.skeleton, down)) pure.fallRateOf(avatar.skeleton, down)
-      })
+    for (const down of [...Object.values(pure.KNOCKOUT_CLIPS).map((clips) => clips.down), ...Object.values(pure.KNOCKOUT_CROUCHED_CLIPS)]) {
+      askGroundKeys(avatar.skeleton, down, animationOf, solve, () => alive)
     }
     return { avatar, animationOf, rig, holding: true, crouch: false, slide: null }
   })

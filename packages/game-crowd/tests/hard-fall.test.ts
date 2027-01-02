@@ -3,6 +3,7 @@ import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import { describe, expect, it } from 'vitest'
 
 import { BALANCE, CELL, CROWD_PHYSICS_DEFAULTS, FALL_SIDE, HURLED, corpsePlaceAt, corpseYawAt, createCrowd, createNavGrid, hitStrengthOf } from '../src'
+import { DOWN_BODY_SIZE, LIE_PELVIS, ON_HIPS, corpseLiesAt, downBodyOf, liesOf } from '../src/down-body'
 import { STEP, makeTarget } from './physics/scenes'
 
 /** A blow well past what fells a dead body rolls it on the way it went; a lesser one leaves it where it falls. */
@@ -53,6 +54,23 @@ describe('a hard fall', () => {
     expect(store.fallSide[i]).toBe(lies)
     run(14)
     expect(store.balance[i]).toBe(BALANCE.STANDING)
+    crowd.dispose()
+  })
+
+  it.each(WAYS)('to its %s leaves its hips over its place, and there they stay when it dies on the floor (%f, %f)', (_side, ux, uz) => {
+    const { crowd, store, i, run } = sceneOf()
+    crowd.knockDown(i, { x: ux * HARD, z: uz * HARD })
+    run(2.4)
+    expect([store.balance[i], store.rolling[i], store.landed[i]]).toEqual([BALANCE.FALLEN, 0, ON_HIPS])
+    const points = new Float64Array(DOWN_BODY_SIZE)
+    const pelvis = skeleton.KNOCKOUT_BODY_POINTS.indexOf('pelvis') * 3
+    downBodyOf(store, i, crowd.downBodies, points)
+    expect(Math.hypot(points[pelvis]!, points[pelvis + 2]!)).toBeLessThan(1e-6)
+    const [x, z] = [store.x[i]!, store.z[i]!]
+    crowd.kill(i)
+    const out = { x: 0, z: 0 }
+    corpseLiesAt(crowd.corpses.entries[0]!.data, crowd.downBodies, liesOf(crowd.downBodies), LIE_PELVIS, out)
+    expect(Math.hypot(out.x - x, out.z - z)).toBeLessThan(1e-5)
     crowd.dispose()
   })
 

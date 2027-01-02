@@ -1,7 +1,7 @@
-import { lowestOf } from './ground/volume'
+import { ELEMENT_STRIDE, isOver, lowestOf } from './ground/volume'
 import { groundOf } from './ground/clips'
 import type { MixablePose } from './pose-mix'
-import { createPosedSkeleton, poseJoints, poseSlot } from './skeleton'
+import { createPosedSkeleton, jointsUnder, poseJoints, poseSlot } from './skeleton'
 import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
@@ -96,7 +96,14 @@ const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 
 
 /** One leg: the slots its solve moves (hip, knee and ankle), its joints from the hip down. */
 type Leg = { readonly ankle: number; readonly toes: number; readonly slots: readonly number[]; readonly chain: Int32Array }
-type Work = { readonly slot: Int32Array; readonly elbowL: number; readonly elbowR: number; readonly pose: Float64Array; readonly posed: PosedSkeleton; readonly legs: readonly [Leg, Leg]; readonly standing: number }
+/** A part of the body the floor stops on its own: the channels that jerk it (`first` to `last`), the joints they carry and the volume's elements on those (`Int32Array`s of indices). */
+type Part = { readonly first: number; readonly last: number; readonly joints: Int32Array; readonly elements: Int32Array }
+const partOf = (skeleton: Skeleton, root: string, first: number, last: number): Part => {
+  const { elements, count } = groundOf(skeleton).volume
+  const joints = jointsUnder(skeleton, [skeleton.index.get(root)!])
+  return { first, last, joints, elements: Int32Array.from({ length: count }, (_, e) => e).filter((e) => joints.includes(elements[e * ELEMENT_STRIDE]!)) }
+}
+type Work = { readonly slot: Int32Array; readonly elbowL: number; readonly elbowR: number; readonly pose: Float64Array; readonly posed: PosedSkeleton; readonly legs: readonly [Leg, Leg]; readonly standing: number; readonly parts: readonly Part[] }
 const WORK = new WeakMap<Skeleton, Work>()
 const legOf = (skeleton: Skeleton, side: 'L' | 'R'): Leg => {
   const joint = (base: string): number => skeleton.index.get(`${base}${side}`)!
@@ -124,6 +131,8 @@ const workOf = (skeleton: Skeleton): Work => {
         posed: createPosedSkeleton(skeleton),
         legs: [legOf(skeleton, 'L'), legOf(skeleton, 'R')],
         standing: skeleton.reference[1]!,
+        // in the order the floor lets them: each on top of the ones before
+        parts: [partOf(skeleton, 'neck', FLINCH.HEAD_X, FLINCH.HEAD_Z), partOf(skeleton, 'lumbar', FLINCH.TRUNK_X, FLINCH.TWIST), partOf(skeleton, 'shoulderL', FLINCH.ARM_L_X, FLINCH.ARM_L_Z), partOf(skeleton, 'shoulderR', FLINCH.ARM_R_X, FLINCH.ARM_R_Z)],
       }),
     )
   return work
@@ -429,7 +438,8 @@ const FLOOR_OK = 5e-5
  * `out` is not `from`.
  */
 export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLike<number>, at: number, seconds: number, out: MixablePose, load: number = flinchLoadOf(skeleton, from)): void => {
-  const { slot, elbowL, elbowR, pose, posed, legs, standing } = workOf(skeleton)
+  const { slot, elbowL, elbowR, pose, posed, legs, standing, parts } = workOf(skeleton)
+  const { volume } = groundOf(skeleton)
   const rules = FLINCH_RULES
   const { position, orientation } = posed
   const value = (channel: number): number => flinchValueAt(state, at, channel, seconds)
@@ -440,14 +450,21 @@ export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLi
   const qx = from.orientation[0]!, qy = from.orientation[1]!, qz = from.orientation[2]!, qw = from.orientation[3]!
   let give = 1
   let miss = 0
-  const build = (share: number, headShare: number): number => {
+  /** Lays `share` of the jerk of the channels `first` to `last` over the clip's angles. */
+  const jerk = (first: number, last: number, share: number): void => {
+    for (let k = 0; k < ANGLES.length; k++) {
+      const channel = ANGLES[k]![0]
+      if (channel >= first && channel <= last) pose[slot[k]!] = from.angles[slot[k]!]! + share * value(channel) * ANGLES[k]![3]
+    }
+    if (first <= FLINCH.ARM_L_X && last >= FLINCH.ARM_L_Z) pose[elbowL] = from.angles[elbowL]! + share * elbowRoom(from.angles[elbowL]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_L_X), value(FLINCH.ARM_L_Z)))
+    if (first <= FLINCH.ARM_R_X && last >= FLINCH.ARM_R_Z) pose[elbowR] = from.angles[elbowR]! + share * elbowRoom(from.angles[elbowR]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_R_X), value(FLINCH.ARM_R_Z)))
+  }
+  /** The clip's angles over the pelvis as far as `give` has it. */
+  const seat = (): void => {
     // to the left is a turn about the front axis from the vertical to +x
     const s = Math.sin((give * lean) / 2)
     const c = Math.cos((give * lean) / 2)
     for (let k = 0; k < pose.length; k++) pose[k] = from.angles[k]!
-    for (let k = 0; k < ANGLES.length; k++) pose[slot[k]!]! += (ANGLES[k]![0] <= FLINCH.HEAD_Z ? headShare : share) * value(ANGLES[k]![0]) * ANGLES[k]![3]
-    pose[elbowL]! += share * elbowRoom(from.angles[elbowL]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_L_X), value(FLINCH.ARM_L_Z)))
-    pose[elbowR]! += share * elbowRoom(from.angles[elbowR]!) * Math.min(1, Math.hypot(value(FLINCH.ARM_R_X), value(FLINCH.ARM_R_Z)))
     position[0] = from.position[0]! + give * rules.sway * over
     position[1] = from.position[1]! - give * sink
     position[2] = from.position[2]! - give * rules.sitBack * sink
@@ -455,50 +472,69 @@ export const flinchPose = (skeleton: Skeleton, from: MixablePose, state: ArrayLi
     orientation[1] = c * qy + s * qx
     orientation[2] = c * qz + s * qw
     orientation[3] = c * qw - s * qz
+  }
+  const build = (share: number): number => {
+    seat()
+    jerk(FLINCH.HEAD_X, FLINCH.ARM_R_Z, share)
     poseJoints(skeleton, pose, posed, null, 1, skeleton.count)
     miss = up > 0 ? Math.max(plantFoot(skeleton, legs[0], pose, posed, from), plantFoot(skeleton, legs[1], pose, posed, from)) : 0
-    return lowestOf(groundOf(skeleton).volume, posed)
+    return lowestOf(volume, posed)
   }
-  let low = build(1, 1)
+  let low = build(1)
   if (miss > FOOT_OK) {
     // the most the legs let the pelvis move with the feet where they are
     let free = 0
     let shut = 1
     for (let step = 0; step < HALVINGS; step++) {
       give = (free + shut) / 2
-      build(1, 1)
-      if (miss <= FOOT_OK) free = give
+      seat()
+      // only the legs are asked, and the second one only when the first is planted
+      if (plantFoot(skeleton, legs[0], pose, posed, from) <= FOOT_OK && plantFoot(skeleton, legs[1], pose, posed, from) <= FOOT_OK) free = give
       else shut = give
     }
     give = free
-    low = build(1, 1)
+    low = build(1)
   }
   if (up < 1 && low < from.low - FLOOR_OK) {
-    // the most of it the floor lets: the pelvis coming down, then the trunk and the arms, then the head; none of it is the clip's own pose
+    // the most of it the floor lets: the pelvis coming down, then the head, the trunk and each arm on its own; none of it is the clip's own pose
     const most = give
     give = 0
     // a pose between two samples, built again at its joints, is not to the millimetre where it was drawn: against that height the whole flinch went on and off from frame to frame
-    const least = Math.min(from.low, build(0, 0)) - FLOOR_OK
+    const least = Math.min(from.low, build(0)) - FLOOR_OK
     give = most
-    if (build(0, 0) < least) {
+    if (build(0) < least) {
       let open = 0
       let closed = give
       for (let step = 0; step < HALVINGS; step++) {
         give = (open + closed) / 2
-        if (build(0, 0) >= least) open = give
+        if (build(0) >= least) open = give
         else closed = give
       }
       give = open
+      build(0)
     }
-    const isHeadFree = build(0, 1) >= least
-    let free = 0
-    let shut = 1
-    for (let step = 0; step < HALVINGS; step++) {
-      const share = (free + shut) / 2
-      if ((isHeadFree ? build(share, 1) : build(0, share)) >= least) free = share
-      else shut = share
+    // an arm in the air keeps its jerk when the other one lands: stopped with it, the hand jumped 25 cm in that frame. Only the joints of the part are posed again and only its own elements asked
+    for (const part of parts) {
+      const { first, last, joints, elements } = part
+      let isStill = true
+      for (let channel = first; channel <= last; channel++) isStill &&= value(channel) === 0
+      if (isStill) continue
+      const fits = (share: number): boolean => {
+        jerk(first, last, share)
+        poseJoints(skeleton, pose, posed, joints, 0, joints.length)
+        return isOver(volume, posed, elements, least)
+      }
+      if (fits(1)) continue
+      let free = 0
+      let shut = 1
+      for (let step = 0; step < HALVINGS; step++) {
+        const share = (free + shut) / 2
+        if (fits(share)) free = share
+        else shut = share
+      }
+      fits(free)
     }
-    low = isHeadFree ? build(free, 1) : build(0, free)
+    low = lowestOf(volume, posed)
   }
   out.position.set(position)
   out.orientation.set(orientation)

@@ -223,6 +223,19 @@ export function lowsInto(volume: GroundVolume, posed: Pick<PosedSkeleton, 'posit
   }
 }
 
+/** Whether no element of `elements` goes under `floor` (a height) in the posed body: by `lowestPointOf`'s y, up to the first that does. No allocation. */
+export function isOver(volume: GroundVolume, posed: PosedSkeleton, elements: Int32Array, floor: number): boolean {
+  const s = volume.elements
+  const q = posed.orientation
+  for (let k = 0; k < elements.length; k++) {
+    const r = elements[k]! * ELEMENT_STRIDE
+    const j = s[r]!
+    const ay = turnedY(q, j, s, r + 4, 0), by = turnedY(q, j, s, r + 7, 0), cy = turnedY(q, j, s, r + 10, 0)
+    if (posed.position[j * 3 + 1]! + turnedY(q, j, s, r + 1, 0) - Math.sqrt(ay * ay + by * by + cy * cy) < floor) return false
+  }
+  return true
+}
+
 const LOW = new Float64Array(3)
 
 /** The centre of element `e` of the posed body (a point fixed in the body, where its lowest point rolls as the element turns) into `out` at `o` (x, y, z). No allocation. */

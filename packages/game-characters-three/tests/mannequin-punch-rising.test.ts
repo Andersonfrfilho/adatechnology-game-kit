@@ -21,9 +21,22 @@ const sharesOf = (first: number): readonly number[] => process.env['RISING_AT']?
 const LOOKS = { head: 'head', chest: 'thoracic', stomach: 'lumbar' } as const
 type Look = keyof typeof LOOKS
 let opened: ReturnType<typeof openPunchBench> | null = null
+/** Where the player stood as the bodies were first set in their row, and the way it looked. */
+let home: { readonly eye: readonly [number, number, number]; readonly ahead: readonly [number, number, number] } | null = null
 
 it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) as Look[]).flatMap((look) => (['jab', 'uppercut'] as const).map((strike) => [id, strike, look] as const))).map(([id, strike, look], n) => [id, strike, look, sharesOf(n + Math.floor(n / EVERY))] as const))('%s getting up: the %s at the %s lands at every instant', async (id, strike, look, shares) => {
   const { play, room, frames, avatar, rested, bodyOf, punch, marked, fistOn } = await (opened ??= openPunchBench())
+  const ahead = room.camera.getWorldDirection(new THREE.Vector3())
+  const [hx, , hz] = room.playerPosition
+  home ??= { eye: [hx, EYE, hz], ahead: [hx + ahead.x, EYE, hz + ahead.z] }
+  // every case from the row as it is first set, two metres between one and the next: swept case after case the body ended up against its neighbour, and the mark and the blow were the neighbour's, half a metre from the player
+  play.exit()
+  room.look([...home.eye], [...home.ahead])
+  play.enter()
+  frames(40)
+  const set = play.ready()
+  frames(1)
+  await set
   expect(play.cast(id, 'untrained')).toBe(true)
   // nobody about shoves the player back: down, it lies there for the rest of the file
   play.setKickRoll(() => 0.99)
@@ -63,11 +76,12 @@ it.each((['elder_m', 'average_f'] as const).flatMap((id) => (Object.keys(LOOKS) 
     const hips = node('pelvis')
     const aimed = marked()
     const pressed = room.playerPosition
+    const beside = play.others.filter((other) => other.id !== id).map(({ x: ox, z: oz }) => Math.hypot(ox - pressed[0], oz - pressed[2]))
     const shot = punch(id, strike)
     const met = node('pelvis')
     const { depth } = fistOn(id, shot.hand)
     const [nx, , nz] = room.playerPosition
-    const row = `${id} ${strike} ${look} ${(share * 100).toFixed(0)}% of ${up}: marked ${aimed}, ${shot.thrown} went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'MISSED'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, ${(depth * 100).toFixed(1)} cm in; hips ${hips.y.toFixed(2)} then ${met.y.toFixed(2)} m, moved ${(Math.hypot(met.x - hips.x, met.z - hips.z) * 100).toFixed(0)} cm, ${Math.hypot(met.x - nx, met.z - nz).toFixed(2)} m from the player, who went ${(Math.hypot(nx - pressed[0], nz - pressed[2]) * 100).toFixed(0)} cm`
+    const row = `${id} ${strike} ${look} ${(share * 100).toFixed(0)}% of ${up}: marked ${aimed}, ${shot.thrown} went to ${shot.targets.join()}, ${shot.hit ? 'hit' : 'MISSED'}, fist ${(shot.fist * 100).toFixed(1)} cm, short ${(shot.short * 100).toFixed(1)} cm, ${(depth * 100).toFixed(1)} cm in; hips ${hips.y.toFixed(2)} then ${met.y.toFixed(2)} m, moved ${(Math.hypot(met.x - hips.x, met.z - hips.z) * 100).toFixed(0)} cm, ${Math.hypot(met.x - nx, met.z - nz).toFixed(2)} m from the player, the next body ${Math.min(...beside).toFixed(2)} m off, who went ${(Math.hypot(nx - pressed[0], nz - pressed[2]) * 100).toFixed(0)} cm`
     said.push(row)
     if (!shot.hit || shot.fist > ON_SKIN || play.fightVitals(id)!.state.health >= health) wrong.push(row)
     frames(200, () => avatar().fight.state === 'off')

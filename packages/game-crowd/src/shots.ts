@@ -2,15 +2,18 @@ import { DAMAGE_PRESETS, TEAM_GAME_CALIBERS, pointsFromEnergy } from '@adatechno
 import type { RayHit, Vec3 } from '@adatechnology/game-contracts'
 
 import { energyPast, pathThrough } from './body-passage'
+import { DOWN_BODY_REACH, DOWN_BODY_SIZE, downBodyOf, isKnockedDown, rayMeetsDownBody } from './down-body'
+import type { DownBodies } from './down-body'
 import { hitStrengthOf } from './hit-reaction'
 import { blowOnLimb, cutOfLimb, roundOnLimb, SKULL_HOLDS } from './limb-damage'
+import { BALANCE_DEFAULTS } from './physics/options'
 import type { CrowdStore } from './store'
 import { BALANCE, MISSING } from './types'
 import type { CrowdCaliber, CrowdDamageResult, CrowdHit, LimbSegment, Region } from './types'
 
 /**
- * A shot against the bodies of the crowd: the ray meets an agent's posed segment capsules when supplied, otherwise its standing or prone cylinder, the first one along the
- * ray, and the hit is worked out the way the crowd hurts a body (`crowd.damage`): the region by the height and the side the ray meets it at, the points by the energy the round still
+ * A shot against the bodies of the crowd: the ray meets an agent's skin or its posed segment capsules when the host draws it and says so (`bodyHit`, `bodyVolumes`), otherwise its cylinder or, knocked down, its
+ * parts where they are as it falls, lies and gets up (`down-body.ts`: the head, the trunk and each limb, not a cylinder where it stood), the first one along the ray, and the hit is worked out the way the crowd hurts a body (`crowd.damage`): the region by the height and the side the ray meets it at, the points by the energy the round still
  * carries there (`pointsFromEnergy` of `game-characters`, the kit's damage rules), the calibre's class and skull range from the game's calibre table (`TEAM_GAME_CALIBERS`).
  * The crowd's own rules decide the rest: the head that kills, the limb that breaks, the death (a corpse that falls and stays: the drawing plays the fall).
  *
@@ -19,7 +22,7 @@ import type { CrowdCaliber, CrowdDamageResult, CrowdHit, LimbSegment, Region } f
  * (`DestructionWorld.shoot`: holes, dents, sparks).
  */
 
-/** Metres: a body's radius, how tall it stands per unit of the store's `height`, how tall it is lying or crawling. Design values, no source (a body's hit cylinder, chosen). */
+/** Metres: a body's radius, how tall it stands per unit of the store's `height`, how tall it is crawling or in the air. Design values, no source (a body's hit cylinder, chosen). */
 export const CROWD_BODY = { radius: 0.28, standing: 1.75, down: 0.45 } as const
 /** The share of a body's height over which the ray meets the head, the torso; under the torso, the legs. A torso hit farther than `armOut` metres off the middle is an arm. Design values, no
  * source (the cuts of a cylinder, not the anthropometry's segment lengths). */
@@ -61,7 +64,9 @@ export type CrowdRayOptions = {
   readonly groundAt?: (x: number, z: number) => number
   /** Metres the ray reaches (default 400). */
   readonly maxDistance?: number
-  /** Optional visible anatomical hit volumes for each agent. `undefined` uses the legacy body cylinder; an empty list means no visible hittable body. */
+  /** Where the parts of a body knocked down are, for the ones the host does not draw (default the knockouts of game-characters; `shootCrowd` takes its crowd's). */
+  readonly bodies?: DownBodies
+  /** Optional visible anatomical hit volumes for each agent. `undefined` uses the body the crowd knows; an empty list means no visible hittable body. */
   readonly bodyVolumes?: (agent: number) => readonly CrowdShotBodyVolume[] | undefined
   /**
    * Where the ray meets agent `agent` as it is drawn (its skin), `null` when it passes by it: this rules over `bodyVolumes`. `undefined`: that body is not drawn, its volumes answer.
@@ -84,6 +89,11 @@ export type CrowdShotBodyVolume = { readonly region: Region; readonly start: Vec
 
 const DEFAULT_REACH = 400
 
+const points = new Float64Array(DOWN_BODY_SIZE)
+const from = new Float64Array(3)
+const way = new Float64Array(3)
+const met: { distance: number; region: Region } = { distance: 0, region: 0 }
+
 /** The first body of the crowd the ray meets within `maxDistance`, or null. Reads the store only. */
 export function rayHitCrowd(store: CrowdStore, origin: Vec3, direction: Vec3, options: CrowdRayOptions = {}): CrowdRayHit | null {
   if (options.bodyVolumes || options.bodyHit) return rayHitCrowdVolumes(store, origin, direction, options)
@@ -96,7 +106,8 @@ function rayHitCrowdLegacy(store: CrowdStore, origin: Vec3, direction: Vec3, opt
   const [dx, dy, dz] = direction
   const a = dx * dx + dz * dz
   if (a < 1e-9) return null
-  const r2 = CROWD_BODY.radius * CROWD_BODY.radius
+  const bodies = options.bodies ?? BALANCE_DEFAULTS.bodies
+  way.set(direction)
   let best = -1
   let bestT = reach
   let bestRegion: Region = 1
@@ -108,11 +119,13 @@ function rayHitCrowdLegacy(store: CrowdStore, origin: Vec3, direction: Vec3, opt
     const z = store.z[i] ?? 0
     const fx = ox - x
     const fz = oz - z
+    const isLying = isKnockedDown(store, i)
+    const radius = isLying ? DOWN_BODY_REACH * (store.height[i] || 1) : CROWD_BODY.radius
     // quick reject: the body is farther from the origin than the best hit so far, or behind it
     const along = -(fx * dx + fz * dz) / a
-    if (along < -CROWD_BODY.radius || along * Math.sqrt(a) > bestT + CROWD_BODY.radius) continue
+    if (along * Math.sqrt(a) < -radius || along * Math.sqrt(a) > bestT + radius) continue
     const b = 2 * (fx * dx + fz * dz)
-    const c = fx * fx + fz * fz - r2
+    const c = fx * fx + fz * fz - radius * radius
     const disc = b * b - 4 * a * c
     if (disc < 0) continue
     const root = Math.sqrt(disc)
@@ -120,7 +133,19 @@ function rayHitCrowdLegacy(store: CrowdStore, origin: Vec3, direction: Vec3, opt
     const t1 = (-b + root) / (2 * a)
     if (t1 < 0) continue
     const base = (options.groundAt?.(x, z) ?? 0) + (store.y[i] ?? 0)
-    const isDown = store.crawl[i] === 1 || store.balance[i] === BALANCE.FALLEN || store.balance[i] === BALANCE.THROWN
+    if (isLying) {
+      const missing = store.missing[i] ?? 0
+      downBodyOf(store, i, bodies, points)
+      from[0] = fx
+      from[1] = oy - base
+      from[2] = fz
+      if (!rayMeetsDownBody(points, store.height[i] || 1, from, way, met, missing ? (region) => missingRegion(missing, region) : undefined) || met.distance >= bestT) continue
+      best = i
+      bestT = met.distance
+      bestRegion = met.region
+      continue
+    }
+    const isDown = store.crawl[i] === 1 || store.balance[i] === BALANCE.THROWN
     const top = base + (isDown ? CROWD_BODY.down : CROWD_BODY.standing * (store.height[i] ?? 1))
     const enter = Math.max(0, t0)
     const yEnter = oy + enter * dy
@@ -209,7 +234,8 @@ function rayMayMeetAgent(store: CrowdStore, agent: number, origin: Vec3, directi
   const cy = base + height / 2
   const cz = store.z[agent] ?? 0
   // Full body height plus 0.3 m covers the standing body and ordinary outstretched arms; hosts with wider poses can opt in to more.
-  const radius = Math.max(CROWD_BODY.standing, height) + 0.3 + Math.max(0, options.bodyVolumeReach ?? 0)
+  const reachOfIt = isKnockedDown(store, agent) ? DOWN_BODY_REACH * (store.height[agent] || 1) + CROWD_BODY.down : 0
+  const radius = Math.max(reachOfIt, Math.max(CROWD_BODY.standing, height) + 0.3) + Math.max(0, options.bodyVolumeReach ?? 0)
   const ox = origin[0] - cx, oy = origin[1] - cy, oz = origin[2] - cz
   const projection = ox * direction[0] + oy * direction[1] + oz * direction[2]
   const perpendicular2 = ox * ox + oy * oy + oz * oz - projection * projection
@@ -295,11 +321,11 @@ export function crowdCaliberOf(caliberId: string | undefined, energy: number): C
 }
 
 /** What a shot needs of the crowd (`Crowd` of this package is one). */
-export type ShotCrowd = { readonly store: CrowdStore; damage(agent: number, hit: CrowdHit): CrowdDamageResult }
+export type ShotCrowd = { readonly store: CrowdStore; /** Where the parts of its bodies knocked down are (default the knockouts of game-characters). */ readonly downBodies?: DownBodies; damage(agent: number, hit: CrowdHit): CrowdDamageResult }
 
 /** Fires a round at the crowd: the first body the ray meets takes it (the crowd's damage, by the energy left at that distance), or null when it meets none. */
 export function shootCrowd(crowd: ShotCrowd, shot: CrowdShot, options: CrowdShotOptions = {}): CrowdShotHit | null {
-  const hit = rayHitCrowd(crowd.store, shot.origin, shot.direction, options)
+  const hit = rayHitCrowd(crowd.store, shot.origin, shot.direction, crowd.downBodies ? { bodies: crowd.downBodies, ...options } : options)
   if (!hit) return null
   options.onHit?.(hit)
   return hurtBy(crowd, shot, hit, shot.energyAt ? shot.energyAt(hit.distance) : shot.energy)
@@ -355,7 +381,7 @@ export function shootBodies<O extends RoundObstacle = RoundObstacle>(crowd: Shot
   let from = 0
   for (let met = 0; met < MOST_BODIES; met++) {
     const obstacle = options.obstacleAt?.(from, reach) ?? null
-    const hit = rayHitCrowd(crowd.store, shot.origin, shot.direction, { ...options, maxDistance: obstacle?.distance ?? reach, passes })
+    const hit = rayHitCrowd(crowd.store, shot.origin, shot.direction, { ...(crowd.downBodies ? { bodies: crowd.downBodies } : {}), ...options, maxDistance: obstacle?.distance ?? reach, passes })
     const body = hit ?? obstacle
     if (!body) break
     const energy = (shot.energyAt ? shot.energyAt(body.distance) : shot.energy) * share

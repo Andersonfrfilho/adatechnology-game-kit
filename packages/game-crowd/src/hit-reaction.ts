@@ -1,5 +1,7 @@
 import { skeleton } from '@adatechnology/game-characters'
 
+import { DOWN_BODY_SIZE, downBodyOf, downTrunkOf, isKnockedDown } from './down-body'
+import type { DownBodies } from './down-body'
 import { FALL_SIDE } from './fall-side'
 import { SALT, unit } from './identity'
 import type { CrowdStore } from './store'
@@ -70,7 +72,7 @@ export const isJustHit = (store: CrowdStore, i: number): boolean => store.hitLef
 /** Seconds since the last hit of agent `i`; meaningless without one (`hitLeft` 0). */
 export const hitSecondsOf = (store: CrowdStore, i: number): number => skeleton.FLINCH_SECONDS - store.hitLeft[i]!
 
-export type HitReactionParams = { readonly store: CrowdStore; readonly agent: number; readonly region: Region; readonly impact: CrowdImpact; readonly type: CrowdType; readonly radius: number; readonly step: number; readonly rules: HitReactionRules; /** Seconds the crowd's rise lasts (`CrowdBalanceOptions.getUpSeconds`). */ readonly riseSeconds: number }
+export type HitReactionParams = { readonly store: CrowdStore; readonly agent: number; readonly region: Region; readonly impact: CrowdImpact; readonly type: CrowdType; readonly radius: number; readonly step: number; readonly rules: HitReactionRules; /** Where the parts of a body knocked down are. */ readonly bodies: DownBodies; /** Seconds the crowd's rise lasts (`CrowdBalanceOptions.getUpSeconds`). */ readonly riseSeconds: number }
 
 /** The way to the floor in the frame of a body that lies as each side (`FALL_SIDE`) leaves it: on its back, on its left, on its right (the end of each knockout clip); on its hands; in the air, none. */
 const DOWN = { [FALL_SIDE.back]: { x: 0, z: -1 }, [FALL_SIDE.left]: { x: 1, z: 0 }, [FALL_SIDE.right]: { x: -1, z: 0 }, [FALL_SIDE.front]: { x: 0, z: 1 } } as Readonly<Record<number, { readonly x: number; readonly z: number }>>
@@ -89,6 +91,9 @@ const downOf = (store: CrowdStore, i: number, riseSeconds: number): { readonly x
   return risen > ROLLED ? PRONE : (DOWN[store.fallSide[i]!] ?? DOWN[FALL_SIDE.back]!)
 }
 
+const points = new Float64Array(DOWN_BODY_SIZE)
+const trunk: [number, number, number] = [0, 0, 0]
+
 /** How many times what fells it the round that kills agent `i` is, with the rest of its load (`CrowdImpact.volley`) and the shock it already had: the rest goes in all round it, as in a trunk. */
 export const deathBlowOf = (store: CrowdStore, i: number, impact: CrowdImpact, type: CrowdType, rules: HitReactionRules): number => {
   const others = ((impact.volley ?? 1) - 1) * Math.max(0, impact.strength) * (REFERENCE_MASS / (store.mass[i]! || REFERENCE_MASS))
@@ -97,7 +102,7 @@ export const deathBlowOf = (store: CrowdStore, i: number, impact: CrowdImpact, t
 }
 
 /** Writes the hit into the store (its flinch, its shock, the way it tips the body) and answers what it asks of the balance. */
-export const reactToHit = ({ store, agent: i, region, impact, type, radius, step, rules, riseSeconds }: HitReactionParams): HitOutcome => {
+export const reactToHit = ({ store, agent: i, region, impact, type, radius, step, rules, bodies, riseSeconds }: HitReactionParams): HitOutcome => {
   const at = i * skeleton.FLINCH_SIZE
   const since = hitSecondsOf(store, i)
   const { flinch } = store
@@ -107,8 +112,15 @@ export const reactToHit = ({ store, agent: i, region, impact, type, radius, step
   const [dx, dy, dz] = impact.direction
   const flat = dx * dx + dz * dz
   // how far off the body's axis the round passes, seen from above
-  const px = impact.point[0] - store.x[i]!
-  const pz = impact.point[2] - store.z[i]!
+  let px = impact.point[0] - store.x[i]!
+  let pz = impact.point[2] - store.z[i]!
+  if (isKnockedDown(store, i)) {
+    // one that lies: off the middle of its trunk, which is not where it stood
+    downBodyOf(store, i, bodies, points)
+    downTrunkOf(points, trunk)
+    px -= trunk[0]
+    pz -= trunk[2]
+  }
   const along = flat > 1e-9 ? (px * dx + pz * dz) / flat : 0
   const offX = px - dx * along
   const offZ = pz - dz * along

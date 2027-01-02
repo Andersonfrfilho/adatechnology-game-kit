@@ -78,6 +78,10 @@ direction and how many push. The host decides whether the piece moves (its mass 
 
 ## A body that is shot
 
+A body knocked down is hit where it is drawn, not where it stood: head, trunk, arms and legs follow the knockout fall, the lie and the rise (`skeleton.KNOCKOUT_BODIES` of `game-characters`,
+constant tracks by side, scaled by the agent's height). The survivors aim there and the mound, the trampling and the eaters of corpses use the same place. A game that draws other falls gives
+its own in `physics.balance.bodies`.
+
 `shootCrowd` hands each hit its `impact` (point, direction, `strength`: `hitStrengthOf(joules, grams)`, 1 for a 9x19). The part hit jerks the way of the round, over the clip it plays
 (`store.flinch`, drawn by `createMannequinHorde` with `skeleton.flinchPose`); heavy rounds, or several close together, make the body stagger, slow or fall (`FALL_CAUSE.SHOT`, with the balance on); the
 dead fall from their pose to the side of the round (`Corpse.side`, `Corpse.flinch`). No round gives a body speed: the jerk is an exaggeration to be read from 20 m away, not the physics of a bullet
@@ -199,5 +203,7 @@ The drawing and the test area are in `@adatechnology/game-crowd-three`. The game
 ground grid (`floor` is kept on each agent for a game that adds floors).
 
 ## Knock down by a car (`knockDown`, spec 008 T6.26)
+
+A body goes down to the side it is thrown to when it has room to lie there on the grid, else to a side where it has, else to the one with the least of it in something blocked (one look at the grid as it falls, dies on its feet or takes off).
 
 `crowd.knockDown(i, { x, z })` shoves only agent `i` and asks the balance to make it fall (cause `SHOVE`): it lies, slides with the push and gets up in the `game-crowd` time. Without `physics.balance` it falls back to a one-second stun. It is not the area `blast`. `createRunOver` (`game-vehicles-driving`) calls it in the knock band.

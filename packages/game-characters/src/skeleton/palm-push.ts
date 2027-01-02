@@ -517,8 +517,8 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
         solver.pointsOf(best, placed)
         for (let k = 0; k < 2; k++) {
           const at = k * 3
-          // (only an arm with reach to spare where its place was: the one step may still end past it)
-          if (lackOf(k) > 0 || distance(met[at]!, met[at + 1]!, met[at + 2]!) <= 0) continue
+          // (the arm at its end too: the trunk and the shoulder give it some more, and left where it was the second palm hung up to 16 cm over a chest that curls up)
+          if (distance(met[at]!, met[at + 1]!, met[at + 2]!) <= 0) continue
           for (let n = 0; n < 3; n++) was[n] = met[at + n]!
           toSkin(k, 1)
           for (let n = 0; n < 9; n++) targets[k * PER_HAND * 3 + n] = targets[k * PER_HAND * 3 + n]! + met[at + (n % 3)]! - was[n % 3]!
@@ -536,10 +536,12 @@ export const createPalmPush = (skeleton: Skeleton, config: PalmPushConfig = PALM
       solver.pointsOf(pose, placed)
       legs.read({ skeleton, posed: solver.posed, frame: HERE })
       backOut(landed ? LEAVING : FLESH)
+      // (the frame of the contact lays the palms twice, and looks for a posture afresh once at most: the second search took up to 60 ms more of that frame)
+      const again = !point && !landed
       landed ||= !point
       solve(trial, raised, placing, pose, depthOf, pressing && weight < GONE_OVER ? 2 * config.frameSteps : config.planSteps)
       for (const slot of moved) left[slot] = left[slot]! * LEFT_EACH
-      if (pressing && costOf(trial, raised) > ASTRAY) {
+      if (pressing && !again && costOf(trial, raised) > ASTRAY) {
         // held back by the other body, or by a joint at its end: the palms' places first and then out of that body, from where the arms are, from the elbows bent back, the trunk bowed further too, and from the clip's own, and last with the hands less flat; they go over to it in some frames
         for (const from of ['here', 'folded', 'bowed', 'clip', 'loose'] as const) {
           best.set(from === 'here' || from === 'loose' ? trial : pose)

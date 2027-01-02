@@ -4,7 +4,9 @@ import { createCorpseLedger, skeleton } from '@adatechnology/game-characters'
 import type { CorpseLedger } from '@adatechnology/game-characters'
 
 import { restingCorpse } from './corpse-rest'
-import { FALL_SIDE, fallSideOf, liesOf, rollOf } from './fall-side'
+import { DOWN_BODY_REACH, LIE_PELVIS, ON_HIPS, agentLiesAt, corpseLiesAt, corpseSideOf, isOnHips, liesOf, stoodPlaceOf, roomOf, roomySideOf } from './down-body'
+import type { DownBodies } from './down-body'
+import { FALL_SIDE, fallSideOf, sideOfRoll, rollOf } from './fall-side'
 import { deathBlowOf, HIT_REACTION_DEFAULTS, flinchOf, hitFallSideOf, isJustHit, reactToHit } from './hit-reaction'
 import type { HitReactionRules } from './hit-reaction'
 import defaults from './data/defaults.json'
@@ -17,7 +19,7 @@ import { createPhysics } from './physics/engine'
 import { COLLAPSE_MARK, collapsePileColumns } from './physics/pile-column'
 import type { PileColumn } from './physics/pile-column'
 import { seatPhysics } from './physics/seat'
-import { DETERMINISTIC_FLOW_CELLS, PRESSURE_DEFAULTS, resolvePhysics } from './physics/options'
+import { BALANCE_DEFAULTS, DETERMINISTIC_FLOW_CELLS, PRESSURE_DEFAULTS, resolvePhysics } from './physics/options'
 import type { CrowdPhysicsOptions } from './physics/options'
 import { createPhysicsStats } from './physics/context'
 import type { PhysicsStats } from './physics/context'
@@ -101,6 +103,8 @@ export type Crowd = {
   readonly hauling: Float32Array
   /** Millimetres of lying bodies per navigation cell, recomputed every fixed step (empty with `physics.mound` off). */
   readonly mound: Uint16Array
+  /** Where the parts of a body knocked down are (`physics.balance.bodies`): the rounds and the aim read them (`rayHitCrowd`, `createSurvivors`). */
+  readonly downBodies: DownBodies
   /** The thrown bodies of a blast, simulated here and only drawn by the renderer (empty with `physics.thrown` off). */
   readonly thrown: ThrownPool
   /** A blast: queued, and resolved at the start of the next step in one pass over the agents. Without `physics` it only hurts, kills and stuns. */
@@ -206,6 +210,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
   const GC = grid.cell
   const FW = grid.n
   const physics = resolvePhysics(options.physics)
+  const downBodies = physics.balance?.bodies ?? BALANCE_DEFAULTS.bodies
+  const lies = liesOf(downBodies)
+  const room = roomOf(downBodies)
+  const hips = { x: 0, z: 0 }
   const huntAlways = options.hunt?.always === true
   const hitRules: HitReactionRules | null = options.hitReaction === false ? null : { ...HIT_REACTION_DEFAULTS, ...options.hitReaction }
   const minChaseSpeed = options.hunt?.minChaseSpeed ?? 0
@@ -658,6 +666,11 @@ export function createCrowd(options: CrowdOptions): Crowd {
         kx = Z.overX[k]! + vx * to + vz * aside
         kz = Z.overZ[k]! + vz * to - vx * aside
       } else if (!engine.active || (Z.balance[k] !== BALANCE.FALLEN && Z.balance[k] !== BALANCE.GETTING_UP)) continue
+      else {
+        agentLiesAt(Z, k, lies, LIE_PELVIS, hips)
+        kx = hips.x
+        kz = hips.z
+      }
       const [dx, dz] = [kx - x, kz - z]
       if (Math.abs(dx * ux + dz * uz) < LANDS_ON.along && Math.abs(dx * uz - dz * ux) < LANDS_ON.aside) return true
     }
@@ -716,8 +729,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.vx[i] = Z.vz[i] = Z.pushX[i] = Z.pushZ[i] = Z.dvx[i] = Z.dvz[i] = Z.steering[i] = Z.stuck[i] = 0
     return true
   }
-  /** Metres a second at which those beside one that goes over a wall push it off its way at most: its way has the speed of the body, and a shove of a whole overlap in one frame would be seen as a leap. One that has the wall in its hands gives less. */
-  const [SHOVED_OVER, SHOVED_HOLDING] = [2, 1]
+  /** Metres a second at which those beside one that goes over a wall push it off its way at most: its way has the speed of the body, and a shove of a whole overlap in one frame would be seen as a leap. One that has the wall in its hands gives less: shoved all the while it is held 4 cm off where its arms have it. */
+  const [SHOVED_OVER, SHOVED_HOLDING] = [2, 0.6]
   /** After the contact: who goes over a wall, or is at its top by its hands, is off its way by no more than a shove of this step. */
   const holdOver = (dt: number): void => {
     for (let i = 0; i < Z.n; i++) {
@@ -774,7 +787,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     Z.balance[i] = BALANCE.FALLEN
     Z.balanceTimer[i] = 0
     Z.fallSide[i] = way.lies === 'back' ? FALL_SIDE.back : FALL_SIDE.front
-    Z.landed[i] = 1
+    Z.landed[i] = ON_HIPS
   }
   /** Agent `i` may throw itself at what is `d` metres off in the direction `(ux, uz)`: true once it does. */
   /** When each prey was last thrown at (the crowd's clock; -1: the target). */
@@ -1368,7 +1381,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const impact = hit.impact
     const limbCombat = C.traits?.limbCombat === true
     // the body takes the blow whatever stops the round (a helmet)
-    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules, riseSeconds: physics.balance?.getUpSeconds ?? 1 }) : null
+    const reaction = impact && hitRules ? reactToHit({ store: Z, agent: i, region: regiao, impact, type: C, radius: CROWD_BODY.radius, step: engine.ctx.step, rules: hitRules, bodies: downBodies, riseSeconds: physics.balance?.getUpSeconds ?? 1 }) : null
     const push = C.hitReaction?.push ?? 0
     if (impact && push > 0 && engine.active) {
       const speed = (push * impact.strength * PUSH_MASS) / (Z.mass[i]! || PUSH_MASS)
@@ -1546,9 +1559,10 @@ export function createCrowd(options: CrowdOptions): Crowd {
     // a body in the air turns as a whole: its jerk is over when it lands
     const flinch = balance === BALANCE.THROWN ? undefined : flinchOf(Z, i)
     const isDown = balance === BALANCE.FALLEN || balance === BALANCE.GETTING_UP || balance === BALANCE.THROWN
+    stoodPlaceOf(Z, i, lies, hips)
     return {
-      x: Z.x[i]!,
-      z: Z.z[i]!,
+      x: hips.x,
+      z: hips.z,
       yaw: Z.renderYaw[i]!,
       height: Z.height[i]!,
       build: Z.build[i]!,
@@ -1569,6 +1583,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       balance: balance === BALANCE.FALLEN && Z.landed[i] ? BALANCE.THROWN : balance,
       balanceSeconds: Z.balanceTimer[i]!,
       ...(flinch ? { flinch } : {}),
+      ...(isOnHips(Z, i) && !Z.rolling[i] ? { hips: { dx: Z.x[i]! - hips.x, dz: Z.z[i]! - hips.z } } : {}),
       ...(Z.rolling[i] ? rolledOut(i) : {}),
     }
   }
@@ -1580,10 +1595,27 @@ export function createCrowd(options: CrowdOptions): Crowd {
     const spin = Z.yaw[i]! - Z.renderYaw[i]!
     return {
       x: Z.x[i]! + Math.sin(Z.yaw[i]!) * left, z: Z.z[i]! + Math.cos(Z.yaw[i]!) * left, yaw: Z.yaw[i]! + way.turn, vx: 0, vz: 0, balance: BALANCE.THROWN,
-      side: liesOf(way), roll: { rolling: Z.rolling[i]!, side: Z.fallSide[i]!, from, spin: Math.atan2(Math.sin(spin), Math.cos(spin)) },
+      side: sideOfRoll(way), roll: { rolling: Z.rolling[i]!, side: Z.fallSide[i]!, from, spin: Math.atan2(Math.sin(spin), Math.cos(spin)) },
     }
   }
-  const corpseAdd = (i: number, draw: () => number = R): void => void corpses.add(restingCorpse(corpseOf(i, draw() * 10), grid.blocked))
+  const corpseAdd = (i: number, draw: () => number = R): void => {
+    const body = restingCorpse(corpseOf(i, draw() * 10), grid.blocked)
+    // one that dies on its feet goes down where there is room for it; one that was down lies as it lay
+    const isUp = body.balance === BALANCE.STANDING || body.balance === BALANCE.STAGGERING
+    corpses.add(isUp ? { ...body, side: roomySideOf(room, corpseSideOf(body), body.x, body.z, body.yaw, body.height || 1, Z.identity[i]! % 2 === 1, grid.blocked) } : body)
+  }
+
+  const meal = { x: 0, z: 0 }
+  /** How far agent `i` is from the middle of a dead body (left in `meal`): its pelvis where the crowd lays bodies down, its place in the ledger as the game's without. Infinity for one whose place alone says it is not nearer than `within`. */
+  const mealAt = (i: number, data: Corpse, within = Infinity): number => {
+    if ((data.x - Z.x[i]!) ** 2 + (data.z - Z.z[i]!) ** 2 > (within + DOWN_BODY_REACH * (data.height || 1)) ** 2) return Infinity
+    if (physics.balance) corpseLiesAt(data, downBodies, lies, LIE_PELVIS, meal)
+    else {
+      meal.x = data.x
+      meal.z = data.z
+    }
+    return Math.hypot(meal.x - Z.x[i]!, meal.z - Z.z[i]!)
+  }
 
   // ----- abilities (G 67265 zAbility). true: it took care of the movement -----
   const ability = (i: number, d: number, dx: number, dz: number, tdt: number, b: number, alive: boolean): boolean => {
@@ -1669,7 +1701,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
         let bd = ec.grabRange
         const list = corpses.entries
         for (let k = 0; k < list.length; k++) {
-          const e = Math.hypot(list[k]!.data.x - Z.x[i]!, list[k]!.data.z - Z.z[i]!)
+          const e = mealAt(i, list[k]!.data, bd)
           if (e < bd) {
             bd = e
             best = k
@@ -1764,7 +1796,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       let bd = ec.search
       const list = corpses.entries
       for (let k = 0; k < list.length; k++) {
-        const e = Math.hypot(list[k]!.data.x - Z.x[i]!, list[k]!.data.z - Z.z[i]!)
+        const e = mealAt(i, list[k]!.data, bd)
         if (e < bd) {
           bd = e
           best = k
@@ -1777,15 +1809,15 @@ export function createCrowd(options: CrowdOptions): Crowd {
           Z.vx[i] = Z.vz[i] = 0
           return true
         }
-        const cp = list[best]!.data
-        const ex = cp.x - Z.x[i]!
-        const ez = cp.z - Z.z[i]!
+        mealAt(i, list[best]!.data)
+        const ex = meal.x - Z.x[i]!
+        const ez = meal.z - Z.z[i]!
         const sp = Z.wanderSpeed[i]! * ec.approach
         Z.vx[i] = (ex / bd) * sp
         Z.vz[i] = (ez / bd) * sp
         Z.yaw[i] = Math.atan2(ex, ez)
-        Z.wx[i] = cp.x
-        Z.wz[i] = cp.z
+        Z.wx[i] = meal.x
+        Z.wz[i] = meal.z
         return true
       } else Z.abilityTimer[i] = ec.retry
     }
@@ -2422,6 +2454,8 @@ export function createCrowd(options: CrowdOptions): Crowd {
     }
   }
 
+  /** The clock of the fixed steps (`PhysicsContext.seconds`) when each corpse entered the ledger, by its id. */
+  const corpseSince = new Map<number, number>()
   const engine = createPhysics(
     {
       store: Z,
@@ -2440,6 +2474,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
       releasePileStep,
       corpseOf,
       corpseList: () => corpses.entries,
+      corpseAge: (id) => engine.ctx.seconds - corpseSince.get(id)!,
       addCorpse: (corpse) => void corpses.add(corpse),
       groundAt,
       pileBlast,
@@ -2447,6 +2482,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     physics,
     stats.physics,
   )
+  corpses.subscribe({ added: ({ id }) => void corpseSince.set(id, engine.ctx.seconds), removed: ({ id }) => void corpseSince.delete(id) })
 
   const crowd: Crowd = {
     store: Z,
@@ -2459,6 +2495,7 @@ export function createCrowd(options: CrowdOptions): Crowd {
     pile,
     hauling,
     mound: moundHeight,
+    downBodies,
     thrown: engine.thrown,
     blast: (blast) => engine.blasts.enqueue(blast),
     knockDown: (i, velocity) => engine.knockDown(i, velocity.x, velocity.z),

@@ -8,10 +8,10 @@ import type { SurvivorBodies } from '../src'
 import { emptyTool, GRAVITY, KNOCKOUT_THROWN, knockoutHeadSpeedOf } from './helpers/knockout-head'
 
 /**
- * Debt: from standing, the head of the SDK's knockout fall goes faster than a body can fall (a rod about its feet, sqrt(3 g L), 7.2 m/s for this one). The cause is in the clip and how it is
- * played, in `game-characters` (skeleton/falls.ts, fall-motion.ts, skeleton/ground), which is its owner: not the survivor, who only plays it. The ceiling of each side is what it measures today.
+ * From standing, the head of the SDK's knockout fall goes no faster than a body can fall (a rod about its feet, sqrt(3 g L), 7.2 m/s for this one): `fall-clock.ts` of `game-characters` holds it
+ * under that. Until 2026-12-28 it went at 9.5 to 10.5 m/s. The ceiling of each side is what it measures today.
  */
-const ACCEPTED = { back: 9.57, left: 10.51, right: 9.53 } as const
+const ACCEPTED = { back: 5.6, left: 6.05, right: 6.05 } as const
 /** How far under its ceiling a side may measure before the ceiling must come down (m/s). */
 const SLACK = 0.05
 
@@ -26,10 +26,12 @@ describe("the head in the SDK's knockout fall from standing", () => {
 
   afterAll(() => bodies.dispose())
 
-  it.each(Object.keys(ACCEPTED) as (keyof typeof ACCEPTED)[])('falling %s is over what a body can fall by no more than its ceiling, which only goes down', (side) => {
+  it.each(Object.keys(ACCEPTED) as (keyof typeof ACCEPTED)[])('falling %s is under what a body can fall at, and under its ceiling, which only goes down', (side) => {
     const { skeleton } = bodies.bodies[0]!
     const speed = knockoutHeadSpeedOf(skeleton, KNOCKOUT_THROWN[side])
-    process.stdout.write(`${side} speed=${speed} physical=${Math.sqrt(3 * GRAVITY * skeleton.measures.stature)}\n`)
+    const physical = Math.sqrt(3 * GRAVITY * skeleton.measures.stature)
+    process.stdout.write(`${side} speed=${speed} physical=${physical}\n`)
+    expect(speed).toBeLessThanOrEqual(physical)
     expect(speed).toBeLessThanOrEqual(ACCEPTED[side])
     expect(speed).toBeGreaterThan(ACCEPTED[side] - SLACK)
   })

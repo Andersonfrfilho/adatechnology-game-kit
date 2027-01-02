@@ -40,7 +40,7 @@ const settled = (walls: StandingBox[], z: number, yaw: number, x = 0) => {
     round.move(1, place)
     steps.push(Math.hypot(place.x - was.x, place.z - was.z))
     was = place
-    round.look(1, body, lying, x, z, yaw, WHOLE, true, 1 / 60, frame)
+    round.look(1, body, lying, { x, y: 0, z, yaw }, x, z, WHOLE, true, 1 / 60, frame)
   }
   return { round, place: was, most: Math.max(...steps) }
 }
@@ -61,12 +61,26 @@ describe('a body that lies by a wall', () => {
       }
     })
   }
+  it('drawn from another place than its middle, is looked at where it is drawn and kept on the side its middle is on', () => {
+    const walls = wallAt(0)
+    const round = createBodySurroundings({ walls: () => walls })
+    // it fell to its middle from 65 cm away, beyond the wall
+    const away = 0.65
+    const fallen = pure.createMixablePose(body)
+    fallen.position.set(lying.position)
+    for (let n = 0; n < body.count; n++) fallen.position[n * 3 + 2] = fallen.position[n * 3 + 2]! + away
+    const from = { x: 0, y: 0, z: 0.35 - away, yaw: 0 }
+    for (let frame = 0; frame < 120; frame++) round.look(1, body, fallen, from, 0, 0.35, WHOLE, true, 1 / 60, frame)
+    const place = { ...from }
+    round.move(1, place)
+    for (const spot of spotsOf(place.x, place.z + away, 0)) expect(spot[2]).toBeGreaterThan(0.1)
+  })
   it('stays where it fell when nothing of it gets there', () => {
     expect(settled(wallAt(3), 0, 0).place).toMatchObject({ x: 0, z: 0 })
   })
   it('goes back to its own place once nothing keeps it off', () => {
     const { round } = settled(wallAt(0), 0.35, Math.PI)
-    for (let frame = 0; frame < 120; frame++) round.look(1, body, lying, 0, 0.35, Math.PI, WHOLE, false, 1 / 60, frame)
+    for (let frame = 0; frame < 120; frame++) round.look(1, body, lying, { x: 0, y: 0, z: 0.35, yaw: Math.PI }, 0, 0.35, WHOLE, false, 1 / 60, frame)
     const place = { x: 0, y: 0, z: 0.35, yaw: 0 }
     expect(round.move(1, place)).toBe(false)
     expect(place.z).toBe(0.35)

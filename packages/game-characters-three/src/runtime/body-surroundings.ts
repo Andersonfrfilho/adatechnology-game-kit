@@ -104,16 +104,16 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
       return true
     },
     /**
-     * Looks at body `id`, whose middle the crowd has at (x, z), in the pose it is drawn in: what it is moved by goes to what takes it off the walls, or back to nothing (`isKept` false: it
+     * Looks at body `id`, in the pose it is drawn in from `from` (its place before `move`), whose middle the crowd has at (x, z), on the side of the wall it is kept to: what it is moved by goes to what takes it off the walls, or back to nothing (`isKept` false: it
      * is held, or on its way over one; `isThrownAt` it: as fast as it is pushed off). The next frame draws it there. True while it is on the way.
      */
-    look(id: number, skeleton: pure.Skeleton, pose: pure.MixablePose, x: number, z: number, yaw: number, off: LimbsOff, isKept: boolean, dt: number, frame: number, isThrownAt = false): boolean {
+    look(id: number, skeleton: pure.Skeleton, pose: pure.MixablePose, from: Placed, x: number, z: number, off: LimbsOff, isKept: boolean, dt: number, frame: number, isThrownAt = false): boolean {
       const known = moved.get(id)
       if (!walls || (!isKept && !known)) return false
       push.x = push.z = 0
       if (isKept) {
         const { joints } = slotsOf(skeleton)
-        const [s, c] = [Math.sin(yaw), Math.cos(yaw)]
+        const [s, c] = [Math.sin(from.yaw), Math.cos(from.yaw)]
         for (const box of walls()) {
           const [x0, z0, x1, z1] = box.rect
           if (x < x0 - REACH || x > x1 + REACH || z < z0 - REACH || z > z1 + REACH) continue
@@ -122,7 +122,7 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
             if (isOff(limb, off)) continue
             const at = joints[n]! * 3
             const [px, py, pz] = [pose.position[at]!, pose.position[at + 1]!, pose.position[at + 2]!]
-            pushOut(box, x, z, x + c * px + s * pz, py, z - s * px + c * pz, r + (TIPS[name] ?? 0))
+            pushOut(box, x, z, from.x + c * px + s * pz, py, from.z - s * px + c * pz, r + (TIPS[name] ?? 0))
           }
         }
       }
@@ -146,6 +146,8 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
       if (!groundAt && !(heap && lies)) return pose
       const { joints, partOf, rises } = slotsOf(skeleton)
       const [s, c] = [Math.sin(place.yaw), Math.cos(place.yaw)]
+      // it lies off the place it is drawn from: its trunk is where its hips are
+      const trunk = joints[0]! * 3
       let isUneven = false
       let part = heap && lies ? borne.get(lies.id) : undefined
       const isNew = !part
@@ -159,7 +161,7 @@ export const createBodySurroundings = ({ walls, groundAt, heap }: SurroundingsOp
         const [px, py, pz] = [pose.position[at]!, pose.position[at + 1]!, pose.position[at + 2]!]
         const [x, z] = [place.x + c * px + s * pz, place.z - s * px + c * pz]
         // over the ones under it, its limbs hang from its trunk only so far
-        const droop = HEAP_DROOP * Math.hypot(px, pz)
+        const droop = HEAP_DROOP * Math.hypot(px - pose.position[trunk]!, pz - pose.position[trunk + 2]!)
         let under = 0
         if (heap && lies && part) {
           const high = lies.base + Math.min(droop, Math.max(-droop, heap.under(lies.id, x, z) - lies.base))

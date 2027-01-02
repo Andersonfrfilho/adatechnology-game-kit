@@ -1,7 +1,8 @@
 import { skeleton } from '@adatechnology/game-characters'
 
 import { ROLL_SPIN, clearWayOf } from '../corpse-rest'
-import { DROPS, FALL_SIDE, FALL_SIDES, HURLED, ROLLS, fallSideOf, liesOf, rollOf } from '../fall-side'
+import { LIE_PELVIS, ON_HIPS, agentLiesAt, liesOf, stoodPlaceOf, roomOf, roomySideOf } from '../down-body'
+import { DROPS, FALL_SIDE, FALL_SIDES, HURLED, ROLLS, fallSideOf, sideOfRoll, rollOf } from '../fall-side'
 import { hitFallSideOf, jerkOfShove } from '../hit-reaction'
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, STATE } from '../types'
@@ -63,6 +64,9 @@ const DROP_IN_PLACE = 0.35
 export function createBalance(ctx: PhysicsContext): Balance {
   const { store } = ctx
   const requests: FallRequest[] = []
+  const room = roomOf(ctx.options.balance!.bodies)
+  const lies = liesOf(ctx.options.balance!.bodies)
+  const hips = { x: 0, z: 0 }
   const balanceOptions = (): Required<CrowdBalanceOptions> => ctx.options.balance!
 
   const stabilityOf = (i: number): number => (ctx.typeOf(i).balance?.stability ?? 1) * store.stability[i]!
@@ -105,7 +109,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
     if (clearWayOf(x, z, ux, uz, way + ROLL_ROOM.ends, ctx.grid.blocked) < way + ROLL_ROOM.ends) return false
     for (let k = 0; k < store.n; k++) {
       if (k === i || (store.balance[k] !== BALANCE.FALLEN && store.balance[k] !== BALANCE.GETTING_UP)) continue
-      const [dx, dz] = [store.x[k]! - x, store.z[k]! - z]
+      agentLiesAt(store, k, lies, LIE_PELVIS, hips)
+      const [dx, dz] = [hips.x - x, hips.z - z]
       const along = dx * ux + dz * uz
       if (along > ROLL_ROOM.near && along < way + ROLL_ROOM.ends && Math.abs(dx * uz - dz * ux) < ROLL_ROOM.aside) return false
     }
@@ -189,13 +194,22 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.rolling[i] = 0
     store.balanceTimer[i] = 0
     store.yaw[i] = store.renderYaw[i] = store.yaw[i]! + way.turn
-    store.fallSide[i] = liesOf(way)
-    store.landed[i] = 1
+    store.fallSide[i] = sideOfRoll(way)
+    store.landed[i] = ON_HIPS
   }
 
   const rollOn = (i: number, vx: number, vz: number): void => {
     const rolls = ctx.typeOf(i).balance?.rolls
-    if (rolls && Math.hypot(vx, vz) >= rolls.landing) roll(i, vx, vz, ROLLS, true)
+    if (!rolls || Math.hypot(vx, vz) < rolls.landing) return
+    // it landed on its hips, and rolls about them
+    const [x, z] = [store.x[i]!, store.z[i]!]
+    agentLiesAt(store, i, lies, LIE_PELVIS, hips)
+    if (ctx.grid.blocked(hips.x, hips.z)) return
+    store.x[i] = hips.x
+    store.z[i] = hips.z
+    if (roll(i, vx, vz, ROLLS, true)) return
+    store.x[i] = x
+    store.z[i] = z
   }
 
   /** Agent `i`, going down of `cause` with `(wx, wz)` m/s, is hurled or rolls on when the blow was hard enough: whether it does. */
@@ -213,6 +227,8 @@ export function createBalance(ctx: PhysicsContext): Balance {
     if (!ctx.typeOf(i).balance?.rolls || (store.balance[i] !== BALANCE.STANDING && store.balance[i] !== BALANCE.STAGGERING)) return
     const [wx, wz] = [store.vx[i]! + store.pushX[i]!, store.vz[i]! + store.pushZ[i]!]
     store.fallSide[i] = hitFallSideOf(store, i, wx, wz)
+    // how it lay the last time it fell is over
+    store.landed[i] = 0
     if (goOn(i, FALL_CAUSE.SHOT, score, wx, wz)) store.balance[i] = BALANCE.FALLEN
   }
 
@@ -230,9 +246,11 @@ export function createBalance(ctx: PhysicsContext): Balance {
     store.fallCause[i] = cause
     const wx = store.vx[i]! + store.pushX[i]!
     const wz = store.vz[i]! + store.pushZ[i]!
-    store.fallSide[i] = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
+    const thrownTo = cause === FALL_CAUSE.SHOT ? hitFallSideOf(store, i, wx, wz) : fallSideOf(wx, wz, store.renderYaw[i]!, store.identity[i]!)
+    store.fallSide[i] = thrownTo
     store.landed[i] = store.rolling[i] = 0
-    goOn(i, cause, score, wx, wz)
+    // one that goes on by a way of its own has asked for its room already
+    if (!goOn(i, cause, score, wx, wz)) store.fallSide[i] = roomySideOf(room, thrownTo, store.x[i]!, store.z[i]!, store.renderYaw[i]!, store.height[i] || 1, store.identity[i]! % 2 === 1, ctx.grid.blocked)
     store.vx[i] = store.vz[i] = 0
     store.pushX[i]! /= GROUND_MASS_FACTOR
     store.pushZ[i]! /= GROUND_MASS_FACTOR
@@ -268,7 +286,7 @@ export function createBalance(ctx: PhysicsContext): Balance {
   }
 
   const hasBodyOnTop = (i: number): boolean => {
-    const cell = ctx.grid.cellOf(store.x[i]!, store.z[i]!)
+    const cell = ctx.trunkCellOf(i)
     if (cell < 0) return false
     const options = ctx.options.mound
     if (!options) return false
@@ -340,13 +358,26 @@ export function createBalance(ctx: PhysicsContext): Balance {
 
   const placeOfExit = (i: number, exit: skeleton.RiseExit, out: [number, number]): void => {
     const yaw = store.renderYaw[i]!
-    const way = Math.hypot(exit.x, exit.z)
+    let [x, z] = [store.x[i]!, store.z[i]!]
+    let [dx, dz] = [Math.cos(yaw) * exit.x + Math.sin(yaw) * exit.z, Math.cos(yaw) * exit.z - Math.sin(yaw) * exit.x]
+    let way = Math.hypot(exit.x, exit.z)
+    if (store.landed[i] === ON_HIPS) {
+      // the exit is told from where it stood
+      stoodPlaceOf(store, i, lies, hips)
+      ;[dx, dz] = [dx + hips.x - x, dz + hips.z - z]
+      way = Math.hypot(dx, dz)
+    } else if (ctx.grid.blocked(x, z)) {
+      // a roll or a flight left its feet against something: it goes there from its hips
+      agentLiesAt(store, i, lies, LIE_PELVIS, hips)
+      ;[dx, dz] = [dx + x - hips.x, dz + z - hips.z]
+      ;[x, z] = [hips.x, hips.z]
+      way = Math.hypot(dx, dz)
+    }
     if (way === 0) return
-    const dirX = (Math.cos(yaw) * exit.x + Math.sin(yaw) * exit.z) / way
-    const dirZ = (Math.cos(yaw) * exit.z - Math.sin(yaw) * exit.x) / way
-    const gone = clearWayOf(store.x[i]!, store.z[i]!, dirX, dirZ, way, ctx.grid.blocked)
-    out[0] = store.x[i]! + dirX * gone
-    out[1] = store.z[i]! + dirZ * gone
+    const [dirX, dirZ] = [dx / way, dz / way]
+    const gone = clearWayOf(x, z, dirX, dirZ, way, ctx.grid.blocked)
+    out[0] = x + dirX * gone
+    out[1] = z + dirZ * gone
   }
 
   const risesTo = (i: number, out: [number, number]): void => placeOfExit(i, exitOf(i, balanceOptions()), out)
@@ -354,12 +385,12 @@ export function createBalance(ctx: PhysicsContext): Balance {
   const stood: [number, number] = [0, 0]
   /** Agent `i` has risen: it stands where its rise left the body and faces that way (`getUpExits`), or as far on the way there as the grid lets it. */
   const standUp = (i: number, options: Required<CrowdBalanceOptions>): void => {
-    store.balance[i] = BALANCE.STANDING
-    store.balanceTimer[i] = 0
     const exit = exitOf(i, options)
     stood[0] = store.x[i]!
     stood[1] = store.z[i]!
     placeOfExit(i, exit, stood)
+    store.balance[i] = BALANCE.STANDING
+    store.balanceTimer[i] = 0
     store.x[i] = stood[0]
     store.z[i] = stood[1]
     store.yaw[i] = store.renderYaw[i] = store.renderYaw[i]! + exit.turn

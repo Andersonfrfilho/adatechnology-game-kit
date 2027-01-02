@@ -535,9 +535,9 @@ const FOLDED_WAY = { share: 0.3, seconds: undeadRiseSecondsOf('folded') } as con
 const RELAPSE_WAY = { share: 0.22, seconds: undeadRiseSecondsOf('relapse') } as const
 /** Where each way up leaves the hips and where they lie once it is on its belly, for whoever keeps the body's place (the frames end there for every body). */
 export const UNDEAD_RISES: Readonly<Record<'back' | 'left' | 'right' | 'front', RisePlace>> = {
-  back: { exit: { x: 0.27, z: 0.96, turn: Math.PI }, belly: { x: 0.4, z: -0.13, turn: Math.PI }, bellySeconds: UNDEAD_ROLL.back * RISE_SECONDS, others: [{ ...FOLDED_WAY, share: 0.24 }, { ...RELAPSE_WAY, share: 0.18 }, { share: 0.3, seconds: undeadRiseSecondsOf('backwards'), exit: UNDEAD_BACK_EXIT }] },
-  left: { exit: { x: -1.02, z: -0.05, turn: Math.PI / 2 }, belly: { x: 0.07, z: 0.08, turn: Math.PI / 2 }, bellySeconds: UNDEAD_ROLL.side * RISE_SECONDS, others: [FOLDED_WAY, RELAPSE_WAY] },
-  right: { exit: { x: 1.02, z: 0.2, turn: -Math.PI / 2 }, belly: { x: -0.07, z: 0.08, turn: -Math.PI / 2 }, bellySeconds: UNDEAD_ROLL.side * RISE_SECONDS, others: [FOLDED_WAY, RELAPSE_WAY] },
+  back: { exit: { x: 0.27, z: 0.49, turn: Math.PI }, belly: { x: 0.4, z: -0.6, turn: Math.PI }, bellySeconds: UNDEAD_ROLL.back * RISE_SECONDS, others: [{ ...FOLDED_WAY, share: 0.24 }, { ...RELAPSE_WAY, share: 0.18 }, { share: 0.3, seconds: undeadRiseSecondsOf('backwards'), exit: UNDEAD_BACK_EXIT }] },
+  left: { exit: { x: -0.41, z: -0.05, turn: Math.PI / 2 }, belly: { x: 0.68, z: 0.08, turn: Math.PI / 2 }, bellySeconds: UNDEAD_ROLL.side * RISE_SECONDS, others: [FOLDED_WAY, RELAPSE_WAY] },
+  right: { exit: { x: 0.41, z: 0.2, turn: -Math.PI / 2 }, belly: { x: -0.68, z: 0.08, turn: -Math.PI / 2 }, bellySeconds: UNDEAD_ROLL.side * RISE_SECONDS, others: [FOLDED_WAY, RELAPSE_WAY] },
   front: { exit: { x: 0.13, z: -0.13, turn: 0 }, belly: { x: 0, z: 0, turn: 0 }, bellySeconds: 0, others: [FOLDED_WAY, RELAPSE_WAY] },
 }
 /** The share of a `relapse` at which it is down again, from each side. */

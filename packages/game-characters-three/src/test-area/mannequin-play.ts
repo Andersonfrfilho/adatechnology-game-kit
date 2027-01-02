@@ -113,6 +113,7 @@ import type { OffFrame } from '../runtime/off-frame'
 import { createThirdFree } from './third-free'
 import type { ThirdFree, ThirdFreeView } from './third-free'
 import type { THREE_NS, Three } from '../three'
+import { giveGroundKeys } from '../runtime/player-mannequin'
 
 /**
  * The play mode of the mannequin area: the player walks as one of the area's bodies (the room's own controller, both cameras: `MannequinAvatar` is the room's avatar), other bodies
@@ -1284,6 +1285,8 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       // (the one struck where it lies curls up round the fist in this very frame: it is kept out of as it will be drawn, and it no longer goes on from there)
       const curls = down?.phase === 'lie' && struckOf(other) !== null && playerStrike?.lock?.body === other
       if (curls) visit({ skeleton: other.skeleton, posed: nextPosed(other, frameSeconds), place: other.place }, false, true)
+      // (and the one its shove sends back down folds over the arms, its head 5 cm a frame: read a frame late it came to 5 cm from the eye)
+      else if (pushed && down.again && down.t > down.again.at) visit({ skeleton: other.skeleton, posed: nextPosed(other, frameSeconds), place: other.place }, (isNearlyUp(other) || overHands) && !other.npc?.attack, true, clock < (other.npc?.caughtUntil ?? 0))
       else if (!down || down.phase === 'lie' || moving || pushed) visit(other, (!down || isNearlyUp(other) || overHands) && !other.npc?.attack, down?.phase === 'fall' && down.t === down.again?.at, clock < (other.npc?.caughtUntil ?? 0))
     }
     for (const other of pair?.bodies ?? []) visit(other)
@@ -1775,7 +1778,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         () => ({ clip, keys: (options.animationOf(skeleton, clip) as pure.ground.GroundAnimation).keys }),
         wanted,
         (out) => {
-          pure.ground.seedGroundKeys(skeleton, out.clip, out.keys)
+          giveGroundKeys(skeleton, out)
           for (const waiter of waiting) waiter.done()
         },
         () => {
@@ -1868,10 +1871,13 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
   /** The nearest body kick `id` of the player reaches now (`reachBodyOf`, the kick's reach plus `KICK_REACH_EXTRA`), of those `counts` lets in; the pair's bodies count. */
   const kickReachedBy = (id: string, counts: (other: Other) => boolean = () => true): Other | null => {
     if (!avatar) return null
-    const bodies = [...others, ...(pair?.bodies ?? [])].filter(counts)
-    // with the mark on a body on the floor, somebody off to a side does not take the kick from it
-    const round = kickMark && isLow(kickMark.body) && !isRising(kickMark.body) ? (HIT_ANGLE * 180) / Math.PI : options.aimRound
-    return reachBodyOf(bodies, Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + reachExtra(KICK_REACH_EXTRA), HIT_ANGLE, round)
+    const bodies = [...others, ...(pair?.bodies ?? [])]
+    const reach = Math.max(KICK_REACH_LEAST, kickReachOf(avatar.fight, id)) + reachExtra(KICK_REACH_EXTRA)
+    const ahead = (HIT_ANGLE * 180) / Math.PI
+    // with the mark on a body on the floor, or none (a level look goes over it) and one lying ahead, somebody off to a side does not take the kick from it
+    const isDown = (other: Other): boolean => isLow(other) && !isRising(other)
+    const overDown = kickMark ? isDown(kickMark.body) : reachIndexOf(playerPlace(), bodies.filter(isDown).map((other) => drawnPlaceOf(other)), reach, HIT_ANGLE, ahead) >= 0
+    return reachBodyOf(bodies.filter(counts), reach, HIT_ANGLE, overDown ? ahead : options.aimRound)
   }
   /** The body on its feet or getting up kick `id` reaches (`kickReachedBy`). */
   const standingReachedBy = (id: string): Other | null => kickReachedBy(id, (other) => !isLow(other) || isRising(other))
@@ -2777,7 +2783,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       : null
     if (!again) {
       if (kicked) npc.groundKicked = groundKickedOver(npc.groundKicked, kicked)
-      if (kicked && npc.down && avatar?.fight.strike !== SHOVE_STRIKE) npc.down.struck = true
       return
     }
     other.place = again.place
@@ -2934,7 +2939,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // (nobody is against it there: it gets up with neither count, and the clocks of its last hop and grab go on)
     npc.close = pure.closeStateAfter({ state: npc.close, distance: Infinity, dt })
     npc.battered = 0
-    const lay = down.phase === 'lie' && (down.again || down.struck) ? drawnPlaceOf(other, other.posed, LAY) : null
+    const lay = down.phase === 'lie' ? drawnPlaceOf(other, other.posed, LAY) : null
     // with no leg to stand on it does not get up
     const stays = npc.limp.wounds.isCrawling && down.phase === 'lie' && down.t + dt >= down.plan.lie
     if (advanceDown(other.skeleton, down, stays ? 0 : blowComesAt(other, dt) ? lyingFor(down, dt) : dt)) {
@@ -2953,7 +2958,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.armedUntil = clock + 3
       keepApart(other)
     } else if (lay && down.phase === 'rise') {
-      // gone back down as it got up, or just struck there: it rises from where it lies, wherever the clip of the rise begins (12 cm off after a sweep, onto the foot that had kicked it)
+      // it rises from where it lies, wherever the clip of the rise begins: one rise goes after several falls, and only one of them ends there (a sweep's ended 62 cm off)
       poseDown(other, npc, down, 0)
       const now = drawnPlaceOf(other)
       other.place = { ...other.place, x: other.place.x + lay.x - now.x, z: other.place.z + lay.z - now.z }
@@ -3726,8 +3731,10 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
         shoveLanded()
         // the body answers in this very frame: the palms are laid again on it as it is drawn, not in it
         if (unlaid) {
+          const laid = pose.slice()
           pose.set(unlaid)
-          lock.lay(pose, stand, stands, weight, Math.min(toContact, -dt), dt)
+          // (gone from under them faster than the arms follow, they stay where they landed)
+          if (lock.lay(pose, stand, stands, weight, Math.min(toContact, -dt), dt) > short + PALM_PLANNED) pose.set(laid)
         }
       }
       return short
@@ -4133,6 +4140,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       askCrippled()
     }
     const { phase } = down
+    const lay = phase === 'lie' && !down.again ? drawnPlaceOf({ skeleton: me.skeleton, posed: me.drawn, place: { x: 0, z: 0, yaw: me.root.rotation.y } }, me.drawn, LAY) : null
     if (advanceDown(me.skeleton, down, waits ? 0 : dt, (request, seed) => playerRise.planOf(me.skeleton, request, seed)) && !riseView.turning(downClipOf(me.skeleton, down.plan.up).animation)) {
       playerDown = null
       // seen from outside the body stands facing where the turn over on the floor left it, and turns back to the view as the free walk does (its first frame is drawn before the room reads it)
@@ -4168,6 +4176,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       for (let k = 3; k < pose.length; k++) pose[k] = down.from[k]! + (pose[k]! - down.from[k]!) * w
     }
     if (rising) {
+      if (lay) riseCarry.liesAt(lay.x, lay.z)
       me.root.rotation.y -= riseView.step(at.animation, at.t, dt)
       riseCarry.at(at.animation, at.t, crawl?.t)
     } else if (down.again) me.root.rotation.y -= riseView.held
@@ -4447,7 +4456,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
             { measures: skeleton.measures, clip: id },
             () => ({ clip: id, keys: (options.animationOf(skeleton, id) as pure.ground.GroundAnimation).keys }),
             () => active,
-            (out) => pure.ground.seedGroundKeys(skeleton, out.clip, out.keys),
+            (out) => giveGroundKeys(skeleton, out),
             () => undefined,
           )
         }

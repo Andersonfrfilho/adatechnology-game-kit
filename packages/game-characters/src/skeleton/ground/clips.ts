@@ -211,9 +211,22 @@ const knockoutSideFall = (side: 'l' | 'r'): GroundClipDef => ({
   loop: false,
   keys: () => [
     key('stand', 0, 'stand'),
-    key('ko_buckle', 0.22, 'buckle', { anchor: FEET, dynamic: true }),
-    key(side === 'l' ? 'ko_seat_side_l' : 'ko_seat_side_r', 0.22, 'seat', { dynamic: true }),
+    key(side === 'l' ? 'ko_give_l' : 'ko_give_r', 0.22, 'buckle', { anchor: FEET, dynamic: true }),
+    key(side === 'l' ? 'ko_hip_l' : 'ko_hip_r', 0.22, 'seat', { anchor: FEET, dynamic: true }),
     key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0.3, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
+  ],
+})
+/** Knocked out in a crouch, to a side (`ko_low_*`): its own fall, from the crouch down. It ends curled where it fell; no rise starts there yet (who plays it dies). */
+const knockoutCrouchedFall = (side: 'l' | 'r'): GroundClipDef => ({
+  id: side === 'l' ? 'knockout_crouched_left' : 'knockout_crouched_right',
+  name: side === 'l' ? { en: 'Knocked out crouched (falls to the left)', 'pt-BR': 'Nocaute agachado (cai para a esquerda)' } : { en: 'Knocked out crouched (falls to the right)', 'pt-BR': 'Nocaute agachado (cai para a direita)' },
+  sources: ['cmu90falls'],
+  loop: false,
+  keys: () => [
+    key('squat_full', 0, 'crouch'),
+    key(`ko_low_give_${side}`, 0.2, 'buckle', { anchor: FEET, dynamic: true }),
+    key(`ko_low_hip_${side}`, 0.2, 'seat', { anchor: FEET, dynamic: true }),
+    key(`ko_low_side_${side}`, 0.3, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
   ],
 })
 const knockoutSideRise = (side: 'l' | 'r'): GroundClipDef => ({
@@ -255,7 +268,7 @@ const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('ko_buckle', 0.22, 'buckle', { anchor: FEET, dynamic: true }),
-      key('ko_seat', 0.22, 'seat', { dynamic: true }),
+      key('ko_seat', 0.22, 'seat', { anchor: FEET, dynamic: true }),
       key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
@@ -457,7 +470,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: FEET, dynamic: true }),
     ],
   },
   {
@@ -469,7 +482,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     keys: () => [
       key('stand', 0, 'stand'),
       key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
-      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: FEET, dynamic: true }),
       key('prone_rest', 0.35, 'down', { anchor: HAND_PARTS, carried: true }),
     ],
   },
@@ -611,6 +624,8 @@ const FIRM_GROUND_CLIPS: readonly GroundClipDef[] = [
   sweepSideFall('l'),
   sweepSideFall('r'),
   ...KNOCKOUT_CLIPS,
+  knockoutCrouchedFall('l'),
+  knockoutCrouchedFall('r'),
   ...SHOVE_CLIPS,
   // up slower than from any other fall, one leg after the other
   ...(['l', 'r'] as const).flatMap((side) => groinClips(side, () => riseFromFours(side, 1.7, 1.4, 0.7))),

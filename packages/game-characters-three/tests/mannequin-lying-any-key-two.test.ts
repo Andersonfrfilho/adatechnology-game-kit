@@ -20,14 +20,28 @@ it('with one lying and one on its feet in reach, the aim chooses', async () => {
   const { play, room, frames, node, down, lies, fell, press, settled } = await openLyingBench(ID)
   onTestFinished(() => play.exit())
   expect(play.cast(STANDS, 'untrained')).toBe(true)
-  // it gets up nearer to the one standing, and is swept down again beside him
+  // it is swept down again and again, from one side and another, until it lies beside the one standing: it gets up where it lies, so only the falls carry it there
+  const apartNow = (): number => {
+    const standing = play.others.find((other) => other.id === STANDS)!
+    return Math.hypot(standing.x - node('thoracic').x, standing.z - node('thoracic').z)
+  }
+  const together = (): boolean => apartNow() < STILL_IN_REACH + FROM_LYING - 0.1
+  const gather = async (): Promise<void> => {
+    for (const round of [45, -45, 90, -90, 135, -135, 180, 0]) {
+      if (together()) return
+      lies(0)
+      frames(1500, () => down() === null)
+      await fell(round)
+      console.log(`any key: swept from ${round}, lies ${apartNow().toFixed(2)} m from the one standing`)
+    }
+  }
   await fell()
-  lies(0)
-  frames(1500, () => down() === null)
-  await fell(45)
+  await gather()
   const wrong: string[] = []
   // (the blows at who stands push him off: last)
   for (const [aim, which] of [['lying', 'K'], ['lying', 'J'], ['standing', 'click'], ['standing', 'K'], ['standing', 'J']] as const) {
+    // (a blow at who stands pushes him off)
+    await gather()
     const standing = play.others.find((other) => other.id === STANDS)!
     const chest = node('thoracic')
     const way = new THREE.Vector3(standing.x - chest.x, 0, standing.z - chest.z), apart = way.length()

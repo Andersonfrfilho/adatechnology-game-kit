@@ -18,8 +18,8 @@ const [KEEPS_AT, STOPPED, GOES] = [0.35, 0.3, 0.65]
 export type PileClimb = {
   /** What agent `i` does on the pile, by its place in `CLIMB_WAYS`; -1: it is not on it. Once a frame. */
   wayOf(i: number, was: number, dt: number): number
-  /** How high agent `i` stands over the ground (m) by the crowd and not by the bodies that lie under it, which are drawn at their own height: on a slab, a pile, in the air; 0: on the ground. `hasGround`: the slabs are in the ground it is drawn on. */
-  standsAt(i: number, hasGround: boolean): number
+  /** How high agent `i` stands over the ground (m) by the crowd and not by the bodies that lie under it, which are drawn at their own height: on a slab, a pile, in the air; 0: on the ground. `hasGround`: the slabs are in the ground it is drawn on; (x, z): where its weight is, for one that lies off its place. */
+  standsAt(i: number, hasGround: boolean, x?: number, z?: number): number
 }
 
 /** Who of `crowd` is at the foot, in the middle or on top of a pile against a wall: from the steps the crowd made of them (`traits.scales`). */
@@ -32,9 +32,9 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
   const isRaised = (i: number): boolean => isHauling(i) || store.state[i] === STATE.PILE_STEP || store.state[i] === STATE.AIRBORNE
   if (!grid || !pile || !numbers) return { standsAt: (i, hasGround) => (!hasGround || isRaised(i) ? store.y[i]! : 0), wayOf: () => -1 }
   const climbs = (i: number): boolean => crowd.pack?.types[store.type[i]!]?.traits?.scales !== undefined
-  const isOnPile = (i: number): boolean => {
+  const isOnPile = (i: number, x = store.x[i]!, z = store.z[i]!): boolean => {
     if (isRaised(i)) return true
-    const cell = grid.cellOf(store.x[i]!, store.z[i]!)
+    const cell = grid.cellOf(x, z)
     return cell >= 0 && pile[cell]! > 0
   }
   /** One already on all fours is over the others too where no step stands but some of them lie. */
@@ -71,12 +71,12 @@ export const createPileClimb = (crowd: HordeCrowd): PileClimb => {
     return SCRAMBLES
   }
   return {
-    standsAt(i, hasGround) {
+    standsAt(i, hasGround, x = store.x[i]!, z = store.z[i]!) {
       const y = store.y[i]!
       if (y <= 0) return 0
-      if (isOnPile(i)) return y
+      if (isOnPile(i, x, z)) return y
       if (hasGround) return 0
-      const cell = grid.cellOf(store.x[i]!, store.z[i]!)
+      const cell = grid.cellOf(x, z)
       const lies = mound && cell >= 0 ? (mound[cell] ?? 0) / 1000 : 0
       return y > lies + ON_THEM ? y : 0
     },

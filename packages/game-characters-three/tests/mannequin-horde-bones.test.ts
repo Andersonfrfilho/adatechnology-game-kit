@@ -55,7 +55,8 @@ const populate = (): void => {
     store.identity[i] = identityOf(11, i)
     store.fallSide[i] = fallSideOf(0, 0, 0, store.identity[i]!)
     store.height[i] = AGENT_HEIGHT(Math.floor(i / AGENTS))
-    store.x[i] = i * 2
+    // each on its own floor, whatever side it falls to: one that fell on another would be bent over it
+    store.x[i] = i * 4
     store.z[i] = 0
   }
 }

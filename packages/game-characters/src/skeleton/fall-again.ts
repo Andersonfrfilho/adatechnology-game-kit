@@ -16,9 +16,9 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
 
 /**
  * CHOSEN: the share of the standing height of the hips from which a body getting up counts as on its feet (on the hands and knees, on one knee and in the squat they are under it, in the last push up over it); the
- * seconds the fall takes to come to its own speed (joined at full speed the body left the fist that struck it in a frame); the seconds its pose takes to go into the fall's (over less the way to that pose added to the fall's own turn: a hip went faster than in the fall taken standing); how upright (the cosine) the pelvis is, and over which share of its standing height, while the blow alone says which way the body goes down; the instants of a fall looked at to join it.
+ * seconds the fall takes to come to its own speed (joined at full speed the body left the fist that struck it in a frame), and that speed as a share of the fall's taken standing (the way out of the pose it had and the legs folding are turned over it: at the whole of it a hip went faster than in that fall as the pelvis landed); the seconds its pose takes to go into the fall's (over less the way to that pose added to the fall's own turn: a hip went faster than in the fall taken standing); how upright (the cosine) the pelvis is, and over which share of its standing height, while the blow alone says which way the body goes down; the instants of a fall looked at to join it.
  */
-export const FALL_AGAIN = { stands: 0.75, start: 0.25, blend: 0.6, upright: 0.6, seated: 0.35, samples: 48 } as const
+export const FALL_AGAIN = { stands: 0.75, start: 0.25, pace: 0.8, blend: 0.85, upright: 0.6, seated: 0.35, samples: 48 } as const
 
 const GRAVITY = 9.81
 /** The steps a fall still to come is gone through in, seconds. */
@@ -98,7 +98,7 @@ const TWIST = 2
  * CHOSEN: how the legs are folded. The steps of the blend it is worked out at, how many times over (evened, it lets the limbs into the floor again), the share kept from a step to the next, over how many steps to each
  * side it is evened, over how many it comes in and goes, and the most the hip (its three angles together) or the knee turns in one, blend and all (degrees: more, and it turned faster than in the fall); the goes at a step, the most an angle moves in one (degrees), what the slope is damped by (metres a degree), how much less the thigh twists than it swings (twisted, a bent knee takes the shin through the other leg; not at all, and some legs find no way out), how deep is left, and how deep it may be before it is worked out from the other end too (metres).
  */
-const FOLD = { steps: 18, passes: 8, keep: 0.8, even: 3, ends: 3, fast: 13, goes: 12, most: 8, damp: 0.0008, twist: 0.5, left: 0.003, stuck: 0.04 } as const
+const FOLD = { steps: 18, passes: 12, keep: 0.49, even: 3, ends: 2, fast: 13, goes: 12, most: 8, damp: 0.003, twist: 0.4, left: 0.003, stuck: 0 } as const
 const BUTTOCKS = [partIndex('buttockL'), partIndex('buttockR')]
 const DEGREE = Math.PI / 180
 const LOWEST = new Float64Array(3)
@@ -344,8 +344,11 @@ export const fallAgainOf = (
   /** The fall's own clock: from still to its speed over `start`. */
   const clock = (seconds: number): number => {
     const t = Math.max(0, seconds - at)
-    return at + (t < FALL_AGAIN.start ? (t * t) / (2 * FALL_AGAIN.start) : t - FALL_AGAIN.start / 2)
+    return at + FALL_AGAIN.pace * (t < FALL_AGAIN.start ? (t * t) / (2 * FALL_AGAIN.start) : t - FALL_AGAIN.start / 2)
   }
+  /** When its clock is at the pelvis' landing: from then on the body is down (at once where it was past it already). */
+  const left = Math.max(0, inner.landed - at) / FALL_AGAIN.pace
+  const landed = at + (left < FALL_AGAIN.start / 2 ? Math.sqrt(2 * FALL_AGAIN.start * left) : left + FALL_AGAIN.start / 2)
   /** The share of the fall's own pose `seconds` into it. */
   const shareAt = (seconds: number): number => {
     const u = Math.min(1, Math.max(0, (seconds - at) / FALL_AGAIN.blend))
@@ -376,7 +379,8 @@ export const fallAgainOf = (
   const folds = foldsOf(skeleton, volume, plain, most)
   const motion: FallMotion = {
     duration: inner.duration,
-    settle: Math.max(inner.settle + FALL_AGAIN.start / 2, at + FALL_AGAIN.blend),
+    landed,
+    settle: Math.max(at + (inner.settle - at) / FALL_AGAIN.pace + FALL_AGAIN.start / 2, at + FALL_AGAIN.blend),
     progress: (seconds, out) => inner.progress(clock(seconds), out),
     sample(seconds, out) {
       const t = blended(seconds, out)
