@@ -441,10 +441,17 @@ export const createKickAim = <B extends Standing>(): KickAim<B> => {
           skin.read(seen)
           drawnPose.set(pose)
           const c = Math.cos(at.yaw), s = Math.sin(at.yaw)
-          keepOut(drawnPose, stand, at, true, spare)
+          const found = keepOut(drawnPose, stand, at, true, spare)
           const x = pose[0]! - drawnPose[0]!, z = pose[2]! - drawnPose[2]!
           out[0] = x * c + z * s
           out[1] = z * c - x * s
+          if (!found) {
+            // no way out within reach: it goes on away from who felled it. Turned back over the legs for one frame, it came down on them (4 cm in a knee)
+            const ax = frame.x - at.x, az = frame.z - at.z
+            const back = Math.min(0, (out[0]! * ax + out[1]! * az) / (ax * ax + az * az || 1))
+            out[0] = out[0]! - 2 * back * ax
+            out[1] = out[1]! - 2 * back * az
+          }
           return x !== 0 || z !== 0
         },
         lay(pose, stand, at, weight, toContact, dt) {

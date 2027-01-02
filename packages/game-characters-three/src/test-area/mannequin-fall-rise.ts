@@ -104,11 +104,6 @@ export type DownState = {
   waits?: number
   /** The seconds it has lain on for the blows on their way at it (`lyingFor`). */
   held?: number
-  /**
-   * It was punched or kicked as it lay: it gets up from where it lies, however long ago the blow was. Not for a shove, nor for one nobody struck there: those still start where the clip of the rise does (62 cm off after
-   * a sweep), since with every body rising where it lies the sweep by a wall and the shoves on the floor left legs and palms up to 4 cm in it.
-   */
-  struck?: boolean
 }
 
 /**

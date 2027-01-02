@@ -2783,7 +2783,6 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       : null
     if (!again) {
       if (kicked) npc.groundKicked = groundKickedOver(npc.groundKicked, kicked)
-      if (kicked && npc.down && avatar?.fight.strike !== SHOVE_STRIKE) npc.down.struck = true
       return
     }
     other.place = again.place
@@ -2940,7 +2939,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
     // (nobody is against it there: it gets up with neither count, and the clocks of its last hop and grab go on)
     npc.close = pure.closeStateAfter({ state: npc.close, distance: Infinity, dt })
     npc.battered = 0
-    const lay = down.phase === 'lie' && (down.again || down.struck) ? drawnPlaceOf(other, other.posed, LAY) : null
+    const lay = down.phase === 'lie' ? drawnPlaceOf(other, other.posed, LAY) : null
     // with no leg to stand on it does not get up
     const stays = npc.limp.wounds.isCrawling && down.phase === 'lie' && down.t + dt >= down.plan.lie
     if (advanceDown(other.skeleton, down, stays ? 0 : blowComesAt(other, dt) ? lyingFor(down, dt) : dt)) {
@@ -2959,7 +2958,7 @@ export const createMannequinPlay = (options: MannequinPlayOptions): MannequinPla
       npc.armedUntil = clock + 3
       keepApart(other)
     } else if (lay && down.phase === 'rise') {
-      // gone back down as it got up, or struck as it lay: it rises from where it lies, wherever the clip of the rise begins (onto the foot that had kicked it)
+      // it rises from where it lies, wherever the clip of the rise begins: one rise goes after several falls, and only one of them ends there (a sweep's ended 62 cm off)
       poseDown(other, npc, down, 0)
       const now = drawnPlaceOf(other)
       other.place = { ...other.place, x: other.place.x + lay.x - now.x, z: other.place.z + lay.z - now.z }
