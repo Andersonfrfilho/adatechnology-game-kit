@@ -101,8 +101,8 @@ const HORDE_BUDGET = {
 }
 const chainBuffers = 8 * BUDGET.buffersPerWarmExplosion + HORDE_BUDGET.chainDestructibles * HORDE_BUDGET.buffersPerDamagedObject
 const DRAW_MS = 300
-// what the trigger answers while it cannot take a pull yet (pullUntilItGoes pulls again on the next frames): a launcher fired once is `empty`, and that pull
-// starts its reload (the room's reserve), as the player's click does; the next pulls answer `reloading` until the round is in
+// what the trigger answers while it cannot take a pull yet (pullUntilItGoes pulls again on the next frames): a launcher fired once is `empty`, the bench
+// asks for the reload as the player does with R (the room no longer reloads by itself on an empty pull), and the next pulls answer `reloading` until the round is in
 const NOT_YET = ['drawing', 'busy', 'cooldown', 'empty', 'reloading']
 const ROOM_AIM = { eye: [0, 1.6, 4], target: [0, 0.5, -4] }
 // software GL in CI runs a frame in 0.3–0.8 s and the room caps dt, so a 4 s fuse takes minutes of real time there
@@ -273,6 +273,7 @@ async function pullUntilItGoes(id, aim) {
       const room = window.__testRoom
       room.look(/** @type {Vec3} */ (view.eye), /** @type {Vec3} */ (view.target))
       const status = room.use()
+      if (status === 'empty') room.reload()
       return { id: room.tool?.def.id ?? weapon, status }
     }, /** @type {[string, PerfAim]} */ ([id, aim]))
     if (fired.id !== id || !NOT_YET.includes(fired.status) || Date.now() > deadline) return fired
