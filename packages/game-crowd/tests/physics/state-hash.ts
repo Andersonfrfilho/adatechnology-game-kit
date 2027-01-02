@@ -1,6 +1,10 @@
-import type { Crowd } from '../../src'
+import { skeleton } from '@adatechnology/game-characters'
 
-const PER_AGENT_PAIRS = ['armHp', 'legHp'] as const
+import type { Crowd } from '../../src'
+import { TORN_SIZE } from '../../src/store'
+
+/** The numbers per agent of the fields that hold more than one. */
+const PER_AGENT: Readonly<Record<string, number>> = { armHp: 2, legHp: 2, torn: TORN_SIZE, flinch: skeleton.FLINCH_SIZE }
 
 /** FNV-1a over the bytes of every per-agent array of the store (the first `n` agents) and over the physics counters. */
 export const hashCrowdState = (crowd: Crowd): string => {
@@ -12,7 +16,7 @@ export const hashCrowdState = (crowd: Crowd): string => {
   for (const key of Object.keys(store).sort()) {
     const value = (store as unknown as Record<string, unknown>)[key]
     if (!ArrayBuffer.isView(value)) continue
-    const perAgent = (PER_AGENT_PAIRS as readonly string[]).includes(key) ? 2 : 1
+    const perAgent = PER_AGENT[key] ?? 1
     const typed = value as unknown as Uint8Array & { BYTES_PER_ELEMENT: number }
     feed(new Uint8Array(typed.buffer, typed.byteOffset, store.n * perAgent * typed.BYTES_PER_ELEMENT))
   }

@@ -95,7 +95,8 @@ const hullInsideParkedCar = async (collidesAs: 'vehicle' | undefined): Promise<W
   for (let i = 0; i < 4; i++) system.update(0.05)
   const pieces: BodyId[] = []
   world.overlapShape({ kind: 'box', half: [10, 10, 10] }, [0, 0, 0], [0, 0, 0, 1], pieces, { layers: ['static', 'vehiclePiece'] })
-  expect(pieces.length).toBe(PIECES_ALONG * PIECES_ACROSS * PIECES_UP)
+  // as a vehicle, a body per piece; filed as the fixed world, its pieces are children of one static compound (`EngineStatics`, an object of many parts)
+  expect(pieces.length).toBe(collidesAs ? PIECES_ALONG * PIECES_ACROSS * PIECES_UP : 1)
   const hull = world.createBody({ shape: hullShape(), motion: 'dynamic', mass: 1300, layer: 'vehicle', user: 0, position: [1.2, 0.9, 0.3] })
   const touched = new Set<BodyId>()
   const found: BodyId[] = []
@@ -117,8 +118,8 @@ describe("a hull inside a parked car's pieces (the car blast's bad case)", () =>
     expect(work.bodiesTouched).toBeLessThanOrEqual(PROXY.length)
   }, 30000)
 
-  it('the count sees the class: a car whose pieces are filed as the fixed world puts the hull against every piece it overlaps', async () => {
+  it('the count sees the class: a car whose pieces are filed as the fixed world puts the hull against its pieces (their compound)', async () => {
     const work = await hullInsideParkedCar(undefined)
-    expect(work.piecesTouched).toBeGreaterThan(PROXY.length)
+    expect(work.piecesTouched).toBe(1)
   }, 30000)
 })

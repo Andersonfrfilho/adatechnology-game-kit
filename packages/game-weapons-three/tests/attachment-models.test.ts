@@ -130,9 +130,9 @@ describe('creations of the kit: their own golden', () => {
     ] as const) expect(hashes(weapon, part), part.id).toEqual(hashes(weapon, part))
   })
 
-  it('draws every accessory that has a model, and the ones without are the barrel swaps and the optics the weapon already draws', () => {
+  it('draws every accessory that has a model, and the ones without are the optics the weapon already draws', () => {
     const withoutModel = [...catalogue.values()].filter((def) => !(def.model in ATTACHMENT_MODELS) && !(def.id in ATTACHMENT_MODELS)).map((def) => def.id).sort()
-    expect(withoutModel).toEqual(['integral_optic_1_5x', 'integral_optic_3x', 'long_barrel', 'sawn_off_barrel'])
+    expect(withoutModel).toEqual(['integral_optic_1_5x', 'integral_optic_3x'])
   })
 })
 
@@ -145,7 +145,8 @@ describe('suppressor, light, laser, launcher', () => {
     rig.sync([])
     expect(model.parts.muzzle!.position.x).toBeCloseTo(rest, 5)
     const integral = fitAttachmentModels(modelOf('hk_mp5sd3').model, [fit('integral_suppressor', 'muzzle', { integral: true })], kit, { catalogue })
-    expect(integral.drawn).toEqual(['integral_suppressor'])
+    // the SD3's builder draws its own, listed in `fittings`: nothing is drawn over it
+    expect(integral.drawn).toEqual([])
   })
 
   it('a suppressor replaces the flash hider the weapon ships with', () => {
@@ -202,6 +203,34 @@ describe('suppressor, light, laser, launcher', () => {
     expect(beam!.scale.x).toBeCloseTo(120, 0)
     rig.sync([fit('laser_sight', 'rail_right', { on: false })])
     expect(beam!.visible).toBe(false)
+  })
+
+  it('the dot of a laser stands on the surface the ray met, not past it, and stays wide enough to be seen far off', () => {
+    const { model } = modelOf('colt_m4a1')
+    model.root.updateMatrixWorld(true)
+    const from = new THREE.Vector3()
+    let distance = 0
+    const rig = fitAttachmentModels(model, [fit('laser_sight', 'rail_right', { on: true })], kit, { catalogue, raycast: (origin, _direction, most) => (most > 2 ? (from.copy(origin), distance) : null) })
+    for (distance of [0.6, 3, 10, 40]) {
+      rig.update()
+      model.root.updateMatrixWorld(true)
+      const dot = model.root.getObjectByName('attachment:laser_sight')!.children.find((child) => (child as THREE.Mesh).geometry?.type === 'SphereGeometry') as THREE.Mesh
+      const radius = (dot.geometry as THREE.SphereGeometry).parameters.radius * dot.scale.x
+      const out = dot.getWorldPosition(new THREE.Vector3()).distanceTo(from)
+      expect(out, `${distance} m`).toBeLessThan(distance)
+      expect(out, `${distance} m`).toBeGreaterThan(distance - radius)
+      expect(radius / distance, `${distance} m`).toBeGreaterThanOrEqual(0.0029)
+    }
+  })
+
+  it('a laser whose lens is past a wall the muzzle went into shows nothing beyond it', () => {
+    const { model } = modelOf('colt_m4a1')
+    model.root.updateMatrixWorld(true)
+    const rig = fitAttachmentModels(model, [fit('laser_sight', 'rail_right', { on: true })], kit, { catalogue, raycast: (_origin, _direction, most) => (most < 2 ? most - 0.1 : 5) })
+    rig.update()
+    const [beam, dot] = model.root.getObjectByName('attachment:laser_sight')!.children.filter((child) => (child as THREE.Mesh).isMesh && !(child as THREE.Mesh).castShadow)
+    expect(beam!.visible).toBe(false)
+    expect(dot!.visible).toBe(false)
   })
 
   it('a launcher under the barrel hangs from the sliding pivot and marks its muzzle; the pivot only exists on a weapon with a place for one', () => {
@@ -274,14 +303,14 @@ describe('the stock rig', () => {
     })
   })
 
-  it('a retracting stock slides in by the length the data gives (0.70 m to 0.55 m on the MP5A3), and slides back', () => {
+  it('a retracting stock slides in by the length the data gives (0.66 m to 0.49 m on the MP5A3), and slides back', () => {
     const { model, def } = modelOf('hk_mp5a3')
     rigStock(THREE, model, def)
     const clips = clipsOf(model, def)
     expect(checkToolClips(clips, partRegistry(model.parts).keys())).toEqual({ ok: true, problems: [] })
     const pivot = model.parts.stock!
     poseOf(clips, 'collapse', model)
-    expect(pivot.position.x * model.inner.scale.x).toBeCloseTo(0.15, 4)
+    expect(pivot.position.x * model.inner.scale.x).toBeCloseTo(0.17, 4)
     poseOf(clips, 'extend', model)
     expect(pivot.position.x).toBeCloseTo(0, 6)
   })
@@ -301,7 +330,7 @@ describe('the stock rig', () => {
   })
 
   it('folds toward the side the rule names: a stock folded to the right ends up on the right of the receiver, one folded to the left on its left', () => {
-    for (const [id, side] of [['hk_ump_45', 1], ['hk_g36', -1]] as const) {
+    for (const [id, side] of [['hk_ump_45', 1], ['hk_g36', 1], ['aks_74u', -1]] as const) {
       const { model, def } = modelOf(id)
       rigStock(THREE, model, def)
       poseOf(clipsOf(model, def), 'fold', model)

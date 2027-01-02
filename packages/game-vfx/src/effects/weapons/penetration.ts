@@ -1,8 +1,9 @@
+import { BLOOD_COLORS } from '../builders/blood'
 import { and, DELTA, gt, INDEX, le, lt, mod, mul, add, pick, rnd, sub, TIME, variable } from '../dsl'
 import { after, append, call, cue, decal, repeat, set, spawn, when } from '../steps'
 import type { EffectDef } from '../types'
 
-const BLOOD = [0x8a0a0a, 0x5a0c10, 0x3a1c12, 0x1d1914]
+const BLOOD = BLOOD_COLORS
 /** Where the five bodies stand along the line of the shot (W786). */
 const BODY_Z = [2.2, 1, -0.2, -1.4, -2.6]
 const MUZZLE_Z = 8.5

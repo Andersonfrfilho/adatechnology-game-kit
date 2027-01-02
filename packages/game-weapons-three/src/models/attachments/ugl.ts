@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boredX } from '../muzzle-bore'
 import type * as THREE_NS from 'three'
 import type { ModelKit } from '../kit'
 import type { AttachmentModel, AttachmentModelBuilder } from './types'
@@ -107,7 +108,8 @@ export const LAUNCHERS: Readonly<Record<string, LauncherDraw>> = { m203, gp_25: 
 export const drawTube = (kit: ModelKit, slide: THREE_NS.Object3D, tube: Tube, ribbed: boolean): THREE_NS.Object3D => {
   const { M, box, cylinderX } = kit
   const length = tube.to - tube.from
-  cylinderX(slide, tube.radius, length, M.metal, tube.from + length / 2, tube.axisY, 0, 24)
+  const bore = tube.radius * 0.8
+  boredX(kit, slide, { radius: tube.radius, bore, length, material: M.metal, x: tube.from + length / 2, y: tube.axisY, segments: 24 })
   if (ribbed) {
     cylinderX(slide, tube.radius * 1.1, length * 0.68, M.poly, tube.from + length * 0.42, tube.axisY, 0, 24)
     for (let i = 0; i < 9; i++) {
@@ -116,8 +118,8 @@ export const drawTube = (kit: ModelKit, slide: THREE_NS.Object3D, tube: Tube, ri
       }
     }
   }
-  cylinderX(slide, tube.radius * 1.08, 0.012, M.dark, tube.to - 0.006, tube.axisY, 0, 24)
-  cylinderX(slide, tube.radius * 0.8, 0.004, M.hole, tube.to + 0.0005, tube.axisY, 0, 20)
+  boredX(kit, slide, { radius: tube.radius * 1.08, bore: bore + BORE_CLEARANCE, length: 0.012, material: M.dark, x: tube.to - 0.006, y: tube.axisY, segments: 24 })
+  boreBottom(kit, slide, { muzzle: tube.to, bore, y: tube.axisY })
   const muzzle = kit.mark(slide, tube.to + 0.01, tube.axisY, 0)
   muzzle.name = 'ugl_muzzle'
   return muzzle

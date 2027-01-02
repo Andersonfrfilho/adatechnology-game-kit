@@ -9,9 +9,11 @@ import type * as THREE_NS from 'three'
 import type { HandPose, HandTargets, ItemLadder, Vec3 } from '@adatechnology/game-contracts'
 import { SWIM_DEFAULTS, createLadderClimb, createLedgeClimb, ladderToClimb } from '@adatechnology/game-player'
 import type { ClimbVerdict, LadderClimb, LadderClimbStep, Ledge } from '@adatechnology/game-player'
-import type { RoomAvatarState } from './avatar'
+import type { RoomAvatarState, RoomVault, RoomVaultWall } from './avatar'
 import type { Player } from './player'
 import type { Swimming } from './swimming'
+import { createWallVault } from './wall-vault'
+import type { LowWall, WallVault } from './wall-vault'
 
 const STANDING_EYE = 1.7
 /** How far either side of the ladder the view may turn while climbing (rad). */
@@ -30,6 +32,8 @@ export type LadderClimbingOptions = {
   readonly hands?: LadderClimbingHands
   onClimb?(ladder: ItemLadder): void
   onTop?(ladder: ItemLadder): void
+  /** How the body worn goes over a low wall in one move (`RoomAvatar.vault`), and the height of what lies on the ground at (x, z). */
+  readonly vaults?: { of(wall: RoomVaultWall): RoomVault | null; groundAt(x: number, z: number): number }
   /** The edges a jump takes: the one in front of the body now, measured and judged; null when nothing taller than a step is in front. */
   readonly ledges?: LedgeClimbing
   /** The body in deep water swims (`createSwimming`); a ladder or an edge taken from the water hands it to the climb. */
@@ -39,6 +43,9 @@ export type LadderClimbingOptions = {
 /** The edge side of the climb, the room's: what is in front, what to do when the body cannot take it, and the log. */
 export type LedgeClimbing = {
   find(): { readonly ledge: Ledge; readonly verdict: ClimbVerdict } | null
+  /** The edge is a low wall with the floor on its other side: its measures, square to its face; null when it is no such wall. */
+  wallOf?(ledge: Ledge): LowWall | null
+  onVault?(ledge: Ledge): void
   /** The body cannot take it (`verdict.reason`): a light piece gets the body's weight, the log says why. */
   refused?(ledge: Ledge, verdict: ClimbVerdict): void
   onClimb?(ledge: Ledge): void
@@ -63,7 +70,7 @@ export type LadderClimbing = {
   /** Where the hands hold the rails, null off a ladder. */
   handTargets(): HandTargets | null
   /** The body's pose for the avatar: on a ladder (`climb`) or in the water (`swim`), each null when the body is not. */
-  avatarPose(): Pick<RoomAvatarState, 'climb' | 'swim'>
+  avatarPose(): Pick<RoomAvatarState, 'climb' | 'swim' | 'vault'>
   /** Lets go of the ladder without moving the player (the room is reset). */
   release(): void
 }
@@ -91,6 +98,7 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
   let climb: LadderClimb | null = null
   let ladder: ItemLadder | null = null
   let ledge: Ledge | null = null
+  let over: { readonly wall: RoomVaultWall; readonly move: WallVault } | null = null
   /** Space was down last frame: a jump is the press, not the hold. */
   let jumpWasDown = false
   /** The ladder was just taken: the view goes down to the hands once, then it is the player's again. */
@@ -106,11 +114,12 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
     climb = null
     ladder = null
     ledge = null
+    over = null
   }
   const begin = (next: LadderClimb): void => {
     o.hands?.free()
     climb = next
-    lookDown = true
+    lookDown = over === null
     // the body is placed by the climb: it does not fall nor take the rungs for steps
     player.setSeated(true)
     player.setWalkHeld(true)
@@ -133,6 +142,15 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
     if (!found.verdict.ok || !found.ledge.edge || !found.ledge.landing) {
       o.ledges.refused?.(found.ledge, found.verdict)
       return false
+    }
+    const wall = o.vaults && player.grounded ? (o.ledges.wallOf?.(found.ledge) ?? null) : null
+    const vault = wall ? o.vaults!.of(wall) : null
+    if (wall && vault) {
+      const move = createWallVault({ wall, vault, from: player.position, yaw: player.yaw, groundAt: o.vaults!.groundAt })
+      over = { wall, move }
+      begin(move)
+      o.ledges.onVault?.(found.ledge)
+      return true
     }
     o.swimming?.release()
     begin(createLedgeClimb({ ledge: { ...found.ledge, edge: found.ledge.edge, landing: found.ledge.landing }, from: player.position, yaw: player.yaw }))
@@ -159,10 +177,11 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
       if (!current.done) return
       const top = ladder
       const onEdge = ledge
+      const vaulted = over !== null
       letGo()
       o.hands?.give()
       // standing on top, on its own feet and looking ahead: the walk takes it from there
-      player.setPose([step.feet[0], step.feet[1] + STANDING_EYE, step.feet[2]], step.yaw, 0)
+      player.setPose([step.feet[0], step.feet[1] + STANDING_EYE, step.feet[2]], step.yaw, vaulted ? player.pitch : 0)
       if (top) o.onTop?.(top)
       if (onEdge) o.ledges?.onTop?.(onEdge)
     },
@@ -173,7 +192,8 @@ export function createLadderClimbing(o: LadderClimbingOptions): LadderClimbing {
       const step = climb?.state
       const swim = o.swimming?.step ?? null
       return {
-        climb: step && step.phase !== 'done' ? { stride: step.stride, progress: step.progress } : null,
+        vault: over && step && step.phase !== 'done' ? { wall: over.wall, time: over.move.time } : null,
+        climb: step && !over && step.phase !== 'done' ? { stride: step.stride, progress: step.progress } : null,
         swim: swim && !climb ? { stroke: swim.stroke, moving: Math.min(1, Math.hypot(swim.velocity[0], swim.velocity[2]) / SWIM_DEFAULTS.surfaceSpeed) } : null,
       }
     },

@@ -141,6 +141,9 @@ limited and panned the same way. `ModuleHost.environment?` is an `EnvironmentBus
 `nightFactor`, `temperatureC`, `wetness`): the weather module writes it, the others read it. Both are optional, additive and generic; `createEnvironmentBus(initial?)` is a plain
 store that implements the bus, and `DEFAULT_ENVIRONMENT` is the calm dry day.
 
+`ModuleHost.bodySounds?` is a `HostBodySounds` for a module whose bodies strike: `swing(blow, position, { from, to, toContact })` when a blow is thrown and `hit(blow, target, position, { from, to, energyJ, blocked })`
+when it meets a body (a miss or a dodge calls only `swing`). The host picks the sound, its level and how many ring at once; a host without it leaves those silent.
+
 `ModuleHost.rainCover?` is a `RainCover` (`coverTopAt(x, z)`, `version()`, `add(source)`): whatever has a roof over it registers a `RainCoverSource` and the rain (near, splashes, rings, the far curtain) stops under it. `createFootprintRainCover` is a source of turned rectangles that move (a car: `set(roofs, openings, bumpVersion)`), `createFixedFootprintRainCover` one of rectangles that stay (the roofs of a district), `createGridRainCover` the grid of a house. Feeders: houses (`addHouseRainCover`), vehicles (`createVehicleRainCovers`), urban pieces (`builder.covers`).
 
 ## API
@@ -174,6 +177,7 @@ antes definiam, então `import { Hit } from '@adatechnology/game-destruction'` c
 - **Armas**: `Shot`, `Use` e `shotToHit(shot, ponto)`.
 - **Fluidos**: `ContainerSpec`, `LiquidId` e `ItemUseDef`.
 - **Som e clima**: `ModuleHost.audio?` (`AudioSink`) e `ModuleHost.environment?` (`EnvironmentBus` com `EnvironmentState`), emprestados pela sala; `createEnvironmentBus()` e `DEFAULT_ENVIRONMENT` (o dia seco e calmo).
+- **Golpes dos corpos**: `ModuleHost.bodySounds?` (`HostBodySounds`: `swing` ao lançar, `hit` ao atingir, com `blocked` na guarda), para o módulo cujos corpos batem; a sala escolhe o som, o volume e quantos tocam. Sem a porta, silêncio.
 - **Animações**: `AnimationClipSpec` e `checkAnimation(clipe, idsDasPeças)` (uma porta `open`, uma pistola `reload`).
 - **Módulo**: `TestableModule` entrega itens, animações e cenários à sala de testes; `room.loadModule(modulo)` roda as verificações e escreve linhas
   ✓ / ✗ no log. Assim o módulo de um carro de aluguel já nasce com as suas animações e o seu jeito de quebrar.

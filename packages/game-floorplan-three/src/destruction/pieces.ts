@@ -214,7 +214,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           const b = box3(id); if (!b) continue; const vol = Math.max(1e-6, (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]));
           // what needs its supports (`hungOn`) or is one of them (`carries`) takes part in the load path: only a structural part waits for a required support
           const p: HouseStructurePart = { id, role: pc.hungOn || pc.carries ? 'beam' : 'none', material: pc.mat, aabb: [b[0], b[2], b[3], b[5]], y0: b[1], y1: b[4], floor: pc.floor != null ? pc.floor : floorAtY(b[1] + 0.1), mass: pc.mass != null ? pc.mass : Math.max(0.5, vol * (DENSITY[pc.mat] || 800) * (pc.fill != null ? pc.fill as number : 0.15)), meshes: meshes.get(id)!.length, extra: true } as HouseStructurePart;
-          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'hungOn', 'carries', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears', 'face', 'bar', 'fixedTo']) if (pc[k] != null) p[k] = pc[k];
+          for (const k of ['contains', 'explodes', 'tags', 'form', 'thickness', 'fill', 'units', 'aperture', 'sleeves', 'holder', 'hungOn', 'carries', 'holdOn', 'holdJoint', 'holdReach', 'restsOn', 'embedment', 'hostedIn', 'chain', 'tears', 'face', 'bar', 'fixedTo', 'groundFallback']) if (pc[k] != null) p[k] = pc[k];
           parts.push(p); byId.set(id, p);
         }
         for (const { def, t } of opened) { def.t = t; K.applyPiece(def); }
@@ -293,7 +293,7 @@ export function installDestructionPieces(K: Kernel, shared: Shared): void {
           if (p.holdOn) {
             const on = p.holdOn === 'floor' ? floorUnder(p) : p.holdOn === 'ceiling' ? ceilingOver(p, p.holdReach ?? HOLD_REACH) : wallBeside(p, p.holdReach ?? HOLD_REACH);
             if (on) supports.push({ part: p.id, on: on.id, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
-            else if (onGround(p, p.holdOn)) supports.push(toGround(p));
+            else if (onGround(p, p.holdOn) || p.groundFallback === true) supports.push(toGround(p)); // (`groundFallback`: what its maker screws to a wall, where the plan put none in reach, stands on the ground instead of coming loose at load)
             // with none of those, what its maker says it is fixed to (`fixedTo`)
             else if (fixedTo(p).length) for (const to of fixedTo(p)) supports.push({ part: p.id, on: to, joint: p.holdJoint ?? 'clip', bears: false, extra: true });
             // a stretch of a run with nothing of its own in reach hangs by the stretch before it

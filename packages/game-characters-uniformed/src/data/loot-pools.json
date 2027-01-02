@@ -168,22 +168,22 @@
       "chance": 0.3
     },
     {
-      "itemId": "taurus_pt100",
+      "itemId": "glock_17",
       "kind": "weapon",
       "name": {
-        "en": "Taurus PT100 .40",
-        "pt-BR": "Taurus PT100 .40"
+        "en": "Glock 17 9x19",
+        "pt-BR": "Glock 17 9×19"
       },
       "category": "weapon",
       "rarity": "incomum",
       "chance": 0.3
     },
     {
-      "itemId": "taurus_smt9",
+      "itemId": "sig_sauer_p320",
       "kind": "weapon",
       "name": {
-        "en": "Taurus SMT9 9x19",
-        "pt-BR": "Taurus SMT9 9×19"
+        "en": "SIG Sauer P320 9x19",
+        "pt-BR": "SIG Sauer P320 9×19"
       },
       "category": "weapon",
       "rarity": "incomum",
@@ -201,11 +201,11 @@
       "chance": 0.5
     },
     {
-      "itemId": "taurus_t4",
+      "itemId": "colt_m4a1",
       "kind": "weapon",
       "name": {
-        "en": "Taurus T4 5.56",
-        "pt-BR": "Taurus T4 5,56"
+        "en": "Colt M4A1 5.56",
+        "pt-BR": "Colt M4A1 5,56"
       },
       "category": "weapon",
       "rarity": "incomum",

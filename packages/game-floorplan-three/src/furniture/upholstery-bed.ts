@@ -7,6 +7,7 @@ const SLAT_THICK = 0.027
 const SLAT_WIDTH = 0.07
 const SLAT_PITCH = 0.12
 const SPRING_STRIPS = 5
+const SUPPORT_RAIL = 0.06
 
 /**
  * The bed the builder draws as a hardwood box with a cloth block on it, as it is bought: side rails between the head and foot boards, softwood slats across
@@ -23,6 +24,8 @@ export function bedParts(drawn: readonly Drawn[]): Drawn[] {
   const out: Drawn[] = [...otherWood.map((p, k) => ({ ...p, id: k === 0 ? 'bed_headboard' : 'bed_footboard' }))]
   bothSides(hw - SIDE_RAIL, hw).forEach(([x0, x1], k) => out.push(piece(`bed_side_rail_${k}`, 'wood', 'wood_hard', [x0, 0, z0], [x1, frame.max[1], z1], wood)))
   out.push(piece('bed_centre_rail', 'wood', 'wood_soft', [-0.03, 0.2, z0], [0.03, SLAT_TOP - SLAT_THICK, z1], wood))
+  // two more rails half way to the sides, as three-rail slat supports are built: the deck of a bed whose side rails are gone lies on a width, not balanced on the 6 cm of one rail
+  bothSides(hw / 2 - SUPPORT_RAIL / 2, hw / 2 + SUPPORT_RAIL / 2).forEach(([x0, x1], k) => out.push(piece(`bed_support_rail_${k}`, 'wood', 'wood_soft', [x0, 0.2, z0], [x1, SLAT_TOP - SLAT_THICK, z1], wood)))
   const slats = Math.floor((z1 - z0 - 2 * 0.02 - SLAT_WIDTH) / SLAT_PITCH) + 1
   for (let k = 0; k < slats; k++) {
     const z = z0 + 0.02 + k * SLAT_PITCH

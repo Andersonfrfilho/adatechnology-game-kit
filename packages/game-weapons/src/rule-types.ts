@@ -1,5 +1,6 @@
 import type { AttachmentId, AttachmentInstall, MountKind, StatModifier, StockDef, StockState } from './attachment-types'
 import type { ExplosiveTripwire } from './explosive-types'
+import type { Magazine } from './magazine-belt'
 import type { AmmoCore, AmmoJacket, CaseType, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
 /** The steps of cooking a throwable (`cook` events). */
@@ -117,6 +118,8 @@ export interface WeaponRules {
      */
     readonly ironSightZoom: Readonly<Record<string, number>>
   }
+  /** Pulling the trigger of an empty weapon starts its reload by itself. False: it only clicks, and stays empty (a pistol with its slide open) until the player reloads it. What is thrown is not reloaded: the next ones always come to the hand. */
+  readonly reloadOnEmpty: boolean
   /**
    * A weapon in each hand: which weapons a body can hold one of in each hand (by `categories`, plus the ids in `weapons`, less the ids in `exclude`), and how much worse each one shoots
    * then (`spread` and `recoil` multiply the one-handed numbers: one hand holds the weapon, none steadies it, and the eye cannot sight two at once).
@@ -210,9 +213,11 @@ export type WeaponEvent =
   | { type: 'shot'; shots: number; rounds: number; mode: FireMode; at: number; suppressed?: boolean }
   | { type: 'misfire'; at: number }
   | { type: 'cycle'; phase: 'start' | 'end'; at: number }
-  | { type: 'reload'; phase: 'start' | 'end'; kind: ReloadKind; at: number }
+  | { type: 'reload'; phase: 'start' | 'end'; kind: ReloadKind; at: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number }
   | { type: 'reload_stage'; stage: ReloadStageId; at: number }
   | { type: 'feed'; at: number }
+  /** With its magazines counted (`carry`): the old one is on the belt again or on the ground, with its number and the rounds left in it. */
+  | { type: 'magazine_out'; magazine: Magazine; to: 'belt' | 'ground'; at: number }
   | { type: 'empty'; at: number }
   | { type: 'mode'; mode: FireMode; at: number }
   | { type: 'fault'; fault: FaultId; at: number }

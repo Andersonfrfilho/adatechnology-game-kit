@@ -1,8 +1,10 @@
+import { BLOOD } from '@adatechnology/game-contracts'
+
 import { ite, mod, INDEX, scaled, vnorm } from '../dsl'
 import { after, burst, debris, decal, flash, repeat } from '../steps'
 import type { EffectDef } from '../types'
 
-const FRESH_BLOOD = 0x8a0a0a
+const FRESH_BLOOD = BLOOD.fresh.thin
 
 /** W474-486: the head bursts, the eyes go out in the same frame and the body falls. */
 export const HEADSHOT: EffectDef = {

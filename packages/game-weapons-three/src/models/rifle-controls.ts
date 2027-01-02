@@ -2,8 +2,12 @@ import type * as THREE from 'three'
 import { buildBeltBox } from './attachments/belt-box'
 import { buildDrum } from './attachments/drum'
 import { buildHelicalMagazine } from './helical-magazine'
+import { buildAngularGuard, buildCurvedTrigger, buildLoopGuard } from './pistol-guard'
 import { buildBananaMagazine } from './rifle-kalashnikov'
 import type { RifleContext } from './rifle-context'
+
+/** How far ahead of the grip's place the middle of a round guard is: the trigger is in its rear half, metres. */
+const LOOP_AT = 0.031
 
 /** Grip, trigger group and selector. Returns the x of the grip, which the magazine and the lever hang from. */
 export function buildGrip(context: RifleContext): number {
@@ -18,9 +22,14 @@ export function buildGrip(context: RifleContext): number {
     for (let i = 0; i < 3; i++) box(grip, 0.006, 0.012, 0.026, furn, 0.017, 0.022 - i * 0.02, 0)
     box(grip, 0.034, 0.008, 0.03, furn, 0, -0.052, 0)
   }
-  box(group, 0.06, 0.004, 0.01, M.metal, gx + 0.03, -hR / 2 - 0.024, 0)
-  box(group, 0.004, 0.022, 0.01, M.metal, gx + 0.06, -hR / 2 - 0.013, 0)
-  parts.trigger = box(group, 0.004, 0.016, 0.004, M.dark, gx + 0.024, -hR / 2 - 0.012, 0, 0.15)
+  if (o.guard === 'round') buildLoopGuard(kit, group, M.metal, gx + LOOP_AT, -hR / 2)
+  else if (o.guard === 'angular') buildAngularGuard(kit, group, M.metal, gx + LOOP_AT, -hR / 2)
+  else {
+    box(group, 0.06, 0.004, 0.01, M.metal, gx + 0.03, -hR / 2 - 0.024, 0)
+    box(group, 0.004, 0.022, 0.01, M.metal, gx + 0.06, -hR / 2 - 0.013, 0)
+  }
+  // its root is in the receiver, its tip just over the guard
+  parts.trigger = buildCurvedTrigger(kit, group, M.dark, gx + 0.024, -hR / 2 - 0.0105)
   if (o.sel) parts.safety = box(group, 0.016, 0.005, 0.003, M.dark, gx + 0.005, -hR * 0.15, -wR / 2 - 0.002, 0.4)
   return gx
 }

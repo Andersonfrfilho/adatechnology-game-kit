@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { BodyDesc } from '@adatechnology/game-physics'
+import type { BodyDesc, BodyId } from '@adatechnology/game-physics'
 import { createJoltEngine } from '../src/index'
 import type { JoltWorld } from '../src/index'
 import { turnSteps } from '../src/sweep'
@@ -42,6 +42,25 @@ describe('the collision steps of a fixed step', () => {
     // 8 rad/s asks for 10; the shortest step, 1/960 s, makes 8 of 1/120
     expect(stepsOf(await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic' }))).toBe(8)
     expect(stepsOf(await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic', shortestTurnStep: STEP }))).toBe(1)
+  })
+
+  // told by the shape's address, the bounds of the shelf stayed on what broke off it when its shape took the freed one's place in the heap: the step was cut or not by where
+  // the heap stood, and the same broken bookcase settled in one checkout and not in another
+  it('a body given another shape is stepped by that shape, whatever address it got', async () => {
+    const world = await turning({ shape: SHELF, spin: 8, axis: 1, book: 'dynamic' })
+    const [id] = [...world.bodies.keys()] as BodyId[]
+    expect(turnSteps(world, STEP, world.shortestTurnStep)).toBe(8)
+    for (let k = 0; k < 6; k++) {
+      // a ball's worth of a box: it turns within its own inner sphere's reach
+      world.setShape(id!, { kind: 'box', half: [0.1, 0.1, 0.1] })
+      expect(turnSteps(world, STEP, world.shortestTurnStep), `${k}`).toBe(1)
+      world.setShape(id!, SHELF)
+      world.setShape(id!, { kind: 'box', half: [0.05, 0.05, 0.05] })
+      world.setShape(id!, SHELF)
+      expect(turnSteps(world, STEP, world.shortestTurnStep), `${k}`).toBe(8)
+      world.setShape(id!, { kind: 'box', half: [0.05, 0.05, 0.05] })
+    }
+    world.dispose()
   })
 
   it('a shelf turning slowly, or at rest, is stepped whole', async () => {

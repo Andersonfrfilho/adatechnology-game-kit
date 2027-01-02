@@ -1,5 +1,56 @@
 # @adatechnology/game-interactables-three
 
+## 0.8.16
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-interactables@0.15.8
+  - @adatechnology/game-render-three@0.8.2
+  - @adatechnology/game-shapes@0.7.2
+
+## 0.8.15
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-interactables@0.15.7
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-shapes@0.7.1
+
+## 0.8.14
+
+### Patch Changes
+
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [e2d3525]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [ac0e219]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [217b308]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [22f8efd]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-shapes@0.7.0
+  - @adatechnology/game-shapes-three@0.7.0
+  - @adatechnology/game-interactables@0.15.6
+  - @adatechnology/game-props3d@1.0.3
+
 ## 0.8.13
 
 ### Patch Changes

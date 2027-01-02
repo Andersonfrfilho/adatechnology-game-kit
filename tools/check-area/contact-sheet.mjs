@@ -367,10 +367,11 @@ function installRulerInPage() {
 /**
  * Opens the area's room page in Chromium (offline: any request that is not file/data/blob is aborted and listed). `url`, when given, is opened instead of `pageFile` (a page served on this
  * machine): requests to its own origin go through, any other is aborted as before.
- * @param {{ chromium: any, pageFile: string, query?: string, url?: string }} options
+ * `args` are the browser's own (the software GL of every sheet when left out).
+ * @param {{ chromium: any, pageFile: string, query?: string, url?: string, args?: string[] }} options
  */
-export async function openRoomPage({ chromium, pageFile, query = '', url: served }) {
-  const browser = await chromium.launch({ args: BROWSER_ARGS })
+export async function openRoomPage({ chromium, pageFile, query = '', url: served, args = BROWSER_ARGS }) {
+  const browser = await chromium.launch({ args })
   // the watchdog of the whole run: the browser goes down with it, so no Chrome is left behind
   const watchdog = setTimeout(() => {
     console.error(`check-area: the run took more than ${AREA_TIMEOUT_MS / 60000} min; it was rendering ${currentWork}`)

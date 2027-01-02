@@ -22,7 +22,6 @@
     "armBase": 1,
     "armPer": 0.4,
     "corpseNear": 18,
-    "corpseFade": 60,
     "corpseDarken": 0.7,
     "corpseRise": 1.8,
     "corpseAgeBase": 0.8,

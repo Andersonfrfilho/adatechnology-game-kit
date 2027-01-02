@@ -2,6 +2,7 @@ import type { FurnitureCatalogEntry } from '../furniture/spec.js'
 import type { DestructionWorld } from '@adatechnology/game-destruction'
 import type { DestructionRenderer } from '@adatechnology/game-destruction-three'
 import type { FloorplanResult, WindowFrame } from '@adatechnology/game-floorplan'
+import type { DestructibleSpecOptions } from '@adatechnology/game-floorplan-structure'
 import type { HouseRendererOptions } from '../types.js'
 import type { AreaSite } from './site.js'
 
@@ -39,6 +40,16 @@ export interface SpecimenDef {
   name?: Record<string, string>
 }
 
+/** One building of a place laid out by its page: what it is, and where the corner of its plan stands and how it is turned (radians about the vertical; 0: the front looks at -z). */
+export interface HousePlot {
+  readonly template: string
+  readonly seed?: number
+  readonly state?: string
+  readonly x: number
+  readonly z: number
+  readonly turn?: number
+}
+
 export interface FloorplanTestOptions {
   locale?: string
   /** The engine with the packs registered. Without it the module has no houses to build. */
@@ -52,10 +63,16 @@ export interface FloorplanTestOptions {
   renderer?: DestructionRenderer
   /** Passed to the house renderer: `fleet`, `reflector`, `interactives`, `vegetation`, `props`, `textures`... */
   house?: Partial<HouseRendererOptions>
+  /** How the houses built here enter the destruction world (`house.structure.spec`): `redundancy`, `soil`...; default the house's own. */
+  structure?: DestructibleSpecOptions
   /** Template, seed and state the bench starts with (`floorplanAreaParams` reads them from the page address). */
   template?: string
   seed?: number
   state?: string
+  /** The buildings of a place, each where it stands: `build()` lays these instead of the row of the bench's template. */
+  plots?: readonly HousePlot[]
+  /** Layers of the bench that start other than by default (`night`, `room_lights`, `lot`, `roof`, `water`). */
+  layers?: Readonly<Record<string, boolean>>
   /** The frame of every window of the houses built (`BuildOptions.windowFrame`); default each window's own. */
   windowFrame?: WindowFrame
   /** `false`: each mesh of the houses casts its own shadow (`HouseRendererOptions.shadowBatches`), to compare with the batched shadow. */

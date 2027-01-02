@@ -1,3 +1,4 @@
+import { BLOOD, BLOOD_GLOSS } from '@adatechnology/game-contracts'
 import type * as THREE_NS from 'three'
 import { SCRAPE_LIMIT } from '@adatechnology/game-vfx'
 import type { BloodMark, DirtMark, GroundField, Mark, MarkEvent, RockMark, ScorchMark, ScrapeMark } from '@adatechnology/game-vfx'
@@ -82,7 +83,7 @@ export function createMarkLayer(THREE: ThreeLib, options: MarkLayerOptions): Mar
     map: textures.dirt, transparent: true, depthWrite: false, roughness: 1, flatShading: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   })
   owned.push(dirtMaterial)
-  const bloodMaterial = new THREE.MeshStandardMaterial({ color: 0x5c0a0a, roughness: 0.15, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
+  const bloodMaterial = new THREE.MeshStandardMaterial({ color: BLOOD.fresh.thin, roughness: 1 - BLOOD_GLOSS, metalness: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
   const bloodGeometry = new THREE.CircleGeometry(0.5, 9).rotateX(-Math.PI / 2)
   owned.push(bloodMaterial, bloodGeometry)
   // the scratches of dragged furniture: a unit strip along x, each instance its own length, width, turn and colour (lighter or darker than the floor)

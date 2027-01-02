@@ -34,7 +34,10 @@ describe('knockout fall', () => {
     expect(pure.knockoutSideOf([-0.1, 1])).toBe('right')
     expect(pure.fallClipsOf({ cause: 'knockout', direction: [0, -1] })).toEqual(pure.KNOCKOUT_CLIPS.back)
     expect(pure.fallClipsOf({ cause: 'knockout', direction: [1, 0] })).toEqual(pure.KNOCKOUT_CLIPS.left)
-    expect(pure.fallClipsOf({ cause: 'sweep', direction: [1, 0] })).toEqual(pure.FALL_CLIPS)
+    // a sweep: on the back or a side, never face first (owner, 2026-12-21)
+    expect(pure.fallClipsOf({ cause: 'sweep', direction: [1, 0] })).toEqual(pure.SWEEP_CLIPS.left)
+    expect(pure.fallClipsOf({ cause: 'sweep', direction: [0, -1] })).toEqual(pure.SWEEP_CLIPS.back)
+    expect(pure.fallClipsOf({ cause: 'sweep', direction: [-0.1, 1] })).toEqual(pure.SWEEP_CLIPS.right)
     expect(pure.fallClipIdsOf('knockout')).toHaveLength(6)
   })
 
@@ -48,8 +51,8 @@ describe('knockout fall', () => {
     expect(fall.within).toBeGreaterThan(pure.FALL_MEASURED.within)
     expect(fall.within).toBeLessThan(pure.FALL_MEASURED.within + 0.1)
     const stature = MAN.measures.stature
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within + 0.01) * plan.rate)).toBeLessThan(fall.pelvisBelow * stature)
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within - 0.05) * plan.rate)).toBeGreaterThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within + 0.01)).toBeLessThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within - 0.05)).toBeGreaterThan(fall.pelvisBelow * stature)
     expect(durationOf(MAN, plan.down) / plan.rate).toBeLessThan(1.1)
     // on its back: the head behind where the feet stood, on the floor, the pelvis down
     const head = endOf(MAN, plan.down, 'head')
@@ -77,7 +80,7 @@ describe('knockout fall', () => {
     const standing = pure.createPosedSkeleton(MAN)
     pure.poseSkeleton(MAN, pure.createPose(MAN), standing)
     const pelvis = standing.position[MAN.index.get('pelvis')! * 3 + 1]!
-    for (const clip of ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', pure.FALL_CLIPS.up]) {
+    for (const clip of ['knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'get_up']) {
       const seconds = durationOf(MAN, clip)
       expect(seconds, clip).toBeGreaterThanOrEqual(3)
       expect(seconds, clip).toBeLessThanOrEqual(5)

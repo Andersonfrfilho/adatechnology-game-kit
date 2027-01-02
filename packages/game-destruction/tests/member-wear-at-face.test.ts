@@ -33,10 +33,12 @@ describe('a round wears the block of a cast member it enters, wherever the membe
   // the houses' 15 cm pillar, a 20 and a 26 cm one, each at places along x where the rounding of the face falls either way
   const cases = [0.15, 0.2, 0.26].flatMap((side) => [0, 1.37, 5.003, 12.41].map((x) => [side, x] as const))
 
-  it.each(cases)('a %s m square pillar at x = %s m loses a block to six rifle rounds on one place', (side, x) => {
+  it.each(cases)('a %s m square pillar at x = %s m keeps its block under one rifle round and loses it to eight on one place', (side, x) => {
     // the entry lies on the face, where the blocks of that side end: it was looked up there and fell outside them by the rounding, so the 15 cm pillars of the
     // houses wore nothing and never showed their bars to a rifle
-    expect(chipsAfter(member({ kind: 'box', size: [side, 2.8, side] }, side, x), 6, [x + 0.02, 1, -5], [0, 0, 1])).toBeGreaterThan(0)
+    // a round digs its crater two calibres deep (1.5 cm for a 7.62): the block of the face, up to a bay (10 cm) deep, comes out once the craters dug across it
+    expect(chipsAfter(member({ kind: 'box', size: [side, 2.8, side] }, side, x), 1, [x + 0.02, 1, -5], [0, 0, 1])).toBe(0)
+    expect(chipsAfter(member({ kind: 'box', size: [side, 2.8, side] }, side, x), 8, [x + 0.02, 1, -5], [0, 0, 1])).toBeGreaterThan(0)
   })
 })
 

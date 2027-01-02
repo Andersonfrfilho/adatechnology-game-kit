@@ -1,5 +1,48 @@
 # @adatechnology/game-vfx-three
 
+## 0.12.5
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-render-three@0.8.2
+
+## 0.12.4
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-render-three@0.8.1
+
+## 0.12.3
+
+### Patch Changes
+
+- cec636c: O aquecimento de shaders desenha efeitos e cena sem corte de frustum (o corte volta mesmo se o `stop` do efeito lançar erro), toca os efeitos em cada estado de névoa e nomeia pela chave do three (`linkedKeysSince`) os programas que ainda ligam depois dele. As marcas de pedra, placa e arranhão nascem com a cor por instância; os probes da destruição incluem a lasca de pano rasgado e o material do hospedeiro com cores por vértice.
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [ac0e219]
+- Updated dependencies [3de5b97]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [217b308]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [e8165ee]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-vfx@0.25.4
+
 ## 0.12.2
 
 ### Patch Changes

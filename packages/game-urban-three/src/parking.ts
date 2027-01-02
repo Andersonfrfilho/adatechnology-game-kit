@@ -8,6 +8,8 @@ export type ParkingDrawParams = {
   readonly bays: readonly ParkingBay[]
   /** z of the road's edge at each kerb (side 0 is the one with the smaller z): the bay lane lies on the road from it. */
   readonly kerbZ: readonly [number, number]
+  /** Width of the gutter along each kerb (default 0): the lines across the bays start past it, on the road's own surface, never over the concrete of the gutter that rises to the kerb. */
+  readonly gutter?: number
 }
 
 export type DrawnParking = { readonly root: THREE_NS.Object3D; /** The centre of a bay's lane: where a car stands, or the middle of a bike (x, z). */ centreOf(bay: ParkingBay): readonly [number, number]; dispose(): void }
@@ -50,7 +52,7 @@ export function kerbRunsOf({ x0, x1, z0, z1, gaps }: { readonly x0: number; read
 /**
  * The bays painted on the road: a line across at each bay's end and one along the lane's inner edge over each run of bays (white, 10 cm). No ramp is laid at a lowered kerb: its access ramp belongs to the sidewalk (`drivewayOf` of game-urban), never to the lane. Flat quads of one shared material; nothing per frame.
  */
-export function drawParking(THREE: Three, { bays, kerbZ }: ParkingDrawParams): DrawnParking {
+export function drawParking(THREE: Three, { bays, kerbZ, gutter = 0 }: ParkingDrawParams): DrawnParking {
   const root = new THREE.Group()
   root.name = 'street:parking'
   const paint = new THREE.MeshStandardMaterial({ color: PAINT, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
@@ -112,7 +114,8 @@ export function drawParking(THREE: Three, { bays, kerbZ }: ParkingDrawParams): D
     }
     for (const [key, far] of reach) {
       const x = key / 1e4
-      paintBox(x - LINE / 2, Math.min(near, far), x + LINE / 2, Math.max(near, far))
+      const from = near + gutter * Math.sign(far - near)
+      paintBox(x - LINE / 2, Math.min(from, far), x + LINE / 2, Math.max(from, far))
     }
     // the line along the far edge of a run lies a layer over the lines across it
     for (const [runs, far] of [[motoRuns, motoFar], [carRuns, carFar]] as const) {

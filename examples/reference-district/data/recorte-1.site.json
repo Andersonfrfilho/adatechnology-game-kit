@@ -30,6 +30,8 @@
   "hordes": [
     {"id": "street_far", "rect": [140, -4, 225, 4], "share": 0.4, "profile": "walker"},
     {"id": "street_east", "rect": [110, -4, 140, 4], "share": 0.6, "profile": "walker"},
+    {"id": "road_east_wide", "rect": [96, -7, 140, 7], "share": 0.5, "profile": "runner"},
+    {"id": "road_far_wide", "rect": [140, -7, 200, 7], "share": 0.5, "profile": "runner"},
     {"id": "cross_north", "rect": [-104, -60, -96, -10], "share": 0.6, "profile": "runner"},
     {"id": "cross_east", "rect": [-96, -4, -46, 4], "share": 0.4, "profile": "walker"}
   ],

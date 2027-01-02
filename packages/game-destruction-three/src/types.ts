@@ -96,6 +96,8 @@ export interface RendererOptions {
    * support.
    */
   maxAwakePieces?: number
+  /** A piece on the ground that stays in place for 2 s sleeps there (default on); off, only the engine's own sleep puts it to sleep. */
+  calmSleep?: boolean
   /** Most fragments moving at once (default no limit; `SUGGESTED_MAX_AWAKE_FRAGMENTS`, 64): over it the oldest at rest on what is under them sleep where they lie. */
   maxAwakeFragments?: number
   /**

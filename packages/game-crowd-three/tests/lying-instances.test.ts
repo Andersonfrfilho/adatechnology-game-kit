@@ -1,3 +1,4 @@
+import { CORPSE_SINK_DEPTH } from '@adatechnology/game-characters'
 import { undeadCrowdPack } from '@adatechnology/game-characters-undead'
 import type { Corpse, CrowdPack } from '@adatechnology/game-crowd'
 import { describe, expect, it } from 'vitest'
@@ -57,5 +58,30 @@ describe('the bodies on the ground the engine holds (T5.4b)', () => {
     const none = draw([{ id: 7, age: 1, data: corpse(0) }])
     expect(none.agents[0]!.i.rotation).toBeUndefined()
     expect(none.agents[0]!.i.a[0]).toBe(1)
+  })
+})
+
+describe('a corpse that sinks into the ground is lowered by its progress, in every path', () => {
+  const lyingAt: LyingBodies = { torso: (id, out) => (id === 7 ? (out.set([1.5, 0.2, 2, 0, 0, 0, 1]), true) : false), anchor: () => ANCHOR }
+
+  it('an agent\'s body, a plain one and one the engine holds go down by sink times the depth', () => {
+    const standing = draw([{ id: 7, age: 1, data: corpse(0) }, { id: 8, age: 1, data: corpse(0) }, { id: 9, age: 1, data: corpse(-1) }], lyingAt)
+    const sinking = draw([{ id: 7, age: 1, sink: 0.5, data: corpse(0) }, { id: 8, age: 1, sink: 0.5, data: corpse(0) }, { id: 9, age: 1, sink: 0.5, data: corpse(-1) }], lyingAt)
+    const down = 0.5 * CORPSE_SINK_DEPTH
+    expect(sinking.agents[0]!.i.y).toBeCloseTo(standing.agents[0]!.i.y - down, 9)
+    expect(sinking.agents[1]!.i.y).toBeCloseTo(-down, 9)
+    expect(standing.agents[1]!.i.y).toBe(0)
+    expect(sinking.plain[0]!.y).toBeCloseTo(-down, 9)
+  })
+})
+
+describe('a corpse older than its life keeps its height (it goes by sinking, never by shrinking)', () => {
+  it('agent, plain and held bodies of 0 s, 870 s, 930 s and 1200 s are drawn at the same height', () => {
+    const lyingAt: LyingBodies = { torso: (id, out) => (id === 7 ? (out.set([1.5, 0.2, 2, 0, 0, 0, 1]), true) : false), anchor: () => ANCHOR }
+    const heights = [0, 870, 930, 1200].map((age) => {
+      const { agents, plain } = draw([{ id: 7, age, data: corpse(0) }, { id: 8, age, data: corpse(0) }, { id: 9, age, data: corpse(-1) }], lyingAt)
+      return [...agents, ...plain.map((i) => ({ i }))].map(({ i }) => i.b[0])
+    })
+    for (const at of heights) expect(at).toEqual([1.8 / 1.8, 1.8 / 1.8, 1.8])
   })
 })

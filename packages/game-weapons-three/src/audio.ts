@@ -7,7 +7,7 @@ import { MIX_PROFILES, createAudioEngine } from '@adatechnology/game-audio'
 import type { AudioEngine } from '@adatechnology/game-audio'
 import type { WeaponEvent } from '@adatechnology/game-weapons'
 
-import { MECHANICAL_SOUNDS, mechanicalSoundOf } from './audio/mechanical-sounds'
+import { HAND_SOUNDS, MECHANICAL_SOUNDS, mechanicalSoundOf } from './audio/mechanical-sounds'
 import { BURST_IDS, GUNSHOT_IDS, SCENE_NOISE_IDS, SCENE_TONE_IDS, TONE_IDS, classBurstId, weaponRecipes } from './audio/recipes'
 import { computeGunshot, pickTake } from './audio/gunshot'
 import { computeCasingSound, magazineDropId } from './audio/casing-sound'
@@ -19,7 +19,7 @@ import type { CasingInput, CasingSound, CasingVoice, MagazineDropInput } from '.
 import type { Gunshot, GunshotInput, GunshotOptions, GunshotSpace, GunshotVoice } from './audio/gunshot'
 import type { MechanicalSoundId, SoundStep } from './audio/mechanical-sounds'
 import { DEFAULT_SOUND_PROFILE, RELOAD_CUES, reloadCueSteps } from './audio/reload-sounds'
-import { CUES_IN_SAMPLE, WEIGHT_INTENSITY, casingSampleId, weaponSampleBank } from './audio/samples'
+import { CUES_IN_SAMPLE, GUNSHOT_SAMPLE_IDS, WEIGHT_INTENSITY, casingSampleId, weaponNumbersOf, weaponSampleBank } from './audio/samples'
 import type { WeaponSampleOptions } from './audio/samples'
 import type { SoundProfile } from './audio/reload-sounds'
 import { computeShotSound, FALLBACK_SOUND_CLASS, GAME_DISTANCE_CURVE, GAME_SOUND_CLASSES } from './audio/shot-sound'
@@ -185,16 +185,42 @@ export function createWeaponAudio(volume = 0.6, options: WeaponAudioOptions = {}
   if (sampleBank) engine.register(sampleBank)
   const sampleIds = new Set((sampleBank?.samples ?? []).map((sample) => sample.id))
   let sampleLoad: Promise<void> | null = null
-  const loadSamples = (): Promise<void> => (sampleLoad ??= sampleIds.size > 0 ? engine.loadSamples([...sampleIds]).then(() => undefined, () => undefined) : Promise.resolve())
+  const loadSamples = (): Promise<void> => {
+    if (sampleIds.size > 0) return (sampleLoad ??= engine.loadSamples([...sampleIds]).then(() => undefined, () => undefined))
+    // the host's: asked for by id, so they load too when its bank comes in after this
+    return shared ? (sampleLoad ??= shared.loadSamples([...GUNSHOT_SAMPLE_IDS]).then(() => undefined, () => undefined)) : Promise.resolve()
+  }
+  // recordings the host has on its engine (the kit's files, the owner's) and nobody handed here: they are the weapon's too, at the weapon's numbers.
+  // A bank that comes in later replaces them, so what is registered now is looked at each time
+  const isWeaponSound = (id: string): boolean => GUNSHOT_SAMPLE_IDS.includes(id) || id in cueTable || id.startsWith('casing_drop_')
+  const adopted = new Map<string, unknown>()
+  const adopt = (id: string): boolean => {
+    const known = shared?.registry.sample(id)
+    if (!shared || !known || !isWeaponSound(id)) return false
+    if (adopted.get(id) !== known) {
+      shared.register({ id: shared.registry.bankOf(id) ?? 'weapons_three_host', samples: [weaponNumbersOf(known)] })
+      adopted.set(id, shared.registry.sample(id))
+    }
+    return true
+  }
+  const loading = new Set<string>()
   const sampleReady = (id: string): boolean => {
-    if (!sampleIds.has(id)) return false
+    if (!sampleIds.has(id)) {
+      if (!adopt(id)) return false
+      if (engine.sampleStatus(id) === 'ready') return true
+      if (!loading.has(id)) {
+        loading.add(id)
+        void engine.loadSamples([id]).catch(() => undefined).then(() => loading.delete(id))
+      }
+      return false
+    }
     if (engine.sampleStatus(id) === 'ready') return true
     void loadSamples()
     return false
   }
   // the fitted copy of a recording (`registerFittedSounds` of game-audio/fitted on the host engine): a set under the sample's id, played while the
   // files load or where they are not on the machine, closer to the recording than the synthesized layers
-  const fittedReady = (id: string): boolean => sampleIds.has(id) && engine.registry.sound(id) === undefined && engine.registry.set(id) !== undefined
+  const fittedReady = (id: string): boolean => (sampleIds.has(id) || adopt(id)) && engine.registry.sound(id) === undefined && engine.registry.set(id) !== undefined
   // a sound the weapon files do not carry (the bullet passing, the magazine landing): the host's recording, or its set (a fitted copy) with no recipe
   const hostReady = (id: string): boolean => sampleReady(id) || (engine.registry.sound(id) === undefined && engine.registry.set(id) !== undefined)
 
@@ -378,7 +404,9 @@ export function createWeaponAudio(volume = 0.6, options: WeaponAudioOptions = {}
         return recorded ? 'sample' : 'fitted'
       }
       // the synthesized steps hit at their start: they wait the lead the clip gave the recording
-      for (const entry of reloadCueSteps(id, profile, cueTable)) step(lead > 0 ? { ...entry, at: entry.at + lead } : entry)
+      const steps = reloadCueSteps(id, profile, cueTable)
+      // what the hands do with a gun besides a reload (its hammer, its holster, a piece put on) is a sound of the rule's
+      for (const entry of steps.length > 0 ? steps : (HAND_SOUNDS[id] ?? [])) step(lead > 0 ? { ...entry, at: entry.at + lead } : entry)
       return 'synth'
     },
     loadSamples,

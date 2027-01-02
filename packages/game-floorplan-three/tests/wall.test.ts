@@ -4,7 +4,7 @@ import type { DestructionEvent } from '@adatechnology/game-destruction'
 import { createDestructionRenderer } from '@adatechnology/game-destruction-three'
 import { describe, expect, it } from 'vitest'
 
-import { wallPiece, wallPlan } from '../src'
+import { pavingHeightOf, wallPiece, wallPlan } from '../src'
 import { houseOf, planOf, THREE } from './helpers/houses'
 import { fakeDocument } from './helpers/fake-document'
 import { physicsOption } from './setup-physics'
@@ -375,7 +375,7 @@ describe('wallPiece', () => {
     grenade(world, 3)
     expect(blown(events).length).toBeGreaterThan(first * 1.5)
     const chipped = world.part(id, 'wall_0_0')!.chipped!.length
-    for (let i = 0; i < 4; i++) world.shoot([0, 2, 5], [0, 0, -1], 3500, 7.62, 'test')
+    for (let i = 0; i < 20; i++) world.shoot([0, 2, 5], [0, 0, -1], 3500, 7.62, 'test')
     expect(world.part(id, 'wall_0_0')!.chipped!.length).toBeGreaterThan(chipped)
     expect(world.part(id, 'wall_0_0')!.status).toBe('damaged')
   })
@@ -395,7 +395,7 @@ describe('wallPiece', () => {
     const events: DestructionEvent[] = []
     world.on('*', (e) => events.push(e))
     // rifle rounds knock bricks out first: those are gone before the wall comes down
-    for (let i = 0; i < 6; i++) world.shoot([-2 + i * 0.3, 1.6, -5], [0, 0, -1], 2100, 7.62, 'test')
+    for (let i = 0; i < 120; i++) world.shoot([-2 + (i % 6) * 0.3, 1.6, -5], [0, 0, -1], 2100, 7.62, 'test')
     follower.update()
     const shotOut = world.part(id, 'wall_0_0')!.chipped!.length
     expect(shotOut).toBeGreaterThan(0)
@@ -564,5 +564,21 @@ describe('wallPiece', () => {
     expect((part as { stripped?: boolean }).stripped).toBeFalsy()
     expect(events.filter((e) => e.type === 'fracture' && e.part === 'wall_column_0_3')).toEqual([])
     expect(['intact', 'damaged']).toContain(world.part(id, 'plate_0_0')!.status)
+  })
+})
+
+describe('the sidewalk at the foot of a wall', () => {
+  it('is where a ground mark lies, turned and moved with the wall, and the ground again where a slab broke', () => {
+    const { spec, top } = make()
+    const slab = spec.parts.find((part) => part.id === top!.part)!
+    const [localX, , localZ] = slab.position
+    // turned a quarter: the local (x, z) lands at (z, -x)
+    const at: [number, number] = [5 + localZ, -3 - localX]
+    const broken = new Set<string>()
+    const height = pavingHeightOf(spec, [5, 0, -3], Math.PI / 2, (part) => !broken.has(part))
+    expect(height(...at)).toBeCloseTo(top!.y, 6)
+    expect(height(60, 60)).toBe(0)
+    for (const part of top!.parts) broken.add(part)
+    expect(height(...at)).toBe(0)
   })
 })

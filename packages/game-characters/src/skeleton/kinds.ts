@@ -3,6 +3,7 @@ import type { TaskKind } from '@adatechnology/game-contracts'
 
 import type { SkillLevel } from './animation-catalogue'
 import { groundAnimationsOf } from './ground/clips'
+import { jointReachOf } from './joint-reach'
 import { solveKickKeys } from './kicks'
 import type { SequenceKey } from './demo-sequences'
 import type { GroundSequenceKey } from './ground/clips'
@@ -115,4 +116,18 @@ export const stageInteractionKind: TaskKind<StageInteractionJob, StagedKeys> = O
   kind: 'task' as const,
   ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_STAGE_INTERACTION],
   run: solveStagedKeys,
+})
+
+/** One body's joint reach: the body's measures (`skeleton.measures`). */
+export type JointReachJob = { readonly measures: BodyMeasures }
+
+/** The kernel of `characters.joint-reach`: `jointReachOf` for a body of these measures, metres (the same number the main thread reads for a skeleton of the same measures). */
+export const solveJointReach = (job: JointReachJob): number => jointReachOf(buildSkeleton(job.measures))
+
+/** How far a body's joints go from its axis over every animation (`characters.joint-reach`, lane `build`): the mannequin area spaces its row by it once it comes back. */
+export const jointReachKind: TaskKind<JointReachJob, number> = Object.freeze({
+  id: WORKER_KIND_ID.CHARACTER_JOINT_REACH,
+  kind: 'task' as const,
+  ...WORKER_KIND_DEFAULTS[WORKER_KIND_ID.CHARACTER_JOINT_REACH],
+  run: solveJointReach,
 })

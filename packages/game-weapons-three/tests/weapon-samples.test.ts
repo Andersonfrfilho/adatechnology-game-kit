@@ -362,3 +362,28 @@ describe('the reload clips follow the recordings', () => {
     fx.dispose()
   })
 })
+
+describe('a host that has the recordings on its engine', () => {
+  const armed = (ready: ReadonlySet<string>) => {
+    const fake = fakeEngine(ready)
+    fake.engine.register(kitSampleBank(manifest))
+    return { ...fake, audio: createWeaponAudio(0.6, { engine: fake.engine }) }
+  }
+  const shoot = (audio: ReturnType<typeof createWeaponAudio>) => audio.shot(500, 'pistol', { caliber: caliber('9x19') } as Parameters<typeof audio.shot>[2])
+
+  it('fires them though nobody handed it their files, at the numbers of a shot', () => {
+    const { audio, plays, engine } = armed(new Set(GUNSHOT_SAMPLE_IDS))
+    shoot(audio)
+    expect(plays.map(({ id }) => id)).toHaveLength(1)
+    const shot = engine.registry.sample(plays[0]!.id)!
+    expect(GUNSHOT_SAMPLE_IDS).toContain(shot.id)
+    expect(shot.choke?.voices).toBe(3)
+    expect(shot.ducks?.buses).toContain('voices')
+  })
+
+  it('asks for them as the weapon comes to the hands', async () => {
+    const { audio, asked } = armed(new Set())
+    await audio.loadSamples()
+    expect(asked).toEqual(expect.arrayContaining(['pistol_9mm', 'shotgun_12']))
+  })
+})

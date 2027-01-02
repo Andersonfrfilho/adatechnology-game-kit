@@ -2,19 +2,23 @@ import { skeleton as pure } from '@adatechnology/game-characters'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
-import { ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT } from '../src/test-area/assisted'
-import { FIGHT_BLEND_OUT, FIGHT_STRIKES, GUARD_HOLD, createFight } from '../src/test-area/mannequin-fight'
-import { MAX_RATE, MIN_RATE, locomotionOf, naturalSpeedOf, walkedBackwards } from '../src/test-area/mannequin-avatar'
-import type { GaitSpeeds } from '../src/test-area/mannequin-avatar'
-import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward } from '../src/test-area/mannequin-play-logic'
+import { ASSISTED_BLEND_IN, ASSISTED_BLEND_OUT } from '../src/avatar/assisted'
+import { FIGHT_BLEND_CHAIN, FIGHT_BLEND_OUT, FIGHT_STRIKES, GUARD_HOLD, createFight } from '../src/avatar/mannequin-fight'
+import { MAX_RATE, MIN_RATE, locomotionOf, naturalSpeedOf, walkedBackwards } from '../src/avatar/mannequin-avatar'
+import type { GaitSpeeds } from '../src/avatar/mannequin-avatar'
+import { CANCEL_DISTANCE, cancelTimeline, facingIndexOf, newTimeline, otherPlaceOf, playPhaseOf, stepToward } from '../src/avatar/mannequin-play-logic'
 import { MANNEQUIN_AREA_ID, PLAY_TOGGLE, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const SPEEDS: GaitSpeeds = { walk: 1, run: 2.4, crouch_walk: 0.6, crouch_run: 1.3 }
 const still = { speed: 0, running: false, crouch: false, down: false }
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('the clip the player body walks with', () => {
   it('stands still breathing, walks, runs on Shift or by speed, and keeps the feet on the floor by the rate', () => {
@@ -225,6 +229,86 @@ describe('the fighting layer', () => {
     expect(worst).toBeLessThan(single * 1.25)
   })
 
+  it('chains a combo in the window of each blow (`opensAtOf` of game-player, the rule of the room\'s clicks: its contact), each from its drive: a punch every 0.2 to 0.35 s, the free hand back in its guard by the next contact, no step past a strike thrown alone', () => {
+    const singles = FIGHT_STRIKES.map((id) => {
+      const one = inGuard()
+      one.press(id)
+      return worstStep(one, 60)
+    })
+    const single = Math.max(...singles)
+    // the hand that does not strike, at a blow's contact: how far its wrist is from the head (the guard covers the chin), the blow thrown alone from the guard and in the chain
+    const posed = pure.createPosedSkeleton(skeleton)
+    const freeHandOf = (layer: ReturnType<typeof make>): number => {
+      const free = layer.fistOf(layer.strike!)!.hand === 'L' ? 'R' : 'L'
+      pure.poseSkeleton(skeleton, layer.pose, posed, true)
+      const w = skeleton.index.get(`wrist${free}`)! * 3
+      const h = skeleton.index.get('head')! * 3
+      return Math.hypot(posed.end[w]! - posed.position[h]!, posed.end[w + 1]! - posed.position[h + 1]!, posed.end[w + 2]! - posed.position[h + 2]!)
+    }
+    /** The blow playing reaches its contact in the next frame. */
+    const nearContact = (layer: ReturnType<typeof make>): boolean => {
+      const line = layer.timeline
+      if (!line) return false
+      const left = line.times.contact - line.times.start - line.time
+      return left > 0 && left <= 1 / 60 + 1e-9
+    }
+    const alone = new Map<string, number>()
+    for (const id of FIGHT_STRIKES.slice(0, 4)) {
+      const one = inGuard()
+      one.press(id)
+      while (!nearContact(one)) one.step(1 / 60, false)
+      alone.set(id, freeHandOf(one))
+    }
+    const chain = ['jab', 'punch_right', 'hook', 'uppercut']
+    const fight = inGuard()
+    const effect = (): Float64Array => fight.pose.map((value, k) => value * fight.weight * fight.mask[k]!)
+    const begun = fight.started
+    // each next press right after the one before starts: kept, thrown in its window
+    fight.press(chain[0]!)
+    const starts: number[] = [0]
+    const freeHand: number[] = []
+    let worst = 0
+    let seam = 0
+    let fromSeam = Infinity
+    let before = effect()
+    for (let frame = 1; frame <= 150; frame++) {
+      const n = fight.started - begun - 1
+      if (n === starts.length - 1 && n < chain.length - 1 && fight.press(chain[n + 1]!) === null) throw new Error('not thrown')
+      fight.step(1 / 60, false)
+      if (fight.started - begun - 1 > n) {
+        starts.push(frame)
+        fromSeam = 0
+      }
+      // the hand that does not strike, the frame before this blow's contact (at the contact the next one starts): as close to the head as when the blow is thrown alone
+      if (nearContact(fight) && freeHand.length < fight.started - begun) freeHand.push(freeHandOf(fight) - alone.get(fight.strike!)!)
+      const now = effect()
+      let step = 0
+      for (let k = 0; k < now.length; k++) step = Math.max(step, Math.abs(now[k]! - before[k]!))
+      worst = Math.max(worst, step)
+      // the blend into the next one (`FIGHT_BLEND_CHAIN`)
+      if (fromSeam < Math.round(FIGHT_BLEND_CHAIN * 60)) seam = Math.max(seam, step)
+      fromSeam++
+      before = now
+    }
+    // the first is thrown from the guard (its set-up too); the ones chained after it from their drive
+    const gaps = starts.slice(2).map((at, k) => (at - starts[k + 1]!) / 60)
+    console.log(`fight: combo chained at the contact: ${chain.join(', ')}, the chained ones ${gaps.map((gap) => gap.toFixed(3)).join(' s, ')} s apart; worst step ${worst.toFixed(2)}, at the seams ${seam.toFixed(2)}, strike alone ${single.toFixed(2)} degrees a frame; the free hand at each contact farther from the head than in the blow alone by ${freeHand.map((d) => (d * 100).toFixed(1)).join(', ')} cm (alone: ${[...alone].map(([id, d]) => `${id} ${(d * 100).toFixed(1)}`).join(', ')} cm)`)
+    expect(fight.started - begun).toBe(chain.length)
+    expect(fight.contacts - begun).toBe(chain.length)
+    // a punch every 0.2 to 0.35 s, as a boxer's combination: chained from the contact, the gap is the next blow's `drive` + `throw` of the source (cross 0.252 s, hook 0.222 s,
+    // uppercut 0.233 s); the retraction of one, 0.12 to 0.21 s, overlaps the drive of the next
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThanOrEqual(0.2)
+      expect(gap).toBeLessThanOrEqual(0.35)
+    }
+    expect(freeHand).toHaveLength(chain.length)
+    for (const d of freeHand) expect(d).toBeLessThan(0.03)
+    expect(seam).toBeLessThanOrEqual(single)
+    // equal on purpose (28.14 both): the worst frame of the whole combo is that same blow's own frame, thrown alone, not a seam; keep the rule (a seam never past a strike
+    // alone) and add no slack: a value over it means the chain made a frame worse than any clip
+    expect(worst).toBeLessThanOrEqual(single)
+  })
+
   it('starts the buffered strike at the contact of the one playing, and one at once after the contact', () => {
     const contacts: number[] = []
     const starts: number[] = []
@@ -320,6 +404,39 @@ describe('the play mode on the mannequin area', () => {
     expect(play.active).toBe(false)
     expect(room.avatar).toBeNull()
     expect(module.row.filter((mannequin) => mannequin.root.visible)).toHaveLength(shown)
+  })
+
+  it('is playable once the bodies are laid and its first steps compiled: the rest of the player clips come after, and ready() waits for them', async () => {
+    const { room, play, frames, settle } = open()
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    const building = (): boolean => /montando|laying/.test(play.status)
+    frames(1)
+    expect(building()).toBe(true)
+    let laid = 0
+    while (building() && laid < 200) {
+      frames(1)
+      laid++
+    }
+    expect(building()).toBe(false)
+    expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
+    expect(play.others.filter((other) => other.pair)).toHaveLength(2)
+    // the walk and the run are there for the first press of W
+    expect(play.avatar!.prepare(['walk', 'run'])).toBe(false)
+    // playable while the rest of its clips still come: W walks (out of the way of the bodies about, which stand ahead), and a strike is thrown at once
+    const at = room.playerPosition
+    room.look([at[0], 1.6, at[2]], [at[0], 1.6, at[2] + 5])
+    const press = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code }))
+    press('keydown', 'KeyW')
+    frames(4)
+    expect(play.avatar!.locomotion.id).toBe('walk')
+    press('keyup', 'KeyW')
+    expect(play.act('jab')).toBe(true)
+    frames(1)
+    expect(play.avatar!.fight.state).toBe('strike')
+    // and all of it inside the window: the last of the player's clips is not compiled yet (a frame each, after the bodies)
+    expect(play.avatar!.prepare(['side_run_right'])).toBe(true)
+    await settle()
+    expect(play.avatar!.prepare()).toBe(false)
   })
 
   it('W walks at the speed of the body own walk and plays the walk; Shift runs', async () => {

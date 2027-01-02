@@ -7,69 +7,18 @@ import { GROUND_POSTURES, GROUND_SOURCES, rollHeadClearanceOf } from './postures
 import type { GroundPostureId } from './postures'
 import type { GroundSequenceKey } from './sequence-key'
 import { CRAWL_HANDS_KNEES, CRAWL_PRONE, cycleKeysOf } from './crawl'
-import type { CycleGait } from './crawl'
+import { contactOf, pointOf, rollShift } from './contact-roll'
+import type { GroundClipDef, GroundClipKey, GroundCycleDef } from './clip-def'
 import { TOUCH_BAND, declaredPose, meets, solveGroundKey, solveGroundPosture } from './solve'
 import type { GroundKeySpec, SolvedKey } from './solve'
-import { ELEMENT_STRIDE, GROUND_PARTS, centreInto, groundBody, groundVolumeOf, lowestPointOf, partHeights, partIndex, shiftBody } from './volume'
+import { AIM_KNEEL_CLIPS, AIM_KNEEL_CYCLES } from './aim-kneel'
+import { AIM_PRONE_CLIPS, AIM_PRONE_CYCLES } from './aim-prone'
+import { groinClips } from './groin-fall'
+import { ELEMENT_STRIDE, GROUND_PARTS, axisOf, centreInto, groundBody, groundVolumeOf, partHeights, partIndex, shiftBody, turnBody } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 type Names = Readonly<Record<'en' | 'pt-BR', string>>
 
-/**
- * The ground clips (owner, 2026-12-15): each a chain of postures of `GROUND_POSTURES` with the time between them, solved for one body. They are building blocks: an interaction
- * (push, stumble, fall, lie, get up, help up) chains them with `groundKeysOf` (its `start` and `at` continue a chain where another ended), and the mannequin area plays each one alone, from standing back to standing.
- *
- * A key names a posture, the seconds since the key before (`after`), how long the body holds it (`hold`, a static phase: the contacts touch and the centre of mass stands over the
- * support), and the parts that stay where they were in the key before (`anchor`: a foot that does not slide, the buttocks that land under where they were). Between keys the angles
- * blend (smoothstep, as every clip of the catalogue); every frame `placeGroundFrame` moves the body over the floor so the anchored parts of the transition stay where they were (a
- * blended root alone drifts them: a loaded foot slid 2.5 to 6 cm in a crouch) and puts it on the floor (`groundBody`).
- *
- * Durations: no source opened gives the time to crouch, kneel or sit down (the floor-rise studies time the whole rise: Schwickert et al. 2016, 3.7 s from lying to standing at 20 to
- * 50 years); the times of a transition here are declared estimates, at real time, and grow with age by the ratio of the older to the younger medians of that study (5.7 / 3.7 at 60
- * and over, linear from 50).
- */
-export type GroundClipKey = {
-  readonly posture: GroundPostureId
-  /** Seconds since the key before, at the reference age (the first key: 0). */
-  readonly after: number
-  /** Seconds the posture is held after reaching it (a static phase). */
-  readonly hold?: number
-  /** The parts that stay where they were in the key before, all the way from that key to this one (a loaded foot, the buttocks): the root follows them every frame. */
-  readonly anchor?: readonly GroundPart[]
-  /** The caption from this key on. */
-  readonly label: string
-  /**
-   * The transition into this key keeps the contacts the two postures share on the floor all along (its in-betweens are solved for them) but not the weight over them: a knee lands, the legs go
-   * back, the body is lowered onto its chest. Like `dynamic`, the floor checks that read the weight's place and the parts that stay put do not apply to it.
-   */
-  readonly carried?: boolean
-  /** For a carried step: the angles that move to keep the shared contacts on the floor in its in-betweens, by `joint.axis` (default: those either posture frees). Fewer keep the rest of the body on the blend of the two postures. */
-  readonly track?: readonly string[]
-  /** The transition into this key is not quasi-static (the weight goes over the support, as in a roll): it has no balanced in-betweens, and the floor checks that read the weight's place and the parts that stay put do not apply to it (the body must rest on the floor in every frame). */
-  readonly dynamic?: boolean
-  /**
-   * The transition into this key rolls the body over the floor about this axis of the pelvis (`flexion`: forward, `lateralFlexion` and `twist`: sideways), dynamic too. A forward roll's keys
-   * go over the floor by the height of the centre of mass times the turn; a sideways roll gets an in-between key every `ROLL_STEP` degrees, each placed so the point of the body on the
-   * floor does not slide (`rollKeys`).
-   */
-  readonly roll?: 'flexion' | 'lateralFlexion' | 'twist'
-  /** The body goes back to the place the clip started at on the way into this key (a loop of a roll, which travels): at a walking pace, standing, nothing else about it changes. */
-  readonly returns?: boolean
-  /** The body passes through this key without stopping (the keys of a roll between its first and its last). */
-  readonly through?: boolean
-}
-
-export type GroundClipDef = {
-  readonly id: string
-  readonly name: Names
-  readonly sources: readonly (keyof typeof GROUND_SOURCES)[]
-  /** The keys for a body (the strategy may depend on it). */
-  keys(m: BodyMeasures): readonly GroundClipKey[]
-  /** The clip plays once instead of looping (a transition: it starts and ends in different postures). Default: it loops. */
-  readonly loop?: boolean
-  /** The first key starts where the last key of this clip (by id) ends, root and all: a clip that continues another (getting up from where lying down ended). */
-  readonly startsWhere?: string
-}
 
 export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   stand: { en: 'stand', 'pt-BR': 'em pé' },
@@ -96,15 +45,119 @@ export const GROUND_CAPTIONS: Readonly<Record<string, Names>> = {
   lower: { en: 'lower the body', 'pt-BR': 'baixar o corpo' },
   push: { en: 'push up', 'pt-BR': 'empurrar o chão' },
   crouch: { en: 'crouch', 'pt-BR': 'agachar' },
+  fold: { en: 'folds over the blow', 'pt-BR': 'dobra-se sobre o golpe' },
   buckle: { en: 'the knees give', 'pt-BR': 'os joelhos cedem' },
   seat: { en: 'down hard', 'pt-BR': 'senta no chão' },
   lean: { en: 'off balance', 'pt-BR': 'perde o equilíbrio' },
   catch: { en: 'the hands take the fall', 'pt-BR': 'as mãos amortecem' },
+  bend: { en: 'one knee up, the other hand down', 'pt-BR': 'dobra uma perna, apoia a outra mão' },
+  both: { en: 'both knees up, both hands down', 'pt-BR': 'dobra a outra perna, apoia a outra mão' },
+  over: { en: 'the weight over the feet', 'pt-BR': 'o peso sobre os pés' },
+  knee_up: { en: 'one knee under the hip', 'pt-BR': 'um joelho sob o quadril' },
 }
 
 const FEET: readonly GroundPart[] = ['ballL', 'ballR']
 const HAND_PARTS: readonly GroundPart[] = ['handL', 'fingersL', 'handR', 'fingersR']
 const key = (posture: GroundPostureId, after: number, label: string, extra: Partial<GroundClipKey> = {}): GroundClipKey => ({ posture, after, label, ...extra })
+
+/**
+ * The end of every rise from the floor (owner, 2026-12-20: "levantar com apoio de braço"): from the hands and knees the hands push the trunk up onto both knees (`kneel_both`), the heel of the
+ * front leg draws up (`kneel_tuck`), the knee comes up with the foot folded behind (`kneel_swing`), the foot swings through under it (`kneel_step`) and lands into the half kneel, the hand on
+ * that thigh; pushing on it the body comes up onto that foot with the back foot lifted (`crouch_hand`), sets it down beside the other into a full squat with both feet flat (`squat_flat`) and
+ * stands up on that base (VanSant 1988, the adult's asymmetric squat with the arms pushing). Straight from the hands and knees to the half kneel the swinging foot went through the floor and
+ * the floor lifted the body 18 cm; straight from the half kneel to standing the back foot dragged along the floor. `side` is the leg that comes forward (`l`: the left foot, the right knee
+ * down); `toKneel` the seconds from the hands and knees to the half kneel, `toCrouch` from there to the full squat, `toStand` from the squat to standing (0.65 s and more: up from the squat in
+ * 0.4 s the pelvis rose 5 cm a frame, 3 m/s).
+ */
+const riseFromFours = (side: 'l' | 'r', toKneel: number, toCrouch: number, toStand: number): readonly GroundClipKey[] => {
+  const knee: readonly GroundPart[] = side === 'l' ? ['kneeR'] : ['kneeL']
+  const front: readonly GroundPart[] = side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR']
+  const m = side === 'l' ? '' : '_m'
+  return [
+    key('kneel_both', toKneel * 0.4, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
+    key(`kneel_tuck${m}` as GroundPostureId, toKneel * 0.15, 'step', { anchor: knee, dynamic: true }),
+    key(`kneel_swing${m}` as GroundPostureId, toKneel * 0.15, 'step', { anchor: knee, dynamic: true }),
+    // the foot swung through in front with the knee up (`kneel_step`), then set down into the half kneel: carried straight from the swing to the half kneel, the in-betweens held the foot
+    // behind and then swung the thigh 34 degrees in one frame (review, 2026-12-20)
+    key(`kneel_step${m}` as GroundPostureId, toKneel * 0.15, 'step', { anchor: knee, dynamic: true }),
+    key(`kneel_one_hand${m}` as GroundPostureId, toKneel * 0.15, 'knee', { anchor: knee, dynamic: true, hold: 0.12 }),
+    // the hand on the knee, the back knee off the floor onto its toes (`kneel_push`), the toes lifted straight up (`kneel_off`), the foot brought forward in the air (`crouch_hand`), held just
+    // over its place (`crouch_set`) and set down beside the other in the full squat (`squat_flat`), and up on that base: the front foot holds its place from the half kneel, both feet theirs
+    // from the squat (owner, 2026-12-20: "o pé arrasta até subir, e isso não é possível")
+    key(`kneel_push${m}` as GroundPostureId, (toCrouch * 3) / 14, 'crouch', { anchor: front, dynamic: true }),
+    key(`kneel_off${m}` as GroundPostureId, toCrouch / 7, 'crouch', { anchor: front, dynamic: true }),
+    key(`crouch_hand${m}` as GroundPostureId, (toCrouch * 3) / 14, 'crouch', { anchor: front, dynamic: true }),
+    key(`crouch_set${m}` as GroundPostureId, (toCrouch * 3) / 14, 'crouch', { anchor: front, dynamic: true }),
+    key('squat_flat', (toCrouch * 3) / 14, 'crouch', { anchor: front, dynamic: true }),
+    key('stand', toStand, 'stand', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], carried: true, hold: 0.2 }),
+  ]
+}
+/**
+ * The end of a rise from the floor for a tired or weak body, one leg after the other (owner, 2026-12-21: "quando estamos cansados, ou pessoas que não têm muita força, usam uma perna depois
+ * a outra"): as `riseFromFours` up to the half kneel with the hand on the thigh and the back knee off the floor (`kneel_push`), then up over the front leg with the back toes where they
+ * knelt lifted (`kneel_off`, `rise_lunge`), nearly straight on it (`rise_tall`), the back foot lifted and brought forward (`rise_close`) and set down beside the other: no full squat on both feet. `wobble`: the
+ * front knee gives for a moment on the way up and the hand presses the thigh again (`rise_sag`; the owner's "bambeada"), then it goes on up. `side` the leg that comes forward. The seconds
+ * from the half kneel to standing are `toCrouch` and `toStand` as the firm rise's (the wobble adds 0.55 s).
+ */
+const riseFromFoursTired = (side: 'l' | 'r', toKneel: number, toCrouch: number, toStand: number, wobble: boolean): readonly GroundClipKey[] => {
+  const front: readonly GroundPart[] = side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR']
+  const m = side === 'l' ? '' : '_m'
+  const firm = riseFromFours(side, toKneel, toCrouch, toStand)
+  // up to the back toes lifted (`kneel_off`): the front foot holds its place from there to standing, the back one is off the floor until it is set down beside it
+  const kneel = firm.slice(0, firm.findIndex((k) => k.posture === `kneel_off${m}`) + 1)
+  const lunge = key(`rise_lunge${m}` as GroundPostureId, toCrouch * 0.3, 'rise', { anchor: front, dynamic: true })
+  return [
+    ...kneel,
+    lunge,
+    ...(wobble
+      ? [
+          key(`rise_sag${m}` as GroundPostureId, 0.25, 'rise', { anchor: front, dynamic: true }),
+        ]
+      : []),
+    // out of the sag straight on up, slower (stopped again at the lunge, the knee gave, came up and waited)
+    key(`rise_tall${m}` as GroundPostureId, toCrouch * 0.25 + (wobble ? 0.4 : 0), 'rise', { anchor: front, dynamic: true }),
+    key(`rise_close${m}` as GroundPostureId, toCrouch * 0.15 + toStand * 0.3, 'stand', { anchor: front, dynamic: true }),
+    key(`rise_set${m}` as GroundPostureId, toStand * 0.2, 'stand', { anchor: front, dynamic: true }),
+    // the back foot set down beside the front one, which holds its place (anchored on both feet, the stance's own width moved the front foot 2.7 cm)
+    key('stand', toStand * 0.5, 'stand', { anchor: front, carried: true, hold: 0.2 }),
+  ]
+}
+/**
+ * Over onto the hands and knees from the floor (`from`: flat on the back, on a hip, already on the side): off the back a quarter onto the side (`supine_turn_l`) and onto it, or from the hip down
+ * onto the side through the hip halfway down (`hip_roll_*`, the legs long in front: the under foot held the body 15 cm up on the floor without it; `hip_side_*`, both knees a little bent; off the back `roll_side_l`, the under leg straight and the upper one across it: from the propped hip it lifted the pelvis 3 cm over
+ * both ends), three quarters onto the belly with the shoulder and the hip still down (`prone_turn_*`), the chest down with both knees bent and the feet up off the floor (`prone_tuck_*`: with the
+ * legs long the feet dragged 19 to 67 cm as the hip went over; carried, its in-betweens stopped short and an elbow went 22 degrees in a frame), the legs stretched out on the belly (`prone_rest`),
+ * and the hands push the body up onto the knees (`all_fours`). Straight from a hip to the hands and knees the body stood up on its feet; straight from the back or the side onto the belly the trunk turned half sat up in the air (a
+ * ball, the pelvis 16 cm over both ends): every quarter of the roll has its key, the body low on the floor between them. `toSide`, `toProne`, `toFours` the seconds of each part.
+ */
+const overToFours = (side: 'l' | 'r', from: 'back' | 'hip' | 'side', toSide: number, toProne: number, toFours: number): readonly GroundClipKey[] => [
+  ...(from === 'back' ? [key('supine_turn_l', toSide * 0.5, 'turn', { dynamic: true, turnsOver: true }), key('roll_side_l', toSide * 0.5, 'side', { dynamic: true, turnsOver: true })] : []),
+  ...(from === 'hip'
+    ? [
+        key(side === 'l' ? 'hip_roll_l' : 'hip_roll_r', toSide * 0.5, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
+        key(side === 'l' ? 'hip_side_l' : 'hip_side_r', toSide * 0.5, 'side', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
+      ]
+    : []),
+  key(side === 'l' ? 'prone_turn_l' : 'prone_turn_r', toProne * 0.3, 'over', { dynamic: true, turnsOver: true }),
+  key(side === 'l' ? 'prone_tuck_l' : 'prone_tuck_r', toProne * 0.18, 'over', { dynamic: true, turnsOver: true }),
+  key('prone_rest', toProne * 0.52, 'over', { dynamic: true, turnsOver: true }),
+  ...kneesUnder(side, toFours),
+]
+/**
+ * From the belly onto the hands and knees one leg first (owner, 2026-12-22: "não com uma perna dobrando primeiro que a outra — as duas juntas"): the hands push the chest up and the knee of `side`
+ * comes up under its hip with the other leg long (`prone_knee_*`), then the other knee beside it (`all_fours`). `seconds` the whole of it. The firm rises bring the leg that goes ahead after
+ * (`riseFromFours`' side) first; the tired forms their strong side's (`tiredRiseOf`).
+ */
+const kneesUnder = (side: 'l' | 'r', seconds: number): readonly GroundClipKey[] => [
+  key(`prone_knee_${side}`, seconds * 0.55, 'knee_up', { anchor: HAND_PARTS, carried: true, track: KNEE_UP_TRACK }),
+  key('all_fours', seconds * 0.45, 'fours', { anchor: HAND_PARTS, carried: true, track: FOURS_TRACK }),
+]
+/**
+ * The angles the in-betweens of `kneesUnder` move to keep the hands on the floor: the pelvis and the arms; the legs blend (solved, a knee went 20 to 32 degrees in a frame). On to all fours
+ * the shoulders' abduction and the wrists blend too (solved, the heavy body's wrists ran past their range and a shoulder went 14 degrees in a frame).
+ */
+const KNEE_UP_TRACK: readonly string[] = ['pelvis.flexion', 'shoulder.flexion', 'shoulder.abduction', 'elbow.flexion', 'wrist.flexion']
+const FOURS_TRACK: readonly string[] = ['pelvis.flexion', 'shoulder.flexion', 'elbow.flexion']
 
 /** Stand, go down to a posture in `after` seconds with `anchor` in place, hold it, and come back up. */
 const downAndUp = (target: GroundPostureId, after: number, anchor: readonly GroundPart[], hold: number): readonly GroundClipKey[] => [
@@ -169,12 +222,29 @@ const knockoutSideRise = (side: 'l' | 'r'): GroundClipDef => ({
   sources: ['schwickert2016', 'vansant1988'],
   loop: false,
   startsWhere: side === 'l' ? 'knockout_left' : 'knockout_right',
+  // on the side: over onto the belly, the hands push it up onto the hands and knees, the foot of that side comes forward, the hand on the thigh, up
   keys: () => [
-    key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0, 'side'),
-    key(side === 'l' ? 'ko_seat_side_l' : 'ko_seat_side_r', 1.1, 'push', { anchor: side === 'l' ? ['buttockL'] : ['buttockR'], dynamic: true }),
-    key('crouch_half', 1.3, 'crouch', { dynamic: true }),
-    key('stand', 1.1, 'stand', { anchor: FEET, hold: 0.3 }),
+    key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0, 'side', { hold: 0.25 }),
+    ...overToFours(side, 'side', 0, 0.7, 0.75),
+    ...riseFromFours(side, 1.1, 0.95, 0.65),
   ],
+})
+/** A sweep's fall to a side (`side`: the body's left or right; the other leg is the one the sweep took): off the foot of that side, onto the hip and the hand, down on that side. */
+const sweepSideFall = (side: 'l' | 'r'): GroundClipDef => ({
+  id: side === 'l' ? 'sweep_fall_left' : 'sweep_fall_right',
+  name: side === 'l' ? { en: 'Swept down (falls on the left side)', 'pt-BR': 'Rasteira (cai de lado, esquerda)' } : { en: 'Swept down (falls on the right side)', 'pt-BR': 'Rasteira (cai de lado, direita)' },
+  sources: ['cmu90falls'],
+  loop: false,
+  keys: () => {
+    const hip: readonly GroundPart[] = side === 'l' ? ['buttockL'] : ['buttockR']
+    return [
+      key('stand', 0, 'stand'),
+      key(side === 'l' ? 'sweep_off_l' : 'sweep_off_r', 0.2, 'swept', { dynamic: true }),
+      key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0.25, 'catch', { anchor: hip, dynamic: true }),
+      key(side === 'l' ? 'hip_roll_l' : 'hip_roll_r', 0.15, 'side', { anchor: hip, dynamic: true }),
+      key(side === 'l' ? 'ko_side_l' : 'ko_side_r', 0.2, 'side', { anchor: hip, dynamic: true }),
+    ]
+  },
 })
 const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
   {
@@ -195,11 +265,11 @@ const KNOCKOUT_CLIPS: readonly GroundClipDef[] = [
     sources: ['schwickert2016', 'vansant1988'],
     loop: false,
     startsWhere: 'knockout_back',
+    // flat on the back: onto the left side, over onto the belly, the hands push it up onto the hands and knees, the left foot forward, the hand on the thigh, up
     keys: () => [
-      key('ko_supine', 0, 'lie'),
-      key('sit_knees_up', 1.2, 'sit', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
-      key('crouch_half', 1.2, 'crouch', { anchor: FEET, dynamic: true }),
-      key('stand', 1.0, 'stand', { anchor: FEET, hold: 0.3 }),
+      key('ko_supine', 0, 'lie', { hold: 0.2 }),
+      ...overToFours('l', 'back', 0.55, 0.65, 0.55),
+      ...riseFromFours('l', 1.1, 0.95, 0.65),
     ],
   },
   knockoutSideFall('l'),
@@ -234,11 +304,122 @@ const shoveSideRise = (side: 'l' | 'r'): GroundClipDef => ({
   loop: false,
   startsWhere: side === 'l' ? 'shove_fall_left' : 'shove_fall_right',
   keys: () => [
-    key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0, 'catch'),
-    key('crouch_half', 1.4, 'crouch', { anchor: FEET, dynamic: true }),
-    key('stand', 1.0, 'stand', { anchor: FEET, hold: 0.2 }),
+    key(side === 'l' ? 'shove_prop_l' : 'shove_prop_r', 0, 'catch', { hold: 0.2 }),
+    ...overToFours(side, 'hip', 0.4, 0.65, 0.6),
+    ...riseFromFours(side, 1.1, 0.95, 0.65),
   ],
 })
+/**
+ * The rise from the seat (owner, 2026-12-21: "se ele cai sentado de frente, para subir ele deveria dobrar a perna direita mantendo a esquerda reta e apoiar a mão esquerda, daí dobrar a
+ * esquerda e apoiar a outra mão e então ir levantando"; "o movimento lateral é deitar novamente"): never over onto a side and the hands and knees. `side` the strong side (`r` a right-handed
+ * body: its right knee comes up first, the left hand goes down; `l` the mirror). Firm: both knees up with the feet side by side, the weight forward over them into a full squat with the hands
+ * still behind (`seat_lift`), the full squat on flat feet (`squat_flat`) and up on that base. The pelvis only goes up from the seat; about 2.6 s (the owner's "3 a 5 s" from lying, shorter
+ * from sitting).
+ */
+const SEAT_UP_START: readonly GroundClipKey[] = [key('shove_seat_hands', 0, 'catch', { hold: 0.15 })]
+const seatRiseStart = (side: 'l' | 'r'): readonly GroundClipKey[] => [
+  ...SEAT_UP_START,
+  // the in-betweens keep the seat and the other hand down with the legs, the trunk and that arm's shoulder and elbow (the wrist, solved too, ran past its range)
+  key(`seat_slide_${side}`, 0.2, 'bend', { anchor: ['buttockL', 'buttockR'], carried: true, track: seatBendTrack(side) }),
+  key(`seat_bend_${side}`, 0.25, 'bend', { anchor: ['buttockL', 'buttockR'], carried: true, track: seatBendTrack(side) }),
+]
+const seatBendTrack = (side: 'l' | 'r'): readonly string[] => {
+  const strong = side === 'r' ? 'R' : 'L'
+  const other = side === 'r' ? 'L' : 'R'
+  return ['pelvis.flexion', `hip${strong}.flexion`, `knee${strong}.flexion`, `ankle${strong}.dorsiflexion`, `hip${other}.flexion`, `shoulder${other}.flexion`, `elbow${other}.flexion`, `shoulder${strong}.abduction`]
+}
+/** From the seat to the full squat with the hands behind: the strong knee up and the other hand down, the other knee up and the strong hand down, the weight forward over the feet. */
+const seatRiseToSquat = (side: 'l' | 'r'): readonly GroundClipKey[] => [
+  ...seatRiseStart(side),
+  key(`seat_knees_${side}`, 0.4, 'both', { anchor: [...strongFoot(side), 'buttockL', 'buttockR'], carried: true }),
+  key(`seat_lift_${side}`, 0.5, 'over', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], dynamic: true }),
+]
+/** The strong foot, which holds its place from the moment it comes down to standing. */
+const strongFoot = (side: 'l' | 'r'): readonly GroundPart[] => (side === 'l' ? ['heelL', 'ballL'] : ['heelR', 'ballR'])
+/** The firm rise from the seat (`shove_get_up_back`: the right knee first, the right-handed body's). */
+export const SEAT_RISE = 'shove_get_up_back'
+/**
+ * The knee each firm rise brings up first, from the seat or off the belly (`prone_knee_*`), in its id without a hand: the seat's the right, the face-down one's the left, the ones that roll
+ * over onto the belly the side they roll from. The form of the other strong side is `<id>_firm_<side>` (`firmRiseIdOf`); a rise not here is the same for both hands.
+ */
+const FIRM_RISE_LEADS: Readonly<Record<string, 'l' | 'r'>> = {
+  [SEAT_RISE]: 'r',
+  get_up: 'l',
+  knockout_get_up_back: 'l',
+  knockout_get_up_left: 'l',
+  knockout_get_up_right: 'r',
+  shove_get_up_left: 'l',
+  shove_get_up_right: 'r',
+}
+/** The firm rise `up` for a body of strong side `side` (owner, 2026-12-22: the strong knee first): `up` itself when its first knee is that side's (`FIRM_RISE_LEADS`), else `<up>_firm_<side>`. */
+export const firmRiseIdOf = (up: string, side: 'l' | 'r'): string => (FIRM_RISE_LEADS[up] === undefined || FIRM_RISE_LEADS[up] === side ? up : `${up}_firm_${side}`)
+/** The id of the firm rise from the seat for a body of strong side `side`. */
+export const seatRiseIdOf = (side: 'l' | 'r'): string => firmRiseIdOf(SEAT_RISE, side)
+function seatRise(side: 'l' | 'r'): GroundClipDef {
+  return {
+    id: seatRiseIdOf(side),
+    name: side === 'r' ? { en: 'Get up after a shove (from sitting)', 'pt-BR': 'Levantar do empurrão (sentado)' } : { en: 'Get up after a shove (from sitting, left-handed)', 'pt-BR': 'Levantar do empurrão (sentado, canhoto)' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    startsWhere: 'shove_fall_back',
+    keys: () => [
+      ...seatRiseToSquat(side),
+      key('squat_flat', 0.45, 'crouch', { anchor: ['ballL', 'ballR'], carried: true }),
+      key('stand', 0.65, 'stand', { anchor: ['heelL', 'ballL', 'heelR', 'ballR'], carried: true, hold: 0.2 }),
+    ],
+  }
+}
+/**
+ * The tired form of the rise from the seat, one leg after the other (`tiredRiseIdOf(SEAT_RISE, side, wobble)`): as the firm one into the full squat with the hands behind, then the strong foot
+ * comes up and ahead in the air (`seat_step`, `seat_reach`) and comes down flat with the strong hand on its thigh, the other foot on its ball where it was (`seat_lunge`), the body goes up over the strong leg with the
+ * back foot lifted (`seat_rise`; `wobble`: the knee gives for a moment, `seat_sag`) and that foot is brought forward and set down beside the other (the tired rise's `rise_close`, `rise_set`), standing. No full squat
+ * on flat feet after the hands leave the floor.
+ */
+const seatRiseTired = (side: 'l' | 'r', wobble: boolean): GroundClipDef => {
+  const firm = seatRise(side)
+  const m = side === 'r' ? '_m' : ''
+  const front = strongFoot(side)
+  const back: readonly GroundPart[] = side === 'r' ? ['ballL', 'toesL'] : ['ballR', 'toesR']
+  return {
+    ...firm,
+    id: tiredRiseIdOf(SEAT_RISE, side, wobble),
+    name: { en: `Get up after a shove (from sitting, tired, one leg after the other${wobble ? ', wobbling' : ''})`, 'pt-BR': `Levantar do empurrão (sentado, cansado, uma perna depois a outra${wobble ? ', bambeando' : ''})` },
+    keys: () => [
+      ...seatRiseToSquat(side),
+      key(`seat_step_${side}`, 0.25, 'step', { anchor: back, dynamic: true }),
+      // the pelvis comes from behind the feet up over the back one, 0.7 m: in 0.25 s it went 8.6 cm a frame, in 0.45 s it lurched forward at 3 m/s
+      key(`seat_reach_${side}`, 0.7, 'step', { anchor: back, dynamic: true }),
+      key(`seat_lunge_${side}`, 0.2, 'over', { anchor: back, dynamic: true }),
+      key(`seat_rise_${side}`, 0.45, 'rise', { anchor: front, dynamic: true }),
+      ...(wobble
+        ? [
+            key(`seat_sag_${side}`, 0.25, 'rise', { anchor: front, dynamic: true }),
+          ]
+        : []),
+      // the back foot brought forward with the knee up, level (straight from behind to beside the other its toes scraped the floor half way), then just over its place
+      key(`rise_close${m}` as GroundPostureId, wobble ? 0.77 : 0.37, 'stand', { anchor: front, dynamic: true }),
+      key(`rise_set${m}` as GroundPostureId, 0.13, 'stand', { anchor: front, dynamic: true }),
+      key('stand', 0.35, 'stand', { anchor: front, carried: true, hold: 0.2 }),
+    ],
+  }
+}
+
+/**
+ * Up from lying face down (`get_up`: the left knee first and the left foot ahead; `get_up_firm_r` the mirror, a right-handed body's firm rise): the hands push the chest off the floor, one knee
+ * comes under its hip and then the other (`kneesUnder`; owner, 2026-12-22: never both together), the foot of that leg forward, the hand on the thigh, up (owner, 2026-12-20: "levantar com apoio
+ * de braço"); 4 s as before.
+ */
+function getUp(side: 'l' | 'r'): GroundClipDef {
+  return {
+    id: firmRiseIdOf('get_up', side),
+    name: side === 'l' ? { en: 'Get up from the floor', 'pt-BR': 'Levantar do chão' } : { en: 'Get up from the floor (the right leg first)', 'pt-BR': 'Levantar do chão (a perna direita primeiro)' },
+    sources: ['schwickert2016', 'vansant1988'],
+    loop: false,
+    startsWhere: 'lie_down',
+    keys: () => [key('prone_rest', 0, 'prone'), ...kneesUnder(side, 0.75), ...riseFromFours(side, 1.25, 1.03, 0.65)],
+  }
+}
+
 const SHOVE_CLIPS: readonly GroundClipDef[] = [
   {
     id: 'shove_fall_back',
@@ -251,19 +432,7 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
       key('shove_seat_hands', 0.3, 'catch', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
-  {
-    id: 'shove_get_up_back',
-    name: { en: 'Get up after a shove (from sitting)', 'pt-BR': 'Levantar do empurrão (sentado)' },
-    sources: ['schwickert2016', 'vansant1988'],
-    loop: false,
-    startsWhere: 'shove_fall_back',
-    keys: () => [
-      key('shove_seat_hands', 0, 'catch'),
-      key('sit_knees_up', 0.8, 'sit', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
-      key('crouch_half', 0.9, 'crouch', { anchor: FEET, dynamic: true }),
-      key('stand', 0.7, 'stand', { anchor: FEET, hold: 0.2 }),
-    ],
-  },
+  seatRise('r'),
   {
     id: 'shove_fall_flat',
     name: { en: 'Shoved down hard (sits, the hands take it, then goes back flat)', 'pt-BR': 'Empurrão forte (cai sentado e vai de costas)' },
@@ -292,21 +461,34 @@ const SHOVE_CLIPS: readonly GroundClipDef[] = [
     ],
   },
   {
+    id: 'shove_fall_prone',
+    name: { en: 'Shoved down from behind (all the way, onto the belly)', 'pt-BR': 'Empurrão por trás (cai de quatro e vai de bruços)' },
+    sources: ['cmu90falls'],
+    loop: false,
+    // the hands and knees take it (as `shove_fall_forward`), then the arms give and the body goes down onto its chest and belly: the fall all the way down from behind (`fallOutcomeOf`: complete)
+    keys: () => [
+      key('stand', 0, 'stand'),
+      key('shove_lean_forward', 0.2, 'lean', { anchor: FEET, dynamic: true }),
+      key('all_fours', 0.3, 'catch', { anchor: HAND_PARTS, dynamic: true }),
+      key('prone_rest', 0.35, 'down', { anchor: HAND_PARTS, carried: true }),
+    ],
+  },
+  {
     id: 'shove_get_up_forward',
     name: { en: 'Get up after a shove (from the hands and knees)', 'pt-BR': 'Levantar do empurrão (de quatro)' },
     sources: ['schwickert2016', 'vansant1988'],
     loop: false,
     startsWhere: 'shove_fall_forward',
-    keys: () => [
-      key('all_fours', 0, 'fours'),
-      key('kneel_both', 0.7, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
-      key('crouch_half', 0.9, 'crouch', { anchor: ['toesL', 'toesR'], carried: true }),
-      key('stand', 0.8, 'stand', { anchor: FEET }),
-    ],
+    // the hips go back over the heels as it gathers itself, the hands down (the same pose held half a second was a statue), and up from there
+    // (blended, not solved: the shanks lie flat at both ends and so all the way; solved, the hip jumped 28 degrees in a frame)
+    keys: () => {
+      const [kneel, ...rest] = riseFromFours('l', 1.1, 0.95, 0.7)
+      return [key('all_fours', 0, 'fours'), key('fours_back', 0.55, 'fours', { anchor: ['kneeL', 'kneeR'], dynamic: true }), { ...kneel!, carried: false, dynamic: true }, ...rest]
+    },
   },
 ]
 
-export const GROUND_CLIPS: readonly GroundClipDef[] = [
+const FIRM_GROUND_CLIPS: readonly GroundClipDef[] = [
   {
     id: 'crouch_half',
     name: { en: 'Crouch (half)', 'pt-BR': 'Agachar (meio)' },
@@ -410,23 +592,28 @@ export const GROUND_CLIPS: readonly GroundClipDef[] = [
       key('prone_rest', 0.55, 'prone', { anchor: HAND_PARTS, carried: true }),
     ],
   },
+  getUp('l'),
+  // The falls of a sweep (owner, 2026-12-21: "rasteira tira o pé de apoio"; "precisa adicionar animações de quedas, não usar a de deitar"): the feet go out from under the body and it drops,
+  // fast, onto the hip or the back, the arms out to slap the floor; it ends where a knockout's does (`ko_supine`, `ko_side_*`) and gets up as from there (`SWEEP_CLIPS` of `falls.ts`). Played at
+  // the rate of `FALL_MEASURED` (CMU 90_17, 90_18), whatever these times are; `fallMotionOf` lays the overlap and the gravity on it.
   {
-    id: 'get_up',
-    name: { en: 'Get up from the floor', 'pt-BR': 'Levantar do chão' },
-    sources: ['schwickert2016', 'vansant1988'],
+    id: 'sweep_fall_back',
+    name: { en: 'Swept down (the feet go out ahead, falls on the back)', 'pt-BR': 'Rasteira (os pés saem à frente, cai de costas)' },
+    sources: ['cmu90falls'],
     loop: false,
-    startsWhere: 'lie_down',
     keys: () => [
-      key('prone_rest', 0, 'prone'),
-      key('plank', 0.82, 'push', { anchor: HAND_PARTS, carried: true }),
-      key('all_fours', 0.68, 'fours', { anchor: HAND_PARTS, carried: true }),
-      key('kneel_both', 0.68, 'knees', { anchor: ['kneeL', 'kneeR'], carried: true }),
-      key('crouch_half', 0.92, 'crouch', { anchor: ['toesL', 'toesR'], carried: true }),
-      key('stand', 0.9, 'stand', { anchor: FEET }),
+      key('stand', 0, 'stand'),
+      key('sweep_off_back', 0.2, 'swept', { dynamic: true }),
+      key('shove_seat_hands', 0.3, 'seat', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
+      key('ko_supine', 0.3, 'lie', { anchor: ['buttockL', 'buttockR'], dynamic: true }),
     ],
   },
+  sweepSideFall('l'),
+  sweepSideFall('r'),
   ...KNOCKOUT_CLIPS,
   ...SHOVE_CLIPS,
+  // up slower than from any other fall, one leg after the other
+  ...(['l', 'r'] as const).flatMap((side) => groinClips(side, () => riseFromFours(side, 1.7, 1.4, 0.7))),
 ]
 
 /** How much slower an older body moves through a floor transfer: 1 to 50 years, the ratio of the medians of Schwickert et al. 2016 (5.7 / 3.7 s) from 60 on, linear between. */
@@ -539,10 +726,10 @@ export const groundOf = (
       if (from) return solveBetween(skeleton, volume, posture(a), specOf(a), posture(b), specOf(b), u, balanced, from, track)
       // the way down and the way back up pass through the same in-betweens
       const [first, second, at] = a < b ? [a, b, u] : [b, a, 1 - u]
-      const id = `${first}>${second}@${at.toFixed(4)}${balanced ? '' : 'c'}`
+      const id = `${first}>${second}@${at.toFixed(4)}${balanced ? '' : 'c'}${track ? `:${track.join(',')}` : ''}`
       let solved = between.get(id)
       if (!solved) {
-        solved = solveBetween(skeleton, volume, posture(first), specOf(first), posture(second), specOf(second), at, balanced)
+        solved = solveBetween(skeleton, volume, posture(first), specOf(first), posture(second), specOf(second), at, balanced, undefined, track)
         between.set(id, solved)
       }
       return solved
@@ -554,6 +741,7 @@ export const groundOf = (
  * A key of a ground clip solved for a body: the pose key of the catalogue, the posture, the span it is held over, and the anchor of the transition that ends at it: the elements
  * (indices of the volume) whose mean centre stays at `anchorAt` (x, z) from the key before to this one, or null.
  */
+export type { GroundClipDef, GroundClipKey, GroundCycleDef } from './clip-def'
 export type { GroundSequenceKey } from './sequence-key'
 
 const COM = new Float64Array(3)
@@ -588,50 +776,16 @@ const anchorOf = (volume: GroundVolume, posed: PosedSkeleton, elements: Int32Arr
  * of `skeleton-ground-side-roll.test.ts`: a point on the floor slides at most a millimetre over a log roll, 1.2 cm over a side roll, the toes as the body tips over them; 7.5 degrees let them slide 2.2 cm).
  */
 const ROLL_STEP = 5
+/** Where each pose of a turn over goes over the floor (`turnOver` in `groundKeysOf`): posed, and its own root in; the shift of that root out. */
+type TurnPlace = { readonly axis: number; readonly place: (posed: PosedSkeleton, root: readonly number[]) => [number, number] }
+/** A body whose centre of mass is under this height (metres) lies on the floor: a turn between two such postures rolls over the floor (`turnOver` in `groundKeysOf`). */
+const TURN_LYING = 0.3
 /** How many degrees of the pelvis' turn a forward or backward roll goes between two of its in-between keys (`flexionRollKeys`). */
 const FLEXION_ROLL_STEP = 5
 /** What the in-betweens of a forward or backward roll may move to keep the head clear: the spine rounds, the arms push or tuck, the legs fold. */
 const ROLL_BETWEEN_FREE: readonly string[] = ['lumbar.flexion', 'thoracic.flexion', 'hip.flexion', 'knee.flexion', 'shoulder.flexion', 'elbow.flexion']
 /** The parts a rolling body may rest on between its keys (one contact: whichever is lowest). */
 const ROLL_SUPPORT: readonly GroundPart[] = ['handL', 'fingersL', 'handR', 'fingersR', 'ballL', 'ballR', 'toesL', 'toesR', 'upperArmL', 'upperArmR', 'trunk', 'pelvis', 'buttockL', 'buttockR']
-
-/** Rotates `v` by the unit quaternion at `q[o..o+3]` (x, y, z, w), or by its inverse, into `out`. */
-const rotateBy = (q: Float64Array, o: number, v: readonly number[], inverse: boolean, out: number[]): void => {
-  const s = inverse ? -1 : 1
-  const qx = s * q[o]!, qy = s * q[o + 1]!, qz = s * q[o + 2]!, qw = q[o + 3]!
-  const [x, y, z] = v as [number, number, number]
-  const tx = 2 * (qy * z - qz * y)
-  const ty = 2 * (qz * x - qx * z)
-  const tz = 2 * (qx * y - qy * x)
-  out[0] = x + qw * tx + qy * tz - qz * ty
-  out[1] = y + qw * ty + qz * tx - qx * tz
-  out[2] = z + qw * tz + qx * ty - qy * tx
-}
-
-/** The point of a posed body on the floor (the lowest point of its lowest element) as a point of the body: the joint that carries it and where it is in that joint's frame. */
-const contactOf = (volume: GroundVolume, posed: PosedSkeleton): { readonly joint: number; readonly local: readonly number[] } => {
-  let lowest = Infinity
-  let element = 0
-  for (let e = 0; e < volume.count; e++) {
-    const y = lowestPointOf(volume, posed, e, P, 0)
-    if (y < lowest) {
-      lowest = y
-      element = e
-    }
-  }
-  lowestPointOf(volume, posed, element, P, 0)
-  const joint = volume.elements[element * ELEMENT_STRIDE]!
-  const local = [0, 0, 0]
-  rotateBy(posed.orientation, joint * 4, [P[0]! - posed.position[joint * 3]!, P[1]! - posed.position[joint * 3 + 1]!, P[2]! - posed.position[joint * 3 + 2]!], true, local)
-  return { joint, local }
-}
-
-/** Where a point of the body (`contactOf`) is in a posed body, x and z. */
-const pointOf = (posed: PosedSkeleton, point: { readonly joint: number; readonly local: readonly number[] }): [number, number] => {
-  const out = [0, 0, 0]
-  rotateBy(posed.orientation, point.joint * 4, point.local, false, out)
-  return [posed.position[point.joint * 3]! + out[0]!, posed.position[point.joint * 3 + 2]! + out[2]!]
-}
 
 /**
  * The in-betweens of a forward or backward roll (the pelvis' flexion) between the postures `a` and `b` of a body (owner, 2026-12-20: "a cabeça encosta no chão no rolamento"), as `u` (0 at `a`, 1 at
@@ -797,8 +951,61 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       const [dx, dz] = rollPlace({ ...between, variant: 0, met: true }, 'flexion')
       return { t: t0 + span * u, angles: between.angles, root: [between.root[0] + dx, between.root[1], between.root[2] + dz] as const, posture, holdUntil: 0, anchor: null, anchorAt: [0, 0] as const, through: true, between: true, dynamic: true }
     })
+  /** `solved` with its body turned about the vertical by `heading` (what the turns over before it left): its own copy, the posture's is shared. */
+  const headed = (solved: Solved, heading: number): Solved => {
+    const posed: PosedSkeleton = { ...solved.posed, position: solved.posed.position.slice(), end: solved.posed.end.slice(), orientation: solved.posed.orientation.slice() }
+    if (heading !== 0) turnBody(ground.volume, posed, heading)
+    return { ...solved, posed }
+  }
+  /**
+   * A turn over on the floor from the key before to `solved` (a dynamic step: a carried one keeps its balanced in-betweens and the contacts they hold), nothing held in place (a part held, the
+   * buttock of a hip rolled onto its side, keeps its own placing) and the body lying at both ends (its centre of mass under `TURN_LYING`): the body rolls over the parts it rests on (`rollShift`)
+   * instead of turning about its root (owner, 2026-12-22: "a forma que ele gira no chão, deslizando": off the back onto the belly what was on the floor slid 1.5 to 2.7 m, up to 8.4 cm a frame).
+   * Its long axis keeps its bearing (`axis`): a body rolls over with its head where it points (the postures' own angles spin it like a needle on the floor, 180 degrees off the back and 90 off a
+   * side, and that spin was most of the slide: 1.08 m at the worst point off the back, 0.27 m without it), so it gets up facing that way (`endHeadingOf`).
+   * Returns the placing of each pose of the turn in order (posed, and its own root): from the pose before it, without slipping. Null for any other transition.
+   */
+  const turnOver = (solved: Solved): TurnPlace | null => {
+    if (!previous || previous.height >= TURN_LYING) return null
+    centreOfMass(skeleton, solved.posed, COM)
+    if (COM[1]! >= TURN_LYING) return null
+    let before = previous.solved.posed
+    const axis = axisOf(ground.volume, before)
+    let x = previous.solved.root[0] + previous.dx
+    let z = previous.solved.root[2] + previous.dz
+    return {
+      axis,
+      place: (posed, root) => {
+        turnBody(ground.volume, posed, axis - axisOf(ground.volume, posed))
+        const [sx, sz] = rollShift(ground.volume, before, posed)
+        x += sx
+        z += sz
+        before = posed
+        return [x - root[0]!, z - root[2]!]
+      },
+    }
+  }
+  /** The in-betweens of a turn over (`turnOver`): the angles blend, one every `ROLL_STEP` degrees of the angle that moves most, each on the floor and placed by `turn`. */
+  const turnKeys = (solved: Solved, turn: TurnPlace, t0: number, span: number, posture: GroundPostureId): GroundSequenceKey[] => {
+    const from = previous!.solved.angles
+    const to = solved.angles
+    const names = [...new Set([...Object.keys(from), ...Object.keys(to)])]
+    const steps = Math.max(2, Math.ceil(Math.max(...names.map((n) => Math.abs((to[n] ?? 0) - (from[n] ?? 0)))) / ROLL_STEP))
+    const keys: GroundSequenceKey[] = []
+    for (let s = 1; s < steps; s++) {
+      const u = s / steps
+      const angles: Record<string, number> = {}
+      for (const name of names) angles[name] = (from[name] ?? 0) * (1 - u) + (to[name] ?? 0) * u
+      const posed = grounded(angles)
+      const root = [posed.angles[0]!, posed.angles[1]!, posed.angles[2]!]
+      const [dx, dz] = turn.place(posed, root)
+      keys.push({ t: t0 + span * u, angles, root: [root[0]! + dx, root[1]!, root[2]! + dz], posture, holdUntil: 0, anchor: null, anchorAt: [0, 0], through: true, between: true, dynamic: true, axis: turn.axis })
+    }
+    return keys
+  }
+  let heading = 0
   for (const k of keys) {
-    const solved = ground.posture(k.posture)
+    let solved = headed(ground.posture(k.posture), heading)
     let anchor: Int32Array | null = null
     let anchorAt: readonly [number, number] = [0, 0]
     if (previous && k.anchor && k.anchor.length > 0) {
@@ -808,13 +1015,21 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       anchorAt = [Q[0]! + previous.dx, Q[2]! + previous.dz]
     }
     const span = k.after * scale
+    const turn: TurnPlace | null = previous && span > 0 && k.turnsOver && k.dynamic && !k.carried && !anchor && !k.roll && !k.returns && previous.id !== k.posture ? turnOver(solved) : null
+    if (turn) {
+      out.push(...turnKeys(solved, turn, t, span, k.posture))
+      heading += turn.axis - axisOf(ground.volume, solved.posed)
+      heading = Math.atan2(Math.sin(heading), Math.cos(heading))
+      solved = headed(ground.posture(k.posture), heading)
+    }
     if (previous && span > 0 && previous.id !== k.posture && (!k.dynamic || k.carried) && !k.roll) {
       // the balanced in-betweens, at even steps of the transition's progress; the body passes through them without stopping (`through`)
-      let before: Solved | undefined = k.carried ? previous.solved : undefined
+      let before: Solved | undefined = k.carried ? ground.posture(previous.id) : undefined
       for (let b = 1; b <= GROUND_BETWEEN; b++) {
         const u = b / (GROUND_BETWEEN + 1)
-        const between = ground.between(previous.id, k.posture, u, !k.carried, before, k.track)
-        if (k.carried) before = between
+        const blend = ground.between(previous.id, k.posture, u, !k.carried, before, k.track)
+        if (k.carried) before = blend
+        const between = headed(blend, heading)
         // a blend the solver cannot balance (past what a range allows near one end) is not a pose of the way: the curve goes from its neighbours
         if (!between.met) continue
         const [dx, dz] = place(between, anchor, anchorAt)
@@ -829,6 +1044,7 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
           through: true,
           between: true,
           dynamic: k.carried === true,
+          heading,
         })
       }
     }
@@ -839,15 +1055,15 @@ export function groundKeysOf(skeleton: Skeleton, keys: readonly GroundClipKey[],
       rolled = [roll.at[0] - solved.root[0], roll.at[1] - solved.root[2]]
     }
     if (previous && span > 0 && k.roll === 'flexion') out.push(...flexionRollKeys(solved, t, span, k.posture))
-    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : place(solved, anchor, anchorAt)
+    const [dx, dz]: [number, number] = k.returns && previous ? [at[0] - solved.root[0], at[1] - solved.root[2]] : rolled ? rolled : k.roll === 'flexion' && previous ? rollPlace(solved, k.roll) : turn ? turn.place(solved.posed, solved.root) : place(solved, anchor, anchorAt)
     t += span
     const root = [solved.root[0] + dx, solved.root[1], solved.root[2] + dz] as const
     const holdUntil = t + (k.hold ?? 0) * scale
-    out.push({ t, angles: solved.angles, root, label: k.label, posture: k.posture, holdUntil, anchor, anchorAt, between: false, dynamic: k.dynamic === true || k.carried === true || k.roll !== undefined || k.returns === true, ...(k.through ? { through: true } : {}) })
+    out.push({ t, angles: solved.angles, root, label: k.label, posture: k.posture, holdUntil, anchor, anchorAt, between: false, dynamic: k.dynamic === true || k.carried === true || k.roll !== undefined || k.returns === true, heading, ...(turn ? { axis: turn.axis } : {}), ...(k.through ? { through: true } : {}) })
     // the end of the hold: the same pose again, no caption of its own, the same parts in the same place
     if (k.hold) {
       t = holdUntil
-      out.push({ t, angles: solved.angles, root, posture: k.posture, holdUntil, anchor, anchorAt, between: false, dynamic: false })
+      out.push({ t, angles: solved.angles, root, posture: k.posture, holdUntil, anchor, anchorAt, between: false, dynamic: false, heading })
     }
     centreOfMass(skeleton, solved.posed, COM)
     previous = { id: k.posture, solved, dx, dz, com: [COM[0]! + dx, COM[1]!, COM[2]! + dz], height: COM[1]! }
@@ -868,11 +1084,55 @@ export function placeGroundFrame(volume: GroundVolume, animation: GroundAnimatio
   let i = 1
   while (i < last && time > keys[i]!.t) i++
   const key = keys[i]!
+  const heading = key.axis === undefined ? (key.heading ?? 0) : key.axis - axisOf(volume, posed)
+  if (heading !== 0) turnBody(volume, posed, heading)
+  let dx = 0
+  let dz = 0
   if (key.anchor) {
     anchorOf(volume, posed, key.anchor, R)
-    shiftBody(volume, posed, key.anchorAt[0] - R[0]!, key.anchorAt[1] - R[2]!)
+    dx = key.anchorAt[0] - R[0]!
+    dz = key.anchorAt[1] - R[2]!
   }
+  // the first moments of a transition that holds other parts than the one before: the correction eases over from the parts held before (`PLACE_BLEND`). A pose that is the clip's own has
+  // both at a key alike; a pose whose groups go on their own clocks (`fall-motion.ts`: the arms behind the pelvis) jumped by the difference, 25 cm as the hands took over from the feet
+  let j = i
+  while (j > 1 && sameHold(keys[j - 1]!, key)) j--
+  const from = keys[j - 1]!
+  if (j > 1 || from.anchor) {
+    let m = i
+    while (m < last && sameHold(keys[m + 1]!, key)) m++
+    const span = Math.min(PLACE_BLEND, 0.5 * (keys[m]!.t - from.t))
+    const u = span > 0 ? (time - from.t) / span : 1
+    if (u < 1 && !sameHold(from, key)) {
+      let px = 0
+      let pz = 0
+      if (from.anchor) {
+        anchorOf(volume, posed, from.anchor, R)
+        px = from.anchorAt[0] - R[0]!
+        pz = from.anchorAt[1] - R[2]!
+      }
+      const w = Math.max(0, u) * Math.max(0, u) * (3 - 2 * Math.max(0, u))
+      dx = px + (dx - px) * w
+      dz = pz + (dz - pz) * w
+    }
+  }
+  if (dx !== 0 || dz !== 0) shiftBody(volume, posed, dx, dz)
   groundBody(volume, posed)
+}
+
+/** How far a ground clip leaves the body turned about the vertical (radians): a body that turns over on the floor keeps its head where it points, so it gets up facing that way. Whoever stands the body up after it adds it to the body's yaw. */
+export const endHeadingOf = (animation: GroundAnimation): number => animation.keys[animation.keys.length - 1]!.heading ?? 0
+
+/** Seconds over which the placing of a ground frame eases from the parts the transition before held to the ones this one holds (`placeGroundFrame`). */
+const PLACE_BLEND = 0.12
+/** Whether two keys hold the same parts at the same place (the keys of one transition: its in-betweens and its hold). */
+const sameHold = (a: GroundSequenceKey, b: GroundSequenceKey): boolean => {
+  if (a.anchorAt[0] !== b.anchorAt[0] || a.anchorAt[1] !== b.anchorAt[1]) return false
+  if (a.anchor === b.anchor) return true
+  // keys handed over from a worker (`seedGroundKeys`) carry copies of the same parts
+  if (!a.anchor || !b.anchor || a.anchor.length !== b.anchor.length) return false
+  for (let k = 0; k < a.anchor.length; k++) if (a.anchor[k] !== b.anchor[k]) return false
+  return true
 }
 
 /** Whether an animation of the catalogue is a ground clip (the whole body on the floor). */
@@ -906,20 +1166,13 @@ export const seedGroundKeys = (skeleton: Skeleton, clip: string, keys: readonly 
 /** Whether a ground clip's keys of this body are there already (solved or seeded): reading them costs nothing. */
 export const groundKeysReady = (skeleton: Skeleton, clip: string): boolean => keysOf(skeleton).has(clip)
 
-/** A cycle of the floor: a gait of four limbs (`crawl.ts`) or a breath, made around one posture and looping. */
-export type GroundCycleDef = {
-  readonly id: string
-  readonly name: Names
-  readonly sources: readonly (keyof typeof GROUND_SOURCES)[]
-  readonly posture: GroundPostureId
-  /** The gait (a crawl); a cycle without one is the breath of its posture. */
-  readonly gait?: CycleGait
-}
 
 export const GROUND_CYCLES: readonly GroundCycleDef[] = [
   { id: 'prone_idle', name: { en: 'Lying face down (breathing)', 'pt-BR': 'Deitado de bruços' }, sources: ['schwickert2016'], posture: 'prone_rest' },
   { id: 'crawl_hands_knees', name: { en: 'Crawl (hands and knees)', 'pt-BR': 'Engatinhar' }, sources: ['vansant1988'], posture: 'all_fours', gait: CRAWL_HANDS_KNEES },
   { id: 'crawl_prone', name: { en: 'Crawl (on the belly)', 'pt-BR': 'Rastejar' }, sources: ['vansant1988'], posture: 'crawl_low', gait: CRAWL_PRONE },
+  ...AIM_KNEEL_CYCLES,
+  ...AIM_PRONE_CYCLES,
 ]
 
 /** The breath of a body lying face down: 15 a minute, the back arched a degree and a half as the chest fills, the shoulder girdle up two. Declared (the lying body is still; a breath is the only thing that moves). */
@@ -940,6 +1193,54 @@ const breathKeysOf = (skeleton: Skeleton, posture: GroundPostureId, root: readon
   keys.push({ ...keys[0]!, t: BREATH_SECONDS })
   return keys
 }
+
+/** The rises from the floor that end on the hands and knees and up (`riseFromFours`): each has its tired form too (`tiredRiseIdOf`). */
+export const TIRED_RISE_BASES = [
+  'knockout_get_up_back', 'knockout_get_up_left', 'knockout_get_up_right', 'shove_get_up_back', 'shove_get_up_left', 'shove_get_up_right', 'shove_get_up_forward', 'get_up',
+] as const
+/** The id of the tired form of rise `up` (`TIRED_RISE_BASES`) with the `side` leg ahead (`l` the left), with the knee giving on the way (`wobble`) or not. */
+export const tiredRiseIdOf = (up: string, side: 'l' | 'r', wobble: boolean): string => `${up}_tired_${side}${wobble ? '_wobble' : ''}`
+/** The knee off the belly onto the hands and knees of `side` first (`kneesUnder`), whichever the rise rolled from. */
+const strongKneeOf = (keys: readonly GroundClipKey[], side: 'l' | 'r'): GroundClipKey[] => keys.map((k) => (k.posture.startsWith('prone_knee_') ? { ...k, posture: `prone_knee_${side}` as GroundPostureId } : k))
+/** The firm rise `def` of a body of strong side `side`: the strong knee off the belly first, the rest as `def`. */
+const strongKneeFirst = (def: GroundClipDef, side: 'l' | 'r'): GroundClipDef => ({
+  ...def,
+  id: firmRiseIdOf(def.id, side),
+  name: { en: `${def.name.en} (the ${side === 'r' ? 'right' : 'left'} knee first)`, 'pt-BR': `${def.name['pt-BR']} (o joelho ${side === 'r' ? 'direito' : 'esquerdo'} primeiro)` },
+  keys: (m) => strongKneeOf(def.keys(m), side),
+})
+/** The tired form of the firm rise `def`: its keys up to both knees, then `riseFromFoursTired` at the firm rise's seconds. */
+const tiredRiseOf = (def: GroundClipDef, side: 'l' | 'r', wobble: boolean): GroundClipDef => ({
+  ...def,
+  id: tiredRiseIdOf(def.id, side, wobble),
+  name: { en: `${def.name.en} (tired, one leg after the other${wobble ? ', wobbling' : ''})`, 'pt-BR': `${def.name['pt-BR']} (cansado, uma perna depois a outra${wobble ? ', bambeando' : ''})` },
+  keys: (m) => {
+    // the strong side's knee first off the belly (the firm rise brings the one of the leg it puts ahead)
+    const firm = strongKneeOf(def.keys(m), side)
+    const knees = firm.findIndex((k) => k.posture === 'kneel_both')
+    const push = firm.find((k) => k.posture === 'kneel_push' || k.posture === 'kneel_push_m')!
+    // (its first key, onto both knees, as the firm rise's)
+    return [...firm.slice(0, knees + 1), ...riseFromFoursTired(side, firm[knees]!.after / 0.4, (push.after * 14) / 3, firm.at(-1)!.after, wobble).slice(1)]
+  },
+})
+export const GROUND_CLIPS: readonly GroundClipDef[] = [
+  ...FIRM_GROUND_CLIPS,
+  ...TIRED_RISE_BASES.flatMap((id) => {
+    const def = FIRM_GROUND_CLIPS.find((d) => d.id === id)!
+    // the seat's has its own (no turn onto a side), the rest end as the firm rise from the hands and knees
+    const tired = id === SEAT_RISE ? seatRiseTired : (side: 'l' | 'r', wobble: boolean) => tiredRiseOf(def, side, wobble)
+    return (['l', 'r'] as const).flatMap((side) => [tired(side, false), tired(side, true)])
+  }),
+  // the firm rises of the other strong side (`firmRiseIdOf`): the seat's and the face-down one's mirrored whole, the rest bring the strong knee off the belly first and go on as theirs
+  ...Object.entries(FIRM_RISE_LEADS).map(([id, lead]) => {
+    const side = lead === 'l' ? 'r' : 'l'
+    if (id === SEAT_RISE) return seatRise(side)
+    if (id === 'get_up') return getUp(side)
+    return strongKneeFirst(FIRM_GROUND_CLIPS.find((d) => d.id === id)!, side)
+  }),
+  ...AIM_KNEEL_CLIPS,
+  ...AIM_PRONE_CLIPS,
+]
 
 /** The ground clips for one body, in selector order: the chains of postures, then the cycles. The keys are solved the first time they are read (a body that never plays a ground clip solves nothing). */
 export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation[] => {
@@ -988,7 +1289,7 @@ export const groundAnimationsOf = (skeleton: Skeleton): readonly GroundAnimation
   const cycles = GROUND_CYCLES.map((def) =>
     animation(def.id, def.name, def.sources, true, true, () => {
       const ground = groundOf(skeleton)
-      return def.gait ? cycleKeysOf(skeleton, ground.volume, def.gait, ground.posture(def.posture)) : breathKeysOf(skeleton, def.posture, endOf('lie_down'))
+      return def.gait ? cycleKeysOf(skeleton, ground.volume, def.gait, ground.posture(def.posture)) : breathKeysOf(skeleton, def.posture, endOf(def.after ?? 'lie_down'))
     }),
   )
   const all = [...chains, ...cycles]

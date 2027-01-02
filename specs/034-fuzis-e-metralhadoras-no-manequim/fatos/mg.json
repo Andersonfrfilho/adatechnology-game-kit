@@ -1,0 +1,1528 @@
+{
+ "fn_minimi": {
+  "bolt": {
+   "value": "open",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "The Minimi fires from an open bolt."
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": true,
+    "container": "200-round box / 100- or 200-round soft pouch; 30-round STANAG"
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "fed from the left-hand side by disintegrating-link M27 ammunition belts"
+  },
+  "cover": {
+   "value": {
+    "latch": "retention latch holds cover open (long-rail variant); latch position not found",
+    "hand": null
+   },
+   "source": "https://fnherstal.com/en/defence/portable-weapons/fn-minimi-556-mk3/",
+   "quote": "A retention latch holds the cover open despite the weight of optics"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": null,
+    "pushForwardBeforeFiring": null
+   },
+   "source": null,
+   "quote": null
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "trigger housing above pistol grip",
+    "positions": [
+     "safe",
+     "fire (pushed right, red rim shows on left)"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "push-button type manual safety installed in the trigger housing, above the pistol grip"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "trigger housing, above the pistol grip"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "lever on left side unlocks; push barrel forward; barrel carrying handle"
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "a lever is provided on the left side of the weapon that unlocks the barrel"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "bottom of right side",
+    "links": null
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "port located at the bottom of the right side of the receiver"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "weight = {{convert|7.1|kg|lb|1|abbr=on}}"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "465 mm (18.3 in) barrel and a skeletonized aluminium stock"
+  },
+  "rpm": {
+   "value": "700-1150",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "rate = 700–1,150 rounds/min{{sfn|McNab|2017|p=18}}"
+  },
+  "emptyMassKg": {
+   "value": 7.1,
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "weight = {{convert|7.1|kg|lb|1|abbr=on}}"
+  },
+  "lengthM": {
+   "value": 1.04,
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "length = {{convert|1040|mm|in|1|abbr=on}}"
+  },
+  "barrelM": {
+   "value": 0.465,
+   "source": "https://fnherstal.com/en/defence/portable-weapons/fn-minimi-556-mk3/",
+   "quote": "Available with short barrel (349mm) or long barrel (465mm)"
+  },
+  "muzzleSpeed": {
+   "value": 925,
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "velocity = {{convert|925|m/s|0|abbr=on}}"
+  },
+  "accessories": {
+   "topRail": {
+    "value": "Optional long-rail feed cover (Mk3 variant)",
+    "source": "https://fnherstal.com/en/defence/portable-weapons/fn-minimi-556-mk3/",
+    "quote": "A variant of the FN MINIMI MK3 5.56 with a long rail feed cover"
+   },
+   "tripod": {
+    "value": "FN360 or US M122 with M60 pintle",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "fired from the Belgian FN360° tripod or the American M122 mount"
+   },
+   "bipod": {
+    "value": "Integral folding bipod, 3 heights",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "each leg has three height settings"
+   },
+   "spareBarrel": {
+    "value": "Quick-change barrel",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "barrels have a quick-change capability"
+   },
+   "ammoBag": {
+    "value": "200-round ammunition box (3 supplied)",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "Standard equipment supplied with the Minimi consists of three ammunition boxes"
+   }
+  },
+  "reload": {
+   "value": null,
+   "source": null,
+   "quote": null
+  }
+ },
+ "fn_m249": {
+  "bolt": {
+   "value": "open",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "loaded, fired, unloaded, and cleared from the open-bolt position"
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": true,
+    "container": "200-round drum/soft pack; 20/30-round M16 magazine (emergency, well on left)"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "magazine well on the left side of the receiver"
+  },
+  "cover": {
+   "value": {
+    "latch": null,
+    "hand": "right hand closes cover while left holds belt"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "while at the same time closing the feed cover with your right hand"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": true
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "cocking handle must be manually returned to the forward and locked position"
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "trigger housing",
+    "positions": [
+     "SAFE: pushed to right, red ring hidden",
+     "FIRE: pushed to left, red ring shows"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "The safety is pushed from left to right (red ring not visible)"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "trigger housing, above the pistol grip"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "depress barrel locking lever with left hand, lift carrying handle with right, push forward"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Depress the barrel locking lever with your left hand, then lift the carrying handle"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "bottom of right side",
+    "links": "separate link ejection port (side not stated)"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "empty belt links are forced out of the link ejection port"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "from the bipod-steadied position; or from the tripod-mounted position"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Contains a folding buttplate"
+  },
+  "rpm": {
+   "value": "650-850",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Cyclic ... 650 to 850 rounds per minute"
+  },
+  "emptyMassKg": {
+   "value": 7.44,
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Weight of M249 ... 16.41 pounds"
+  },
+  "lengthM": {
+   "value": 1.038,
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Length of M249 ... 40.87 inches"
+  },
+  "barrelM": {
+   "value": 0.465,
+   "source": "https://en.wikipedia.org/wiki/M249_light_machine_gun",
+   "quote": "part_length = {{plainlist| *{{cvt|465|mm|1}}"
+  },
+  "muzzleSpeed": {
+   "value": 915,
+   "source": "https://en.wikipedia.org/wiki/M249_light_machine_gun",
+   "quote": "velocity = {{cvt|915|m/s}}"
+  },
+  "accessories": {
+   "topRail": {
+    "value": "Rail on feed cover for M145 optic",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "M145 straight telescope mounts directly to the mounting rail on the M249"
+   },
+   "tripod": {
+    "value": "M122 with traversing and elevating mechanism",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "Weight of tripod mount M122"
+   },
+   "bipod": {
+    "value": "Integral, telescopic legs, 3 lengths",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "telescopic legs can be individually adjusted to three different lengths"
+   },
+   "spareBarrel": {
+    "value": "Spare barrel issued, carried in spare barrel bag",
+    "source": "https://archive.org/download/MManuals/UsMarinesMachineGunsAndMachineGunGunnery1996.pdf",
+    "quote": "The spare barrel bag is used to carry a spare barrel for each SAW"
+   },
+   "ammoBag": {
+    "value": "200-round ammunition box/drum",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "200-round ammunition box containing a disintegrating metallic split-link belt"
+   }
+  },
+  "reload": {
+   "value": [
+    "Clear the weapon; bolt locked to rear, safety on, handle forward",
+    "Raise feed cover, keeping face away from chamber",
+    "Cant gun to the right",
+    "Lay belt: links' open side down, lead round in tray groove against stop",
+    "Hold belt 5-6 rounds down with left hand",
+    "Close cover with right hand, clear of rear sight",
+    "Magazine alternative: seat it in left-side well until it clicks"
+   ],
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "place the lead link tab or first round of the belt in the tray groove"
+  }
+ },
+ "fn_minimi_para": {
+  "bolt": {
+   "value": "open",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "The Minimi fires from an open bolt."
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": true,
+    "container": "200-round box / 100- or 200-round soft pouch; 30-round STANAG"
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "fed from the left-hand side by disintegrating-link M27 ammunition belts"
+  },
+  "cover": {
+   "value": {
+    "latch": "retention latch holds cover open (long-rail variant); latch position not found",
+    "hand": null
+   },
+   "source": "https://fnherstal.com/en/defence/portable-weapons/fn-minimi-556-mk3/",
+   "quote": "A retention latch holds the cover open despite the weight of optics"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": null,
+    "pushForwardBeforeFiring": null
+   },
+   "source": null,
+   "quote": null
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "trigger housing above pistol grip",
+    "positions": [
+     "safe",
+     "fire (pushed right, red rim shows on left)"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "push-button type manual safety installed in the trigger housing, above the pistol grip"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "trigger housing, above the pistol grip"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "lever on left side unlocks; push barrel forward; barrel carrying handle"
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "a lever is provided on the left side of the weapon that unlocks the barrel"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "bottom of right side",
+    "links": null
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "port located at the bottom of the right side of the receiver"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "weight = {{convert|7.1|kg|lb|1|abbr=on}}"
+  },
+  "stock": {
+   "value": "retract",
+   "source": "https://fnherstal.com/en/defence/portable-weapons/fn-minimi-556-mk3/",
+   "quote": "Para (short barrel, telescopic buttstock)"
+  },
+  "rpm": {
+   "value": "700-1000",
+   "source": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1025314/Minimi_LMG_FS.pdf",
+   "quote": "Cyclic Rate of Fire 700 to 1,000rpm"
+  },
+  "emptyMassKg": {
+   "value": 7.2,
+   "source": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1025314/Minimi_LMG_FS.pdf",
+   "quote": "Weight 7.2 kg"
+  },
+  "lengthM": {
+   "value": {
+    "retracted": 0.78,
+    "extended": 0.914
+   },
+   "source": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1025314/Minimi_LMG_FS.pdf",
+   "quote": "Length retracted 780 mm ... Length extended 914 mm"
+  },
+  "barrelM": {
+   "value": 0.349,
+   "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+   "quote": "Para model has a 349 mm (13.7 in) barrel"
+  },
+  "muzzleSpeed": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "accessories": {
+   "topRail": {
+    "value": "Rail on feed cover (UK L110A2)",
+    "source": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/1025314/Minimi_LMG_FS.pdf",
+    "quote": "a rail on the feed cover for mounting scopes"
+   },
+   "tripod": {
+    "value": "FN360 or US M122 with M60 pintle",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "fired from the Belgian FN360° tripod or the American M122 mount"
+   },
+   "bipod": {
+    "value": "Integral folding bipod, 3 heights",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "each leg has three height settings"
+   },
+   "spareBarrel": {
+    "value": "Quick-change barrel",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "barrels have a quick-change capability"
+   },
+   "ammoBag": {
+    "value": "200-round ammunition box (3 supplied)",
+    "source": "https://en.wikipedia.org/wiki/FN_Minimi",
+    "quote": "Standard equipment supplied with the Minimi consists of three ammunition boxes"
+   }
+  },
+  "reload": {
+   "value": null,
+   "source": null,
+   "quote": null
+  }
+ },
+ "pkm": {
+  "bolt": {
+   "value": "open",
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Full automatic Fires from open bolt"
+  },
+  "feed": {
+   "value": {
+    "from": "right",
+    "link": "non_disintegrating",
+    "alsoMagazine": false,
+    "container": "100/200/250-round boxes; 25-round belt sections"
+   },
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Location Right to left"
+  },
+  "cover": {
+   "value": {
+    "latch": "cover latch at rear of receiver, pressed; cover lifts fully",
+    "hand": null
+   },
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Depress the feed tray cover latch, located at the rear of the receiver"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": true
+   },
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Return the charging handle to the forward position."
+  },
+  "safety": {
+   "value": {
+    "kind": "lever",
+    "place": "left side of trigger guard, rotary",
+    "positions": [
+     "safe",
+     "fire (forward)"
+    ],
+    "semiAuto": false
+   },
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Safety type Rotary selector (safe or fire)"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "the tripod, butt-stock, and trigger mechanism"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "raise cover and feedway, push barrel lock left, pull carrying handle, barrel forward"
+   },
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Push the barrel locking latch completely to the left-hand side of the receiver"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "left",
+    "links": "belt stays linked; exit side not found"
+   },
+   "source": "https://en.wikipedia.org/wiki/PK_machine_gun",
+   "quote": "ejects its spent cases via an ejection port on the left side"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://en.wikipedia.org/wiki/PK_machine_gun",
+   "quote": "weight = {{convert|9|kg|lb|2|abbr=on}} (with integral bipod)"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Type Fixed Material Wood (laminated)"
+  },
+  "rpm": {
+   "value": "690-720",
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Cyclic rate of fire 690-720 rpm"
+  },
+  "emptyMassKg": {
+   "value": 8.4,
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Weight unloaded 8.4 kg / 18.5 lbs"
+  },
+  "lengthM": {
+   "value": 1.19,
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Overall length 1190 mm"
+  },
+  "barrelM": {
+   "value": 0.603,
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Length 60.3 cm/23.75 in"
+  },
+  "muzzleSpeed": {
+   "value": 835,
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Approximate muzzle velocity 835 ms"
+  },
+  "accessories": {
+   "topRail": {
+    "value": "No top rail; left-side Warsaw Pact side bracket (N variants)",
+    "source": "https://en.wikipedia.org/wiki/PK_machine_gun",
+    "quote": "Warsaw Pact side-rail bracket on the left side of the receiver"
+   },
+   "tripod": {
+    "value": "Stepanov tripod (PKMS)",
+    "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+    "quote": "newer and lighter tripod, known as the Stepanov tripod"
+   },
+   "bipod": {
+    "value": "Integral bipod",
+    "source": "https://en.wikipedia.org/wiki/PK_machine_gun",
+    "quote": "with integral bipod"
+   },
+   "spareBarrel": {
+    "value": "Quick-change barrel with folding carry handle",
+    "source": "https://en.wikipedia.org/wiki/PK_machine_gun",
+    "quote": "carry handle/grip ... used to ... change-out barrels"
+   },
+   "ammoBag": {
+    "value": "100-round box clips under receiver",
+    "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+    "quote": "Belt boxes for 100- and 250-round belts are available."
+   }
+  },
+  "reload": {
+   "value": [
+    "Set selector to fire (forward)",
+    "Press cover latch at rear; raise cover fully",
+    "Lay belt in feedway, first rim in cartridge gripper",
+    "Close cover and check latch",
+    "Pull right-side charging handle fully back",
+    "Push handle forward again",
+    "Set safe if not firing at once"
+   ],
+   "source": "http://www.forgottenweapons.com/wp-content/uploads/2012/12/PK-Series-manual-English-2005.pdf",
+   "quote": "Place the belt on the feedway, ensuring that the rim of the first cartridge"
+  }
+ },
+ "m60": {
+  "bolt": {
+   "value": "open",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "fires from the open-bolt position"
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": false,
+    "container": "100-round bandoleer on hanger"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "100-round bandoleer containing a disintegrating metallic split-link belt"
+  },
+  "cover": {
+   "value": {
+    "latch": "rear cover latch; pull back lower end / turn latch lever",
+    "hand": null
+   },
+   "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+   "quote": "COVER LATCH. Holds cover closed. Pull back on lower end of latch to Open."
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": true
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "pulls the cocking handle to the rear, then pushes it forward until it locks"
+  },
+  "safety": {
+   "value": {
+    "kind": "lever",
+    "place": "left side of trigger group",
+    "positions": [
+     "S (down)",
+     "F (up)"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "The safety lever is on the left side of the trigger group"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+   "quote": "TRIGGER. Pull rearward to fire weapon. Release to stop firing."
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "push barrel lock lever in from left side, raise it, pull barrel assembly (bipod comes with it)"
+   },
+   "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+   "quote": "push in on barrel lock lever from left side of weapon and raise lever."
+  },
+  "casesLeave": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+   "quote": "BARREL AND BIPOD ASSEMBLY"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Provides a shoulder support for aiming and firing"
+  },
+  "rpm": {
+   "value": "550 (FM); 550-650",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Cyclic ... 550 rounds per minute."
+  },
+  "emptyMassKg": {
+   "value": 10.4,
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Weight of the M60 ... 23 pounds"
+  },
+  "lengthM": {
+   "value": 1.105,
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Length of the M60 ... 43.5 inches"
+  },
+  "barrelM": {
+   "value": 0.56,
+   "source": "https://en.wikipedia.org/wiki/M60_machine_gun",
+   "quote": "part_length = {{convert|560|mm|abbr=on|1}}"
+  },
+  "muzzleSpeed": {
+   "value": 853,
+   "source": "https://en.wikipedia.org/wiki/M60_machine_gun",
+   "quote": "velocity = 2,800 ft/s (853 m/s)"
+  },
+  "accessories": {
+   "topRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "tripod": {
+    "value": "M122 with traversing and elevating mechanism",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "Weight of tripod mount M122"
+   },
+   "bipod": {
+    "value": "Bipod fixed to barrel assembly",
+    "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+    "quote": "The barrel and bipod assembly"
+   },
+   "spareBarrel": {
+    "value": "Spare barrel headspaced to receiver, with heat mitten",
+    "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+    "quote": "Check that assigned and spare barrels have been headspaced and tagged"
+   },
+   "ammoBag": {
+    "value": "100-round bandoleer on hanger",
+    "source": "https://www.airforcebase.net/uploads/marksmanship/TM_9-1005-224-10_Machine_Gun_M60_and_M60D_19850730.pdf",
+    "quote": "Place bandoleer on bandoleer hanger"
+   }
+  },
+  "reload": {
+   "value": [
+    "Safety F; pull cocking handle back, push it forward until it locks",
+    "Safety S",
+    "Turn latch lever, open cover",
+    "Raise feed tray; check chamber",
+    "Put bandoleer on hanger",
+    "First round in feed groove, double link first, open side down",
+    "Hold belt and close cover",
+    "Safety F when ready"
+   ],
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "first round of the belt in the feed groove with the double link first"
+  }
+ },
+ "fn_mag": {
+  "bolt": {
+   "value": "open",
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "The MAG fires from an open bolt."
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": false,
+    "container": "M13 belt (or DM1); 50-round pouch/box on left"
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "The weapon feeds from the left side from open-link, metal ammunition belts"
+  },
+  "cover": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "charging": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "above pistol grip",
+    "positions": [
+     "safe (only when cocked)",
+     "fire"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "a manual cross-bolt push-button safety, which is located above the pistol grip"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "located above the pistol grip"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": null
+   },
+   "source": "https://fnherstal.com/en/defence/portable-weapons/fn-mag/",
+   "quote": "Quick Change Barrel"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "down",
+    "links": "right"
+   },
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "separated M13 link ... is cleared out on the right side of the receiver"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "a tripod that offers a higher degree of accuracy and control than the bipod"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://fnherstal.com/en/defence/portable-weapons/fn-mag/",
+   "quote": "Polymer buttstock, wooden buttstock available"
+  },
+  "rpm": {
+   "value": "650-1000",
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "rate = 650–1,000&nbsp;rounds/min"
+  },
+  "emptyMassKg": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "lengthM": {
+   "value": 1.263,
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "length = {{convert|1263|mm|in|abbr=on}}"
+  },
+  "barrelM": {
+   "value": 0.63,
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "part_length = {{convert|630|mm|abbr=on|1}}"
+  },
+  "muzzleSpeed": {
+   "value": 840,
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "velocity = {{convert|840|m/s|0|abbr=on}}"
+  },
+  "accessories": {
+   "topRail": {
+    "value": "MIL-STD-1913 rail",
+    "source": "https://fnherstal.com/en/defence/portable-weapons/fn-mag/",
+    "quote": "MIL-STD-1913 Picatinny type rail (for day/night sighting systems)"
+   },
+   "tripod": {
+    "value": "FN 360 tripod (L4A1 for British L7A2)",
+    "source": "https://en.wikipedia.org/wiki/FN_MAG",
+    "quote": "the FN 360° tripod"
+   },
+   "bipod": {
+    "value": "Bipod",
+    "source": "https://en.wikipedia.org/wiki/FN_MAG",
+    "quote": "higher degree of accuracy and control than the bipod"
+   },
+   "spareBarrel": {
+    "value": "Quick-change barrel",
+    "source": "https://fnherstal.com/en/defence/portable-weapons/fn-mag/",
+    "quote": "Quick Change Barrel"
+   },
+   "ammoBag": {
+    "value": "50-round sheet metal belt container",
+    "source": "https://en.wikipedia.org/wiki/FN_MAG",
+    "quote": "sheet metal container that houses a 50-round belt"
+   }
+  },
+  "reload": {
+   "value": null,
+   "source": null,
+   "quote": null
+  }
+ },
+ "fn_m240b": {
+  "bolt": {
+   "value": "open",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "fires from the open bolt position"
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": false,
+    "container": "100-round bandoleer"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "100-round bandoleer containing a disintegrating metallic split-link belt"
+  },
+  "cover": {
+   "value": {
+    "latch": "two cover latches that are pressed (from disassembly text)",
+    "hand": null
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Depress cover latches, lift upwards and remove cover assembly."
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": true
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "manually returns the cocking handle to the forward position"
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "pistol grip just behind trigger well",
+    "positions": [
+     "S: pushed right",
+     "F: pushed left"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "When the safety is pushed to the right, the letter “S” is visible"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://en.wikipedia.org/wiki/FN_MAG",
+   "quote": "located above the pistol grip"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "depress barrel locking latch on left, rotate carrying handle upright, push forward and lift"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Depress the barrel-locking latch located on the left side of the receiver"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "down",
+    "links": "side (MAG: right)"
+   },
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Empty cases are ejected from the bottom of the gun."
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://fnamerica.com/products/machine-guns/fn-m240b/",
+   "quote": "Adjustable steel bipod on all M240B models"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://fnamerica.com/products/machine-guns/fn-m240b/",
+   "quote": "Highly ergonomic polymer buttstock assembly with hydraulic recoil buffer"
+  },
+  "rpm": {
+   "value": "650-950 (FM); FN America 550-650",
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "650 to 950 rounds per minute"
+  },
+  "emptyMassKg": {
+   "value": 12.5,
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Weight of the M240B ... 27.6 pounds"
+  },
+  "lengthM": {
+   "value": 1.245,
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "Length of the M240B ... 49 inches"
+  },
+  "barrelM": {
+   "value": 0.551,
+   "source": "https://fnamerica.com/products/machine-guns/fn-m240b/",
+   "quote": "Barrel Length: 21.7″"
+  },
+  "muzzleSpeed": {
+   "value": 853,
+   "source": "https://en.wikipedia.org/wiki/M240_machine_gun",
+   "quote": "velocity = {{cvt|2,800|ft/s|m/s|0}}"
+  },
+  "accessories": {
+   "topRail": {
+    "value": "Feed-cover rail (M145, PVS-4, PEQ-2A)",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "The M240B machine gun has a rail mount"
+   },
+   "tripod": {
+    "value": "M122A1 with flex mount",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "Weight of tripod-mount M122A1"
+   },
+   "bipod": {
+    "value": "Adjustable steel bipod",
+    "source": "https://fnamerica.com/products/machine-guns/fn-m240b/",
+    "quote": "Adjustable steel bipod on all M240B models"
+   },
+   "spareBarrel": {
+    "value": "One spare barrel issued",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "A spare barrel is issued with each M240B"
+   },
+   "ammoBag": {
+    "value": "100-round bandoleer",
+    "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+    "quote": "Ammunition is fed into the weapon from a 100-round bandoleer"
+   }
+  },
+  "reload": {
+   "value": [
+    "Safety F; pull cocking handle back, return it forward",
+    "Safety S; raise cover, check tray, receiver, chamber",
+    "Lower tray; safety F",
+    "Pull handle back, hold, squeeze trigger, ease bolt forward",
+    "First round in tray groove, double link leading, open side down",
+    "Hold belt about six rounds in",
+    "Close cover, round staying in groove"
+   ],
+   "source": "https://archive.org/download/milmanual-fm-3-22.68-crew-served-machine-guns-5.56-mm-and-7.62-mm/fm_3-22.68_crew_served_machine_guns_5.56-mm_and_7.62-mm.pdf",
+   "quote": "first round of the belt in the feed tray groove, double link leading"
+  }
+ },
+ "mg3": {
+  "bolt": {
+   "value": "open",
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Im Zustand 'Geladen' ... der Verschluß steht in seiner hinteren Stellung"
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "non_disintegrating",
+    "alsoMagazine": false,
+    "container": "DM1 belt or disintegrating DM6/M13; 50-round Gurttrommel; 100/120-round drum"
+   },
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "von links zugeführt (belt DM10 or disintegrating links)"
+  },
+  "cover": {
+   "value": {
+    "latch": "cover catch pushed forward (firing direction); cover stays at any angle",
+    "hand": null
+   },
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "öffnet und schließt den Deckel, indem er den Deckelriegel in Schußrichtung drückt"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": true
+   },
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Der Spannschieber ist stets wieder in seine vordere Anschlagstellung"
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "grip, slider",
+    "positions": [
+     "S: pushed left",
+     "fire: pushed right"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Durch Drücken des Sicherungsschiebers nach links wird der Abzugshebel blockiert"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Sicherungsschieber links vom Griffstück"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "push barrel-flap catch forward with heel of hand, swing flap out, pull barrel; right side"
+   },
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Riegel der Rohrwechselklappe mit dem Handballen nach vorn drücken"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "down",
+    "links": "right"
+   },
+   "source": "https://en.wikipedia.org/wiki/MG_3_machine_gun",
+   "quote": "Ejection of empty M13 links is to the right side, and spent cartridge cases are ejected downwards"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "MG mit Zweibein, Trageriemen und Schulterstütze"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Länge des MG ohne Schulterstütze ... 1075 mm"
+  },
+  "rpm": {
+   "value": "800-950 (heavy bolt); 1000-1200 (standard)",
+   "source": "https://en.wikipedia.org/wiki/MG_3_machine_gun",
+   "quote": "rate = 800–950 rounds/min (heavy-weight bolt)<br />1,000–1,200 rounds/min (standard-weight bolt)"
+  },
+  "emptyMassKg": {
+   "value": 11.5,
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "MG mit Zweibein, Trageriemen und Schulterstütze ... 11,5 kg"
+  },
+  "lengthM": {
+   "value": 1.225,
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Länge des MG mit Schulterstütze ... 1225 mm"
+  },
+  "barrelM": {
+   "value": 0.565,
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Länge des Rohres ... 565 mm"
+  },
+  "muzzleSpeed": {
+   "value": 820,
+   "source": "https://en.wikipedia.org/wiki/MG_3_machine_gun",
+   "quote": "velocity = {{convert|820|m/s|0|abbr=on}}"
+  },
+  "accessories": {
+   "topRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "tripod": {
+    "value": "Feldlafette (field tripod); also Fliegerdreibein AA tripod",
+    "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+    "quote": "MG auf Feldlafette ... MG auf Fliegerdreibein"
+   },
+   "bipod": {
+    "value": "Folding bipod",
+    "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+    "quote": "Die Zweibeinstützen lassen sich zusammenklappen"
+   },
+   "spareBarrel": {
+    "value": "Spare barrel in barrel protector (Rohrschützer)",
+    "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+    "quote": "Im Rohrschützer wird das Ersatzrohr mitgeführt"
+   },
+   "ammoBag": {
+    "value": "50-round belt drum (Gurttrommel)",
+    "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+    "quote": "Die Gurttrommel faßt 50 Patronen"
+   }
+  },
+  "reload": {
+   "value": [
+    "Bolt cocked to rear",
+    "Return cocking slide fully forward",
+    "Apply safety",
+    "Draw or lay belt in from left until first round meets the stop",
+    "Gun is now loaded and safe"
+   ],
+   "source": "https://upload.wikimedia.org/wikipedia/commons/b/bd/ZDv_3-14_Das_Maschinengewehr.pdf",
+   "quote": "Der gefüllte Patronengurt ist so in den Zuführer einzuziehen oder einzulegen"
+  }
+ },
+ "mg42": {
+  "bolt": {
+   "value": "open",
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "air-cooled, belt fed, open bolt, recoil-operated"
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "non_disintegrating",
+    "alsoMagazine": false,
+    "container": "50-round belts (joinable), 250-round box; 50-round drum"
+   },
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "in the feedway on the left side of the receiver"
+  },
+  "cover": {
+   "value": {
+    "latch": "catch at rear end of cover, pushed forward",
+    "hand": null
+   },
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "pushing forward the feed-cover catch (at the rear end of the feed cover)"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": true
+   },
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "The handle should then be shoved forward again until a \"click\" is heard."
+  },
+  "safety": {
+   "value": {
+    "kind": "cross_bolt",
+    "place": "just above pistol grip",
+    "positions": [
+     "S: pushed left (only when cocked)",
+     "F: pushed right"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "plunger-type safety catch located just above the pistol grip"
+  },
+  "trigger": {
+   "value": "pistol_grip",
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "press the single trigger"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": true,
+    "how": "cock, safe; push lever forward, swing rear out to right, withdraw; right side of jacket"
+   },
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "Push the barrel-change lever forward, and rotate the rear end to the right"
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "down",
+    "links": null
+   },
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "ejecting it downwards through an ejection port"
+  },
+  "support": {
+   "value": "bipod_integral",
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "Weight as light machine gun (bipod)"
+  },
+  "stock": {
+   "value": "fixed",
+   "source": null,
+   "quote": null
+  },
+  "rpm": {
+   "value": "1200 (900-1500 with different bolts); 1050-1350 (US 1943)",
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "rate = {{ubli|1,200 rounds/min"
+  },
+  "emptyMassKg": {
+   "value": 11.6,
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "weight = {{convert|11.6|kg|lb|2|abbr=on}}"
+  },
+  "lengthM": {
+   "value": 1.22,
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "length = {{convert|1220|mm|in|abbr=on}}"
+  },
+  "barrelM": {
+   "value": 0.53,
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "part_length = {{convert|530|mm|abbr=on|1}}"
+  },
+  "muzzleSpeed": {
+   "value": 740,
+   "source": "https://en.wikipedia.org/wiki/MG_42",
+   "quote": "velocity = {{convert|740|m/s|0|abbr=on}} (''s.S. Patrone'')"
+  },
+  "accessories": {
+   "topRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "tripod": {
+    "value": "Tripod mount (Lafette, as MG 34, different fastening)",
+    "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+    "quote": "The tripod mount is the same as that of the M.G. 34"
+   },
+   "bipod": {
+    "value": "Detachable bipod",
+    "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+    "quote": "Compress the spring catch on the bipod."
+   },
+   "spareBarrel": {
+    "value": "Spare barrels in single or double containers",
+    "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+    "quote": "Spare barrels are regular equipment with the M.G. 42"
+   },
+   "ammoBag": {
+    "value": "50-round belt drum or belt box",
+    "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+    "quote": "Using 50-round belt from drum"
+   }
+  },
+  "reload": {
+   "value": [
+    "Insert belt tab into left feedway, open side of links down",
+    "Cover may be open or closed",
+    "Pull belt through until feed pawls engage first round",
+    "When ready, pull operating handle fully back",
+    "Shove handle forward until it clicks",
+    "Move safety to fire"
+   ],
+   "source": "https://www.lonesentry.com/manuals/german-infantry-weapons/mg42-machine-gun.html",
+   "quote": "Pull the belt through until the first round can be engaged"
+  }
+ },
+ "browning_m2": {
+  "bolt": {
+   "value": "closed",
+   "source": "https://en.wikipedia.org/wiki/M2_Browning",
+   "quote": "The M2 fires from a closed bolt, operated on the short recoil principle."
+  },
+  "feed": {
+   "value": {
+    "from": "left",
+    "link": "disintegrating",
+    "alsoMagazine": false,
+    "container": "ammunition box; M2/M9 links; convertible to right feed"
+   },
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "the Army uses only left-hand feed"
+  },
+  "cover": {
+   "value": {
+    "latch": "turn the cover latch and raise cover; catch on left side of cover",
+    "hand": null
+   },
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "releases the catch on the left side of the top cover assembly"
+  },
+  "charging": {
+   "value": {
+    "side": "right",
+    "reciprocates": false,
+    "pushForwardBeforeFiring": false
+   },
+   "source": null,
+   "quote": null
+  },
+  "safety": {
+   "value": {
+    "kind": "none",
+    "place": null,
+    "positions": [],
+    "semiAuto": true,
+    "note": "single shot via bolt latch release unlocked"
+   },
+   "source": "https://en.wikipedia.org/wiki/M2_Browning",
+   "quote": "Unlike virtually all other modern machine guns, it has no safety"
+  },
+  "trigger": {
+   "value": "spade",
+   "source": "https://en.wikipedia.org/wiki/M2_Browning",
+   "quote": "slipping an expended shell casing under the butterfly trigger"
+  },
+  "quickBarrel": {
+   "value": {
+    "has": false,
+    "how": "barrel screws in, headspace and timing set by hand (M2A1/QCB differ)"
+   },
+   "source": "https://en.wikipedia.org/wiki/M2_Browning",
+   "quote": "When a standard M2 had a barrel change, the headspace and timing had to be manually set."
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "down",
+    "links": null
+   },
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "push the cartridge out the bottom of the receiver"
+  },
+  "support": {
+   "value": "tripod",
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "The tripod mount, M3, is a ground mount"
+  },
+  "stock": {
+   "value": "none",
+   "source": null,
+   "quote": null
+  },
+  "rpm": {
+   "value": "450-550",
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "Cyclic fire is when the weapon fires 450 to 550 rounds"
+  },
+  "emptyMassKg": {
+   "value": 38.1,
+   "source": "https://fnamerica.com/products/machine-guns/fn-m2hb-qcb/",
+   "quote": "Weight: 84 lb."
+  },
+  "lengthM": {
+   "value": 1.654,
+   "source": "https://fnamerica.com/products/machine-guns/fn-m2hb-qcb/",
+   "quote": "Overall Length: 65.1\""
+  },
+  "barrelM": {
+   "value": 1.143,
+   "source": "https://fnamerica.com/products/machine-guns/fn-m2hb-qcb/",
+   "quote": "Barrel Length: 45\""
+  },
+  "muzzleSpeed": {
+   "value": 895,
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "muzzle velocity, 2,935 feet per second"
+  },
+  "accessories": {
+   "topRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "tripod": {
+    "value": "M3 tripod with T&E; M63 AA mount",
+    "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+    "quote": "tripod mount, M3, and the antiaircraft mount, M63"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "spareBarrel": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "ammoBag": {
+    "value": null,
+    "source": null,
+    "quote": null
+   }
+  },
+  "reload": {
+   "value": [
+    "Bolt forward, cover closed",
+    "Feed double-loop end into feedway until holding pawl catches",
+    "Auto: lock bolt latch release down",
+    "Jerk retracting handle back and release (half-load)",
+    "Jerk back and release again (loaded)",
+    "Single shot: latch up; return handle, press release each time"
+   ],
+   "source": "https://archive.org/download/MManuals/UsArmyBrowiningMgCaliber50HbM21991.pdf",
+   "quote": "Insert the double-loop end of the ammunition belt into the feedway"
+  }
+ },
+ "m134": {
+  "bolt": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "feed": {
+   "value": {
+    "from": null,
+    "link": "disintegrating",
+    "alsoMagazine": false,
+    "container": "up to 4000-round box via chutes into delinking feeder under gun"
+   },
+   "source": "https://dillonaero.com/products/m134d/",
+   "quote": "Magazine Capacity: up to 4000 rounds depending on application"
+  },
+  "cover": {
+   "value": {
+    "latch": "Dillon delinker has split dual hatch (feeder, not a feed cover)",
+    "hand": null
+   },
+   "source": "https://smallarmsreview.com/?p=1652",
+   "quote": "finally settled on a split or dual hatch configuration"
+  },
+  "charging": {
+   "value": {
+    "side": "none",
+    "reciprocates": null,
+    "pushForwardBeforeFiring": null
+   },
+   "source": null,
+   "quote": null
+  },
+  "safety": {
+   "value": {
+    "kind": "switch",
+    "place": "ARM-SAFE switch on aircraft armament panel (XM27E1)",
+    "positions": [
+     "SAFE",
+     "ARM"
+    ],
+    "semiAuto": false
+   },
+   "source": "https://upload.wikimedia.org/wikipedia/commons/e/e0/TM-9-1005-298-34.pdf",
+   "quote": "ARM-SAFE switch at ARM."
+  },
+  "trigger": {
+   "value": "electric",
+   "source": "https://smallarmsreview.com/?p=1652",
+   "quote": "trigger box mounted on the gun integrally between the firing handles"
+  },
+  "quickBarrel": {
+   "value": null,
+   "source": null,
+   "quote": null
+  },
+  "casesLeave": {
+   "value": {
+    "cases": "delinker/gun exhaust into chutes",
+    "links": "feeder link exhaust port into chute"
+   },
+   "source": "https://smallarmsreview.com/?p=1652",
+   "quote": "purpose built link chutes that direct spent links and cartridge cases away"
+  },
+  "support": {
+   "value": "mount",
+   "source": "https://smallarmsreview.com/?p=1652",
+   "quote": "the Dillon designed pedestal/pintle mount"
+  },
+  "stock": {
+   "value": "none",
+   "source": null,
+   "quote": null
+  },
+  "rpm": {
+   "value": "2000-6000 (M134D fixed 3000)",
+   "source": "https://en.wikipedia.org/wiki/M134_Minigun",
+   "quote": "rate = Variable, 2,000–6,000 rounds/min"
+  },
+  "emptyMassKg": {
+   "value": 38.6,
+   "source": "https://en.wikipedia.org/wiki/M134_Minigun",
+   "quote": "weight = {{convert|85|lb|abbr=on}}, {{convert|41|lb|abbr=on}} lightweight mod."
+  },
+  "lengthM": {
+   "value": 0.802,
+   "source": "https://en.wikipedia.org/wiki/M134_Minigun",
+   "quote": "length = {{convert|801.6|mm|abbr=on}}"
+  },
+  "barrelM": {
+   "value": 0.559,
+   "source": "https://en.wikipedia.org/wiki/M134_Minigun",
+   "quote": "part_length = {{convert|558.8|mm|abbr=on}}"
+  },
+  "muzzleSpeed": {
+   "value": 853,
+   "source": "https://en.wikipedia.org/wiki/M134_Minigun",
+   "quote": "velocity = {{convert|2800|ft/s|0|abbr=on}}"
+  },
+  "accessories": {
+   "topRail": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "tripod": {
+    "value": "Pedestal/pintle mount rather than tripod",
+    "source": "https://smallarmsreview.com/?p=1652",
+    "quote": "Dillon designed pedestal/pintle mount"
+   },
+   "bipod": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "spareBarrel": {
+    "value": null,
+    "source": null,
+    "quote": null
+   },
+   "ammoBag": {
+    "value": "1500 or 4000-round ammunition boxes with chutes",
+    "source": "https://smallarmsreview.com/?p=1652",
+    "quote": "the 1,500 round and 4000 round ammunition boxes"
+   }
+  },
+  "reload": {
+   "value": null,
+   "source": null,
+   "quote": null
+  }
+ }
+}

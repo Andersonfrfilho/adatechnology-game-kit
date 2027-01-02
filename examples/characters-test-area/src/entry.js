@@ -44,6 +44,8 @@ export function loadInto(room, options = {}) {
     struck: (/** @type {import('@adatechnology/game-test-room').RoomBodyHit} */ hit) => room.strikePlayer?.(hit),
     // knocked out (its health or its stun, `createFightVitals`): the room lays the first-person view on the floor and darkens the screen; the third-person body falls by itself
     knocked: (/** @type {import('@adatechnology/game-test-room').RoomPlayerKnock} */ knock) => room.knockOutPlayer?.(knock),
+    // on its feet by a blow as it got up, before that is over
+    stood: () => room.standPlayer?.(),
     // shoved and kept its feet (a stumble): the room carries the player and snaps and sways the view; the third-person body stumbles by itself
     shoved: (/** @type {import('@adatechnology/game-test-room').RoomPlayerShove} */ shove) => room.shovePlayer?.(shove),
     // the third person: the keys, the view and the body's heading (Shift + S runs toward the camera facing it; the middle button or Home brings the camera behind the body)
@@ -79,7 +81,7 @@ export function loadInto(room, options = {}) {
       : 'No chão: C uma vez agacha (e de novo levanta) · C duas vezes rápido (em 0,3 s) deita o corpo de bruços · Shift (corra) + C duas vezes: mergulho, queda para a frente que termina deitado · deitado: WASD rasteja de barriga (cerca de 0,35 m/s, sem correr nem pular), o mouse olha em volta · C deitado: levanta (passa por quatro apoios, ajoelhado e agachado; fica agachado se estava agachado) · empurrão por trás também termina deitado, e C levanta dali · os golpes (dígitos, K, J) esperam você levantar',
   )
   // on this page the room's body is the mannequin from the start, with the bodies about and the pair; there is no old body to compare with. The digit row throws the mannequin's strikes and actions (the numpad too).
-  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) }, streetGround: attachStreetStretch })
+  const mannequin = createMannequinTestModule({ locale: lang, child: AGE_PRESETS.find((preset) => preset.id === 'child'), defaultBody: true, aimReadout: new URLSearchParams(globalThis.location?.search ?? '').get('mira') === '1', tools, playerAvatar, obstacles: { box: (THREE, { w, h, d }) => wallPiece(THREE, { w, h, thickness: d }).build(THREE) }, streetGround: attachStreetStretch })
   const report = room.loadModule(mannequin)
   globalThis.__mannequin = mannequin
   const area = MANNEQUIN_AREA_ID

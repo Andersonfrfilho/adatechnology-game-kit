@@ -34,11 +34,18 @@ const KNOWN_FLOOR: Readonly<Record<string, string>> = {
 }
 
 describe('legs through legs and the body through the floor', () => {
-  it('bones: no leg section in the other leg on any body in any sequence', () => {
-    const rows = measureInterpenetration({ bodies: ROW_BODIES, sequences: SEQUENCES, rate: RATE, scene: boneLegScene, pairs: LEG_PAIRS, tolerance: press })
-    if (TABLE) return writeFileSync(`${TABLE}.bone.md`, crossingTable(rows, 'a'))
-    expect(unknownCrossings(rows, {})).toEqual([])
-  }, 600_000)
+  describe('bones: no leg section in the other leg in any sequence', () => {
+    const all: Crossing[] = []
+    afterAll(() => {
+      if (TABLE) writeFileSync(`${TABLE}.bone.md`, crossingTable(all, 'a'))
+    })
+
+    it.each(ROW_BODIES.map((body) => [body.id, body] as const))('%s', (_id, rowBody) => {
+      const rows = measureInterpenetration({ bodies: [rowBody], sequences: SEQUENCES, rate: RATE, scene: boneLegScene, pairs: LEG_PAIRS, tolerance: press })
+      all.push(...rows)
+      if (!TABLE) expect(unknownCrossings(rows, {})).toEqual([])
+    }, 600_000)
+  })
 
   // one test per body (every body in one test held the worker for minutes on CI, past the 60 s vitest gives its own RPC); the table, when asked, gathers them all
   describe('skin: the drawn legs cross nowhere outside the known set, and nothing is under the floor', () => {

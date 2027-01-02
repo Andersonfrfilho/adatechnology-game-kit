@@ -7,11 +7,18 @@ import type { PlanEntry, SourcePlan, WaterNetwork } from '@adatechnology/game-fl
 import type { InteractablesContentsView } from '../adapter-shapes.js';
 import type { Eye, HouseInstance, HouseInteractives, Hex, InteractablesRefs, InteractablesState, InteractiveState, Kernel, KernelInteractablesBridge, KitEntry, KitInteractionTarget, KitRoomState, KitSeat, KitTarget, KitTargetOptions, MaterialTable, Shared } from '../kernel-types.js';
 import { FLOOR_OVER_GROUND } from '../house/floors.js';
+import { lotObjectPieceOf } from '../furniture/household-furniture.js';
+import type { FurnitureInteractives } from '../furniture/household-furniture.js';
 
 /** Radius of an appliance's cord (m). */
 const CORD_RADIUS = 0.006;
 /** How far (m) a cord on the floor keeps from the footprint of its device: in the gap between the device and the wall it backs on. */
 const CORD_CLEAR = 0.01;
+
+/** How far (m) a meter box or any lot object fixed above the floor reaches for the wall or pillar it is screwed to. */
+const LOT_OBJECT_HOLD_REACH = 0.4;
+/** The id of the piece a kit object of the lot is. */
+const lotPieceId = (type: string, id: string): string => `lot_object:${type}:${id}`;
 
 /** What the lamp plan reads of a furniture item. */
 type HouseItemLike = { id: string; type: string; room?: string | null };
@@ -129,6 +136,13 @@ export function installInteractablesBridge(K: Kernel, shared: Shared): void {
     if (type === 'gas_bottle') { // gas cylinder of the interactables kit: destruction piece (holds gas, explodes); the merged static geometry carries its range
       cursor.pc = pieceRecord('gas_cylinder:' + ent.id, 'steel', null, { floor: ent.floor, holdOn: 'floor', holdJoint: 'resting', mass: 11, form: 'cyl', thickness: 0.003, fill: 0.03, contains: { fluid: 'gas', liters: 13, pressurized: true }, explodes: { energy: 120000, radius: 5, atC: 300 }, tags: ['gas_bottle'] });
       for (const m of out.group.children) if (!m.name.startsWith('static:')) m.traverse(o => { if (isMesh(o)) { o.userData.destructionPart = (cursor.pc as { id: string }).id; o.userData.destructionMaterial = 'steel'; } });
+    }
+    // what the kit draws on the lot (a barbecue, a laundry tub, a kennel, a meter box, a clothes line, a bin) is a piece of the house of its own, from the one assembly of its type
+    // (CLAUDE.md §17): the faces drawn are its solids (§12), the material and mass the SDK's, so a shot or a blast breaks it as it breaks any piece of the lot
+    const lot = ent.floor < 0 && type !== 'gas_bottle' ? lotObjectPieceOf({ type, kit: cfg.interactives as FurnitureInteractives | undefined }) : null;
+    if (lot) {
+      cursor.pc = pieceRecord(lotPieceId(type, ent.id), lot.material, null, { holdOn: lot.hold, ...(lot.hold === 'wall' ? { holdReach: LOT_OBJECT_HOLD_REACH, groundFallback: true } : { holdJoint: 'resting' }), mass: lot.mass, tags: ['lot_object', type] });
+      for (const m of out.group.children) if (!m.name.startsWith('static:')) m.traverse(o => { if (isMesh(o)) { o.userData.destructionPart = (cursor.pc as { id: string }).id; o.userData.destructionMaterial = lot.material; } });
     }
     try {
       for (const m of out.group.children.slice()) {

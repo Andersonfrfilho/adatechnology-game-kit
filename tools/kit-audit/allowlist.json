@@ -2,6 +2,11 @@
   "$comment": "`allowed`: findings that are not a piece of another SDK (the word matched something else: a car's roof, a gun barrel, a fluid's container shape), each with its reason. `pending`: real findings already listed in docs/pecas-fora-do-sdk.md, each with the fix; --check fails only on a finding that is in neither list, so a new hand-drawn piece stops CI. Take an entry out of `pending` when it is fixed.",
   "allowed": [
     {
+      "file": "examples/characters-test-area/src/zombies-scenery.js",
+      "domain": "plants",
+      "reason": "the crown moulding along the top of a wall's panelling, not the crown of a tree"
+    },
+    {
       "file": "packages/game-characters-three/src/first-person/hand.ts",
       "domain": "plants",
       "reason": "the palm of a hand in first person, not a palm tree"
@@ -75,6 +80,26 @@
       "file": "packages/game-vehicles/src/fluids.ts",
       "domain": "plants",
       "reason": "the crown of a splash of fluid, not the crown of a tree"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/smg-mp5.ts",
+      "domain": "items",
+      "reason": "the turning drum of the rear sight and the barrel of the gun, not an oil drum or a keg"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/mg-m249.ts",
+      "domain": "items",
+      "reason": "the barrel of the gun and the rings under it, not a keg"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/rifle-m4a1.ts",
+      "domain": "items",
+      "reason": "the barrel of the gun, not a keg"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/rifle-m4a1.ts",
+      "domain": "structure",
+      "reason": "the round way of the bolt on the receiver of a rifle, not a wall or a roof"
     },
     {
       "file": "packages/game-weapons-three/src/fx/feed-runtime.ts",
@@ -177,9 +202,34 @@
       "reason": "the explosives of the weapons gallery (the molotov's bottle, the grenade, the charges): game-weapons owns the explosives, not the goods catalogue"
     },
     {
+      "file": "packages/game-weapons-three/src/models/revolver-holes.ts",
+      "domain": "items",
+      "reason": "a case head lying along the revolver's gun barrel, not a barrel (drum) of the goods catalogue"
+    },
+    {
       "file": "packages/game-weapons-three/src/models/revolver-python.ts",
       "domain": "items",
       "reason": "the revolver's barrel and its trigger guard: a gun barrel drawn by the weapon model, not a barrel (drum) of the goods catalogue"
+    },
+    {
+      "file": "packages/game-weapons-three/src/body-action-models.ts",
+      "domain": "plants",
+      "reason": "the palms of the hands on a held thing, not palm trees"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/carry-gear.ts",
+      "domain": "structure",
+      "reason": "the leather or plastic wall of a holster, a pouch or a speed-loader case, not a wall of a building"
+    },
+    {
+      "file": "packages/game-weapons-three/src/fx/carry-gear.ts",
+      "domain": "items",
+      "reason": "the revolver's drum and barrel the holster is moulded round, not a drum of the goods catalogue"
+    },
+    {
+      "file": "packages/game-weapons-three/src/models/attachments/handgun-parts.ts",
+      "domain": "structure",
+      "reason": "the wall of an accessory's tube (the red dot's housing), not a wall of a building"
     },
     {
       "file": "examples/reference-district/src/game/missing.ts",
@@ -188,6 +238,16 @@
     }
   ],
   "pending": [
+    {
+      "file": "packages/game-characters-three/src/mannequin/uniform.ts",
+      "domain": "items",
+      "fix": "the radio on the policeman's shoulder from game-items-goods (portable_radio), handed in by the host: game-characters-three does not depend on game-items-three"
+    },
+    {
+      "file": "examples/characters-test-area/src/zombies-scenery.js",
+      "domain": "structure",
+      "fix": "the panel over a doorway: `wallPiece` has no openings; the hall becomes a whole house of game-floorplan-three, with its doors"
+    },
     {
       "file": "packages/game-characters-three/src/rich/accessories/extras.ts",
       "domain": "items",

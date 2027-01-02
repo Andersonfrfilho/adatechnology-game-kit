@@ -1,6 +1,6 @@
 import type * as THREE_NS from 'three'
 import type { GunshotSpace } from './audio/gunshot'
-import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, FIRST_PERSON_LAYER } from '@adatechnology/game-contracts'
+import { DEFERRED_PRIORITY, DEFERRED_QUEUE_ID, FIRST_PERSON_LAYER, HAND_FIST } from '@adatechnology/game-contracts'
 import type { BlowPhases, DeferredQueue, DeferredQueueOptions, EffectSink, HandPose, ReachTrial, ReachTrialOf, HandSeat, HandTargets, HoldFrame, HostEvent, HostLiquid, HostTool, MuzzlePose, ToolHand, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
 import type { LightBudget, RenderPools } from '@adatechnology/game-render-three'
@@ -43,6 +43,11 @@ const ARM_PASSES = 3
 export const HEAD_CLEAR = { fromPocket: [-0.175, 0.305, -0.01], radius: 0.19 } as const
 /** The most of a tool's half-thickness counted around its length: an axe's bit or a cleaver's blade reach out on one side only. */
 const TOOL_RADIUS_MAX = 0.07
+
+export interface BoxFxOptions extends WeaponFxOptions {
+  /** The tool as a body holds it, when one draws it: the prop is then not drawn a second time (`WeaponFxHands.bodyGun`). */
+  bodyGun?: (weapon: string) => { readonly model: THREE_NS.Object3D } | null
+}
 
 export interface WeaponFxOptions {
   /** The item models of game-items-three (`itemModels` there) that draw the weapons the gallery did not model; default `itemModels` there (deprecated: pass it). */
@@ -173,6 +178,8 @@ export const blowWeight = (t: number): number => {
 }
 /** A hand this close to its grip (m, radians) is on it: the tool stays and the arms are not asked again. */
 const SEAT_STILL = { distance: 1e-4, angle: 1e-4 } as const
+/** Seconds the tool takes in the first person's view from its rest into a blow and back (`easeInView`), as long as the arms do: over before the strike starts. */
+const VIEW_EASE = 0.16
 /** Weapons that throw the spent case out on every shot, unless they keep it in the chamber until opened (`keepsCasesUntilOpened`). */
 const EJECTS_ON_SHOT = new Set(['pistol', 'smg', 'carbine', 'rifle', 'sniper', 'shotgun'])
 /** A revolver keeps its spent cases in the cylinder and a break action in its chambers until the reload opens them: then they fall out. */
@@ -220,7 +227,7 @@ const farQuarterOf = (THREE: typeof THREE_NS, model: THREE_NS.Object3D, fromX: n
   return box
 }
 
-export function createBoxFx(options: WeaponFxOptions): BoxFx {
+export function createBoxFx(options: BoxFxOptions): BoxFx {
   const { THREE, scene, camera, arsenal, groundAt } = options
   const audio = options.audio ?? null
   // the SDK's fire on a lit rag in the hand (a molotov's), from the rag's catching to the throw
@@ -233,6 +240,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   })
   const random = createRng(options.seed ?? 1)
   const layers = options.layers ?? createLayers()
+  const onBody = (): { readonly model: THREE_NS.Object3D } | null => (inHand ? (options.bodyGun?.(inHand) ?? null) : null)
   const bodies: Body[] = []
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.8, roughness: 0.35 })
   const shell = new THREE.MeshStandardMaterial({ color: 0xa8322b, roughness: 0.6 })
@@ -273,6 +281,75 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       hand.position.add(gripBefore.sub(anchor.part.localToWorld(gripAfter.copy(anchor.offset))))
     }
     hand.position.add(v.set(at.offset[0], at.offset[1], at.offset[2]).applyQuaternion(frame))
+  }
+  const inView = { drawn: false, blow: false, share: 0, at: new THREE.Vector3(), grip: new THREE.Vector3(), turn: new THREE.Quaternion(), fromGrip: new THREE.Vector3(), fromTurn: new THREE.Quaternion(), round: new THREE.Quaternion() }
+  /** The support hand on the tool (its hollow and its turn, in the tool's own space) as it was asked last, and as it was when `inView` last changed; `known` once asked. */
+  const supportInView = { known: false, easing: false, place: new THREE.Vector3(), turn: new THREE.Quaternion(), fromPlace: new THREE.Vector3(), fromTurn: new THREE.Quaternion(), round: new THREE.Quaternion() }
+  /**
+   * The share `share` of `turn`, in it, the way round it had last (`round`, its own keeper): the blow goes on meanwhile, and where it comes past half a turn from where the tool was,
+   * the shorter way is the other one, and the tool and the hand on it went over to it in a frame.
+   */
+  const partOfTurn = (turn: THREE_NS.Quaternion, round: THREE_NS.Quaternion, share: number): THREE_NS.Quaternion => {
+    if (turn.dot(round) < 0) turn.set(-turn.x, -turn.y, -turn.z, -turn.w)
+    round.copy(turn)
+    const sine = Math.hypot(turn.x, turn.y, turn.z)
+    if (sine < 1e-9) return turn.identity()
+    const half = Math.atan2(sine, turn.w) * share
+    const part = Math.sin(half) / sine
+    return turn.set(turn.x * part, turn.y * part, turn.z * part, Math.cos(half))
+  }
+  /**
+   * The support hand goes along the haft over the same time (`easeInView`): a blow holds it where its arm reaches, the rest where it was authored. In the tool's own space (the view
+   * moves the tool inside `hand`) and by the hollow of the closed fist, which is on the haft at both ends and so all the way, however the hand turns round it. Written into `pose`.
+   */
+  const easeSupport = (tool: THREE_NS.Object3D, pose: { position: [number, number, number]; quaternion: [number, number, number, number] }, fist: { readonly along: number; readonly depth: number }): void => {
+    const { place, turn, fromPlace, fromTurn } = supportInView
+    q2.fromArray(pose.quaternion)
+    tool.worldToLocal(place.set(fist.along, -fist.depth, 0).applyQuaternion(q2).add(v.fromArray(pose.position)))
+    turn.copy(tool.getWorldQuaternion(q)).invert().multiply(q2)
+    if (supportInView.easing && inView.share > 0) {
+      const away = inView.share * inView.share * (3 - 2 * inView.share)
+      place.lerp(fromPlace, away)
+      turn.multiply(partOfTurn(seatTurn.copy(turn).invert().multiply(fromTurn), supportInView.round, away))
+      q.multiply(turn).toArray(pose.quaternion)
+      tool.localToWorld(v.copy(place)).sub(v2.set(fist.along, -fist.depth, 0).applyQuaternion(q)).toArray(pose.position)
+    }
+    supportInView.known = true
+  }
+  /**
+   * A blow has the tool where the body's arm holds it, and the view's rest is the camera's, a hold that arm does not have: taken from the one to the other in the frame the blow began
+   * or ended, the tool and both hands turned up to 67°. The tool goes over `VIEW_EASE` from where the view last had it, turned about its grip. `blow`: the blow places it this frame.
+   */
+  const easeInView = (blow: boolean, dt: number): void => {
+    const { grip, turn, at, fromGrip, fromTurn } = inView
+    const anchor = heldAnchor(heldHold())
+    hand.updateMatrixWorld(true)
+    if (anchor) anchor.part.localToWorld(at.copy(anchor.offset))
+    else at.copy(hand.position)
+    if (inView.drawn && blow !== inView.blow) {
+      inView.share = 1
+      fromGrip.copy(grip)
+      fromTurn.copy(turn)
+      supportInView.easing = supportInView.known
+      supportInView.fromPlace.copy(supportInView.place)
+      supportInView.fromTurn.copy(supportInView.turn)
+      // the shorter way as it sets out
+      inView.round.identity()
+      supportInView.round.identity()
+    }
+    inView.drawn = true
+    inView.blow = blow
+    if (inView.share > 0) {
+      inView.share = Math.max(0, inView.share - dt / VIEW_EASE)
+      const away = inView.share * inView.share * (3 - 2 * inView.share)
+      seatTurn.copy(camera.quaternion).multiply(fromTurn).multiply(seatAsked.copy(hand.quaternion).invert())
+      turnAboutGrip(partOfTurn(seatTurn, inView.round, away))
+      v.copy(fromGrip).applyQuaternion(camera.quaternion).add(camera.position).sub(at).multiplyScalar(away)
+      hand.position.add(v)
+      at.add(v)
+    }
+    grip.copy(at).sub(camera.position).applyQuaternion(turn.copy(camera.quaternion).invert())
+    turn.multiply(hand.quaternion)
   }
   /** Turns the tool by `turn` (world) about the grip of the hand that holds it: the grip stays where it is. */
   const turnAboutGrip = (turn: THREE_NS.Quaternion): void => {
@@ -436,7 +513,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const isOneHand = (): boolean => (side === 'L' && !leftHanded) || options.oneHand?.() === true
   // a tool made for two hands has its handle mark where the upper hand goes: taken in one, the hand goes to the base; a one-hand tool's handle mark is already its one-hand grip
   const oneHanded = (held: Hold): Hold => (def && meleeGripOf(def.id)?.hands === 'two' ? oneHandAtBase(held, side) : oneHandHold(held, side))
-  /** How far the tool in hand is carried at rest: 1 between blows, 0 through one (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
+  /** How far the tool in hand is carried at rest: 1 between blows and through a family's (`blowHold`), 0 through any other motion (`blowWeight`); the upper hand of two is carried up the haft by as much (`Hold.rightRest`). */
   let carryShare = 0
   const rested: RestedHold = { hold: null, right: null }
   const heldAnchor = (current: Hold | null): Hold['right'] => (side === 'L' ? (current?.left ?? null) : (current?.right ?? null))
@@ -498,10 +575,10 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
   const askScratch = createTargetsScratch(THREE)
   // the targets a blow's decision and its arm's answer are asked with, written in place (`createStrikeBlow`)
   const blowScratch = createTargetsScratch(THREE)
-  /** The hold as a blow has it: the upper hand on its blow grip, not carried up the haft (`restedHold`). */
+  /** The hold as a family blow has it: the grip the tool rests in, kept through the whole blow (specs/golpe-na-mira-design.md §13.2, the tool never slides in the working fist). */
   const blowHold = (): Hold | null => {
     const kept = carryShare
-    carryShare = 0
+    carryShare = 1
     const held = heldHold()
     carryShare = kept
     return held
@@ -515,10 +592,11 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     supportBodyHold: () => (isOneHand() ? null : (options.supportBodyHold?.() ?? null)),
     ...(options.trialReach ? { trialReach: options.trialReach } : {}),
     ...(options.firstPerson ? { firstPerson: options.firstPerson } : {}),
+    // on the same hold its grip is read on (`gripNow`)
     targetsNow: () => {
-      const held = heldHold()
+      const held = blowHold()
       if (!model || !held) return null
-      hand.updateMatrixWorld(true)
+      // each node read brings its own way up to date (`localToWorld`, `getWorldQuaternion`): not the whole model for each hold a decision asks
       return targetsInto(held, model.getWorldQuaternion(q2), blowScratch)
     },
     gripNow: (out) => {
@@ -533,7 +611,11 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (!model || !held || !support) return false
       hand.updateMatrixWorld(true)
       model.worldToLocal(support.part.localToWorld(out.rest.copy(support.offset)))
+      out.fingers.set(1, 0, 0).applyQuaternion(support.quaternion).applyQuaternion(support.part.getWorldQuaternion(q2)).applyQuaternion(model.getWorldQuaternion(q).invert())
       const shaft = held.slideLeft
+      // a tool's haft lies along the x of its own space (`holdOfProp`)
+      const part = (shaft ?? support).part
+      model.worldToLocal(part.localToWorld(out.haft.set(1, 0, 0))).sub(model.worldToLocal(part.localToWorld(reachScratch.haft.set(0, 0, 0)))).normalize()
       if (!shaft) {
         out.from.copy(out.rest)
         out.to.copy(out.rest)
@@ -847,7 +929,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
     heldObject: () => (model ? hand : null),
     handTargets() {
       const held = heldHold()
-      if (!model || !held) return null
+      if (!model || !held || onBody()) return null
       hand.updateMatrixWorld(true)
       const targets = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)
       // through a family blow the body commits to it and the arms are thrown out for it (`HandTargets.strike`)
@@ -855,11 +937,16 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       if (strike) targets.strike = strike
       // and the support hand holds the haft where the stroke's table slides it (`StrikeBlow.supportShift`), in both cameras
       const supporting = side === 'L' ? targets.R : targets.L
-      if (supporting && strikeBlow.supportShift(v)) {
+      const marched = supporting ? strikeBlow.supportPose() : null
+      if (supporting && marched) {
+        for (let i = 0; i < 3; i++) supporting.position[i] = marched.position[i]!
+        for (let i = 0; i < 4; i++) supporting.quaternion[i] = marched.quaternion[i]!
+      } else if (supporting && strikeBlow.supportShift(v)) {
         supporting.position[0] += v.x
         supporting.position[1] += v.y
         supporting.position[2] += v.z
       }
+      if (supporting && options.firstPerson?.()) easeSupport(model, supporting, targets.slideL?.hollow ?? HAND_FIST)
       if (lightingPose) targets[side === 'L' ? 'R' : 'L'] = lightingPose
       return isCarriedAtRest && restSupportAt && !options.firstPerson?.() && !lightingPose ? { ...targets, restSupport: restSupportAt } : targets
     },
@@ -868,7 +955,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
       const held = heldHold()
       const got = reached[side]
       // through a family blow the tool is where the marched arm holds it (§13.4): the seat finds nothing to turn
-      if (!model || !def || !held || !got || !RIGID_IN_HAND.has(def.action.kind)) return false
+      if (!model || !def || !held || !got || onBody() || !RIGID_IN_HAND.has(def.action.kind)) return false
       hand.updateMatrixWorld(true)
       const asked = targetsOf(THREE, held, model.getWorldQuaternion(q2), 0)[side]
       if (!asked) return false
@@ -888,6 +975,9 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         equip(event.weapon)
         motion = null
         strikeBlow.end()
+        inView.drawn = false
+        inView.share = 0
+        supportInView.known = false
       }
       if (!weapon) return
       wickFire.handle(event)
@@ -926,11 +1016,20 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         }
       }
       dip += ((reloading ? 1 : 0) - dip) * Math.min(1, dt * 8)
-      carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
+      carryShare = def && RIGID_IN_HAND.has(def.action.kind) ? 1 - (motion && !strikeBlow.active ? blowWeight(motion.elapsed / motion.duration) : 0) : 0
       // the spin about a side handle is taken again this frame, after the placement
       if (model && sideHandled) model.quaternion.copy(baseTurn)
       spinNow = 0
-      if (inHand && model && options.firstPerson?.()) {
+      const body = onBody()
+      hand.visible = !body
+      if (!body) hand.scale.set(1, 1, 1)
+      if (body) {
+        if (inLens) setLens(false)
+        // the tool's place is still asked for (its ends, a flame on it): it is where the body has it
+        body.model.updateWorldMatrix(true, false)
+        body.model.matrixWorld.decompose(hand.position, hand.quaternion, hand.scale)
+        hand.updateMatrixWorld(true)
+      } else if (inHand && model && options.firstPerson?.()) {
         setLens(true)
         const held = heldHold()
         // a gun held in one hand beside another is held out like one; a blade stays carried point up
@@ -942,7 +1041,7 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         windUp({ hand, frame: camera.quaternion, charge: options.tool?.().charge ?? 0, way: 'view', mirror: side === 'L', turnAboutGrip, lean: (VIEW_HOLD[kind].rest?.lean ?? 0) * rest * (side === 'L' ? -1 : 1) })
         applyMotion(camera.quaternion)
         applySpin()
-        if (motion) strikeBlow.place(motion.elapsed, hand)
+        easeInView(!!motion && strikeBlow.place(motion.elapsed, hand), dt)
         hand.updateMatrixWorld(true)
       } else if (inHand && model) {
         if (inLens) setLens(false)
@@ -1003,14 +1102,15 @@ export function createBoxFx(options: WeaponFxOptions): BoxFx {
         // the wind-up is in the body's own frame (its facing), not the tool's placement, which the hold turned
         windUp({ hand, frame: windFrame.fromArray(body.quaternion), charge: options.tool?.().charge ?? 0, way: 'body', mirror: side === 'L', turnAboutGrip })
         applySpin()
-        // a family blow writes the tool where the marched arm holds it (`createStrikeBlow`, specs/golpe-na-mira-design.md §13.4): the corrections stay on and find nothing to correct
-        if (motion) strikeBlow.place(motion.elapsed, hand)
-        if (rigid) clearOfHead(body)
-        if (motion) keepInReach(body)
-        if (rigid) clearOfHead(body)
-        if (motion && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
+        // a family blow writes the tool where the marched arm holds it (`createStrikeBlow`, specs/golpe-na-mira-design.md §13.4): the arm drawn plays that same march,
+        // so nothing asks the arms again or moves the tool off it: the reach, the head and the wrists are the march's
+        const marched = motion !== null && strikeBlow.place(motion.elapsed, hand)
+        if (rigid && !marched) clearOfHead(body)
+        if (motion && !marched) keepInReach(body)
+        if (rigid && !marched) clearOfHead(body)
+        if (motion && !marched && support && carried && !options.firstPerson?.()) askTheArm(body, carried)
       }
-      stow(dt)
+      if (!body) stow(dt)
       lastBlow.since += dt
       prepareNext()
       for (const body of [...bodies]) {

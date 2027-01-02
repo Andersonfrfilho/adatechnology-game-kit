@@ -10,7 +10,7 @@ import { discardObject3D } from '@adatechnology/game-shapes-three'
 import { createVehicleKit } from '@adatechnology/game-vehicles'
 import { installFleet } from '@adatechnology/game-vehicles-fleet'
 import { createVehiclesThree } from '@adatechnology/game-vehicles-three'
-import type { BuiltVehicle } from '@adatechnology/game-vehicles-three'
+import type { BuiltVehicle, VehiclesThree } from '@adatechnology/game-vehicles-three'
 import type { PlanRect } from '@adatechnology/game-urban'
 
 import { seedOf } from '../seed'
@@ -19,6 +19,8 @@ import type { Prop, Site } from '../site'
 export type Props = {
   /** What stands on the ground and blocks the way, as rectangles (the nav grid of the horde and the player reads them). */
   readonly footprints: readonly PlanRect[]
+  /** The fleet the vehicles are built from (`game-vehicles-three` over the kit of `game-vehicles`): a scene builds its flying aircraft from the same one. */
+  readonly vehicles: VehiclesThree
   dispose(): void
 }
 
@@ -79,6 +81,7 @@ export function createProps({ THREE, world, scene, site }: { readonly THREE: typ
   site.props.forEach(place)
   return {
     footprints,
+    vehicles,
     dispose() {
       for (const id of bound) {
         world.destruction.renderer.unbind(id)

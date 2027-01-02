@@ -1,3 +1,5 @@
+import { sharedExtrusion } from './geometry-cache'
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { buttpad } from './details'
 import { heatify } from './kit'
 import type * as THREE_NS from 'three'
@@ -47,8 +49,7 @@ function extrudeProfile(kit: ModelKit, parent: Parent, outline: readonly Point[]
   const toVector = ([x, y]: Point): THREE_NS.Vector2 => new THREE.Vector2(x, y)
   const shape = new THREE.Shape(outline.map(toVector))
   for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(toVector)))
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: width - 2 * BEVEL, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelSegments: 2 })
-  geometry.translate(0, 0, -(width - 2 * BEVEL) / 2)
+  const geometry = sharedExtrusion(kit, shape, { depth: width - 2 * BEVEL, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: BEVEL, bevelSegments: 2 }, { move: [0, 0, -(width - 2 * BEVEL) / 2] })
   const mesh = new THREE.Mesh(geometry, material)
   mesh.castShadow = true
   mesh.receiveShadow = true
@@ -65,13 +66,14 @@ function buildBody(kit: ModelKit, group: Parent): void {
 function buildBarrel(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
   const { M, box, cylinderX } = kit
   cylinderX(group, 0.014, 0.05, M.dark, 0.455, 0, 0, 18)
-  heatify(parts.glow, cylinderX(group, 0.0065, 0.407, M.metal, length - 0.2035, 0, 0, 14))
-  cylinderX(group, 0.0075, 0.034, M.dark, length - 0.017, 0, 0, 14)
+  const bore = boreIn('5.7×28', 0.0065)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0065, bore, length: 0.407, material: M.metal, x: length - 0.2035, segments: 14 }))
+  boredX(kit, group, { radius: 0.0075, bore: bore + BORE_CLEARANCE, length: 0.034, material: M.dark, x: length - 0.017, segments: 14 })
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4
     box(group, 0.02, 0.002, 0.003, M.hole, length - 0.02, Math.cos(angle) * 0.0074, Math.sin(angle) * 0.0074, 0, 0, angle)
   }
-  cylinderX(group, 0.0035, 0.004, M.hole, length + 0.0005, 0, 0, 10)
+  boreBottom(kit, group, { muzzle: length, bore })
 }
 
 /** The magazine lying on top, the smoked body seen through with the rounds across it, and the housing of the integrated optic over it. */

@@ -152,7 +152,17 @@
         3,
         0.9
       ],
-      "range": 60
+      "range": 60,
+      "acceptsCalibers": [
+        "38spl"
+      ],
+      "family": "revolver",
+      "timings": {
+        "draw": 0.35,
+        "reload": 4,
+        "perRound": 1,
+        "clear": 1.2
+      }
     },
     "mass": 1.2,
     "tags": [
@@ -180,7 +190,14 @@
         1.6,
         0.5
       ],
-      "range": 45
+      "range": 45,
+      "family": "revolver",
+      "timings": {
+        "draw": 0.35,
+        "reload": 3.8,
+        "perRound": 1,
+        "clear": 1.2
+      }
     },
     "mass": 0.9,
     "tags": [
@@ -410,7 +427,7 @@
       "spreadDeg": 1,
       "bloomDeg": 0.5,
       "recoveryDegPerS": 3,
-      "pelletSpreadDeg": 3,
+      "pelletSpreadDeg": 0.8,
       "recoil": [
         4,
         1
@@ -439,7 +456,7 @@
       "spreadDeg": 1,
       "bloomDeg": 0.5,
       "recoveryDegPerS": 3,
-      "pelletSpreadDeg": 3,
+      "pelletSpreadDeg": 0.8,
       "recoil": [
         4.5,
         1.2
@@ -469,7 +486,7 @@
       "spreadDeg": 1,
       "bloomDeg": 0.5,
       "recoveryDegPerS": 3,
-      "pelletSpreadDeg": 3,
+      "pelletSpreadDeg": 0.8,
       "recoil": [
         3.4,
         1

@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boredX } from './muzzle-bore'
 import type * as THREE from 'three'
 import type { ModelKit } from './kit'
 import { peep } from './details'
@@ -5,17 +6,25 @@ import { heatify } from './kit'
 import { buildRecoillessRound, buildRocketGrenade } from './launcher-rounds'
 import type { ModelParts } from './types'
 
+/** How tall and thick the two cheeks beside a push-button trigger are, and how far they go into it, metres. */
+const CHEEK = { height: 0.012, thickness: 0.0055, into: 0.0003 } as const
+/** The housing's cheeks on both sides of a trigger pushed down from above: it slides between them and is not pressed by a knock. */
+const buttonCheeks = (kit: ModelKit, group: THREE.Group, button: { readonly x: number; readonly top: number; readonly length: number; readonly breadth: number }): void => {
+  for (const side of [-1, 1]) kit.box(group, button.length, CHEEK.height, CHEEK.thickness, kit.M.dark, button.x, button.top - CHEEK.height / 2, side * (button.breadth / 2 - CHEEK.into + CHEEK.thickness / 2))
+}
+
 /** The RPG-7: tube, wooden heat shield, two grips, optic and the grenade in the muzzle. */
 function buildRpg(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   const { M, box, cylinderX, tubeX } = kit
   parts.kick = 1.6
   cylinderX(group, 0.036, 0.13, M.dark, 0.065, 0, 0, 20, 0.021)
   cylinderX(group, 0.038, 0.012, M.metal, 0, 0, 0, 20)
-  heatify(parts.glow, cylinderX(group, 0.021, 0.83, M.steel, 0.545, 0, 0, 18))
+  heatify(parts.glow, boredX(kit, group, { radius: 0.021, bore: 0.017, length: 0.83, material: M.steel, x: 0.545, segments: 18 }))
+  boreBottom(kit, group, { muzzle: 0.95, bore: 0.017 })
   cylinderX(group, 0.03, 0.3, M.wood, 0.47, 0, 0, 16)
   cylinderX(group, 0.031, 0.012, M.metal, 0.32, 0, 0, 16)
   cylinderX(group, 0.031, 0.012, M.metal, 0.62, 0, 0, 16)
-  cylinderX(group, 0.024, 0.02, M.metal, 0.94, 0, 0, 16)
+  boredX(kit, group, { radius: 0.024, bore: 0.017 + BORE_CLEARANCE, length: 0.02, material: M.metal, x: 0.94 })
   box(group, 0.09, 0.03, 0.032, M.metal, 0.46, -0.028, 0)
   const frontGrip = kit.pivot(group, 0.4, -0.04, 0)
   frontGrip.rotation.z = -0.22
@@ -25,7 +34,9 @@ function buildRpg(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(rearGrip, 0.03, 0.1, 0.03, M.wood, 0, -0.05, 0)
   box(group, 0.06, 0.004, 0.012, M.metal, 0.53, -0.05, 0)
   box(group, 0.004, 0.025, 0.012, M.metal, 0.56, -0.04, 0)
-  parts.trigger = box(group, 0.004, 0.018, 0.004, M.dark, 0.535, -0.045, 0, 0.15)
+  // the grip frame goes on ahead of the grip, over the trigger that hangs from it
+  box(group, 0.06, 0.008, 0.02, M.metal, 0.53, -0.031, 0)
+  parts.trigger = box(group, 0.004, 0.015, 0.004, M.dark, 0.535, -0.0405, 0, 0.15)
   const hammer = kit.pivot(group, 0.44, -0.012, 0)
   parts.hammer = hammer
   box(hammer, 0.012, 0.02, 0.01, M.dark, 0, 0, 0)
@@ -52,9 +63,10 @@ function buildM72(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   const { M, box, cylinderX } = kit
   parts.kick = 1.1
   parts.disposable = true
-  heatify(parts.glow, cylinderX(group, 0.0365, 0.6, M.olive, 0.58, 0, 0, 20))
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0365, bore: 0.033, length: 0.6, material: M.olive, x: 0.58, segments: 20 }))
+  boreBottom(kit, group, { muzzle: 0.8818, bore: 0.033 })
   cylinderX(group, 0.032, 0.315, M.olive, 0.1625, 0, 0, 20)
-  cylinderX(group, 0.039, 0.03, M.rubber, 0.8668, 0, 0, 20)
+  boredX(kit, group, { radius: 0.039, bore: 0.033 + BORE_CLEARANCE, length: 0.03, material: M.rubber, x: 0.8668, segments: 20 })
   cylinderX(group, 0.035, 0.025, M.rubber, 0.012, 0, 0, 20)
   cylinderX(group, 0.037, 0.015, M.yellow, 0.8, 0, 0, 20)
   cylinderX(group, 0.037, 0.012, M.dark, 0.3, 0, 0, 20)
@@ -66,6 +78,7 @@ function buildM72(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   box(group, 0.004, 0.025, 0.024, M.dark, 0.38, 0.049, 0)
   parts.aperture = peep(kit, group, 0.38, 0.066, 0, 0.004)
   parts.trigger = box(group, 0.05, 0.016, 0.024, M.rubber, 0.5, 0.042, 0)
+  buttonCheeks(kit, group, { x: 0.5, top: 0.047, length: 0.036, breadth: 0.024 })
   box(group, 0.1, 0.01, 0.03, M.dark, 0.47, 0.036, 0)
   box(group, 0.02, 0.03, 0.01, M.dark, 0.66, -0.035, 0.03)
   box(group, 0.008, 0.03, 0.008, M.metal, 0.25, -0.04, 0.03)
@@ -78,13 +91,15 @@ function buildAt4(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   const { M, box, cylinderX } = kit
   parts.kick = 1.3
   parts.disposable = true
-  heatify(parts.glow, cylinderX(group, 0.05, 0.86, M.olive, 0.51, 0, 0, 24))
-  cylinderX(group, 0.056, 0.08, M.dark, 0.98, 0, 0, 24)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.05, bore: 0.042, length: 0.86, material: M.olive, x: 0.51, segments: 24 }))
+  boreBottom(kit, group, { muzzle: 1.02, bore: 0.042 })
+  boredX(kit, group, { radius: 0.056, bore: 0.042 + BORE_CLEARANCE, length: 0.08, material: M.dark, x: 0.98, segments: 24 })
   cylinderX(group, 0.058, 0.07, M.dark, 0.04, 0, 0, 24, 0.05)
   cylinderX(group, 0.051, 0.015, M.yellow, 0.86, 0, 0, 24)
   box(group, 0.16, 0.026, 0.05, M.dark, 0.42, 0.058, 0)
   box(group, 0.03, 0.012, 0.016, M.red, 0.47, 0.075, 0)
   parts.trigger = box(group, 0.022, 0.012, 0.018, M.rubber, 0.5, 0.074, 0)
+  buttonCheeks(kit, group, { x: 0.5, top: 0.077, length: 0.018, breadth: 0.018 })
   // the pop-up sights, on the left of the tube: the rear aperture the eye looks through and the front post (`sightLineOf`)
   const rear = kit.pivot(group, 0.35, 0, -0.035)
   box(rear, 0.012, 0.046, 0.02, M.dark, 0, 0.078, 0)
@@ -104,8 +119,9 @@ function buildAt4(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
 function buildCarlGustaf(kit: ModelKit, group: THREE.Group, parts: ModelParts): void {
   const { M, box, cylinderX, tubeX } = kit
   parts.kick = 1.4
-  heatify(parts.glow, cylinderX(group, 0.045, 0.718, M.dark, 0.589, 0, 0, 24))
-  cylinderX(group, 0.05, 0.04, M.rubber, 0.93, 0, 0, 24)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.045, bore: 0.042, length: 0.718, material: M.dark, x: 0.589, segments: 24 }))
+  boreBottom(kit, group, { muzzle: 0.95, bore: 0.042 })
+  boredX(kit, group, { radius: 0.05, bore: 0.042 + BORE_CLEARANCE, length: 0.04, material: M.rubber, x: 0.93, segments: 24 })
   const breech = kit.pivot(group, 0.21, 0, 0.05)
   parts.breech = [breech]
   cylinderX(breech, 0.06, 0.16, M.dark, -0.1, 0, -0.05, 24, 0.046)
@@ -114,7 +130,8 @@ function buildCarlGustaf(kit: ModelKit, group: THREE.Group, parts: ModelParts): 
   const foreGrip = kit.pivot(group, 0.62, -0.05, 0)
   foreGrip.rotation.z = -0.2
   box(foreGrip, 0.035, 0.11, 0.034, M.dark, 0, -0.05, 0)
-  parts.trigger = box(group, 0.004, 0.018, 0.004, M.dark, 0.66, -0.06, 0, 0.15)
+  // its root is in the tube, its tip over the guard
+  parts.trigger = box(group, 0.004, 0.022, 0.004, M.dark, 0.66, -0.0535, 0, 0.15)
   box(group, 0.06, 0.004, 0.012, M.metal, 0.66, -0.07, 0)
   const rearGrip = kit.pivot(group, 0.4, -0.05, 0)
   rearGrip.rotation.z = -0.25

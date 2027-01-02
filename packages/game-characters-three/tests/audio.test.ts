@@ -124,7 +124,7 @@ describe('what the player hears and what a wound sounds like', () => {
 
 describe('the bank', () => {
   it('keeps the line of the team code in the sources of every recipe', () => {
-    for (const recipe of CHARACTER_SOUNDS) expect(recipe.sources[0], recipe.id).toMatch(/^(jogo:L\d+|cena:L13\d\d )/)
+    for (const recipe of CHARACTER_SOUNDS) expect(recipe.sources[0], recipe.id).toMatch(/^(jogo:L\d+|cena:L13\d\d |sdk: )/)
   })
   it('puts the groans in the undead voice group and leaves the screams out of it', () => {
     const groups = Object.fromEntries(CHARACTER_SOUNDS.map((recipe) => [recipe.id, recipe.group]))

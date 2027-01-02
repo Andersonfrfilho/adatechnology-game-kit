@@ -214,13 +214,24 @@ describe('body LOD, T5.4 tests of design/pilha-e-lod.md §7', () => {
         expect(sitting).toBeGreaterThan(0.45)
         expect(scene.corpses.rungOf(above)).toBe(frozen ? 'r2f' : 'r2')
         if (how === 'eaten') ledger.remove(ledger.entries.findIndex((entry) => entry.id === below))
-        else if (how === 'expired') {
-          ledger.entries.forEach((entry) => (entry.age = entry.id === below ? 29.5 : 0))
-          ledger.update(1)
-        } else {
-          // two more fill the ledger, the oldest (the one below) is pushed out
-          lay(3, [8, 0.17, 8])
-          lay(4, [10, 0.17, 8])
+        else {
+          // owner's decision (2026-12-21): an expired corpse, or the oldest over the cap, is never taken in view; out of view it sinks for a few seconds and only then leaves the ledger
+          // (and the world). The body stays, holding up the one on top, until the sink completes.
+          if (how === 'expired') ledger.entries.forEach((entry) => (entry.age = entry.id === below ? 29.5 : 0))
+          else {
+            // two more fill the ledger, the oldest (the one below) is the one over the cap
+            lay(3, [8, 0.17, 8])
+            lay(4, [10, 0.17, 8])
+          }
+          const inView = (): boolean => true
+          const outOfView = (): boolean => false
+          for (let step = 0; step < 10; step++) ledger.update(1, inView)
+          expect(ledger.entries.some((entry) => entry.id === below), 'never removed in view').toBe(true)
+          expect(scene.corpses.rungOf(below)).toBeDefined()
+          ledger.update(1, outOfView)
+          expect(ledger.entries.find((entry) => entry.id === below)?.sinking).toBe(true)
+          expect(scene.corpses.rungOf(below), 'still there while it sinks').toBeDefined()
+          for (let step = 0; step < 6; step++) ledger.update(1, outOfView)
         }
         expect(scene.corpses.rungOf(below)).toBeUndefined()
         expect(scene.corpses.rungOf(above)).toBeDefined()

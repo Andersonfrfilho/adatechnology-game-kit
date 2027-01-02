@@ -1,5 +1,526 @@
 # @adatechnology/game-characters-three
 
+## 0.31.0
+
+### Minor Changes
+
+- e66699d: A ferida na mão ou no braço muda o que o corpo segura, no jogador e no boneco, com pistola e revólver. Mão gravemente ferida solta a arma na hora: ela cai da mão até o chão, como objeto, e aquela mão não pega nada até curar; curada, o E pega a arma de volta. Ferida no meio da recarga, a recarga para (`WeaponState.letGo`, comando `let_go` da sala): o que não foi concluído não é dado. Ferida leve na mão só enfraquece a pegada (`DisarmGrip.strength`: a arma agarrada ou golpeada sai mais fácil). Com o braço de apoio ferido a arma fica numa mão só e as teclas de recarregar avisam que faltam as duas mãos; uma recarga já começada vai até o fim. Braço ferido treme a arma em volta do punho, nunca a câmera, e os tiros do jogador abrem com o tremor (`WeaponStance.unsteadyDeg`, em graus). Quem tem escudo decide por mão: a direita solta a pistola, a esquerda o escudo, na hora, e curado pega de volta. O soco e o empurrão nunca saem de um braço que não pode: vai o outro braço, e sem nenhum, um chute (o lutador sem braços acha a distância do seu chute frontal); ferido no meio do golpe, o braço não acerta. O corpo são continua igual. A regra mora em `handsUseOf` (`mannequin-hands.ts`), que também diz numa leitura (`both`) se as duas mãos seguram e os dois braços levantam. O painel ganhou as feridas de mão e braço. Limites: a arma não troca de mão (falta a recarga com uma mão só), e a que caiu da segunda mão se escolhe de novo no painel (a mensagem diz); arma longa ainda não muda com a ferida.
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-characters@0.9.1
+  - @adatechnology/game-audio@0.16.13
+  - @adatechnology/game-crowd@0.9.4
+  - @adatechnology/game-fluids@0.9.4
+  - @adatechnology/game-player@0.20.2
+  - @adatechnology/game-render-three@0.8.2
+  - @adatechnology/game-shapes@0.7.2
+
+## 0.30.1
+
+### Patch Changes
+
+- 6367a86: Qualquer tecla de ataque acerta quem está no chão (desmaiado, caído ou se levantando), sem precisar olhar para baixo. Olhando reto ou para cima, K, Alt+K, Shift+K e K K passavam por cima do caído: agora, sem ninguém de pé no alcance do chute, ele desce no caído, na região da mira ou na mais próxima. A rasteira (J) apertada além dos pés do caído varria o ar porque só media a distância até o meio do corpo: agora vale o corpo que a mira marca, e o mesmo serve para os chutes em quem está se levantando. Com alguém de pé e alguém deitado ao alcance, a mira escolhe, e o chute mirado em quem está de pé não vai mais para o deitado mais perto. Um pedestre da rua à frente conta como alguém de pé, um lutador de lado não tira o chute de quem está deitado na mira, e a região marcada além do pé cai na cabeça ou nas costelas do mesmo corpo.
+
+## 0.30.0
+
+### Minor Changes
+
+- 38f41a9: O corpo ferido anda conforme o lugar da ferida. `createWoundGait` (puro) lê o clipe de andar ou correr do próprio corpo e o que ele ainda consegue fazer (`BodyCapabilities`): manca (menos tempo na perna ferida, passo curto, tronco sobre ela), arrasta a perna e não corre, anda curvado com a mão na barriga ou cambaleia. O pé no chão fica onde pousou, a ferida entra e sai aos poucos e o corpo são continua no clipe, bit a bit. No manequim, `MannequinAvatar.setWounds` liga isso ao corpo, `gaits()` devolve as velocidades reduzidas e `onHit` avisa cada golpe levado. No modo jogar e no estande, tiros, golpes e quedas passam a ferir, no lugar em que acertam e também com o corpo no chão (a rasteira, na canela); golpe só no peito não muda nada; levantar não cura. Com uma perna grave ninguém chuta (o jogador lê o motivo na tela), e o boneco ferido avança, recua e vira mais devagar. Com as duas pernas graves o jogador cai e rasteja, e o boneco fica no chão; derrubado ou nocauteado assim, o jogador passa do chão direto para o rastejo, sem ficar de pé, e uma ação a dois que já começou vai até o fim antes da queda. Limites: o passo de lado não tem manqueira própria (só fica mais lento), e a perna que fica grave quando o jogador já está quase de pé deixa ele terminar de levantar antes de cair. O painel ganhou "Sua ferida", "Ferida do boneco mais perto" e, no modo jogar, o boneco que anda de um lado ao outro.
+
+### Patch Changes
+
+- Updated dependencies [38f41a9]
+- Updated dependencies [85de81b]
+  - @adatechnology/game-characters@0.9.0
+  - @adatechnology/game-characters-people@0.7.6
+  - @adatechnology/game-crowd@0.9.3
+
+## 0.29.1
+
+### Patch Changes
+
+- 27b4218: O soco de lado chega à pele quando um dos dois se mexe no contato: o punho acompanha o corpo golpeado, posado depois do jogador no mesmo quadro (`MannequinAvatar.followStruck`), sem passar do alcance do braço nem entrar mais em nenhum dos dois corpos, e o quadro redesenhado não reinicia o movimento das partes moles (`Mannequin.apply` com `frameSeconds` nulo). Quem golpeia ou empurra andando mira a partir da bacia que o passo gira, não da do clipe (o punho ficava até 13 cm fora do alvo, a segunda palma do empurrão até 26 cm); agachado continua como antes.
+
+  Limites que restam: andando para a direita (D) a 0,6 m o punho para a até 2,2 cm da cabeça; com a câmera a 60° e o corpo a 0,5 m, em 1 de 20 fases do movimento do corpo ele para a 2,4 cm, porque o braço chega ao alvo e é recuado para não atravessar os corpos (não há movimento a acompanhar); no empurrão andando a segunda palma ainda pode parar a até 11 cm do peito; agachado, o soco mirado na cabeça pode acertar o tronco, até 6,6 cm fora da pele; o punho que só conta pelo toque (parou antes do alvo) não acompanha o corpo.
+
+## 0.29.0
+
+### Minor Changes
+
+- f1b2da2: Chute na virilha: o chute frontal (K) mirado na virilha de um homem adulto por uma mulher adulta o derruba. Ele se dobra para o lado da perna que o chutou, com as mãos no baixo ventre, desce num joelho e depois no outro, tomba de lado encolhido e levanta mais devagar que de uma queda comum; é uma queda própria (causa `groin`), nunca a de deitar. Pode ser bloqueado, evitado ou só pegar de raspão, e então ele apenas se dobra. Quem pode e em quem é uma regra configurável (`GROIN_KICK_RULE`, opção `groinKick` da área); criança e adolescente nunca chutam nem são alvo, qualquer que seja a regra. A luta entre dois NPCs não usa esse golpe.
+
+  Quem cai por esse chute fica onde caiu, sem ser empurrado para longe pelos quadris de quem chutou. Corrige também um defeito antigo de quem cai por um chute: deitado, deslizava 18 cm pelo chão por causa das pernas de quem o derrubou e já tinha saído dali.
+
+### Patch Changes
+
+- Updated dependencies [f1b2da2]
+  - @adatechnology/game-characters@0.8.0
+  - @adatechnology/game-characters-people@0.7.5
+  - @adatechnology/game-crowd@0.9.2
+
+## 0.28.2
+
+### Patch Changes
+
+- 1b13195: O empurrão em quem está no chão ou se levanta conta também quando o jogo engasga (até uns 15 quadros por segundo): a palma que estava na pele no quadro logo antes do contato vale como contato.
+
+## 0.28.1
+
+### Patch Changes
+
+- e31d4b9: O empurrão que encosta em quem se levanta de bruços conta: o contato é medido na palma inteira, dos nós dos dedos à base da mão, e não só no meio dela.
+- Updated dependencies [e31d4b9]
+  - @adatechnology/game-characters@0.7.1
+
+## 0.28.0
+
+### Minor Changes
+
+- 08898ee: Chutes, rasteira e empurrão vão para a região mirada: `skeleton.createPlantedKick` leva o corpo inteiro do chute à pele da região com o pé de apoio parado e a perna fora do outro corpo, `skeleton.KICK_REGIONS` diz o que cada chute alcança, `skeleton.createPalmPush` põe as duas palmas nos ombros, no peito ou na barriga, e `skeleton.createBodySkin` mede a distância até a pele. Na sala, o golpe só conta com o pé ou as palmas a até 3 cm da pele; `play.fight.kick` e `play.fight.shove` mostram a região e a distância.
+- 0446abb: O golpe sai na mira do olho no momento do impacto. Em primeira pessoa o corpo leva o olho durante o golpe e a sala acerta de onde ele está no impacto, mas a arma era desenhada na linha do clique, 22 a 27 cm ao lado do que acertava. Uma vista pedida por roteiro (`room.look`) acompanha os olhos do corpo durante o golpe em primeira pessoa e volta depois (`RoomAvatar.striking`, opcional: sem ele a vista fica parada como antes). O olho previsto olhando para baixo já não sai 4 cm alto, e a subida da arma não dobra mais o cotovelo além de 125 graus.
+- d732b1b: O golpe de duas mãos mantém as duas no cabo e a ferramenta fora do corpo ao mesmo tempo: a subida e a volta são varridas junta a junta, sem trocar o ramo do braço, pelo caminho mais barato entre corpo, mão de apoio e vista (`sweepOver`). A mão de apoio escorrega na linha do cabo (`HandPathSlide.haft` e `aside`), não na linha da pegada ao fio, e não entra na dobra do cotovelo. Em 1ª pessoa o braço alcança com a escápula do corpo, a mão de apoio gira em volta do cabo redondo como a do corpo, e a mão que bate fica na vista, com o olho do momento (`ReachTrial.eye`). Também `armSwivelBetween` e `segmentsApart`.
+- 1d37748: O jogador que se levanta (ou está no chão) leva golpe e empurrão, pelas mesmas regras de quem se levanta entre os NPCs: o golpe acerta o corpo como ele está desenhado, na região, com o som e o dano de quem está de pé. Com o quadril abaixo de 75% da altura de pé ele volta ao chão a partir da pose em que está; acima disso fica de pé onde está e reage (balança, tropeça). Deitado, leva a reação na região sem se levantar por isso. A vista em primeira pessoa segue o olho do corpo o tempo todo. O jogador não fica preso no chão: cada queda tem no máximo uma recaída, e depois dela nenhum NPC começa golpe até ele estar de pé, quando a espera de sempre entre os ataques recomeça. `TestRoom.standPlayer` e `MannequinPlayerSlot.stood` acabam com o nocaute da sala antes da hora; `MannequinPlay.blowFrom` e `playerStruck` são dos testes. Limite conhecido: no começo do levantar (cabeça ainda no chão) o soco dado de pé não alcança e erra; o chute alcança.
+- 7ef05b4: Ao socar quem está no chão, as pernas do jogador desviam do corpo deitado: `skeleton.createLegsClear` leva os pés, o giro e o corpo para fora da pele dele (`BodySkin`), quadro a quadro. O corpo anda sobre o chão pelo que falta ao braço, para o punho chegar, e com a mira fora do braço o golpe só vai a um braço deitado quando nada mais está ao alcance.
+
+  O quadro do aperto custa bem menos: o plano do agachamento (`StrikeStoop`) não refaz o que não mudou, um golpe já planejado começa do plano feito (`StoopRequest.planned`), e o lugar dos pés é procurado aos poucos nos quadros do agachamento.
+
+- 8ed9efa: Pulo para trás na sala: o oponente e os lutadores da luta do Shift+L, colados, saltam para trás até o alcance e continuam (`npcOf(id).hopping`, `hopping` do lutador na vista da luta). `Bout.hop` novo em `game-characters`: o lutador em guarda salta e não escolhe nada até pousar.
+  Queda, nocaute ou empurrão no meio do salto descem da altura em que o corpo está, sem estalar para o chão. O espaço atrás conta paredes, o jogador, o par e o corpo deitado onde ele aparece. Com parede atrás, o lutador apertado dá o passo para trás como antes.
+- 3883793: De perto, a rasteira e os chutes não atravessam mais o outro corpo: o jogador abre a distância que o golpe pede com um passo para trás antes da perna sair (`skeleton.strikeRoomStepOf`, `skeleton.kickRoomOf`), pelas regras de movimento da sala. Sem espaço atrás, a rasteira sai com a perna da frente, que deixa o tronco atrás. O pé inteiro (bordas e dedos), o joelho, a panturrilha e o tronco ficam fora do outro corpo, também quando ele cai por cima da perna (`PlantedKick.keepTrunkOut`). Em quem está no chão, a tecla da rasteira vira o chute no chão, e o pisão e o chute baixo param na pele, com o pé de apoio fora do corpo caído. O pé que chuta não puxa mais o corpo para baixo do piso no chute baixo (o quadril saltava mais de 20 cm num quadro), e o pé de apoio chega ao lugar antes de o outro sair do chão (`StepFeet.begin(..., within)`).
+- 318ffc6: Golpe na perna aparece em quem leva: `createLegBlowLayer` (`LEG_BLOW`, `legBlowShareOf`, `legHurtPlaceOf`) faz a coxa ceder de verdade (o joelho dobra, o quadril desce com os dois pés no chão, o tronco se inclina, a mão vai à coxa e a pessoa manca) e a canela ser varrida para trás com o apoio perdido por um instante. Antes o quadril não descia nada e o tronco mexia 7,8 graus. O soco na perna mostra menos que o chute, e quem luta mostra menos que quem não luta.
+- 6b95854: Chute no tronco joga o corpo para onde o golpe vai: `createTrunkKickLayer` (`TRUNK_KICK`, `trunkKickOf`, `trunkKickStepOf`). No peito e nas costelas os ombros vão para trás, a cabeça chega depois e os braços se abrem à frente; na barriga o quadril recua, o tronco dobra e as mãos vêm ao abdômen; o chute circular leva o corpo para o lado. Nos três a pessoa dá um passo com o golpe. Antes todos se curvavam para quem chutou, com os braços atrás do corpo. Quem leva o chute girando para o jogador, ou na base de luta em que o giro o deixou, dá o passo a partir de onde os pés estão (`standingFeetOf`, terceiro parâmetro de `trunkKickStepOf`).
+
+### Patch Changes
+
+- d451f5f: Na primeira pessoa, o tronco do próprio jogador deixa de ficar aberto na base do pescoço: inclinado num chute (rasteira, dois chutes, joelhada de perto) a vista descia pela abertura até o disco escuro da junta. Uma tampa de pele sobre o último anel fecha a abertura; a terceira pessoa não muda.
+- d1d37a8: O golpe planeja os dois braços inteiros, não só a mão que segura a arma: o antebraço e o braço ficam fora da cabeça num golpe mirado para cima, o ombro não vai além de 60° para trás do corpo, e o braço de apoio é marchado pelo golpe todo com o limite de velocidade do outro, sem atravessar o tronco nem dar a volta na cabeça num quadro.
+
+  Em primeira pessoa, os dois braços e a arma entram no golpe e voltam dele em 0,16 s, em vez de saltar no primeiro e no último quadro.
+
+  `HandStrikeTrack` ganha `support` (`HandStrikeArm`), o braço de apoio do golpe, e `game-characters` ganha `armThread`, `armEasiest` e `armLay`.
+
+- 66f40a9: O soco mirado na cabeça de quem está no chão chega à cabeça de qualquer lado do corpo, também de trás dos quadris: a volta não é mais cortada no primeiro quadro por sair da linha reta, o lugar é escolhido com o corpo virado como ele fica de fato no golpe, a volta pode ir até 0,75 m e o passo reto guarda uma folga do alcance do braço. A região seguinte à mirada também é procurada em volta do corpo antes de passar para outra mais longe. Socos em quem está de pé e chutes não mudam.
+- 85433ef: Um corpo no chão não começa a se levantar enquanto o soco, o chute ou o empurrão do jogador já lançado contra ele não chega (no máximo 1 s somado): o golpe não para mais no ar porque o alvo saiu do lugar. Golpe interrompido, jogador derrubado ou outro alvo soltam o corpo na hora.
+- 142c918: Chute circular no peito: de perto demais o corpo dá um passo para trás antes, e o pé chega no peito (caía na coxa ou na pelve).
+- 4cc67e7: O chute procura mais longe da postura do clipe a região sob a mira antes de passar para a vizinha (`PlantedKick.farther`, `PlantedKickConfig.fartherRest`): o circular na costela e o lateral no peito, de perto, vão à região marcada.
+- 8247bd4: Chutes: o K em quem está no chão vai à região marcada na hora da tecla (cabeça, peito, barriga...), a perna varrida cede para longe da perna que varreu, e quem dá a rasteira abre espaço para o corpo que cai, sem uma perna entrar na outra.
+- fb023df: O golpe decidido no clique, sem mira segurada, faz de 58% a 70% menos contas e escolhe exatamente o mesmo golpe: a busca do braço guarda os momentos que não mudaram, larga cedo o que já custa mais que o melhor, não recalcula a linha do braço a cada cotovelo tentado nem reposiciona a arma inteira a cada pegada perguntada, e a pose do tronco é tentada sem resolver os braços.
+
+  A vista roteirizada em primeira pessoa chega de volta ao ponto pedido depois de um golpe, em vez de só se aproximar dele: o golpe seguinte não é mais decidido de novo a cada quadro.
+
+- c4244b7: O empurrão com as duas mãos funciona colado e em quem está no chão: as palmas param na pele de quem cai, a segunda mão vai à pele do tronco, a cabeça de quem empurra guarda distância da do outro e a marca não muda durante o golpe. Com alguém deitado ao alcance, o corpo abaixa e o empurrão pega na região marcada, que reage e desliza um pouco, sem tirar vida. A segunda mão encosta no tronco de quem está deitado ou, sem alcance, descansa ao lado do próprio joelho. `StoopRequest.bent` diz quanto o braço do golpe é mais curto que o esticado (palma dobrada no punho), e `FightArms.aim` aceita `beside`, que leva a outra mão ao lugar dela. O braço que mira fica com a melhor das tentativas do quadro, sem saltar perto do alcance máximo.
+- a7a2af1: O empurrão em quem está deitado ou se levantando não põe mais a mão dentro do corpo: quem acabou de ficar em pé com as pernas ainda dobradas cai da altura em que está (antes subia 20 cm em três quadros contra as palmas), a borda da mão do lado do dedo mínimo também fica fora do corpo, e em primeira pessoa a guarda da vista não puxa mais a mão que já está no caminho das palmas.
+- 694cb53: Empurrão em quem está no chão: as mãos passam por fora das coxas e canelas de quem empurra, pousam na pele como ela está no quadro do contato e saem dela logo depois, e a guarda da vista e a folga dos braços não puxam mais a mão para dentro do corpo. Em pé, a cabeça de quem empurra fica 3 cm mais longe da de quem é empurrado. `createBodySkin` aceita as regiões que lê e `HeadRoom.lay`, uma folga a mais.
+- 5944b64: O empurrão em quem está deitado, sentando ou se levantando conta com ao menos uma palma na pele (até 3 cm), a outra o mais perto que der: o jogador se abaixa até o corpo, as palmas vão para onde ele estará no contato (`PalmPush.press`), e quem fica de pé no meio do empurrão é seguido até lá. Antes contava com as palmas de 6 a 40 cm da pele. Num corpo de lado, em cuja beirada as duas descidas não acham pele, as palmas passam do ponto ou vão à pele mais próxima, em vez de o jogador empurrar o ar.
+
+  O empurrão dado no fim de uma corrida, com o clipe dela ainda se desfazendo, também dá o passo e se abaixa: antes o jogador ficava de pé e as palmas paravam a 18–20 cm do corpo. As mãos vão para onde o corpo estará no quadro do contato, já com a reação dele, e a volta delas não atravessa mais o corpo em linha reta.
+
+- 781b5b1: Um golpe guardado atrás de outro também segura no chão quem ele vai acertar, com o mesmo teto de 1 s (`Fight.waiting` diz qual é).
+- af273df: O golpe foi redesenhado: o tronco fica de frente para o alvo e a face que bate vai à frente. O giro do corpo somava por cima do giro do clipe, desfazia a subida e dobrava depois do impacto (o taco terminava com o peito 180 graus virado e as mãos atrás das costas). Agora ele só cresce na batida, quadril e peito não passam da própria amplitude, e cada ataque diz quanto dele usa (`BodyCommit.turnShare`, obrigatório). A batida e o acompanhamento são uma varredura só das juntas do braço pelo ponto mirado, e o tronco só se curva quando a mira está abaixo do ombro: o taco no nível não passa mais por cima da cabeça. Também `ReachTrial.head` (opcional).
+- 68ef5b0: Golpes em quem se levanta: o chute segue a parte do corpo até o contato (um braço que cruzava o caminho desviava o pé em até 28 cm), o empurrão não passa as mãos por dentro do corpo, quem leva um chute pelas costas não leva a mão à barriga, e a reação e a queda da rasteira não dão salto de um quadro para outro. A rasteira com alguém logo atrás do jogador volta a acertar, e o pé de apoio dela não pula depois do contato.
+- e7cbaa6: Na primeira pessoa, a mão que o jogador leva ao rosto ao apanhar e os braços da queda que recomeça durante o levantar não vêm mais colados na câmera (apareciam cortados, ocos, no meio da tela): são desenhados abertos, nos cantos da vista. Só a vista muda; as regras de golpe leem a pose verdadeira e a terceira pessoa é a mesma.
+- f5a5a9c: O pé que chutou a canela recua com a pele que vem por cima dele quando a perna atingida cede, e a perna que passa por cima de quem caiu na rasteira desvia do corpo no chão.
+- 8e2d031: Pisão em quem está no chão: a perna de apoio fica a 6 cm do corpo, e o joelho que cede no golpe não entra mais no flanco (4,5 para 1,8 cm).
+- b6f02fe: Na primeira pessoa, o punho de quem acerta o rosto não é mais cortado pela lente: enquanto a mão, o antebraço ou o pé de outro corpo está chegando ao plano próximo, a vista recua para dentro da cabeça (no máximo 16 cm, 2 cm por quadro) e volta depois. Os olhos que as regras leem, o contato, o dano e a terceira pessoa não mudam.
+- 55d0d70: A tecla da rasteira mirada em quem está no chão chuta quem está no chão, mesmo com outra pessoa em pé por perto. Antes ela ia em quem estava em pé e a perna atravessava o caído.
+- 8fd5fc4: Rasteira: quem cai desvia das pernas e dos cotovelos de quem o derrubou pelo caminho mais curto, também com uma parede atrás do jogador (até 3 cm, antes 5).
+- 816c24d: Chute no caído: a perna que dá o passo não atravessa mais o braço dele, e o passo se apressa quando ele está para se levantar. Um soco logo depois da rasteira leva o quadril de volta ao lugar sem salto.
+  A saída do corpo caído não é procurada de novo enquanto nenhum dos dois se mexe.
+- 7392419: Golpes seguidos do jogador (revisão dos golpes completos).
+
+  - Chute ou empurrão com outro golpe apertado antes do contato: o quadro do contato é desenhado antes de o golpe guardado começar, e o primeiro é respondido por onde o pé ou as palmas chegaram. O empurrão deixou de sumir, e o chute deixou de errar conforme o momento do quadro.
+  - O corpo afastado de quem caiu nas pernas dele (`MannequinAvatar.pushed`) volta ao lugar aos poucos com qualquer golpe seguinte, e não sobra nada depois de uma queda.
+  - Chute em quem está caído: o quadro do aperto procura a região uma vez só, e não de cada lugar em volta do corpo (os lugares escolhidos são os mesmos).
+
+- b4d9983: O chute lateral do K K acerta a região mirada em quem está a um braço de distância: o corpo dá o passo para trás de que a perna precisa venha quando vier a segunda tecla, a postura é procurada para o lado que o corpo vai olhar no contato, e o calcanhar entra de frente, com os dedos fora do corpo.
+- 6a381fe: O soco em quem está no chão não entra no corpo que se encolhe em volta do punho, e em primeira pessoa o jab que ficaria fora da vista sai como direto, se este tiver lugar à vista. O empurrão para o lado leva as duas palmas a cada lado da mira, sem passar do alcance do ombro.
+- bf00b24: Quem soca um corpo deitado escolhe antes um lugar ao lado dele, de onde a mão chega na região mirada e as próprias pernas ficam fora do corpo, e o golpe espera o passo até lá. `LegsClear.depths` mede as pernas de uma pose em vários lugares de uma vez; `MannequinAvatar.groundPoseOf` dá a pose do soco já abaixado e `StrikeAim.least` o tempo mínimo até o contato.
+- ebe40bd: In the first person the wide guard is only the view's: a blow the held guard stops is read against the guard where it really is, and the arms come back to meet it.
+- 29462dc: Na primeira pessoa, os braços de guarda (os que não golpeiam) ficam abertos nos cantos inferiores e laterais da vista, olhando reto ou para baixo, parado, chutando ou depois de um soco no caído; não tampam mais quem se bate. A terceira pessoa e o braço que golpeia até o contato não mudam.
+- Updated dependencies [d1d37a8]
+- Updated dependencies [4cc67e7]
+- Updated dependencies [8247bd4]
+- Updated dependencies [08898ee]
+- Updated dependencies [fb023df]
+- Updated dependencies [04a3905]
+- Updated dependencies [c4244b7]
+- Updated dependencies [a7a2af1]
+- Updated dependencies [694cb53]
+- Updated dependencies [5944b64]
+- Updated dependencies [ed61209]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+- Updated dependencies [68ef5b0]
+- Updated dependencies [5a78df9]
+- Updated dependencies [f5a5a9c]
+- Updated dependencies [d52512f]
+- Updated dependencies [7ef05b4]
+- Updated dependencies [9d80644]
+- Updated dependencies [8ed9efa]
+- Updated dependencies [6e19e11]
+- Updated dependencies [3883793]
+- Updated dependencies [8fd5fc4]
+- Updated dependencies [318ffc6]
+- Updated dependencies [6b95854]
+- Updated dependencies [816c24d]
+- Updated dependencies [b4d9983]
+- Updated dependencies [6a381fe]
+- Updated dependencies [bf00b24]
+- Updated dependencies [fea383e]
+- Updated dependencies [c6ce0af]
+  - @adatechnology/game-characters@0.7.0
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-characters-people@0.7.4
+  - @adatechnology/game-crowd@0.9.1
+  - @adatechnology/game-audio@0.16.12
+  - @adatechnology/game-fluids@0.9.3
+  - @adatechnology/game-player@0.20.1
+  - @adatechnology/game-render-three@0.8.1
+  - @adatechnology/game-shapes@0.7.1
+
+## 0.27.2
+
+### Patch Changes
+
+- de7e9aa: Recarregar, puxar o ferrolho, conferir ou mexer num acessório correndo: a mão de apoio volta à arma e fica nela até a ação acabar (antes a corrida a devolvia ao balanço, e a pistola vazia não tinha o ferrolho puxado). `FirearmInHand` ganha `takesBothHands(action)`.
+
+## 0.27.1
+
+### Patch Changes
+
+- 19cbf84: Com alguém à frente, ao alcance dos braços, a pistola sobe para a guarda alta nas duas mãos antes de chegar lá (`createMannequinGunner`, `nearest`): correndo até encostar, a mão livre entrava no peito da pessoa e a arma apontada a atravessava. Um tiro ainda leva a arma à mira.
+- 141d075: A meia-volta com uma mão, com duas pistolas ou atrás do escudo volta a manter o cano erguido e a arma à vista em primeira pessoa, e a pistola apanhada do chão sai dele na mão. O golpe em quem volta a cair mira onde o corpo vai estar: a previsão (`FallAgain.foresee`, `createRisenAt`) segue a queda passo a passo e conta a reação ao golpe anterior.
+
+  O braço recolhido para desviar de um corpo que cai é solto no tempo que resta até o contato: o soco guardado parava até 6 cm antes da pele, porque a volta tinha velocidade fixa.
+
+  A meia-volta não aloca mais conforme o V8 embute ou não uma função: `about-face-alloc` ficava vermelho em cerca de metade das execuções.
+
+- de7bede: Quem é golpeado enquanto se levanta volta a cair sem que nenhuma junta gire mais rápido do que na mesma queda tomada de pé (`FALL_AGAIN.blend`), e o passo que antecede o chute conta no encontro do golpe com quem está subindo.
+- Updated dependencies [141d075]
+- Updated dependencies [de7bede]
+  - @adatechnology/game-characters@0.6.1
+
+## 0.27.0
+
+### Minor Changes
+
+- be54dff: O alcance das juntas sai do quadro principal (§14): categoria `characters.joint-reach` (`WORKER_KIND_ID.CHARACTER_JOINT_REACH`, `skeleton.jointReachKind`, também no worker do `game-kit-defaults`), com `skeleton.jointReachOf`, `skeleton.restReachOf` e `skeleton.provisionalReachOf`. A área do manequim abre com a fileira espaçada por um alcance provisório pela estatura e a reespaça uma vez, quando todos os alcances chegam; `ready()` da área espera por eles, `play.ready()` não.
+- 51f9b75: Adiciona o perfil Elevados e o controle da curva inferior do peito à bancada de manequins. Inclui aréolas na pele dos manequins adultos, melhora a separação dos glúteos e aplica movimento secundário à caminhada, à corrida e aos passos laterais e agachados.
+- 5e5b16e: Chutes com as duas pernas e rasteira: chute frontal, lateral e circular e a rasteira em pé, de qualquer perna e guarda, feitos para o esqueleto de cada corpo e medidos em captura de movimento (CMU, 100STYLE, ACCAD: tempos, alturas, alcance, velocidade do pé, pé de apoio girando no circular, pelve sobre o pé de apoio). Os chutes são resolvidos fora do quadro (`characters.kick-keys` no worker do kit), mirados com a cinemática inversa da perna (`createKickLeg`), defendidos com antebraço, canela, passo atrás ou para o lado e pé levantado; o corpo atingido é empurrado e dobra, curva sobre a costela ou a perna cede; a rasteira derruba (pelve abaixo de 45 % da estatura em cerca de 0,27 s) ou faz tropeçar, e o corpo levanta pelos clipes de chão. No modo jogar do boneco: K, K K, Shift+K, J e Alt para a perna da frente; os lutadores também chutam o jogador.
+
+  A queda e o tropeço ficam genéricos no SDK (`fallOf`, `staggerOf`, `FALL_MEASURED`): o contrato já tem as causas `shove`, `knockout` e `bump` documentadas; só `sweep` está feita.
+
+- 4e8fee2: Lutadores destros e canhotos de verdade: `handedness.ts` no `game-characters` (`Handedness`, `leadOfHandedness`, `handednessOfSeed` com `LEFT_HANDED_SHARE` de 11 %, `handedAnimationOf`, `mirrorKeysOf`): a guarda, os socos, o empurrão e o chute frontal do catálogo são feitos uma vez, ortodoxos, e o canhoto (pé e punho direitos à frente) toca o espelho do clipe, com o mesmo id (esquerda e direita trocam, o giro e a flexão lateral das juntas centrais e o deslocamento lateral da raiz trocam de sinal; o espelho do espelho é o clipe), então tudo o que lê o clipe lê o braço do canhoto: a mão que bate, o cone da mira, a defesa que a encontra. `duelInteraction` e `InteractionRef` recebem a ponta de cada lutador (`leads`). Sala do boneco: o NPC é sorteado canhoto por semente estável (cerca de 11 %, configurável em `castingOf`), `play.cast(id, temperamento, estilo, mão)`; o jogador escolhe a mão em Shift+H ou no botão da bancada (`play.setHandedness`), com chutes, golpes e encenações do lado certo; a luta entre NPCs usa a mão de cada um. Novo `examples/characters-test-area/canhoto.mjs` com os prints.
+
+  Correção que vale também para quem é destro: `frontProfile` (`shell.ts`) lia as cápsulas do braço de 3 em 3 números quando cada uma tem 4, então o perfil de frente dos braços era lixo. Os duelos com guarda (block e dodge) passam a ficar a 0,930 m em vez de 0,838 m, e as falhas da grade do duelo orto×orto vão de 23 para 22.
+
+- 0b1a3ea: Duelo entre dois bonecos nas interações: um ataca (jab, direto, gancho, uppercut, empurrão com as duas mãos) e o outro recebe, bloqueia ou esquiva (ou `auto`, pelo tempo de reação).
+
+  - `duelInteraction(ataque, defesa, habilidade)` e `DUEL_INTERACTIONS` no `game-characters`: o golpe é um contato novo (`strike`), solucionado contra o corpo do parceiro (os nós dos dedos no rosto, na mandíbula, no queixo ou no tronco; a palma no peito no empurrão). A defesa recebe (recuo pela energia do golpe e pela razão das massas, passo de desequilíbrio), bloqueia (luva ou antebraço no caminho, no tempo do contato) ou esquiva (de lado no direto, por baixo no gancho, para trás no uppercut e no empurrão), começando um tempo de reação citado depois da preparação do golpe.
+  - A distância vem do alcance de cada corpo; os pés ficam plantados (IK das pernas, o peso sobre as solas plantadas) ou dão os passos declarados.
+  - A verificação das interações ganhou `guard`, `miss` e `step`; o aceno agora sobe a mão acima da junta do ombro do esqueleto (o centro glenoumeral), não da altura medida do acrômio.
+  - Na sala de personagens: interações → "Luta", com seletores de ataque e defesa; habilidade e velocidade reaproveitam os controles do boneco.
+
+- 71ae019: Empurrão: `fallOf`/`staggerOf` com causa `shove` (limiar por energia, base, direção e fôlego em `SHOVE_RULES`, números escolhidos): empurrão fraco faz o corpo cambalear em 1 a 3 passos reais com os braços abrindo e o tronco voltando, o forte derruba sentado, de costas ou de lado com as mãos amortecendo; guarda resiste ao fraco. Clips `shove_fall_*` e `shove_get_up_*`, reação do peito do duelo melhorada, `npcWantsShove` (NPC lutador encostado empurra o jogador). Área de personagens: Shift + botão esquerdo empurra, o jogador também toma o empurrão (corpo em 3ª pessoa, câmera recuando e balançando em 1ª) via `room.shovePlayer`.
+- ef6ce5a: Esbarrões: causa `bump` em `fallOf`/`staggerOf` (`bumpOf`: impulso inelástico entre os dois corpos pelas massas, velocidade de fechamento, ângulo do contato e base de cada um; quem esbarra também sente; números escolhidos em `BUMP_RULES`): ombro raspado andando é um tranco do tronco que o corpo atravessa andando, esbarrão mais forte reusa o limiar e os passos do empurrão (1 a 3 passos) ou a queda dele. `createPedestrianFlow` no game-crowd: pedestres com destinos cruzados numa rua, olhar à frente e desvio (separação da horda), lapsos de atenção que geram esbarrões, quem levou olha e às vezes encara; `kinds` e `behaviour` são o ponto de extensão para hordas, tipos de zumbi e correria. Novo tipo de worker `characters.stepping-keys` (passos de cambaleio fora do quadro). Sala do boneco: bancada "Rua: pedestres (esbarrões)" 10/30/60 no modo jogar, o jogador atravessa andando ou correndo (`play.pushPlayer`), medição 10/30/60 em `docs/desempenho-pedestres-esbarroes.md`.
+- 1a90353: Golpes por baixo no modo jogar do boneco. O lutador lê a guarda do jogador: contra a guarda alta, ele testa com um soco no rosto e, depois que a guarda o para (ou depois de dois socos no rosto bloqueados), mira o estômago ou as costelas (o lado aberto), alternando os dois, e emenda a combinação: corpo e depois rosto. Com o botão direito e o olhar para baixo, o jogador baixa a guarda: os antebraços cobrem o tronco, e o golpe baixo para no antebraço. Olhando para baixo, o jogador também soca o estômago ou as costelas do corpo, e o lutador baixa o cotovelo quando lê o golpe. As reações: no golpe no estômago o tronco dobra para a frente e a mão vai à barriga; no golpe nas costelas o tronco inclina para o lado atingido. Em primeira pessoa, a vista dá um tranco para baixo no golpe no estômago (`RoomBodyHit.fold`, `blowJoltOf`). A lógica fica em `game-characters`: `guardLevelOf`, `blowHeightFor`, `bodyComboOf`, `lowGuardPoseOf`, `lowBlockPointOf` e `createBodyBlowLayer`.
+- ee9b053: Nível de músculos no boneco anatômico (spec 027).
+
+  - 74 músculos do BodyParts3D (CC BY 4.0): a árvore IS-A da 4.0 e, para o grande dorsal, o reto do abdome, o masseter e o temporal (que a 4.0 não tem), a 3.0 alinhada à 4.0.
+  - Cada vértice se move entre os dois grupos de ossos mais próximos da cadeia do músculo, pelas juntas posadas do esqueleto (uma malha, CPU, zero alocação por quadro).
+  - `muscleScaleOf` e `muscleLeftAt` em `game-characters`: espessura do músculo por sexo (Janssen 2000), idade (Mitchell 2012) e musculatura.
+
+- d6823d7: Nocaute e luta até o desmaio: saúde, fôlego e atordoamento numa luta (`createFightVitals` no `game-player`, dano por zona e força, bloqueio que absorve quase tudo, golpes e defesas gastando fôlego, guarda caindo e golpes lentos com cansaço, atordoamento acumulado por golpes seguidos na cabeça, nocaute por atordoamento ou saúde zerada, números escolhidos em `FIGHT_VITALS_DEFAULTS` com as referências). A queda do nocaute fica no SDK (`fallOf` com a causa `knockout`): mole, para trás ou para o lado do golpe, alguns segundos no chão e levantar devagar em 3,7 a 3,8 s; o levantar da rasteira (`get_up`) cai de 6,5 s para 4,0 s. Uma luta pura e com semente entre dois corpos (`createBout`), e no modo jogar do boneco Shift+L (ou o botão da bancada) põe dois bonecos para lutar sério até um cair desmaiado, com as barras de saúde, fôlego e atordoamento na tela. O jogador também tem os mesmos dados: nocauteia um NPC e pode ser nocauteado (tela escurece e a vista vai ao chão em primeira pessoa, `TestRoom.knockOutPlayer`; o corpo cai em terceira pessoa).
+- c110922: Nível de órgãos no boneco anatômico (spec 027, PR 3).
+
+  - Órgãos do BodyParts3D (CC BY 4.0): encéfalo, coração, os cinco lobos dos pulmões, traqueia e brônquios principais, esôfago, diafragma, fígado, estômago, baço, pâncreas, rins, duodeno, jejuno, íleo, cólons, reto, bexiga e próstata; a 3.0 alinhada à 4.0 pelos ossos axiais onde a 4.0 não tem superfície fechada.
+  - Cada órgão escalado à massa de referência da ICRP 89 (Tabela 2.8, sexo e idade; `organMassOf` em `game-characters`), na densidade do tecido, e preso à coluna, à pelve e à caixa torácica como os músculos: uma malha, uma chamada de desenho.
+  - Nível "Órgãos (e ossos)" com a chave "Músculos sobre os órgãos"; `setBreath` expõe a respiração (diafragma e pulmões) sem animar.
+  - O perfil da pele do tronco é medido sem os braços (`armFree` em `tools/anatomy-asset`): o registro do tórax deixa de contar os braços encostados como largura do tronco.
+
+- f1d3cc5: Manequim: `mannequin.shot.ray` acerta a pele desenhada na pose atual e devolve entrada, saída e âncora de pele; `mannequin.shot.resolve` acompanha a âncora em qualquer pose. `mannequin.holes` desenha os furos de bala pelo shader da pele (16 por corpo), sem cortar geometria; a área de personagens ganha 'Atirar 9 mm'. Os programas de shader dos furos são ligados no aquecimento da cena (o corpo leva as sondas), não no primeiro tiro.
+- 64cc021: O boneco vira peça de runtime: `createPlayerMannequin` (o corpo do jogador sem sala de teste), `createMannequinHorde` (a horda do `game-crowd` desenhada como bonecos na GPU, com corrida, golpe ao alcance e a queda do nocaute ao morrer) e `createOffFrame` saem de `./testing`/`test-area`; `CrowdLook.colors` leva o tom de pele ao bake. `game-crowd` ganha `CrowdOptions.hunt` (`always`: a horda caça o alvo onde ele estiver; `minChaseSpeed`: corre). `game-characters-undead` ganha `UNDEAD_MANNEQUIN_LOOKS` (cores do morto-vivo por sexo).
+- ac0e219: Tiro na horda e sobreviventes armados. O `game-crowd` ganha `rayHitCrowd`/`shootCrowd`/`shootThrough`: o raio do tiro para no primeiro corpo da multidão antes do mundo (cilindro em pé ou deitado, região pela altura do acerto), o dano vem da energia do calibre na distância (`pointsFromEnergy`) e o corpo morto cai e fica no chão; sem corpo no caminho, o tiro segue para `world.shoot` da destruição. `createSurvivors` faz o NPC armado: escolhe o zumbi vivo mais perto no alcance e na linha de visada, mira, atira com a arma do `game-weapons` (cadência, rajada, recarga, munição) pelo mesmo caminho do tiro do jogador, recua sob ordem, limpa a pane da arma (`clearFault`), atira também no zumbi parado logo além do alcance (`stalledMargin`) e morre mordido. O monte de mortos ganha ângulo de repouso: o morto empilhado mais de 0,3 m acima de uma célula vizinha escorrega para ela, e a fila de mortos de uma horda vira rampa que se sobe, não uma crista de 1,6 m que segurava a horda atrás dela (dois hashes fixados de `game-crowd` mudam por isso). O `game-weapons-three` ganha `createFirearmInHand` (arma de fogo no corpo em terceira pessoa, coronha no ombro e cano na mira, postura de lado `blade` para a mão de apoio alcançar o guarda-mão) e o `game-characters-three` ganha `createSurvivorBodies`, `MannequinAvatar.setHeld` e `HeldTool.placed`/`blade` (ferramenta posta no corpo, as duas mãos alcançam as empunhaduras por IK). O `game-vehicles-driving` exporta `flyAlong` para voar um `FlightPath` já montado. O tiro visível: `createTracers` sai da sala de testes para o `game-render-three` (a sala e a batalha usam o mesmo, §17). A arma na mão ganha `setView` (em primeira pessoa a arma vai para a linha de visada, as duas mãos nela) e `update(dt, {fired, reloading})` (coice para trás e para cima a cada tiro, mão de apoio no carregador na recarga, braços por IK, §18); `HeldTool.update` repassa o movimento e `createSurvivorBodies` agacha metade dos sobreviventes atrás da barricada e todos na recarga e na pane (`crouchers`). O alcance da mordida do sobrevivente (`SURVIVOR_DEFAULTS.reach`) passa a ser o `attackRange` da horda (1,15 m; era 0,85 m). Horda variada: `HordeLook` ganha `stature`, `build` e `clothes` (cada tipo é um assado e seus lotes, poucas chamadas de desenho por tipo); `MannequinClothes` pinta camisa e calça como regiões de cor da pele do manequim (tronco e braço; pelve e pernas), com rasgos em manchas (`torn`), sem vértice novo. `UNDEAD_MANNEQUIN_LOOKS` passa a ter dez corpos (os dois sexos, estaturas e compleições, nove cortes e cores de cabelo e careca, tons de pele claros a escuros sob a palidez, roupas da paleta dos civis do jogo) e as juntas em tom escuro da própria pele, não mais o vermelho que lia como pulseira. O `game-crowd` ganha `targetBody` (raio do corpo do alvo; 0 por padrão, a horda do jogo original): com ele, nenhum agente fica dentro do corpo do alvo, que deixa de ser empurrado rua abaixo e a câmera em primeira pessoa não entra nas cabeças. `createSurvivors` passa a usar a grade de caminhada da multidão (`crowd.grid`): o sobrevivente nasce, é mandado e anda só em chão livre (corpo de `body` 0,3 m fora de carro, parede e barricada; desliza ao longo do obstáculo) e ganha o membro `manual` (o jogador conduzido pelo host). O sobrevivente que não se aproxima do ponto por `giveUp` segundos (preso contra um carro) desiste dele e luta de onde está. A escolha do alvo gasta no máximo `sightChecks` raios do host por passo (repartidos entre os sobreviventes; quem fica sem continua no passo seguinte de onde parou), sem alocar por escolha.
+- 3de5b97: Cliques seguidos encadeiam o combo do jogador. `createStrikeChain` (game-player) guarda o clique dado durante um golpe e solta o próximo golpe na janela do atual (o contato, `STRIKE_CHAIN_DEFAULTS` e `opensAtOf`), um só: o excesso é descartado; uma pausa maior que o `reset` do combo depois da volta à guarda recomeça a cadeia. A sala de teste usa a fila no soco de mãos nuas e nas ferramentas de soco e do combo (`fists`; antes o clique antes do impacto se perdia), larga o clique guardado com o jogador caído, sentado ou na escada, e conta os passos do combo por ela; um corpo canhoto (`RoomAvatar.lead` 'R') joga os passos com as mãos trocadas, o jab sempre na mão da frente. `BlowPhases` ganha `end` (o corpo de volta à guarda), dado pelo boneco e pelo corpo do jogador. A página da sala começa com o combo ligado (`?combo=0` desliga). A camada de luta do boneco segue a mesma regra (`opensAtOf`) e o golpe encadeado começa do `drive` (a preparação na guarda é pulada): um soco a cada 0,23 a 0,27 s, com a mistura de 0,15 s (`FIGHT_BLEND_CHAIN`) acabando antes do lançamento do próximo. O boneco diz o lado que lidera a guarda (`lead()`).
+- 8b48faf: Coronhada em toda pistola e revólver de `HANDGUNS`: `whipOf` (tempos, velocidade e energia pelo peso da arma), ação `whip` da arma na mão, com som, e na sala de tiro a tecla G, que bate na região do corpo sob a mira, dá o passo que falta e recua depois. Marca de golpe contundente na pele do manequim: `bluntWoundOf` (`game-characters`) e `mannequin.holes.addBlow` desenham o hematoma, que passa de vermelho a roxo, e, sobre o crânio, o corte que sangra. Corrigido: ao trocar de clipe, a mistura partia de uma pose que já tinha a inclinação do olhar e a do golpe, e o tronco mergulhava ao começar ou parar de andar olhando para baixo. A mão que solta a arma desce e volta dobrada (`HeldTool.released.folded`), e quem bate firma os pés (`RoomPlayerShove.planted`): com W apertado o corpo entrava em quem apanhava.
+- 3e41802: O escudo balístico entra no menu de armas: Shift+J, segurar J e o número, ou E ao lado dele, para pegar e largar. Largado, cai no chão, e a mão apanha o mesmo escudo de lá (`addObject().takeUp`, `ShieldInHand.lift`, `standByShield`). A pancada para no primeiro corpo ou escudo à frente (`against`), só conta no contato, e quem a leva recua em passos (`bashImpulse`, `shoved` em newton-segundo). Escudo contra escudo tem som próprio (`shield_clash`).
+- f1d3cc5: A standing mannequin is a body of a destruction world (`createMannequinDestructible`: the world's rounds meet the drawn skin and leave entry and exit holes) and the test area has a shooting range (`createMannequinRangeModule`: targets at 3, 7 and 9.5 m). The bench's 9 mm (key `.`) now answers a press that misses with a knock, a puff and a line in the log.
+- 4fab11a: Quem está se levantando leva golpe: soco, chute, rasteira e empurrão acertam o corpo como ele está desenhado, na região que a mira escolhe entre as expostas. Com o quadril abaixo de 75% da altura de pé (`FALL_AGAIN.stands`) ele volta ao chão a partir da pose em que está, sem salto (`fallAgainOf`), e se levanta de novo; acima disso reage como quem está de pé. Nocauteado no meio do levantar, fica no chão. O passo de quem recua ou se vira saindo da base de luta não troca mais as pernas num quadro só (o joelho girava cerca de 49 graus): a base sai enquanto as pernas do passo entram. O chute apertado durante outro golpe acerta quem levanta ou está no chão quando chega a vez dele, e o chute sai mesmo com o clipe de algum pé ainda por compilar. De joelho, com o tronco erguido (`isRaised`), o soco e o empurrão vão ao tronco que está sob a mira, e as mãos não atravessam mais o corpo no caminho. A rasteira mira onde a perna vai estar no contato (`MannequinAvatar.kickReachTo`). Quem volta ao chão não cai mais por dentro do jogador, que recua. O soco em quem se levanta escolhe a região e o ponto pela pose que a pessoa terá no contato (`risingPunchOf`); o soco guardado pega também em quem voltou a cair, e a mão não entra no corpo de quem se levanta; o chute só acerta se o pé chega (quem já saiu não leva). De frente, de lado, redondo e rasteira pegam em quem está de pé até 1,4 m com a mira até 22 graus para o lado. A volta em quem está deitado consulta a sala (`RoomViewControl.wayOf`: onde `moveBy` pararia, sem mover ninguém) e, sem lugar, o golpe vai à região seguinte. Limite conhecido: a cabeça de uma mulher deitada, a 0,72 m ou mais do peito dela, em terceira pessoa: o soco vai ao peito.
+- 681251c: Níveis de detalhe e envio parcial dos ossos no manequim da GPU (multidões e hordas).
+
+  - O assado termina com 3 níveis de detalhe (`MANNEQUIN_LEVELS`, um por fatia): os mesmos vértices agrupados em células de 4,5, 6 e 12 cm dentro das regiões dos ossos (os dedos se juntam à mão), sem misturar cores (cabelo e couro cabeludo, olhos e rosto, roupa e pele) nem, no nível 1, os dois lados de uma casca fina; cada grupo desenhado por um dos próprios vértices, então o nível mantém os ossos e os pesos do ajuste; as dobras que o colapso deixa (dois triângulos no mesmo plano, um sobre o outro) saem pela guarda de z-fighting do kit, e os triângulos sem área também. Homem médio: 54.028 triângulos cheio, 4.976, 1.553 e 501.
+  - O lote desenha cada corpo no nível da sua distância à câmera (`commit(count, view)`; cheio até 8 m, depois 20 e 50 m, faixa de 10 % para não piscar na borda), uma chamada por superfície e nível com corpos; só os 20 corpos em movimento mais perto ficam no nível cheio (`fullBudget`, contado na multidão inteira, com faixa de um quarto para não trocar), os outros no nível 1; cadáver (`setStill`) um nível abaixo; `createMannequinCrowd().commit(view)`, a horda e a rua passam a câmera.
+  - A textura de ossos sobe só nas linhas escritas entre os corpos desenhados (um `texSubImage2D`), nada quando nada mexeu; antes subia inteira a cada quadro (5,8 MB por lote).
+
+- 54f4a66: A morte na horda. Quem morre já caído continua no chão, e quem morre levantando desaba da pose em que estava e no rumo em que estava, sem se erguer antes nem girar no chão. O morto de uma explosão é desenhado do estouro ao pouso (os corpos de `crowd.thrown`, vivos ou mortos) e chega ao chão já deitado. O lado da queda é escolhido uma vez pela multidão (`store.fallSide`, `Corpse.side`) e o cadáver é o mesmo depois que a câmera vira e volta.
+
+  Novos: `fallSideOf`, `FALL_SIDE`, `FREE_SLOT` e `CARRIED_BODY` em `game-crowd` (`fallSideOf` segue exportado por `game-characters-three`); `identity`, `side`, `balance` e `balanceSeconds` em `Corpse`; `fallSide` e `landed` no store; `skeleton.tumblePose`, `skeleton.liftPose`, `skeleton.facePose`, `skeleton.tiltBetween` e o parâmetro `rootWeight` de `skeleton.mixPoses` em `game-characters`; `HordeCrowd.thrown` e `MannequinHorde.flightPoseOf`.
+
+- c52a242: A mão e a pistola não tremem mais andando nem correndo, nas duas câmeras. A corrida tem a fase aérea que faltava (`DemoSequence.push`, `RUN_PUSH`): o corpo troca de pé sem o tranco de 9 g de um quadro. A vista pelos olhos do corpo não bate mais num limite seco, e o que está nas mãos é posto no olho do mesmo quadro (`MannequinAvatar.steadiedEye`), não no do anterior. Correndo, a arma baixa pende de um braço que cede ao sobe e desce do tronco, numa inclinação que o punho alcança.
+- 9974b98: A marca da mira na tela e o soco saem da mesma escolha (corpo e região), nas duas câmeras, e a marca fica na região mirada até o fim do golpe. A marca mostra também o alvo mantido entre dois socos, e o solta quando ele cai, é nocauteado, some, quando o jogador troca de corpo ou quando o modo fecha. Mão erguida na guarda não põe mais ninguém ao alcance. O braço que bate, dobrado no caminho, chega estendido ao contato (`strikeUnfoldRate`). O golpe curto mede espaço e encurtamento no ombro e no punho com o corpo já abaixado.
+- 1958995: Meia-volta mirando: com a pistola na mira, S duas vezes rápido vira o corpo 180° (S segurado continua recuando de frente para o alvo). A arma recolhe à guarda, a cabeça vira primeiro, depois o tronco e o quadril, os pés dão a volta em passos sem deslizar, e a arma volta à mira olhando para trás, em cerca de um segundo, à vista o tempo todo em primeira pessoa (`FirearmInHand.lead`); a câmera gira junto nas duas visões, somada ao mouse, e nenhum tiro sai no caminho. Vale com uma mão, duas, par de pistolas ou escudo, de pé, andando para a frente ou de costas, agachado ou ajoelhado (levanta ao agachado, gira e volta ao joelho); sentado no calcanhar e deitado não. Em primeira pessoa, com o tronco inclinado, a pistola fica mais ao centro e a mão de apoio alcança o cabo. A regra e a pose são genéricas (`skeleton.createAboutFace`, `skeleton.createAboutFaceBody`, números em `ABOUT_FACE`) e servem a outra arma trocando só a guarda; a ligação ao boneco é `createAboutFaceTurn`, e o estande recebe `player.turnView`.
+- c402610: O golpe do jogador dá o passo que falta para chegar: soco, chute, rasteira e empurrão em alguém além do braço ou da perna levam o corpo até lá (`STRIKE_STEP.max`, 0,60 m, ou `strikeStep`), com os pés pisando de verdade, pelas regras de movimento da sala; andar para trás cancela. Quem levou o último soco continua sendo o alvo por 2,5 s: se recuou para fora do alcance, o soco vai atrás com o passo inteiro e o seguinte encosta. Núcleo genérico em `skeleton.strikeStepOf`, `createStrikeStep` e `createStepFeet`, com o alcance vindo como parâmetro (serve às armas brancas).
+- 7c85a59: Pistolas nas mãos do manequim, com o estande de tiro (`examples/characters-test-area`, `sala-tiro.html`).
+
+  - **Contrato de pistola** (`HANDGUNS`, `handgunOf`; regra §20): cão, gatilho, trava, desarmador, seletor, tamanho, armação e fonte de cada arma curta. Um teste do CI reprova pistola sem contrato completo.
+  - **Pistola no corpo** (`createBodyGuns`): pegada com uma mão, com as duas em volta ou com a de apoio por baixo; destro e canhoto; uma pistola em cada mão e uma terceira no coldre; cada uma com coldre e carregadores próprios na cintura, coxa, peito ou tornozelo; recarga, ferrolho, conferir câmara, pane, trava, cão, inspeção e acessórios com animação, som e peso da arma. Ajoelhado e deitado também.
+  - **Escudo balístico** (`SHIELDS`, `createBodyShields`): polo de policarbonato e aramida que para tiro e estilhaço por material, com cinta de antebraço, bandoleira e golpe; junto com a pistola na outra mão. Materiais novos `aramid` e `polycarbonate`.
+  - **Desarme** (`createSeizing`, `knockOutcome`): o NPC agarra a arma, ou a derruba com um golpe, e o jogador puxa de volta ou pega do chão.
+  - **Recarga**: a arma vazia só estala; quem recarrega é o jogador. Com bala na câmara o carregador novo deixa capacidade + 1.
+  - As Taurus de mão e a submetralhadora SMT9 e o fuzil T4 (com o civil) saem do menu (`offMenu`) e continuam no catálogo por id.
+  - **Travadas**: `skeleton.sharedSequence` compila cada clipe uma vez para os corpos de mesmas medidas; `writeClipLegs`/`readClipLegs` e `writeGrips`/`readGrips` levam na página as pernas e as pegadas resolvidas no build. O primeiro passo de lado parava a cena por até meio segundo.
+  - **O que cai da arma fica onde caiu**: carregador, cápsulas, munição e recarregador do revólver são corpos da física do mundo (`createBodyGuns(...).create({ loose })`); antes andavam com o jogador.
+  - **Arremesso**: as próximas granadas continuam vindo à mão sozinhas; só a arma de fogo espera o R.
+  - **Bloqueio do duelo**: o punho da luva que bloqueia tem limite próprio de desvio, menor que o da pegada da pistola.
+  - **Guarda alta e baixa** (`MannequinGunner.guard`): cano para cima à frente do peito ou para o chão à frente; andando, as duas mãos na arma; correndo, ela sai da mira sozinha e a mão de apoio balança com a corrida. O disparo traz a arma à mira.
+  - **O jogador desarma quem lhe aponta uma pistola** (`createRetaker`): agarra pelo cano e arranca (`Seizing.pull`), ou derruba com um soco.
+  - **Travas como as reais**: `safesOnlyCocked` e `locksSlide` no contrato (1911, CZ 75), `tool.refuses` diz por que a ação não sai, e a marca vermelha (`parts.fireMark`) some com a trava ligada.
+  - A patrulha da PM leva Glock 17 na cintura ou SIG Sauer P320 no lugar das Taurus (PT100 e SMT9); a escolta tática e o policial rodoviário levam Colt M4A1 no lugar do T4.
+
+- cb904c5: Pistolas no boneco: cores de fábrica por arma, fratura exposta e órgãos no caminho da bala.
+
+  - `finishesOf(id)` e `buildWeaponModelById(..., { finish })` cobrem as cores de fábrica de 16 armas curtas (a primeira é a de sempre); ferrolho e armação são pintados separados.
+  - Cão em fresta própria no ferrolho e Five-seveN desenhada pela foto.
+  - Tiro forte num osso de braço ou perna quebra e, com energia bastante, expõe a fratura (`boneStrikeOf`, `createMannequinFractures`).
+  - A bala acha os órgãos no caminho (`organHarmOf`, `createMannequinOrgans`); `setLevel('xray')` mostra órgãos e ossos.
+  - `GunnerSettings.finish` virou `finishes`, a cor escolhida por arma.
+
+- e8165ee: O corpo da multidão reage ao tiro onde foi acertado. Antes o acerto só tirava vida: `damageWith` conhecia a região, mas não o ponto, a direção nem a força, então nada chegava ao desenho nem ao equilíbrio. Agora `shootCrowd` passa o impacto (`CrowdHit.impact`) e: a cabeça, o tronco, o braço ou a perna leva um tranco no sentido do tiro, somado ao clipe em curso e amortecido em menos de um segundo (`skeleton.flinchPose`), com a rajada limitada ao alcance das juntas; a força sai da energia e do momento do projétil, e nenhum corpo ganha velocidade com a bala; tiro pesado ou vários em pouco tempo fazem cambalear, perder ritmo ou cair (`FALL_CAUSE.SHOT`), e o tiro na perna derruba mais fácil; quem morre cai a partir da pose em que estava, para o lado do tiro. Liga por padrão só para acerto com `impact`; `createCrowd({ hitReaction: false })` desliga e `CrowdType.hitReaction` ajusta por tipo. O tranco é um exagero de leitura, para se ver a 20 m de frente, e não a física da bala (um projétil quase não move 75 kg): a força entre calibres segue a energia e o momento, o tamanho é escolha de desenho. Os pés ficam onde o clipe os tem; é a bacia que desce, só sobre a perna que carrega o corpo; quem está caído não cede a perna, encolhe para fora do chão.
+
+  Muda o comportamento de quem já usa a multidão: para quem pode cambalear (`balance` ligado e `canFall`), um tiro com `impact` troca o atordoamento antigo (`hitStun`, parado) pelo cambalear, que começa parado pelo mesmo tempo e segue em `staggerSpeed` (que já não depende de `pressure`), e interrompe o golpe e a chamada; quem não pode cambalear (rastejante, tipo com `canFall: false`, multidão sem `balance`) continua com o atordoamento. Para voltar ao antigo: `createCrowd({ hitReaction: false })`.
+
+  O formato do snapshot da multidão (`writeHordeSnapshot`/`readHordeSnapshot`) mudou: campos `hit*` e `flinch`, de 288 para 441 bytes por agente. Quem escreve e quem lê precisam ser da mesma versão; um snapshot gravado antes não serve.
+
+  O efeito `impact_flesh` aceita a idade da infecção em `param`.
+
+- 636b05b: `skeleton.createRegionAim()`: a linha da mira escolhe o corpo ao alcance, a região (cabeça, pescoço, peito, costelas, barriga, quadril, braços, pernas) e o ponto de contato na pele dela, com a normal e o `SegmentId`. Genérico (não conhece punho nem arma), estável na divisa e sem alocar por quadro. `skeleton.SEGMENT_OF_JOINT` diz o `SegmentId` de cada junta do esqueleto. Na sala de personagens, `?mira=1` (`aimReadout`) escreve a região sob a mira e marca o ponto de contato.
+- 593a59f: Golpes de perto: abaixo da distância em que o golpe cabe, ele sai na variante curta do mesmo golpe (cotovelo dobrado, giro do tronco, menos força), e os braços param na superfície do corpo à frente em vez de atravessar (`createFightArms`, `createArmClearance`, `CLOSE_STRIKE_DEFAULTS`). Vale para o jogador, os NPCs e a luta entre dois corpos (Shift+L); nesta última a força do golpe não cai com o espaço. As três são só para o punho.
+
+  A mão desenhada tem um teto único de velocidade em metros por segundo (`handSpeed`), igual a 30 e a 60 quadros por segundo: ela não salta ao recolher, ao dobrar, na troca de alvo nem na troca do braço que cede; e os braços desviam de onde a cabeça e o tronco do outro corpo estão indo (`ClearanceBody.late`).
+
+- 1df776f: Soco em quem está no chão: vai para a região descoberta mais perto da mira que o punho alcança (cabeça, peito, barriga, lado, braço, perna), o corpo abaixa e avança para ela, e a região recebe o dano e a reação (`createGroundPunchAim`). O punho que para sobre o corpo, antes do ponto mirado, também conta (`createStrikeTouch`). Quadril, braço e perna do caído têm reação própria (`GroundBlowRegion`: o quadril torce, o membro atingido recolhe) e o corpo não é mais jogado para o lado quando a reação acaba. O gancho de baixo (uppercut) no tronco de alguém pequeno abaixa o corpo de quem bate.
+- 9ed1423: Os socos do jogador vão para a região do corpo que a mira aponta: o corpo e a região são escolhidos quando o golpe é pressionado e valem até o contato; cada golpe tem as regiões que alcança de forma natural (`PUNCH_PLACES`), e reação, som, dano e defesa são os da região atingida. Mirado no quadril ou numa perna, o soco abaixa o corpo do jogador (virando para o alvo de lado) e acerta lá.
+- 78a0fbf: O golpe que acerta um boneco soa. Porta nova `ModuleHost.bodySounds` (`HostBodySounds`: `swing` e `hit`) e `blockedSoundId`; `TestRoom.bodySoundsPlayed`. Na área dos bonecos soam jogador → boneco, boneco → jogador e boneco → boneco (dupla e luta), com som próprio no golpe defendido; nas lutas entre outros, os impactos dividem o grupo de vozes `body_blow` e os movimentos, o `body_swing`. O soco no rosto e o empurrão ficam mais altos, e o movimento do soco e do chute, mais baixo.
+
+### Patch Changes
+
+- 00cabcb: A primeira abertura do modo jogar da área do manequim fica jogável em ~2 s (antes ~6,5 s): os clipes do jogador além do andar e do correr compilam depois de os corpos estarem postos, e a resposta da encenação (`characters.stage-interaction`) traz as chaves do gesto, de modo que a thread principal não as resolve de novo ao chegar (8,8 s a menos). O alcance das juntas da fileira é lembrado por esqueleto.
+- 2963d98: Sem coordenador de workers, reabrir a área dos bonecos antes de a conta do alcance terminar não refaz a conta de quem já tem resposta: cada repetição segurava o quadro por 2 a 3 s.
+- d9eca86: Os músculos e órgãos do manequim têm de novo o volume deles: o diafragma, o romboide maior e o iliocostal torácico estavam do avesso, e o redondo maior, o iliocostal lombar e a parte abdominal do peitoral, achatados, porque o gerador do asset afastava as faces rentes sem olhar a espessura da peça. Agora a lâmina fina anda inteira, o grande dorsal é um sólido só (eram três cascas empilhadas) e as dobras da redução são desfeitas. As faces que piscavam entre os órgãos caem de 12 a 17 por corpo para nenhuma em repouso e até duas no andar. Um teste do kit reprova peça do avesso ou achatada no asset.
+- e2d3525: Um buraco que chega à ponta de um tubo leva a ponta junto (o anel ficava desenhado no ar). O bloco arrancado de um poste tira do corpo só a largura dele. O gerador portátil é uma peça só. O bloqueio desce a luva ao tronco quando o soco não alcança o rosto, e o passo lateral abre os braços. O avatar do manequim mora em `src/avatar`. As pistolas montam em um terço do tempo: cilindros, guarda-matos e medidas são feitos uma vez e reusados.
+- b2f2845: Boca do manequim: o fundo escuro ganha paredes que entram retas a partir das bordas dos lábios e se encontram nos cantos; olhando de lado com a boca aberta já não se vê através da cabeça. De boca fechada nada muda.
+- c881193: O aceno mira a mão num ponto que é fração do braço do próprio corpo (a criança de braço curto deixava de alcançar o alvo fixo em metros), e a fileira e o palco da sala do boneco reservam para cada corpo o volume que os clipes de chão (rolamentos) percorrem, não só o raio das juntas em pé.
+- f41a788: Andar e correr agachado e rolamentos do boneco.
+
+  - `crouch_walk` e `crouch_run` (categoria locomotion): saem do mesmo gerador de marcha do andar e do correr, com a pelve mais baixa, joelhos e quadris flexionados e tronco inclinado (Steele, van der Krogt, Schwartz e Delp, J Biomech 2012, doi:10.1016/j.jbiomech.2012.07.028; tempos de Perry e Burnfield 2010). Pé plantado no apoio do andar para toda a fileira de corpos. Profundidade, alcance e passo são escolhas de projeto declaradas no código.
+  - `roll_forward`, `roll_backward` e `roll_log` (categoria ground): rolamento para frente e para trás sobre o ombro e as costas (Lockhart et al., Int J Environ Res Public Health 2022, doi:10.3390/ijerph19074259; sem ângulos nem tempos na fonte, declarados no código) e giro lateral deitado no chão. O corpo avança pelo contato com o chão (sem deslizar) e volta à marca no fim do laço.
+  - Faixa da pelve nas três direções passou de 180 para 540 graus (um rolamento gira o corpo todo, um ângulo contínuo). Nova checagem `support` no chão para trechos dinâmicos.
+
+- 6fe61d9: Cabelo do boneco: a pele do couro cabeludo não aparece mais por dentro da casca (duas gotas claras no alto da cabeça da criança).
+
+  - Causa: as linhas da casca eram uma fração do comprimento de cada coluna até a linha do cabelo, e a linha do cabelo caía 60 mm do alto da testa até a costeleta dentro de uma só coluna. Uma face reta entre duas colunas vizinhas virava uma corda por baixo do crânio redondo (até 9 mm), mais fundo que a casca de 4 mm.
+  - Toda face da casca que cairia sob o crânio tem os cantos levados para fora pelas normais até ficar a pelo menos o vão do crânio (lido na normal do próprio crânio no ponto da face, não na média das normais dos cantos); abaixo das sobrancelhas o canto não passa do plano dos olhos.
+  - Teste novo `mannequin-hair-skull.test.ts`: todo ponto de toda face de todo corte, em corpos de criança e adulto e em várias poses da cabeça, fica fora da pele.
+
+- 63df1ae: Chute baixo e pisão em quem está caído (`chute-no-chao`).
+
+  - `game-characters`: `KickKind` ganha `low` (peito do pé) e `stomp` (calcanhar); `GROUND_KICK`, `GROUND_KICK_REGIONS`, `groundKickKindOf`, `groundKickRegionOf`, `groundKickPointsOf`, `groundKickAimOf`, `groundKickReactionWeightOf` e `layGroundKickReaction` (a reação do corpo no chão: cabeça vira, costelas encolhem).
+  - `game-characters-three` (sala de teste): olhando para baixo perto de um corpo no chão, a tecla de chute vira pisão ou chute baixo na cabeça ou nas costelas; olhando reto ou para cima sai o chute normal. O dano é o `FightVitals` dos outros golpes (limitado a 0); corpo nocauteado pelo chute acorda ao levantar; corpo já apagado só reage.
+
+- ac535d7: Na luta o corpo vira de frente para o oponente na hora: `fightPivotOf(ângulo, quadril, lead)` é o pivô de lutador (0,3 s para um quarto de volta, tempo escolhido, não medido). Ele gira em torno do meio da base: a pelve anda 8,6 cm num giro de 90° e a distância ao oponente se mantém. Os pés trocam um de cada vez: um gira sobre a bola do pé (`FootMove.about: 'ball'`, a bola fica parada e o calcanhar descreve um arco) enquanto o outro dá o passo. Girando para o lado do pé da frente, o pé de trás passa primeiro; girando para o outro lado, o da frente. O `Stepping` começa na base, com `pelvis.held` (a pelve presa na altura da guarda do primeiro ao último quadro) e `pelvis.angles` (a inclinação da pelve na guarda), e aceita `rate`, as amostras por segundo; passos de duração zero colocam os pés na base. Sempre que um passo começa ou termina, há uma amostra nesse instante. O pé apoiado na bola dobra os dedos para cima.
+
+  Na sala de personagens, o NPC atacado, em guarda ou em luta pivota assim que o jogador passa de 15° da sua frente. Antes, ele só girava devagar, com a cabeça primeiro, e só depois dos 72°. Um golpe lançado a até 1,5 m, fora do campo de visão, também é ouvido: o NPC começa a virar 0,25 s depois (`HEAR_REACTION`, tempo escolhido). Esse golpe ainda acerta, porque o corpo não viu o golpe ser armado e a guarda que levanta enquanto vira chega tarde. Os clipes de pivô ficam para depois dos clipes que a sala precisa para começar (`StepClips.later`); se um pivô for pedido antes de ficar pronto, ele passa à frente da fila. As pernas do clipe entram em 0,1 s sobre as que o corpo tinha (sem o salto de 8 cm da pelve no primeiro quadro), e a base em que o pivô termina fica nas pernas enquanto o corpo está na luta; o próximo pivô começa nela. Fora da luta, a base volta às pernas de repouso em 0,4 s. Fora da luta nada mais muda.
+
+- d47fc7d: Guarda de luta, empurrão com a mão aberta e tempo dos golpes do boneco.
+
+  - Guarda: cotovelos fechados junto às costelas (um de cada lado da linha média), antebraços quase verticais, punhos na altura da bochecha; base escalonada com o pé de trás girado para fora, joelhos flexionados, ombros a 30 a 45 graus da linha do adversário. Soco direto, uppercut, jab e gancho partem dela e voltam para ela (jab e gancho do corpo antigo eram a imagem espelhada da guarda e foram espelhados).
+  - Empurrão: parte da pose pronta (mãos no peito), punho em extensão (62 graus, Ryu 1991 e o limite de 70 da junta), palma para a frente, dedos para cima, mãos na altura do ombro, pé de trás empurrando.
+  - Tempo: golpe toca o ciclo inteiro (guarda parada, golpe, volta, guarda parada, 0,8 a 1,2 s) e as fases de arremesso, contato e retração seguem o nível de habilidade (`SkillLevel`, padrão `untrained`; Sensors 2021, 21(23), 7882). Seletor "Habilidade" na sala do boneco.
+  - Dados em `src/skeleton/clips/stances.json` e `strike-timing.json`; `tools/body-clips/port-attack-clips.mjs` os aplica. Braço pendurado fica a pelo menos 10 graus do tronco (o uppercut e o chute frontal atravessavam costelas, pelve e coxa).
+
+- 3623e5c: O boneco levanta do chão com o joelho da mão dominante primeiro. Sentado depois de um empurrão para trás, ele não rola mais de lado: o calcanhar dominante desliza no chão até o joelho subir, a outra perna fica estendida e a mão oposta vai ao chão, depois vem o outro joelho e a outra mão, o peso passa para cima dos pés e ele sobe de cócoras (firme) ou um pé de cada vez com o dominante à frente (cansado, às vezes bambeando). De bruços, e em toda subida que rola para a barriga (de costas, de lado, do quadril), o joelho dominante vem para baixo do quadril com a outra perna estendida, depois o outro, nunca os dois juntos. API nova no `game-characters` (`skeleton.ground`): `SEAT_RISE`, `seatRiseIdOf` e `firmRiseIdOf` (a subida firme de cada mão: o id sem mão é a forma do lado que ele já traz primeiro, a outra é `<id>_firm_<lado>`), e o `fallOf` com a mão escolhe a forma firme dela. No `game-characters-three`, o jogador pede ao entrar no modo as subidas da sua mão e pede de novo quando troca de mão (o canhoto não caía na sala).
+- 1e253c8: O ciclo de caminhada do boneco deixa de dar pulinho.
+
+  - Causa: o corpo se apoia no pé mais baixo (`poseSkeleton`), então a altura da pelve era a da perna de apoio, que encurtava 4,5 cm em 80 ms na saída do pé (o joelho dobrava antes de a outra perna receber a carga: o ciclo tirava o pé aos 50% e a literatura aos 60%) e a pelve subia e descia de 3 a 4 vezes por meio passo (cada junta parava a cada uma das 8 chaves, `smoothstep`).
+  - `game-characters`: `plantStance` resolve quadril, joelho e tornozelo das pernas em apoio para a pelve seguir a trajetória de quem anda (duas subidas por passada, pico no apoio médio aos 30%, excursão de 4,8% da altura do quadril, mínimo no meio do duplo apoio) com o pé no chão, para qualquer corpo, e dobra mais o joelho do pé em balanço onde as chaves o raspariam no chão (folga de 1,4% da altura do quadril). `DemoSequence.cyclic` junta as chaves por um cúbico periódico monotônico (sem parar em cada chave, sem degrau na emenda; 50 chaves por ciclo); `lowestSupport` passa a aceitar um lado. As linhas do ciclo seguem Perry & Burnfield (saída do pé aos 60%, joelho 17 graus na carga e 57 no pico do balanço, quadril 28 no contato). Fontes em `walk-gait.json`. A corrida só ganha a interpolação contínua (ainda sem fase aérea).
+  - `game-characters-three`: a guarda da virilha ganha 2 entradas de dívida (`full_f walk`, `strong_f walk`: 1 triângulo; a flexão do quadril no contato do calcanhar é agora 32 graus, antes 28).
+
+- 5ce6acd: Os músculos da pelve e da coxa do boneco (nível anatômico) não saem mais da pele com o quadril flexionado fundo.
+
+  - Causa: a pele sobre a pelve não mistura duas juntas, ela dobra (`skinLower` em `mannequin.ts`: setores girados, comprimidos e esticados em torno do eixo lateral dos quadris), e a camada de músculos misturava a pelve e o quadril linearmente, sem a dobra. Com o quadril a 110 graus o tensor da fáscia lata saía 25 mm, o glúteo médio 23 mm, o ilíaco 22 mm, o sartório 19 mm e o glúteo mínimo 14 mm; as origens dos isquiotibiais 6 mm a 30 e 70 graus.
+  - Correção: os pontos dos músculos presos à pelve ou ao quadril passam pelos mesmos estágios da pele (`flexStage`, `hipStage`, `waistStage`, repartidos em preparar e aplicar; os mesmos `share` de `pelvis.ts` e `shareGroin`), sem segunda implementação (`anatomy/fold.ts`, `lowerFold`). Depois: tensor 9 mm, ilíaco 4,4 mm, sartório 4,4 mm, glúteo médio 2,7 mm, glúteo mínimo e isquiotibiais abaixo de 1,5 mm. Restam o joelho (a pele dele não dobra) e as quinas do setor da dobra, com teto declarado em `anatomy-muscles-hip-fold.test.ts`.
+
+- d3ddb83: Os bonecos da área socam o jogador, e o jogador sente e se defende.
+
+  - `createStrikeArm` (SDK): o braço de um golpe levado do clipe até a mira pela cinemática inversa do braço, um só para o soco do jogador e os dos bonecos.
+  - Lutador ataca primeiro um jogador em guarda perto dele (alcance do golpe e mais um passo) a cada 1,5 a 3 s (sorteio fixo por corpo), jab ou direto pela distância; dá no máximo um passo, nunca persegue. Defensivo só quando encurralado (jogador ao alcance do braço por mais de 2 s enquanto bloqueia); destreinado nunca. Andar até um corpo continua pacífico. O contra-ataque também passou a ser mirado.
+  - O punho segue o rosto do jogador até 0,15 s antes do contato e acerta só se chegar a 3 cm dele; quem sai na hora (S, A/D) leva um erro.
+  - Sala: `strikePlayer` (tranco da vista de 3 a 6 graus na 1ª pessoa, volta em 0,25 s; borda da tela pisca; `RoomAvatar.hitBy` faz o corpo reagir; `playerHits`), `RoomAvatar.guard` (botão direito com as mãos livres levanta a guarda; com algo na mão continua arremessando) e `addKeyHelp` (teclas da página na ajuda F1).
+
+- e81d915: Pescoço do boneco pela secção medida, trapézio em rampa.
+
+  - `neckSectionOf` e `NECK_SECTION_STATION` (`game-characters`): a secção do pescoço por altura medida no BodyParts3D (CC BY 4.0, `tools/anatomy-asset/src/neck-sections.ts`), entre os marcos do corpo (fúrcula e queixo na frente, C7 e a base do crânio atrás), sobre a largura e a profundidade do pescoço da ANSUR de cada corpo.
+  - O boneco desenha o pescoço por essa secção (esternocleidomastoideos na frente, nuca até o crânio atrás, o pescoço sob o queixo indo até o queixo desta cabeça) em vez de um tubo de 56 % da largura medida.
+  - O tronco sobe dos ombros ao pescoço por uma curva por direção (o trapézio), saindo pela inclinação do próprio tronco e chegando ao pescoço por ele: sem a placa larga até C7 com degrau.
+
+- 3e41802: Tiro no ombro ou no braço não levanta mais o ombro: ele vai para trás e para baixo com o giro do tronco, o braço ferido pende e a outra mão segura o ombro (`createArmHitLayer`, lugares `armL`/`armR` do `hitBy`). A mão que segura o ombro não levanta a própria clavícula.
+- e086614: As vértebras do pescoço voltam a seguir a base medida (C7 atrás da cervical): o acerto do registro dos ossos tinha saído junto com a restauração do rosto (#923). A pele não muda.
+- 985ed11: O corpo que se dobra com um golpe não leva mais a cabeça para dentro de quem bateu: `skeleton.createHeadRoom` recua o quadril, com os pés no lugar, só o que falta de espaço entre a cabeça dele e o olho e a cabeça do outro (`skeleton.HEAD_ROOM`: folgas, limite e tempos). Na sala de teste, a meio metro, o soco na barriga deixa de abrir a cabeça do alvo na câmera em primeira pessoa, e a dobra continua inteira. A folga vale também antes do golpe: o alvo inclinado na guarda recua devagar enquanto o punho vem (`HEAD_ROOM.near`), e o queixo não aparece mais aberto no quadro do contato.
+
+  Limite conhecido (`it.fails` "KNOWN LIMIT" em `mannequin-head-room-approach.test.ts`): o segundo soco no quadril de quem já está dobrado sobre o jogador ainda leva a cabeça do alvo para dentro da do jogador (3,9 a 5,7 cm) e a 3,9–6,8 cm do olho; o quadril já recuou o máximo.
+
+- 26707df: O cabelo volta a assentar no contorno desenhado da cabeça (`outline` dos anéis): a restauração do rosto (#923) levou junto o suporte do `hair.ts` e a casca passava por baixo da pele na têmpora. Rosto e pescoço não mudam.
+- 8682300: Em 1ª pessoa, com o corpo do jogador caído (queda, deitado, subida), a câmera dele não desenha o próprio tronco nem o pescoço aberto: a vista fica no olho da cabeça caída; ficam as pernas enquanto o quadril está fora do quadro, e cada antebraço com a mão enquanto o cotovelo está fora dele (a ponta aberta do braço nunca aparece). Sombra, espelho e 3ª pessoa seguem com o corpo inteiro.
+- c8ea7c3: A vista de 1ª pessoa acompanha a cabeça do corpo em toda queda (`RoomAvatar.headElevation` e `RoomAvatar.falling`), inclusive a que termina de bruços (empurrão pelas costas): no máximo 25° para cima (o horizonte fica na tela) e 60° para baixo, sem estalo (antes ia a 60° em cerca de 50 ms) e sem o mouse passar desses limites durante a queda. Um corpo que não diz `headElevation` continua indo a 60° para cima, como antes. Na rasteira, a vista só volta ao olhar quando o corpo termina de levantar.
+- 04548c5: `corpsePlaceAt`: o corpo de quem morre correndo aparece (desenho e física) onde morreu e vai até onde o registro diz que ele fica.
+- d3378a1: O jogador não entra mais no corpo de ninguém: fora da borda da arena o andar passa a respeitar o que está no caminho, a trava de um módulo (`addBlocker`) recebe `from`, de onde o jogador parte, e só barra o passo que aprofunda; quem cai, está no chão ou se levanta barra onde é desenhado, e o jogador em cima de quem se levanta recua.
+- 6251437: Na primeira pessoa, o direto dado abaixado arma o punho por baixo do olho, e não rente a ele: a mão que bate passa a pelo menos 6,5 cm da câmera (passava a 5,0, e aparecia cortada).
+- d19d3e4: Estaciona o golpe na mira (`specs/golpe-na-mira-design.md` §13.10): o golpe de arma branca volta a ser desenhado pelo movimento escrito, com a ferramenta presa na mão. Saem `armPinAt`, `WeaponFx.blowDecisions` e as métricas `blows_prepared`, `blows_decided_late` e `blow_begin_ms`.
+- 0828bf6: Quem levanta na horda fica de pé onde o levantar o deixou, virado para onde ficou, e só então se vira para o alvo pelo giro da multidão: antes o desenho desfazia o giro (180 graus de costas, 90 de lado) e o deslocamento (até 0,5 m) em 0,2 s, e um osso saltava até 1,3 m num quadro.
+
+  Novos: `skeleton.KNOCKOUT_RISE_EXITS`, `skeleton.RiseExit` e `skeleton.movePose` em `game-characters`; a opção `balance.getUpExits` (padrão `KNOCKOUT_RISE_EXITS`; o agente para antes de uma célula bloqueada) e o evento `stand` em `game-crowd`. Quem desenha a horda com um levantar que termina no lugar passa as saídas zeradas.
+
+- bd5fd93: O jogador e os corpos da sala voltam a cair no empurrão e no esbarrão: a queda não é mais recusada enquanto as levantadas cansadas não chegaram (cai na forma firme), a forma do levantar é escolhida na hora de levantar, e um corpo que está girando no lugar leva o esbarrão em vez de ser atravessado.
+- 96414e0: Quem está junto de um corpo que se levanta recua tão depressa quanto a bacia dele vem: antes recuava sempre a 0,8 m/s e a bacia, que chega a 1,65 m/s, entrava até 17 cm na distância entre os dois. `fallNpc` derruba um corpo da sala escolhendo o jeito de levantar, para as conferências.
+- 6215d9a: Levantar do chão sem paradas e girar no chão como quem rola. O corpo que vira de costas ou de lado para a barriga mantém a cabeça apontada para onde estava (antes girava 90 a 180 graus sobre o chão, como um ponteiro) e por isso levanta olhando para outro lado: quem põe o corpo de pé depois de um `*_get_up_*` soma `ground.endHeadingOf(animação)` ao giro do corpo. O jogador em terceira pessoa, os bonecos, a luta e os pedestres da sala já fazem isso.
+
+  Novos: `ground.endHeadingOf`, `ground.turnBody`, `ground.axisOf`, `heading`/`axis` nas chaves de chão, a postura `fours_back`, `RISE_ONSET`, `RISE_PUSH_CARRY`, `FreeWalk.turned`; em `game-crowd`, `moveBy` recebe o giro (opcional).
+
+  Em primeira pessoa (ou com a arma na mão) a vista gira junto com o corpo durante o giro no chão, em vez de ficar olhando para dentro do tronco, e volta suavemente no trecho final da subida, com o corpo virando junto: o jogador termina olhando para onde olhava antes da queda (somado o que o mouse mexeu). `createRiseView().step` recebe o `dt` do quadro.
+
+  O pedestre que levanta virado só anda depois de estar a menos de 60 graus do caminho, e quem para para reclamar só se vira depois de de pé. `FreeWalk.turned` passa a não devolver nada e a partir da vista atual quando o corpo a seguia. `Player.update` da sala aceita o tempo do tombo à parte (parado na pausa). A rasteira em primeira pessoa só levanta a vista no fim da subida.
+
+  Ao levantar, o lugar do jogador vai até onde o quadril ficou (`RoomViewControl.moveBy`, novo: anda pelo chão e para no que está no caminho) antes de o corpo voltar ao rumo, então ele fica de pé onde levantou, sem o salto de até 1 m nem o escorregão. Se uma parede segura o jogador, o corpo volta para o lado livre aos poucos. Funciona também nas áreas fora da borda da arena, numa sala com motor de física. Sala sem `moveBy` mantém o comportamento antigo. O pedestre virado por ter levantado continua virando antes de andar mesmo que os outros o segurem no meio do giro.
+
+  Dívida conhecida: no empurrão de lado o ponto mais arrastado do corpo ainda soma 33,5 cm no giro (homem de 1,76 m; a meta era 30).
+
+- f51f57b: A área do manequim reaproveita esqueletos e encenações já resolvidos ao ser aberta de novo (também com workers); a primeira abertura não mudou.
+- c34fda5: Na primeira pessoa, abaixado para socar baixo, a mão de trás da guarda espera embaixo, fora do plano próximo da câmera: ela e a mão que bate não aparecem mais cortadas e abertas. A terceira pessoa e os socos de pé ficam iguais.
+- b504a8b: A mão de quem leva golpes seguidos não salta mais no quadro depois do contato: a pose que o corpo tinha entra na nova antes de os braços serem afastados do jogador, e não depois.
+- 8465871: Soco em quem está caído: as mãos do jogador não atravessam mais o corpo deitado, na ida nem na volta. Os braços passam a desviar também de quem está deitado (antes, só de quem estava em pé), a mão livre volta mais alta para a guarda baixa, e o uppercut desce sobre o corpo em vez de subir por dentro dele.
+- ae42e54: perf(characters): the muscle layer builds in about a third of the time (flush-sheet parting looks again only at the faces a pass changed, numeric grid keys; the settling under the skin gathers each cell's triangles once and skips the ones past the nearest point), byte for byte the same layers
+- 6e0de44: A camada de músculos do boneco volta a ficar verde na main (`anatomy-muscles.test.ts`), e o peito do pé deixa de ser rampa.
+
+  - Causa: o registro do pé (`register.ts`) levava a altura do peito do pé do tornozelo ao nó de 0,4 da linha tornozelo-bola em rampa reta; no corpo magro o peito real da pele fica abaixo da rampa e os tendões do tibial anterior e do extensor longo dos dedos saíam da pele (15 mm em repouso, no corpo magro). O teste mede só 14 vértices extremos por peça, então a marcha nova (#898) mudou quais vértices eram medidos e expôs a dívida.
+  - Correção: nós a cada 0,1 da linha (0,1, 0,2, 0,3) acompanhando o topo dos anéis da sola; tibial anterior 9 para 5,5 mm, extensor longo dos dedos de 15 para 6 mm, navicular 9 para 6 e tálus 11 para 8 no livro-razão dos ossos.
+  - Livro-razão dos músculos regravado com a medida: o ombro do #894 (centro glenoumeral mais baixo) baixou dezenas de entradas que não tinham sido regravadas; duas subiram (triceps_long 30,5 para 37,5 mm, trapezius_descending 14 para 15,5 mm) e as faces coincidentes da marcha (§13) de 1 para 5 em average_m e 0 para 1 em full_f, com a causa registrada no próprio livro-razão.
+  - Pesos do asset: a cabeça longa do tríceps, que o asset pesava meio escápula, meio úmero no meio do braço, agora vai com o úmero ao longo da fibra (`ON_THE_SHAFT` em `tools/anatomy-asset/src/pack.ts`, asset regerado pelo gerador oficial): triceps_long 37,5 para 1,5 mm.
+  - Camada assentada sob a pele (`settle.ts`, `rest-skin.ts`): onde a pele existente é mais rasa que a anatomia medida (nuca, dorso, mão, perna), a camada assenta abaixo dela, pela distância à pele (folga declarada de 2 mm, espalhada pelos vizinhos que se movem juntos); vale para todo músculo e todo corpo, sem depender do pescoço (#911). O boneco só guarda a pele em repouso (`skinAtRest`) ao fim de `createMannequin`. Livro-razão: de 35 entradas para 15; trapezius_descending sai do livro (era 15,5 mm); extensor_carpi_ulnaris sobe de 4 para 7,5 mm; faces coincidentes na marcha: average_m 4 para 3, full_f 1, child 0 para 2 (dívida aberta nos pesos de cada camada).
+  - Rodada 4: a torção do antebraço só bloqueia a pele abaixo dela (a do quadril não); tendões que só têm pele de torção por perto assentam pela metade (extensor_carpi_ulnaris volta a 4 mm). Pesos do asset: coracobraquial vai com a diáfise do úmero (`ON_THE_SHAFT`) e os três vastos dividem um campo de peso ao longo do fêmur (`SHARED_FIELD`), regerado pelo gerador. Livro-razão: 13 entradas, nenhuma acima da rodada 2; faces coincidentes na marcha average_m 3, full_f 1, child 0 (não sobem em relação à rodada 2).
+
+- ed7120d: Anatomia do manequim: vértebras, costelas de cima, músculos e órgãos da base do pescoço dobram com a mesma lei da pele (`anatomy/neck-base.ts`); com o pescoço para trás eles já não saem pela nuca.
+- 62de836: A pele do tronco acompanha a cintura escapular (a clavícula e a escápula já não saem dela quando os ombros vão para trás) e a dobra da virilha passa por fora da espinha ilíaca quando o quadril flete, em vez de atravessá-la. O corpo em repouso não muda.
+- 6d690cb: A pele do quadril e da coxa não estica mais com a perna muito dobrada (soco baixo, chute circular): a dobra acompanha o eixo da coxa já flexionada e a flexão acima de 120° é lida sem dar a volta.
+- 6cf9137: Quem está em luta vira para o jogador a tempo: os clipes dos corpos em luta são resolvidos primeiro, e um pivô pedido "para depois" que já estava sendo resolvido cede a vez ao pedido agora.
+- 0e53851: Todo golpe que toca um corpo aparece nele desde o quadro do contato: no rosto a cabeça vai com o golpe, no corpo o tronco dobra, na guarda alta, baixa ou encenada o braço cede e o tronco absorve, com os pés no chão. `blowReactionOf`, `createBlowReactionLayer` e `createPoseCarry` são a regra pura (direção, força, região, guarda e massa; números em `BLOW_REACTION_RULES`), para qualquer golpe e qualquer corpo. O olhar não desfaz mais o recuo da cabeça, e o golpe antes de a encenação ficar pronta também tem reação e dano.
+
+  Muda o ritmo da luta: quem se defende e recua dá o passo para trás 0,2 s depois da defesa, em vez de 0,5 s.
+
+- 32f4776: Pedestres andam pelo motor de física e a rua deles é montada pelo game-kit-scene.
+
+  - `createPedestrianFlow` (game-crowd) pede `physics: { loop }`: cada pedestre é uma cápsula que anda no mundo do host (`createCharacter`, sombra na camada `character`). O fluxo decide a velocidade (desvio, separação, borda da rua) e entrega a `moveCharacter` na fase `actors` do laço; o motor move, separa e o fluxo lê onde o corpo foi. Sai o integrador próprio (`agent.x += agent.vx * dt`) e o empurrão por posição. `flow.step(dt)` devolve os esbarrões dos passos que o laço deu; quem é dono do laço o avança. Novos: `dispose()`, `frameMs`, `PEDESTRIAN_DEFAULTS.height`, `strength`, `touch`.
+  - Esbarrões da semente 1 (30 pedestres, 60 s): 25 → 16. Duas cápsulas nunca entram uma na outra: só se tocam apertadas na pele de 2 cm do motor, e a separação as vira antes.
+  - `attachStreetStretch` e `drawStreetKerbs` (game-kit-scene, entrada própria `@adatechnology/game-kit-scene/stretch`): um trecho reto de rua sem mundo (asfalto do game-urban e a guia do `attachStreet`, que agora usa o mesmo `drawStreetKerbs`).
+  - A sala de personagens recebe a rua da página (`streetGround`) e os pedestres andam na física da sala (`host.physics`).
+  - Pedestre caído vira cápsula baixa (sem coluna invisível) e volta a ficar em pé ao levantar; o fim do cambaleio e o `moveBy` andam o corpo pelo motor (varrido, nunca dentro de outro) em vez de teleportar. Esbarrões da semente 1: 16 → 15.
+  - `PlayerState.radius` (game-contracts, opcional; a sala de teste passa `PLAYER_RADIUS`): a rua usa o raio real da cápsula do jogador, e o jogador correndo volta a derrubar o pedestre.
+
+- e9f4b62: O sobrevivente morto cai com a queda de nocaute do SDK, para o lado do ataque (`Survivor.blowX`/`blowZ`), a partir da pose e da altura em que está (agachado, não levanta para cair), e fica na pose final dela. Antes ia de em pé a deitado em 0,2 s, pela mistura para o clipe de deitar.
+- 7afc1f1: Soco mirado com o quadril virado para longe da mira (o pivô do gancho): o tronco vem atrás antes de a trava do plano do peito empurrar o braço; o gancho bloqueado para na guarda, não 7 cm antes.
+  Chute com passo em quem se levanta: o passo e a mira vão à região como ela estará no contato; a rasteira não persegue a canela enquanto o corpo sobe.
+- aa1c39a: O soco num corpo no chão vai à região que estava sob a mira ao apertar, também quando os quadris do caído impedem o passo reto até ela (a cabeça de quem caiu para longe do jogador): o jogador dá a volta nos quadris, sem chegar mais perto deles do que já está, até onde o punho alcança a região descoberta. Antes o soco ia à região mais próxima ao alcance (o peito) e a marca mudava durante o golpe. Sem lugar dentro do passo de um golpe, segue como antes. Socos em quem está de pé não mudam.
+- ad141a7: Soco em quem ja se levantou tem reacao de quem esta de pe; nocauteado levanta sem salto de pose; o boneco do par avanca a reacao uma vez por quadro; o golpe no ar quando o jogador cai nao volta depois.
+
+  Saem `armStop` do avatar do boneco e `ArmClearance.stoppedBy` (ninguem lia). O recuo do quadril volta suave quando uma acao encenada ou a luta entre os corpos comeca no meio de uma reacao, e o punho recolhido sob o olho acompanha a troca de camera sem salto.
+
+- 52cf9f6: Socos de perto: a mão presa junto ao rosto contorna a cabeça em vez de atravessá-la, as duas palmas do empurrão vão ao alvo também de lado, a bacia não salta no pivô de quem levou um golpe na postura de luta, e sem ninguém na linha da mira o golpe vai a quem está à mão antes de quem pede um passo.
+- 15a5f6c: Name the soft-tissue low-pass blend factors, so the velocity estimate filter is not read as a motion integrator. Same values.
+- ed4f5f2: Drive secondary motion from the animated pose on individual and GPU-instanced mannequins. Stabilize the first-person walking view and retain the player's physical displacement during crowd bumps without a camera jolt.
+- Updated dependencies [9744f12]
+- Updated dependencies [00cabcb]
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [e2d3525]
+- Updated dependencies [c881193]
+- Updated dependencies [f41a788]
+- Updated dependencies [17c5e50]
+- Updated dependencies [fe0bed4]
+- Updated dependencies [63df1ae]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [4e8fee2]
+- Updated dependencies [0b1a3ea]
+- Updated dependencies [71ae019]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [e9e37a8]
+- Updated dependencies [ac535d7]
+- Updated dependencies [1a90353]
+- Updated dependencies [d47fc7d]
+- Updated dependencies [3623e5c]
+- Updated dependencies [1e253c8]
+- Updated dependencies [ee9b053]
+- Updated dependencies [d6823d7]
+- Updated dependencies [d3ddb83]
+- Updated dependencies [c110922]
+- Updated dependencies [e81d915]
+- Updated dependencies [64cc021]
+- Updated dependencies [3e41802]
+- Updated dependencies [6ca0d36]
+- Updated dependencies [985ed11]
+- Updated dependencies [ac0e219]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [851ea95]
+- Updated dependencies [8b48faf]
+- Updated dependencies [04548c5]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [d19d3e4]
+- Updated dependencies [217b308]
+- Updated dependencies [e14be77]
+- Updated dependencies [4fab11a]
+- Updated dependencies [0828bf6]
+- Updated dependencies [54f4a66]
+- Updated dependencies [d41bf31]
+- Updated dependencies [6215d9a]
+- Updated dependencies [c52a242]
+- Updated dependencies [9974b98]
+- Updated dependencies [1958995]
+- Updated dependencies [53f4f27]
+- Updated dependencies [c402610]
+- Updated dependencies [c4d0206]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [22f8efd]
+- Updated dependencies [e8165ee]
+- Updated dependencies [0e53851]
+- Updated dependencies [636b05b]
+- Updated dependencies [32f4776]
+- Updated dependencies [cec636c]
+- Updated dependencies [e9f4b62]
+- Updated dependencies [7afc1f1]
+- Updated dependencies [593a59f]
+- Updated dependencies [1df776f]
+- Updated dependencies [ad141a7]
+- Updated dependencies [52cf9f6]
+- Updated dependencies [9ed1423]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [3013962]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-characters@0.6.0
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-render-three@0.8.0
+  - @adatechnology/game-shapes@0.7.0
+  - @adatechnology/game-crowd@0.9.0
+  - @adatechnology/game-player@0.20.0
+  - @adatechnology/game-shapes-three@0.7.0
+  - @adatechnology/game-physics@0.14.0
+  - @adatechnology/game-audio@0.16.11
+  - @adatechnology/game-characters-people@0.7.3
+  - @adatechnology/game-fluids@0.9.2
+
 ## 0.26.0
 
 ### Minor Changes

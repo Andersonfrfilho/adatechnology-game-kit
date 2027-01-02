@@ -156,3 +156,34 @@ export function householdFurniture(params: { type: string; householdType: string
   }
   return { spec, build, top, size, spouts, fixed, animations: [...assembly.animations] }
 }
+
+/** What a house needs of a household type to make the object it draws outside a piece of the house: its material, its real mass and where it is held (CLAUDE.md §17: read off the type's one assembly). */
+export interface LotObjectPiece {
+  readonly material: string
+  readonly mass: number
+  /** `wall` for what the type fixes above the floor (a meter box), `floor` for what stands on the ground or is set in it. */
+  readonly hold: 'floor' | 'wall'
+}
+
+/** The piece a household object drawn on the lot is, from the assembly of its type: the material of most of its volume and the mass its parts add up to. */
+export function lotObjectPieceOf(params: { type: string; kit: FurnitureInteractives | undefined }): LotObjectPiece | null {
+  const { type, kit } = params
+  const HH = kit?.GameInteractablesHousehold as HouseholdModule | undefined
+  if (!HH?.createHouseholdAssemblies) return null
+  const locale = kit?.locale?.startsWith('en') ? 'en' : 'pt-BR'
+  let assemblies = assembliesOf.get(HH)
+  if (!assemblies) assembliesOf.set(HH, (assemblies = HH.createHouseholdAssemblies()))
+  const assembly = assemblies.assemble(locale, type)
+  const volumes = new Map<string, number>()
+  let low = Infinity
+  for (const piece of assembly.pieces) {
+    const [x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0] = piece.box
+    volumes.set(piece.material, (volumes.get(piece.material) ?? 0) + (x1 - x0) * (y1 - y0) * (z1 - z0))
+    low = Math.min(low, y0)
+  }
+  const material = [...volumes].sort((a, b) => b[1] - a[1])[0]?.[0]
+  if (!material) return null
+  const mass = assembly.destructible.parts.reduce((sum, part) => sum + (part.mass ?? 0), 0)
+  const fixed = assembly.destructible.fixed === true || assemblies.household(locale).types.find((def) => def.id === type)?.fixed === true
+  return { material, mass: Math.max(0.5, mass), hold: fixed && low > 0.3 ? 'wall' : 'floor' }
+}

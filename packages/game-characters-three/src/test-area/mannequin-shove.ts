@@ -1,8 +1,8 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
 
-import type { AvatarStumbleSource } from './mannequin-avatar'
-import { legSlotsOf } from './mannequin-fight'
-import type { StepClip, StepPlanId } from './mannequin-npc'
+import type { AvatarStumbleSource } from '../avatar/mannequin-avatar'
+import { legSlotsOf } from '../avatar/mannequin-fight'
+import type { StepClip, StepPlanId } from '../avatar/mannequin-npc'
 
 /**
  * The shove in the play mode (owner, 2026-12-20: "uma tecla nova de empurrar e a queda por empurrão"): the player pushes the body in front of it with both hands (Shift + left click), the bodies of
@@ -56,6 +56,8 @@ export type Shoved = {
   /** The clip the steps play, asked for: started once it is solved (`started`), or given up after `SHOVE_CLIP_WAIT` s. */
   readonly clip: { readonly id: StepPlanId; readonly plan: pure.Stepping } | null
   started: boolean
+  /** A bump's jolt of the trunk (`pure.bumpTwistOf`: no steps, the body stands where it is), played over its length instead of the sway. */
+  readonly twist?: pure.BumpTwist
 }
 
 /**
@@ -108,6 +110,8 @@ export type PlayerPush = {
   readonly spin?: number
   readonly balance?: pure.ShoveBalance
   readonly give?: number
+  /** Told how long the player's stumble lasts (seconds), when the push makes it stumble. */
+  readonly took?: (seconds: number) => void
 }
 
 /** The player's jolt of a bump as the avatar plays it (`MannequinAvatar.setStumble`): the layer's jolt over the gait as it is (the legs walk on), done at the jolt's end. */

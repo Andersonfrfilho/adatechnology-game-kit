@@ -40,7 +40,8 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
     world.add(pole(), { id: 'pole' })
     const events: DestructionEvent[] = []
     world.on('*', (e) => events.push(e))
-    for (let i = 0; i < 100 && yields(events).length === 0; i++) {
+    // a rifle round digs its crater two calibres deep and its tunnel past it: the 26 cm section is cut after some 350 of them
+    for (let i = 0; i < 600 && yields(events).length === 0; i++) {
       world.shoot([0.04 * ((i % 5) - 2), 1.0 + 0.01 * (i % 3), 6], [0, 0, -1], 2000, 7.62, 'test')
       settle(world, 0.05)
     }
@@ -73,7 +74,7 @@ describe('the steel left across a cut holds what stood above it as a plastic hin
       const events: DestructionEvent[] = []
       world.on('*', (e) => events.push(e))
       // from the street side (-z) toward the pole, as the room fires at a post with its meter box behind it
-      for (let i = 0; i < 100 && yields(events).length === 0; i++) {
+      for (let i = 0; i < 600 && yields(events).length === 0; i++) {
         world.shoot([at[0] + 0.004 * ((i % 3) - 1), 1.95 + 0.006 * (i % 4), at[2] - 3], [0, 0, 1], 2000, 7.62, 'test')
         settle(world, 0.05)
       }

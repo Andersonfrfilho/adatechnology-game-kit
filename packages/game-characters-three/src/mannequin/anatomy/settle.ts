@@ -13,6 +13,9 @@ export const WHOLE = 0.012
 /** How far from a vertex the skin is looked for: past it the vertex is taken to be deep inside (or far outside, which the registration does not do). */
 const REACH = 0.03
 
+/** The cosine from which the way to the nearest triangle counts as square to its face. */
+const FACE_ON = 0.99
+
 type Hit = { blocked: boolean; distance: number; px: number; py: number; pz: number; nx: number; ny: number; nz: number }
 
 /** The closest point of triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5) as [x, y, z]. */
@@ -56,49 +59,39 @@ const closestOnTriangle = (p: readonly number[], a: readonly number[], b: readon
 
 const cellKey = (x: number, y: number, z: number, size: number): number => (Math.floor(x / size) + 2048) * 16777216 + (Math.floor(y / size) + 2048) * 4096 + (Math.floor(z / size) + 2048)
 
-/** Moves, in place, the vertices of `positions` (x, y, z each) that stand outside the skin inward, and the ones about them with them. Returns how many moved. */
-/** The directions the parity test casts, none along an axis or a diagonal (they would run along the edges of the lofted rings); inside by one is inside. */
-const RAYS: readonly (readonly [number, number, number])[] = [[0.6, 0.05, 0.8], [-0.8, 0.07, 0.6], [0.31, 0.77, 0.55]].map(([x, y, z]) => {
-  const n = Math.hypot(x!, y!, z!)
-  return [x! / n, y! / n, z! / n] as const
-})
-/** Whether p is inside the closed piece `s` by the parity of a ray's crossings (Moeller-Trumbore, both faces). */
-const insidePiece = (skin: RestSkin, s: number, px: number, py: number, pz: number): boolean => {
+/**
+ * How many times the piece `s` winds about p (van Oosterom & Strackee 1983, the solid angle of each triangle over 4 pi): 1 inside a closed piece, 0 outside, and for a tube open where the
+ * next piece takes over the share its wall covers. The shares of the pieces that close each other add up to 1 inside and 0 outside; a ray's parity read a point behind the nape as inside
+ * when the ray went in through the back and out by the trunk's open top.
+ */
+const windingOf = (skin: RestSkin, s: number, px: number, py: number, pz: number): number => {
   const at = skin.positions[s]!
   const index = skin.indices[s]!
-  return RAYS.some(([rx, ry, rz]) => {
-    let crossings = 0
-    for (let k = 0; k + 2 < index.length; k += 3) {
-      const a = index[k]! * 3
-      const b = index[k + 1]! * 3
-      const c = index[k + 2]! * 3
-      const e1x = at[b]! - at[a]!, e1y = at[b + 1]! - at[a + 1]!, e1z = at[b + 2]! - at[a + 2]!
-      const e2x = at[c]! - at[a]!, e2y = at[c + 1]! - at[a + 1]!, e2z = at[c + 2]! - at[a + 2]!
-      const hx = ry * e2z - rz * e2y
-      const hy = rz * e2x - rx * e2z
-      const hz = rx * e2y - ry * e2x
-      const det = e1x * hx + e1y * hy + e1z * hz
-      if (det > -1e-14 && det < 1e-14) continue
-      const inv = 1 / det
-      const sx = px - at[a]!, sy = py - at[a + 1]!, sz = pz - at[a + 2]!
-      const u = (sx * hx + sy * hy + sz * hz) * inv
-      if (u < 0 || u > 1) continue
-      const qx = sy * e1z - sz * e1y
-      const qy = sz * e1x - sx * e1z
-      const qz = sx * e1y - sy * e1x
-      const w = (rx * qx + ry * qy + rz * qz) * inv
-      if (w < 0 || u + w > 1) continue
-      if ((e2x * qx + e2y * qy + e2z * qz) * inv > 0) crossings++
-    }
-    return crossings % 2 === 1
-  })
+  let angle = 0
+  for (let k = 0; k + 2 < index.length; k += 3) {
+    const a = index[k]! * 3
+    const b = index[k + 1]! * 3
+    const c = index[k + 2]! * 3
+    const ax = at[a]! - px, ay = at[a + 1]! - py, az = at[a + 2]! - pz
+    const bx = at[b]! - px, by = at[b + 1]! - py, bz = at[b + 2]! - pz
+    const cx = at[c]! - px, cy = at[c + 1]! - py, cz = at[c + 2]! - pz
+    const la = Math.sqrt(ax * ax + ay * ay + az * az)
+    const lb = Math.sqrt(bx * bx + by * by + bz * bz)
+    const lc = Math.sqrt(cx * cx + cy * cy + cz * cz)
+    const volume = ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)
+    angle += Math.atan2(volume, la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb)
+  }
+  return angle / (2 * Math.PI)
 }
 
 /**
+ * Moves, in place, the vertices of `positions` (x, y, z each) that stand outside the skin inward, and the ones about them with them. Returns how many moved. `depth`, when given, takes how
+ * far each vertex was from the nearest skin (REACH at most). `under(deep, over)`: the first vertex's muscle lies under the second's, so it goes in with it.
+ *
  * `relation(v, piece)`: 1 if the skin piece is one the vertex's own joints carry, 0 if it is not (the skin of a hand hanging by the thigh is not the thigh's), 2 if it is the skin of the same
  * limb but on the far side of a twist, which turns it about the limb while the vertex stays: the vertex is not settled under it, and not under any other skin while it is near it.
  */
-export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relation: (vertex: number, piece: number) => 0 | 1 | 2 = () => 1, together: (u: number, v: number) => boolean = () => true): number => {
+export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relation: (vertex: number, piece: number) => 0 | 1 | 2 = () => 1, together: (u: number, v: number) => boolean = () => true, depth?: Float32Array, under: (deep: number, over: number) => boolean = () => false): number => {
   const pieces = skin.positions.length
   // the skin's triangles in a grid of REACH cells, each with its piece
   const grid = new Map<number, number[]>()
@@ -106,14 +99,17 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
   const triVertices: number[] = []
   /** Per skin triangle, its box (x0, y0, z0, x1, y1, z1): a triangle whose box is farther than the nearest point found on its piece cannot be nearer. */
   const triBox: number[] = []
-  const lo = skin.positions.map(() => [Infinity, Infinity, Infinity])
-  const hi = skin.positions.map(() => [-Infinity, -Infinity, -Infinity])
+  /** Per skin piece, its box (x0, y0, z0, x1, y1, z1). */
+  const boxes = skin.positions.map((at) => {
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]
+    for (let k = 0; k < at.length; k++) {
+      box[k % 3] = Math.min(box[k % 3]!, at[k]!)
+      box[(k % 3) + 3] = Math.max(box[(k % 3) + 3]!, at[k]!)
+    }
+    return box
+  })
   for (let s = 0; s < pieces; s++) {
     const at = skin.positions[s]!
-    for (let k = 0; k < at.length; k++) {
-      lo[s]![k % 3] = Math.min(lo[s]![k % 3]!, at[k]!)
-      hi[s]![k % 3] = Math.max(hi[s]![k % 3]!, at[k]!)
-    }
     const index = skin.indices[s]!
     for (let k = 0; k + 2 < index.length; k += 3) {
       const t = triPiece.length
@@ -142,6 +138,8 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
   const toward = new Float32Array(count * 3)
   /** How far each vertex is from the nearest skin piece (REACH where none is near): a vertex that is only carried along does not leave the skin it is under. */
   const room = new Float64Array(count).fill(REACH)
+  /** Per vertex, the way to that nearest skin (not to length): a move that goes against it does not take the vertex out. */
+  const outward = new Float32Array(count * 3)
   const best: Hit[] = Array.from({ length: pieces }, () => ({ blocked: false, distance: Infinity, px: 0, py: 0, pz: 0, nx: 0, ny: 0, nz: 0 }))
   const seen = new Int32Array(triPiece.length).fill(-1)
   /**
@@ -215,9 +213,15 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
       const wx = C[0]! - A[0]!, wy = C[1]! - A[1]!, wz = C[2]! - A[2]!
       hit.nx = uy * wz - uz * wy; hit.ny = uz * wx - ux * wz; hit.nz = ux * wy - uy * wx
     }
-    for (let s = 0; s < pieces; s++) if (!best[s]!.blocked) room[v] = Math.min(room[v]!, best[s]!.distance)
+    for (const hit of best) {
+      if (hit.blocked || hit.distance >= room[v]!) continue
+      room[v] = hit.distance
+      outward[v * 3] = hit.px - p[0]!
+      outward[v * 3 + 1] = hit.py - p[1]!
+      outward[v * 3 + 2] = hit.pz - p[2]!
+    }
     // inside the union if inside any piece: by its side of the nearest triangle where one is in reach (a quick way out for the vertices that are inside), and for a vertex that looks outside, by
-    // the parity of a ray against every piece whose box holds it (a piece open at its rim has no side there)
+    // how many times the pieces wind about it (a piece open at its rim has no side there)
     let inside = false
     let nearest = -1
     let blocked = Infinity
@@ -232,7 +236,9 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
         continue
       }
       const side = (p[0]! - hit.px) * hit.nx + (p[1]! - hit.py) * hit.ny + (p[2]! - hit.pz) * hit.nz
-      if (side < 0) inside = true
+      // behind the triangle's face, not beside its edge: at a piece's open rim the plane of the last triangle has the points outside on either side
+      const facing = Math.sqrt(hit.nx * hit.nx + hit.ny * hit.ny + hit.nz * hit.nz) * hit.distance
+      if (side < 0 && -side > FACE_ON * facing) inside = true
       else if (nearest < 0 || hit.distance < best[nearest]!.distance) nearest = s
     }
     // a vertex with no skin of its own joints in reach but one that a twist turns (the tendons at the wrist) settles under that one by its side of the nearest triangle
@@ -245,11 +251,17 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
       }
     }
     if (inside || nearest < 0 || Number.isFinite(blocked)) continue
+    let winding = 0
     for (let s = 0; s < pieces && !inside; s++) {
       if (relation(v, s) !== 1) continue
-      const boxed = p[0]! >= lo[s]![0]! && p[0]! <= hi[s]![0]! && p[1]! >= lo[s]![1]! && p[1]! <= hi[s]![1]! && p[2]! >= lo[s]![2]! && p[2]! <= hi[s]![2]!
-      if (boxed && insidePiece(skin, s, p[0]!, p[1]!, p[2]!)) inside = true
+      const box = boxes[s]!
+      // a piece whose box is out of reach closes nothing here
+      if (p[0]! < box[0]! - REACH || p[1]! < box[1]! - REACH || p[2]! < box[2]! - REACH || p[0]! > box[3]! + REACH || p[1]! > box[4]! + REACH || p[2]! > box[5]! + REACH) continue
+      const share = windingOf(skin, s, p[0]!, p[1]!, p[2]!)
+      winding += share
+      if (share > 0.5) inside = true
     }
+    if (winding > 0.5) inside = true
     if (inside) continue
     const hit = best[nearest]!
     const d = hit.distance
@@ -260,6 +272,7 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
     toward[v * 3 + 1] = (hit.py - p[1]!) / d
     toward[v * 3 + 2] = (hit.pz - p[2]!) / d
   }
+  depth?.set(room)
   // the move spread to the vertices about each one that moves: a cone of height `need` over SPREAD, the largest wins
   const active: number[] = []
   const around = new Map<number, number[]>()
@@ -296,7 +309,13 @@ export const settleUnderSkin = (positions: Float32Array, skin: RestSkin, relatio
             }
           }
     if (from < 0) continue
-    if (need[v]! <= 0) bestMove = Math.min(bestMove, Math.max(0, room[v]! - SKIN_CLEARANCE))
+    if (need[v]! <= 0) {
+      // a vertex only carried along is held short of the skin it is near; a layer under the one that carries it is not held as far as the move goes away from that skin (held there, the
+      // latissimus sank through the erector spinae)
+      const held = Math.min(bestMove, Math.max(0, room[v]! - SKIN_CLEARANCE))
+      const leaving = -(toward[from * 3]! * outward[v * 3]! + toward[from * 3 + 1]! * outward[v * 3 + 1]! + toward[from * 3 + 2]! * outward[v * 3 + 2]!) / Math.max(room[v]!, 1e-9)
+      bestMove = under(v, from) ? held + (bestMove - held) * Math.max(0, leaving) : held
+    }
     let mx = toward[from * 3]! * bestMove
     let my = toward[from * 3 + 1]! * bestMove
     let mz = toward[from * 3 + 2]! * bestMove

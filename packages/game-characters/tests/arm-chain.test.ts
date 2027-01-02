@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armStep, armTrack, turnBetween } from '../src'
+import { ARM_POSE_SIZE, ARM_RESIDUAL_SIZE, ARM_STATE_SIZE, ARM_TARGET_SIZE, armForward, armStep, armSwivelBetween, armTrack, turnBetween } from '../src'
 import type { ArmChainSpec } from '../src'
 import { FRAME, RIGHT_ARM, RIGHT_SHOULDER, seeded, swivelBetween, turnsOf } from './helpers/arm-spec'
 
@@ -131,6 +131,24 @@ describe('the arm as a chain of joints', () => {
       expect(out[3]).toBeCloseTo(swivel, 12)
       expect(residual[1]).toBeLessThan(EXACT)
     }
+  })
+
+  it('the elbow\'s turn between two states is the drawn elbow\'s, not the difference of their swivels, whose zero turns with the line', () => {
+    const next = seeded(31)
+    const [a, b] = [new Float64Array(ARM_POSE_SIZE), new Float64Array(ARM_POSE_SIZE)]
+    let worst = 0
+    let differs = 0
+    for (let i = 0; i < 200; i++) {
+      const from = randomState(RIGHT_ARM, RIGHT_SHOULDER, next)
+      const to = randomState(RIGHT_ARM, RIGHT_SHOULDER, next)
+      armForward(RIGHT_ARM, RIGHT_SHOULDER, from, 0, a, 0)
+      armForward(RIGHT_ARM, RIGHT_SHOULDER, to, 0, b, 0)
+      const drawn = Math.abs(swivelBetween(turnsOf(RIGHT_SHOULDER, a), turnsOf(RIGHT_SHOULDER, b)))
+      worst = Math.max(worst, Math.abs(armSwivelBetween(RIGHT_ARM, RIGHT_SHOULDER, from, 0, to, 0) - drawn))
+      differs = Math.max(differs, Math.abs(Math.abs(to[3]! - from[3]!) - drawn))
+    }
+    expect(worst).toBeLessThan(1e-6)
+    expect(differs, 'the swivels alone say another turn').toBeGreaterThan(0.5)
   })
 
   it('no joint moves faster than the rate, asked anything at every step', () => {

@@ -29,3 +29,5 @@ export const BODY_LEVELS: readonly BodyLevel[] = [
 
 /** The SDK also supports the translucent overlay for diagnostic callers. */
 export const TRANSLUCENT_LEVEL: BodyLevel = { id: 'skin_translucent', skin: TRANSLUCENT, bones: true, muscles: false, organs: false, hardware: false, hair: false }
+/** The skin see-through over the bones and the organs: what a round goes through (a shooting range). */
+export const XRAY_LEVEL: BodyLevel = { id: 'xray', skin: TRANSLUCENT, bones: true, muscles: false, organs: true, hardware: false, hair: false }

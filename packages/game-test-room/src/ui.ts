@@ -82,7 +82,7 @@ export interface HudState {
   quality: string
   objects: number
   /** The view when the room has a body (`null`: no body, no shortcut). */
-  camera: 'first' | 'third' | null
+  camera: 'first' | 'third' | 'front' | null
   /** The body's health, hunger and thirst (game-player `PlayerHudView`), drawn at the bottom left; absent, no box. */
   vitals?: PlayerHudView
 }
@@ -136,6 +136,10 @@ export interface RoomUi {
   hud(state: HudState): void
   /** The hold timer around the crosshair, 0 to 1; null hides it. Called every frame while it runs. */
   holdRing(value: number | null): void
+  /** How much of the crosshair is seen, 0..1. */
+  crosshair(share: number): void
+  /** Where the shot would stop before the crosshair (shares of the view from its top left), or null. Called every frame. */
+  shotBlocked(at: { readonly x: number; readonly y: number } | null): void
   toast(text: string): void
   /** Flashes the edge of the screen red (a blow taken), `strength` 0 to 1 of the full flash: it fades in about a third of a second. */
   hurtFlash(strength: number): void
@@ -170,10 +174,13 @@ const CSS = `
 .tr-item small{color:#7d8594;margin-left:4px}
 .tr-thumb{display:block;width:100%;height:26px;background:currentColor;-webkit-mask:var(--tr-thumb) center/contain no-repeat;mask:var(--tr-thumb) center/contain no-repeat}
 .tr-item{min-width:0}
-.tr-item .tr-btn.has-thumb{display:flex;flex-direction:column;gap:3px;min-width:0}.tr-item .tr-btn.has-thumb .tr-name{overflow:hidden;text-overflow:ellipsis}
+.tr-item .tr-btn.has-thumb{display:flex;flex-direction:column;gap:3px;min-width:0}.tr-item .tr-btn.has-thumb .tr-name{overflow:clip;text-overflow:ellipsis}
 .tr-insp .tr-thumb{width:140px;height:28px;margin-bottom:3px}
 .tr-empty{color:#9aa3b2;padding:4px 2px;grid-column:1/-1}
 .tr-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(190,0,0,.9)}.tr-black{position:absolute;inset:0;pointer-events:none;opacity:0;background:#000}
+.tr-blocked{display:none;position:absolute;left:0;top:0;width:0;height:0}
+.tr-blocked:before,.tr-blocked:after{content:"";position:absolute;left:-10px;top:-1.5px;width:20px;height:3px;background:#ff4438;box-shadow:0 0 3px #000;transform:rotate(45deg)}
+.tr-blocked:after{transform:rotate(-45deg)}
 .tr-cross{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px}
 .tr-cross:before,.tr-cross:after{content:"";position:absolute;background:#fff;opacity:.85;box-shadow:0 0 2px #000}
 .tr-cross:before{left:8px;top:0;width:2px;height:18px}.tr-cross:after{top:8px;left:0;height:2px;width:18px}
@@ -203,7 +210,7 @@ const CSS = `
 .tr-held{margin-bottom:6px;background:rgba(10,12,16,.72);padding:4px 10px;border-radius:6px;display:none}
 .tr-held kbd{background:#2a2e36;border:1px solid #4a505c;border-radius:3px;padding:0 4px;font:inherit;font-weight:700}
 .tr-hotbar{display:inline-flex;gap:3px;flex-wrap:wrap;justify-content:center}
-.tr-slot{pointer-events:auto;min-width:64px;max-width:92px;padding:3px 5px;background:rgba(10,12,16,.68);border:1px solid #3a404c;border-radius:5px;color:#cfd3da;cursor:pointer;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-slot{pointer-events:auto;min-width:64px;max-width:92px;padding:3px 5px;background:rgba(10,12,16,.68);border:1px solid #3a404c;border-radius:5px;color:#cfd3da;cursor:pointer;font-size:11px;overflow:clip;text-overflow:ellipsis;white-space:nowrap}
 .tr-slot b{color:#ffd23f;margin-right:3px}
 .tr-slot .tr-thumb{height:20px;margin:1px 0 2px}
 .tr-slot.on{border-color:#ffd23f;color:#fff;background:rgba(60,50,10,.8)}
@@ -221,12 +228,12 @@ const CSS = `
 .tr-logbody div{white-space:pre-wrap;word-break:break-word;border-bottom:1px solid #15171c}
 .tr-logbody .action{color:#8fd3ff}.tr-logbody .event{color:#dfe3ea}.tr-logbody .check{color:#c8e6c9}.tr-logbody .check.fail{color:#ff8a80;font-weight:700}.tr-logbody .check.pass{color:#9be59f}
 .tr-logbody time{color:#6b7280;margin-right:6px}
-.tr-btn,.tr-root button.tr-btn{background:#232831;border:1px solid #3a404c;color:#e8eaee;border-radius:5px;padding:3px 8px;cursor:pointer;font:inherit}
+.tr-btn,.tr-root button.tr-btn{background:#232831;overflow:clip;border:1px solid #3a404c;color:#e8eaee;border-radius:5px;padding:3px 8px;cursor:pointer;font:inherit}
 .tr-btn:hover{background:#2d3440}.tr-btn.on{background:#3b3a14;border-color:#ffd23f;color:#fff}
 .tr-btn.pass{border-color:#4caf50}.tr-btn.fail{border-color:#ef5350;background:#3a1d1d}
 .tr-tabs{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
 .tr-items{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.tr-item{display:flex;gap:2px}.tr-item .tr-btn:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-item{display:flex;gap:2px}.tr-item .tr-btn:first-child{flex:1;text-align:left;overflow:clip;text-overflow:ellipsis;white-space:nowrap}
 .tr-cat{flex:0 1 auto;max-height:40%}
 .tr-anim{flex:0 0 auto;max-height:18%}
 .tr-anim .list{display:flex;flex-wrap:wrap;gap:4px}.tr-anim .sub{color:#9aa3b2;margin-bottom:4px}
@@ -309,6 +316,9 @@ export function createUi(o: UiOptions): RoomUi {
   o.container.appendChild(root)
 
   // crosshair, top bar
+  const blocked = mk('div', 'tr-blocked')
+  root.appendChild(blocked)
+  let blockedShown = false
   const cross = mk('div', 'tr-cross')
   cross.appendChild(mk('i'))
   const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -804,6 +814,18 @@ export function createUi(o: UiOptions): RoomUi {
   let hudPage = 0
 
   const api: RoomUi = {
+    crosshair(share) {
+      cross.style.opacity = String(share)
+    },
+    shotBlocked(at) {
+      if (!at && !blockedShown) return
+      blockedShown = at !== null
+      blocked.style.display = at ? 'block' : 'none'
+      if (at) {
+        blocked.style.left = `${at.x * 100}%`
+        blocked.style.top = `${at.y * 100}%`
+      }
+    },
     holdRing(value) {
       ring.style.display = value === null ? 'none' : 'block'
       if (value !== null) ringFill.style.strokeDashoffset = String(RING_LENGTH * (1 - value))

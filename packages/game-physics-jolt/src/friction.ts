@@ -1,7 +1,7 @@
 import { FIXED_LAYERS } from '@adatechnology/game-physics'
 import type { BodyId, Material } from '@adatechnology/game-physics'
 
-import { vec3At } from './vec3'
+import { rotated, vec3At } from './vec3'
 import type { JoltWorldHost } from './world-host'
 
 /**
@@ -122,18 +122,61 @@ export const rollingImpulse = (o: { readonly spin: number; readonly per: number;
   return Math.min(coulomb + damped, o.spin / o.per)
 }
 
+/** What `roll` asks `rollingImpulse` with, and the rolling bodies awake this step: reused, so a rolling body makes no garbage. */
+const asked = { spin: 0, per: 0, mass: 0, gravity: 0, coefficient: 0, radius: 0, damping: 0, dt: 0 }
+const awake: number[] = []
+const byKey = (x: number, y: number): number => x - y
+
+/** The keys of the rolling bodies awake, in key order: a body asleep is not looked at (a broken street leaves hundreds of them), and the order is the same after a restore. */
+const awakeRollers = (w: JoltWorldHost): readonly number[] => {
+  awake.length = 0
+  const ids = w.activeIds
+  w.system.GetActiveBodies(w.J.EBodyType_RigidBody, ids)
+  const n = ids.size()
+  for (let i = 0; i < n; i++) {
+    const key = ids.at(i).GetIndexAndSequenceNumber()
+    if (w.rollers.has(key)) awake.push(key)
+  }
+  return awake.sort(byKey)
+}
+
 /**
- * Rolling resistance, after each fixed step: a body that touches something loses the angular impulse of `rollingImpulse` against its spin. C_rr is the larger of the body's own
+ * Rolling resistance, before each fixed step (from the contacts of the last one): a body that touches something loses the angular impulse of `rollingImpulse` against its spin. C_rr is the larger of the body's own
  * and of what it touches (`Material.rolling`: the softer surface decides); the damping is the body's own (`Rolling.damping`) plus the largest of what it touches
  * (`Material.rollingDamping`: both surfaces lose energy). Its contact's friction carries the change to its speed, as a rolling body's does.
  */
 export const roll = (w: JoltWorldHost, dt: number): void => {
   surface.world = w
-  for (const [key, rolling] of w.rollers) {
+  for (const key of awakeRollers(w)) {
+    const rolling = w.rollers.get(key)
     const e = w.bodies.get(key)
-    if (!e || e.invMass === 0 || !e.body.IsActive() || !w.touching(key as BodyId)) continue
+    if (!rolling || !e || e.invMass === 0 || !w.touching(key as BodyId)) continue
     const a = e.body.GetAngularVelocity()
-    const wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
+    let wx = a.GetX(), wy = a.GetY(), wz = a.GetZ()
+    let radius = rolling.radius
+    const foot = w.feet.get(key)
+    // it rolls on what its foot is on: against its spin relative to that body when the body moves (two cans rolling on each other), else the couple pair does work
+    const under = foot && foot.step === w.stepCount ? w.bodies.get(foot.on) : undefined
+    const moving = under !== undefined && under.invMass > 0
+    if (moving) {
+      const b = under.body.GetAngularVelocity()
+      wx -= b.GetX()
+      wy -= b.GetY()
+      wz -= b.GetZ()
+    }
+    if (rolling.parts) {
+      // it rolls only on its round parts: on the one its foot is on this step (`recordFoot` keeps only those), against the spin about that part's axis, with its radius;
+      // touching through anything else (a box of it, a sleeping partner alone) it does not roll there, and the contact's friction is all there is
+      const part = foot && foot.step === w.stepCount ? rolling.parts[foot.part] : undefined
+      if (!part) continue
+      const q = e.body.GetRotation()
+      const along = rotated(q.GetX(), q.GetY(), q.GetZ(), q.GetW(), part.axis)
+      const s = wx * along[0] + wy * along[1] + wz * along[2]
+      wx = s * along[0]
+      wy = s * along[1]
+      wz = s * along[2]
+      radius = part.radius
+    }
     const spin = Math.hypot(wx, wy, wz)
     if (spin < 1e-6) continue
     // spin taken away per unit of angular impulse against it: n . I^-1 n
@@ -141,12 +184,56 @@ export const roll = (w: JoltWorldHost, dt: number): void => {
     const iw = e.body.GetInverseInertia().Multiply3x3(w.v2)
     const per = (iw.GetX() * wx + iw.GetY() * wy + iw.GetZ() * wz) / spin
     if (per <= 0) continue
+    // the relative spin the couple pair takes per unit: the two bodies' together
+    let pair = per
+    if (moving) {
+      const iu = under.body.GetInverseInertia().Multiply3x3(w.v2)
+      pair += (iu.GetX() * wx + iu.GetY() * wy + iu.GetZ() * wz) / spin
+    }
     surface.rolling = rolling.coefficient
     surface.damping = 0
     w.partners.get(key)?.forEach(softest)
-    const impulse = rollingImpulse({ spin, per, mass: 1 / e.invMass, gravity: w.gravity, coefficient: surface.rolling, radius: rolling.radius, damping: (rolling.damping ?? 0) + surface.damping, dt })
-    w.v2.Set((-wx / spin) * impulse, (-wy / spin) * impulse, (-wz / spin) * impulse)
+    const mass = 1 / e.invMass
+    // on a round part, the share of the load it carries as a roller (`recordFoot`); a body round as a whole carries it all
+    const share = rolling.parts && foot ? foot.across : 1
+    surface.rolling *= share
+    const damping = ((rolling.damping ?? 0) + surface.damping) * share
+    asked.spin = spin
+    asked.mass = mass
+    asked.gravity = w.gravity
+    asked.coefficient = surface.rolling
+    asked.radius = radius
+    asked.dt = dt
+    if (!foot || foot.step !== w.stepCount) {
+      // no contact point of its own this step (touching only through a sleeping partner): about the centre
+      asked.per = per
+      asked.damping = damping
+      const impulse = rollingImpulse(asked)
+      w.v2.Set((-wx / spin) * impulse, (-wy / spin) * impulse, (-wz / spin) * impulse)
+      w.bi.AddAngularImpulse(e.id, w.v2)
+      continue
+    }
+    // Both terms are a couple against the spin (a moment, no push): the contact's friction carries it to the foot, so it slows the turning about the foot, the lowest
+    // contact point, through the inertia about it, I + m r^2 (parallel axes, r the foot's distance from the axis through the centre). Coulomb: C_rr m g r. The damping (a
+    // share of that turning per second, `Material.rollingDamping`): taken against I alone, the contact gave the m r^2 part back (a solid can kept a third of it, a piece
+    // rocking high over its foot next to nothing). A push at the centre instead, read off the foot found before the step had moved the body, did work of its own (a
+    // broken tree rocking on its trunk took 1.7 J from it over the run) and that tree rocked on for good; a couple against the spin only ever takes energy away.
+    const rx = foot.rx, ry = foot.ry, rz = foot.rz
+    const along = (rx * wx + ry * wy + rz * wz) / spin
+    const perFoot = 1 / (1 / per + mass * Math.max(0, rx * rx + ry * ry + rz * rz - along * along))
+    asked.per = perFoot
+    asked.damping = 0
+    const coulomb = rollingImpulse(asked)
+    const dw = (spin - coulomb * perFoot) * (1 - Math.exp(-damping * dt))
+    // never more than stops the relative spin before the contact is solved (it would turn it round)
+    const take = Math.min(coulomb + dw / perFoot, spin / pair)
+    w.v2.Set((-wx / spin) * take, (-wy / spin) * take, (-wz / spin) * take)
     w.bi.AddAngularImpulse(e.id, w.v2)
+    // what it rolls on takes the opposite couple (a can rolling on a can in the air: the pair keeps its angular momentum)
+    if (moving) {
+      w.v2.Set(-w.v2.GetX(), -w.v2.GetY(), -w.v2.GetZ())
+      w.bi.AddAngularImpulse(under.id, w.v2)
+    }
   }
   surface.world = null
 }

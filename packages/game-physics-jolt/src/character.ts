@@ -180,7 +180,8 @@ export const createCharacter = (w: JoltWorldHost, desc: CharacterDesc): Characte
       pushX = 0
       pushZ = 0
     },
-    supported: standsOnGround,
+    // not while a jump or a shove still rises: pressed among bodies Jolt keeps calling it on the ground, and a jump there would add a second impulse to the first
+    supported: () => fall <= 0 && standsOnGround(),
     setShape: (nextRadius: number, nextHalfHeight: number) => applyShape(nextRadius, nextHalfHeight, SHAPE_MAX_PENETRATION),
     shadow,
     ground: (out: Float32Array | Float64Array) => {

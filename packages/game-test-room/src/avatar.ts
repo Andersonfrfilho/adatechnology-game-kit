@@ -55,6 +55,17 @@ export interface RoomAvatarProne {
   readonly depth: number
   /** The crouch the room holds meanwhile and after (the body's own choice: the first press of a double press of the crouch key toggled it, the body gives that back). */
   readonly crouched: boolean
+  /** How far the view may pitch from there (radians, positive up); left out, as far as on its feet. */
+  readonly pitch?: { readonly down: number; readonly up: number }
+}
+
+/** A low wall a body may go over in one move: how high its top is over the feet and how thick it is, metres. */
+export type RoomVaultWall = { readonly height: number; readonly depth: number }
+/** How a body goes over it: how far ahead of the body's place the wall's face is at the start of the move (m), the seconds played from a body `ahead` metres from the face, and how far its place has gone at `time` (m). */
+export type RoomVault = {
+  readonly front: number
+  span(ahead: number): { readonly from: number; readonly to: number }
+  along(time: number): number
 }
 
 /** What the room tells the avatar every frame. */
@@ -66,6 +77,10 @@ export interface RoomAvatarState {
   /** The feet are off the floor: a jump or a fall (not a ladder, not flying). An avatar plays its jump and its landing by it; left out, on the floor. */
   airborne?: boolean
   crouch: boolean
+  /** Crouched where there is no room to go down on a knee and turn on it (`RoomAvatar.kneelsAt`): it squats. */
+  tight?: boolean
+  /** Whether there is room on the floor within `radius` of (x, z): the body keeps the feet of its gait out of the walls beside it. */
+  hasRoom?: (x: number, z: number, radius: number) => boolean
   /** How deep the body squats for a hand reaching low, 0 standing to 1 the deepest (`REACH.squat` of game-player). */
   squat?: number
   /** How far the body is risen on its toes, metres (a hand reaching above the head). */
@@ -89,6 +104,8 @@ export interface RoomAvatarState {
   seat?: { readonly pose: 'sit' | 'lie'; readonly surface: number; readonly progress?: number; readonly recline?: number } | null
   /** On a ladder (`ladder-climbing`): rungs climbed so far, with the fraction of the next, and 0 to 1 of the whole climb. */
   climb?: { readonly stride: number; readonly progress: number } | null
+  /** Going over a low wall (`RoomAvatar.vault`): which wall, and the seconds into the body's move. */
+  vault?: { readonly wall: RoomVaultWall; readonly time: number } | null
   /** In the water: the strokes swum and how fast, 0 floating still to 1 at a crawl. */
   swim?: { readonly stroke: number; readonly moving: number } | null
   /** Using a fixture standing (a toilet peed in standing, a plunger worked): the pose, the seconds since it began and 0 to 1 of its length. */
@@ -175,6 +192,8 @@ export interface RoomAvatar {
    * walls) and shoots, aims and reaches from there in both views. Without it the room keeps the player's own eye.
    */
   eye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
+  /** Optional stabilized eye for the live view. Scripted views still align the body using its anatomical eye. */
+  viewEye?(out?: THREE_NS.Vector3): THREE_NS.Vector3
   /**
    * The eye drawn back to no more than `ahead` metres in front of the body's middle, as the body would draw it (the neck straightening first): the room asks
    * for it when something stands closer to the middle than the eye. Without it the room slides the eye straight back toward the middle at its height.
@@ -197,6 +216,8 @@ export interface RoomAvatar {
    * before the blow lands (`strikeClips`); an avatar without `strike`, or one that answers null, gets the blow at the click.
    */
   strike?(clipId: string, options?: { leg?: 'left' | 'right'; hand?: 'left' | 'right' }): number | null
+  /** The body is playing a `strike` now: a view a script asked for goes with its eyes meanwhile. Left out, such a view stays where it was asked. */
+  striking?(): boolean
   /**
    * Raises (`on`) or lowers the body's bare-handed guard: the room's right button held with nothing in the hands and no weapon or tool (bare hands) raises it while held, instead of grabbing.
    * Answers whether the body took it (false: the right button grabs as without it). Left out, the right button grabs.
@@ -214,8 +235,35 @@ export interface RoomAvatar {
    * nor toggles the crouch with the keys (the body's own keys do). Limitation: the player's capsule is the standing one (it collides as on its feet, and a lying head can go into a wall); a lying capsule is a task of its own.
    */
   prone?(): RoomAvatarProne | null
-  /** The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. */
+  /**
+   * How this body goes over a low wall in one move, or null when it cannot (too high, too thick, too short an arm): the jump key in front of one then plays it (`RoomAvatarState.vault`). Left out, or null, the room
+   * climbs the wall as any edge.
+   */
+  vault?(wall: RoomVaultWall): RoomVault | null
+  /** The elevation the body's head faces (radians from the level, positive up): a fall turns the first-person view there. Left out, a fall tips the view up or down by its way. */
+  headElevation?(): number
+  /**
+   * The body is on its way to the floor in a fall, on it or getting up from it (never lying down by choice): the first-person view follows `headElevation` while it is, also in a fall the room knows
+   * nothing of (one that ends face down, the player's from there). Without `headElevation` it turns nothing.
+   */
+  falling?(): boolean
+  /**
+   * Called after each `update`: a body whose place on the floor is not under its feet any more (it goes down on a knee, and turns on it) asks its player to go there. `move` takes the player, stopped by what
+   * is in the way, and answers how far it went; the body stays with it.
+   */
+  settlePlace?(move: (dx: number, dz: number) => readonly [number, number]): void
+  /** Crouching now would put the body on a knee: where on the floor (world), and how far round it the feet reach as it turns. The room walks it out of what is nearer first. Null: it would not. */
+  kneelsAt?(): { readonly x: number; readonly z: number; readonly radius: number } | null
+  /**
+   * The strike, impact and recover seconds of a strike clip, from its events: the room sends them with the tool's `motion`, so the tool strikes on the body's beat. With its `end` (the body
+   * back on its guard) a press of the punch while a blow plays is kept and throws the next one at that blow's contact (`opensAtOf` of game-player, window 1 by default), not at the end of its way back.
+   */
   strikePhases?(clipId: string): BlowPhases | null
+  /**
+   * The side that leads in the body's fighting guard: `L` orthodox (a right-handed fighter), `R` southpaw (a left-handed one). The room throws the steps of a strike combo (written for the
+   * orthodox guard) with the other hand for a southpaw, so the jab is always the lead hand's. Left out, orthodox.
+   */
+  lead?(): 'L' | 'R'
   /**
    * The foot the body put down since the last call (its walk cycle reached a heel strike), or null. The room asks after each `update` and sends the footfall to the
    * modules (`HostEvent` `footfall`), so the step is heard on the frame the foot is seen on the ground. Without it the room counts strides by distance.
@@ -293,7 +341,11 @@ export interface ThirdPersonOptions {
   probes?: readonly number[]
   /** Per second rate at which the camera returns after a wall is gone. Default 4. */
   recover?: number
+  /** Where the camera stands while a weapon is aimed (`ModuleHost.setShoulderAim`): close over the shoulder, on the same side. Default 1.25 back, 0.52 aside, 1.74 up, 1.22 up crouched. */
+  aimed?: ShoulderAim
 }
+
+export type ShoulderAim = { readonly back: number; readonly side: number; readonly up: number; readonly crouchUp: number }
 
 export const THIRD_PERSON_DEFAULTS: Required<ThirdPersonOptions> = {
   back: 3.8,
@@ -305,6 +357,20 @@ export const THIRD_PERSON_DEFAULTS: Required<ThirdPersonOptions> = {
   minDistance: 0.2,
   probes: [0, 0.2, -0.2],
   recover: 4,
+  aimed: { back: 1.25, side: 0.52, up: 1.74, crouchUp: 1.22 },
+}
+
+/** The shoulder view `share` of the way in for an aimed weapon, written into `into` (asked several times a frame). */
+export function shoulderAimed(options: Required<ThirdPersonOptions>, share: number, into: Required<ThirdPersonOptions>): Required<ThirdPersonOptions> {
+  if (share <= 0) return options
+  const k = Math.min(1, share), eased = k * k * (3 - 2 * k)
+  const { aimed } = options
+  Object.assign(into, options)
+  into.back = options.back + (aimed.back - options.back) * eased
+  into.side = options.side + (Math.sign(options.side || 1) * aimed.side - options.side) * eased
+  into.up = options.up + (aimed.up - options.up) * eased
+  into.crouchUp = options.crouchUp + (aimed.crouchUp - options.crouchUp) * eased
+  return into
 }
 
 /** First blocking distance along a ray from `origin` (unit `direction`) within `max`, or null. */
@@ -346,8 +412,9 @@ export function thirdPersonPose(input: ThirdPersonInput, options: Required<Third
     return r !== null && r <= max ? r : null
   }
   // Keep the shoulder pivot on the player's side of any wall beside them.
-  const sideHit = ray(head, [rx, 0, rz], options.side + options.margin)
-  let side = sideHit !== null ? Math.max(0, sideHit - options.margin) : options.side
+  const way = options.side < 0 ? -1 : 1
+  const sideHit = ray(head, [rx * way, 0, rz * way], Math.abs(options.side) + options.margin)
+  let side = sideHit !== null ? way * Math.max(0, sideHit - options.margin) : options.side
   const dx = -d[0] * options.back
   const dy = -d[1] * options.back + options.lift
   const dz = -d[2] * options.back

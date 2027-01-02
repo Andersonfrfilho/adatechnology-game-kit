@@ -41,6 +41,8 @@ export function createEffects(options: {
   readonly pointScale: number
   readonly terrain: Terrain
   readonly groundAt: (x: number, z: number) => number
+  /** What the scorch and dirt marks are laid on (`KitWorldGround.markAt`). */
+  readonly markGroundAt: (x: number, z: number) => number
   readonly particles?: Readonly<Record<string, Partial<SpriteKindDef> | null>>
   readonly fireLook?: PuffLook
 }): KitWorldEffects {
@@ -58,7 +60,7 @@ export function createEffects(options: {
       ...(options.particles ? { sprites: { kinds: patchSpriteKinds(SPRITE_KINDS, options.particles) } } : {}),
       groundAt: options.groundAt,
       // a scorch lies on the terrain: laid over a table top (the ground the bodies rest on), it stayed in the air, its edges hanging down, after the table broke
-      markGroundAt: (x, z) => terrain.heightAt(x, z),
+      markGroundAt: options.markGroundAt,
       marklessAt: (x, z) => terrain.waterAt(x, z) !== null,
       // the dirt crater of the effects only where the ground is loose; rock, asphalt and a slab keep the soot and the bowl the terrain itself dug
       cratersAt: (x, z) => terrain.material(terrain.columnAt(x, z).material).reposeDegrees !== undefined,

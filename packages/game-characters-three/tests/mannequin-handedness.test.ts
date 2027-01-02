@@ -4,9 +4,9 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
-import { fightMoveOf } from '../src/test-area/mannequin-avatar'
-import { castingOf } from '../src/test-area/mannequin-npc'
+import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
+import { fightMoveOf } from '../src/avatar/mannequin-avatar'
+import { castingOf } from '../src/avatar/mannequin-npc'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
@@ -52,9 +52,10 @@ const open = () => {
     await ready
   }
   const bodyOf = (id: string) => play.others.find((other) => other.id === id && !other.pair)!
+  /** The player `at` metres in front of body `id`, looking at its face: a punch goes to the region under the aim. */
   const standAt = (id: string, at: number): void => {
     const body = bodyOf(id)
-    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, 1.4, body.z])
+    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, play.npcOf(id)!.skeleton.measures.eyeHeight - 0.05, body.z])
   }
   const squareUp = (id: string, at: number): void => {
     standAt(id, 3.4)
@@ -111,7 +112,7 @@ describe('the cast of the bodies about', () => {
 
 describe('a left-handed player', () => {
   it('stands with the right fist and foot ahead, jabs with the right hand, crosses with the left, and kicks with the left leg behind', async () => {
-    const { play, frames, settle, avatar } = open()
+    const { room, play, frames, settle, avatar } = open()
     play.enter()
     await settle()
     expect(play.handedness).toBe('right')
@@ -129,7 +130,8 @@ describe('a left-handed player', () => {
     expect(avatar().fight.fistOf('jab')!.hand).toBe('R')
     expect(avatar().fight.fistOf('punch_right')!.hand).toBe('L')
     expect(avatar().fight.fistOf('hook')!.hand).toBe('R')
-    // the guard: the right fist out in front of the left, the right foot ahead
+    // the guard: the right fist out in front of the left, the right foot ahead (seen from outside: the first person draws both fists wide of the view)
+    room.setCameraMode('third')
     expect(play.act('jab')).toBe(true)
     frames(90)
     // the body's own frame (+z ahead): the right wrist and the right ankle ahead of the left ones
@@ -137,6 +139,7 @@ describe('a left-handed player', () => {
     expect(at('wristR') - at('wristL')).toBeGreaterThan(0.03)
     expect(at('ankleR') - at('ankleL')).toBeGreaterThan(0.1)
     // the kicks: the rear leg is the left one, the lead leg the right one
+    room.setCameraMode('first')
     frames(240)
     expect(play.kick('front')).toBe(true)
     expect(pure.kickOfClip(avatar().fight.strike!)?.side).toBe('L')

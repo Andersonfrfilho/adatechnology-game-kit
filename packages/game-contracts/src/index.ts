@@ -71,7 +71,7 @@ export { TNT_JOULES, reflectedLoad, waveWork } from './blast-wave'
 export type { WaveLoad, WaveWork, WaveWorkInput } from './blast-wave'
 export type { Fireball } from './fireball'
 export { bodyMass, FRAGMENT_COVER, KNOCK_CHEST, KNOCK_DOWN_SPEED, KNOCKED_DOWN_ANGLE, knockOf, launchBody, stepKnock, takeLaunch } from './blast-knock'
-export { blastBodySpeed, bodyImpulse, DEFAULT_BLAST_IMPULSE, sideOnImpulse, sideOnOverpressure } from './blast-impulse'
+export { blastBodySpeed, blastDirection, bodyImpulse, chargeOnGround, DEFAULT_BLAST_IMPULSE, restingVelocity, sideOnImpulse, sideOnOverpressure } from './blast-impulse'
 export type { BlastImpulseOptions } from './blast-impulse'
 export type { Knock } from './blast-knock'
 export type { BlastShove, BlastShoveOptions, BlastSource } from './blast-shove'
@@ -95,7 +95,7 @@ export { VESSEL_MARK, capacityOf, isVesselShape, stopperedVessel } from './vesse
 export type { VesselShape } from './vessel'
 export { sealBlock, sealOpener } from './seal'
 export type { SealBlock, SealSpec, SealState } from './seal'
-export type { ArmBones, ArmShell, BodyClearance, ClearanceCapsule, ClearanceSphere, HandPose, HandSeat, HandStrike, HandStrikeTrack, StrikeCommitShares, HandTargetSource, HeldTool, HoldFrame, HandTargets, MuzzlePose, MuzzleSource, ToolHand } from './hands'
+export type { ArmBones, ArmShell, BodyClearance, ClearanceCapsule, ClearanceSphere, HandPose, HandSeat, HandStrike, HandStrikeArm, HandStrikeTrack, StrikeCommitShares, HandTargetSource, HeldTool, HoldFrame, HandTargets, MuzzlePose, MuzzleSource, ToolHand } from './hands'
 export { CARRY_HANDLE_TAG, FIRST_PERSON_LAYER, HAND_FIST, HAND_HOOK, HAND_PALM, HAND_STRIKE_TRACK_STATE, HAND_STRIKE_TRACK_VERSION, HOLD_PART_TAG } from './hands'
 export type { ActionCase, CatalogueSource } from './action-case'
 export type { ActionDriver, ActionPhase, Aim, Gait, JointSample, PoseCamera, PoseHost, PoseSample, TimelineCase } from './action-timeline'
@@ -183,12 +183,14 @@ export {
   SURFACE_IDS,
   SWING_LEAD_SECONDS,
   footstepSoundId,
-  hitSoundId,
+  blockedSoundId, hitSoundId,
   isSurfaceId,
   landSoundId,
   surfaceOfMaterial,
   swingSoundId,
 } from './foley'
-export type { BlowId, BlowTarget, BodyFoleyId, BodySoundId, FootstepSoundId, GaitId, LandSoundId, LandingId, SurfaceId } from './foley'
+export type { BlowId, BlowSoundSides, BlowTarget, HostBodySounds, BodyFoleyId, BodySoundId, FootstepSoundId, GaitId, LandSoundId, LandingId, SurfaceId } from './foley'
 export { WORKER_INPUT_LOST, WORKER_KIND_DEFAULTS, WORKER_KIND_ID, WORKER_LANES, WORKER_LATE_RULES, isWorkerInputLost } from './workers'
 export type { AnyResidentKind, AnySimModule, AnyTaskKind, AnyWorkerKind, ResidentHandle, ResidentInstance, ResidentKind, SimInstance, SimModule, TaskHandle, TaskKind, WorkerCoordinator, WorkerCoordinatorStats, WorkerKindSchedule, WorkerKindStats, WorkerLane, WorkerLateRule, WorkerResultSource } from './workers'
+export { BLOOD, BLOOD_AGES, BLOOD_GLOSS, BLOOD_OF, BLOOD_WOUNDS } from './blood'
+export type { BloodAgeId, BloodColors, BloodWound, BloodWoundId } from './blood'

@@ -1,11 +1,12 @@
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
   const dom = document.createElement('canvas')
@@ -162,6 +163,9 @@ const script = async (steps: readonly { readonly keys: readonly string[]; readon
   const airborne = heights[0]!.filter((y, k) => y >= lows[0]! + band && heights[1]![k]! >= lows[1]! + band).length / Math.max(1, heights[0]!.length)
   return { slide: Math.max(0, ...slides), plants: slides.length, jump, stature, airborne }
 }
+
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
 
 describe('the player body goes sideways', () => {
   it('pure A plays the left side step alone, pure D the right one, W and S none', async () => {

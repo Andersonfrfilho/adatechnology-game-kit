@@ -554,6 +554,10 @@ export interface RoomViewControl {
    * end it, which is accepted.
    */
   turnBy(pitch: number, yaw: number): void
+  /** Moves the player `dx`, `dz` metres (world, over the floor) at once, stopped by what is in the way as a walk is: the place of a body getting up goes where its hips went. Nothing while seated. */
+  moveBy(dx: number, dz: number): void
+  /** Where `moveBy` would take a player standing at `from` (x, z), nothing moved: a way of several steps is looked at before it is taken. */
+  wayOf(from: readonly [number, number], dx: number, dz: number): readonly [number, number]
   /** The body's heading each frame (null: the view's), or null to take it off; with `only`, null takes off only that heading (a later one stays). */
   setBodyHeading(heading: (() => { readonly yaw: number; readonly free: boolean } | null) | null, only?: () => { readonly yaw: number; readonly free: boolean } | null): void
 }
@@ -594,8 +598,8 @@ export interface TestRoom {
    * built before the module loads and wants an `EffectSink` (the vehicle kit's `effects`): `vfx.play` takes an id and a point, so a request there plays nothing.
    */
   readonly effects: EffectSink
-  /** Equip a weapon or tool of the loadout (or any arsenal id). */
-  setTool(weaponId: string): void
+  /** Equip a weapon or tool of the loadout (or any arsenal id); the left hand lets go of its own, unless `keepOff`. */
+  setTool(weaponId: string, options?: { readonly keepOff?: boolean }): void
   /**
    * What damage did to the tool with this arsenal id (`toolConditionOf` reads it from the destruction state of its object); undefined gives it back whole. A tool
    * with a snapped handle cannot be swung or dug with (the room says why), and a bent blade takes a smaller bite of earth.
@@ -604,7 +608,8 @@ export interface TestRoom {
   readonly tool: WeaponState
   /**
    * Puts one of a weapon in the left hand beside the tool in hand (a pistol in each hand: the left mouse button fires the right one, the right button the left one, and neither aims).
-   * False, and nothing changes, when the arsenal's `rules.dualWield` does not take the weapon or the tool in hand; `null` lets the left hand go. `setTool` also lets it go.
+   * With the right hand bare the first button fires it.
+   * False, and nothing changes, when the arsenal's `rules.dualWield` does not take the weapon or the tool in hand; `null` lets the left hand go; taken again it has the rounds it was left with. `setTool` also lets it go.
    */
   setOffTool(weaponId: string | null): boolean
   /** The tool in the left hand (its own rounds and reload), or null with one tool. */
@@ -660,6 +665,8 @@ export interface TestRoom {
   throwHeld(speed?: number): boolean
   /** Point the camera (scripted demos and tests). */
   look(position: Vec3, target: Vec3): void
+  /** Stand the player there looking at the target, seen from their own eyes: a game that starts or resumes. `look` keeps the camera at the point asked for, and hides a body whose eyes are elsewhere. */
+  placePlayer(position: Vec3, target: Vec3): void
   /** Object and part the camera looks at, with its state, for the inspector. */
   inspect(): { objectId: string; partId: string; itemId: string } | null
   /** Everything the inspector panel shows for the aimed part (state, joints and the tools that undo them), or null. */
@@ -797,6 +804,8 @@ export interface TestRoom {
    * second), the edge of the screen flashes, the body plays its hit reaction (`RoomAvatar.hitBy`, in both views), and it is counted (`playerHits`) and logged.
    */
   strikePlayer(hit: RoomBodyHit): void
+  /** The body sounds asked for (swings, hits, jumps, falls), oldest first, the last 64: what the checks count. */
+  readonly bodySoundsPlayed: readonly string[]
   /** The blows the player's body took (`strikePlayer`), the last one, and the jolt of the view now (degrees). */
   readonly playerHits: { readonly count: number; readonly last: RoomBodyHit | null; readonly jolt: number }
   /**
@@ -805,11 +814,13 @@ export interface TestRoom {
    * `away` is the horizontal way it is thrown (world): pushed back it lies on its back looking up, pushed from behind on its face.
    */
   knockOutPlayer(knock: RoomPlayerKnock): void
+  /** The body `knockOutPlayer` laid down is on its feet before `lieSeconds` were over (struck as it got up): the view and the keys are the player's again, and a shove carries it. */
+  standPlayer(): void
   /** The player knocked out now (`knockOutPlayer`): how dark the screen is (0 to 1) and whether the view is down; null on its feet. */
   readonly playerKnockout: { readonly blackout: number; readonly down: boolean } | null
   /**
    * A module's body shoved the player and the player keeps its feet (a stumble): the player is carried `distance` metres along `away` over `seconds` (eased, stopped by what is in the way), the
-   * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`; in the first person only unless `view` is `always`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
+   * view snaps back and sways (`strength` 0 to 1: `SHOVE_JOLT`, 0 leaves the view alone: a step of the body's own; in the first person only unless `view` is `always`), and the controller does not walk meanwhile. A shove that fells the player is `knockOutPlayer` (without `blackout`).
    */
   shovePlayer(shove: RoomPlayerShove): void
   /** The shoves of modules the player took (`shovePlayer`): how many, and the one carrying the player now (seconds into it of its length) or null. */
@@ -973,7 +984,8 @@ export type UseStatus = TriggerResult['status']
 /** A shove of the player by a module's body that does not fell it (`TestRoom.shovePlayer`): the way it carries the player (world, horizontal), how far (metres) and for how long (seconds), how hard (0 to 1). */
 /**
  * A shove of the player (`shovePlayer`). `view` says through which camera the view snaps and sways: `first` (the default) only while the camera is the eye, since over the shoulder the body itself
- * shows the push (its stumble, its jolt) and a camera that shakes or turns with it turns the body too; `always` in both.
+ * shows the push (its stumble, its jolt) and a camera that shakes or turns with it turns the body too; `always` in both; `none` keeps only the physical movement. `planted`: the keys do not walk
+ * while it lasts (a blow struck with the feet on the floor).
  */
-export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' }
-export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean }
+export type RoomPlayerShove = { readonly away: readonly [number, number, number]; readonly distance: number; readonly seconds: number; readonly strength: number; readonly view?: 'first' | 'always' | 'none'; readonly planted?: boolean }
+export type RoomPlayerKnock = { readonly away: readonly [number, number, number]; readonly lieSeconds: number; readonly blackout?: boolean; /** The knockout on now lasts `lieSeconds` more at least: the same one, not told again. Nothing with the player on its feet. */ readonly longer?: boolean }

@@ -207,6 +207,7 @@ describe('a blast', () => {
     }
     world.view.scene.updateMatrixWorld(true)
     const vertex = new THREE.Vector3()
+    const place = new THREE.Matrix4()
     let deepest = 0
     let parts = 0
     let crater = 0
@@ -215,13 +216,18 @@ describe('a blast', () => {
       if (!mesh.isMesh || !mesh.visible || !child.userData.destructionPart) return
       const position = mesh.geometry.getAttribute('position')
       let near = false
-      for (let index = 0; index < position.count; index++) {
-        vertex.fromBufferAttribute(position, index).applyMatrix4(mesh.matrixWorld)
-        if (Math.hypot(vertex.x - x, vertex.z - z) > 12) continue
-        near = true
-        const ground = world.ground.at(vertex.x, vertex.z)
-        crater = Math.min(crater, ground)
-        deepest = Math.max(deepest, ground - vertex.y)
+      // (a part drawn as instances, the mask rings of a cut tube, stands where each instance's matrix puts it, not where its unit geometry lies)
+      const instanced = mesh as unknown as THREE.InstancedMesh
+      const places = instanced.isInstancedMesh ? Array.from({ length: instanced.count }, (_, slot) => (instanced.getMatrixAt(slot, place), place.clone().premultiply(mesh.matrixWorld))) : [mesh.matrixWorld]
+      for (const matrix of places) {
+        for (let index = 0; index < position.count; index++) {
+          vertex.fromBufferAttribute(position, index).applyMatrix4(matrix)
+          if (Math.hypot(vertex.x - x, vertex.z - z) > 12) continue
+          near = true
+          const ground = world.ground.at(vertex.x, vertex.z)
+          crater = Math.min(crater, ground)
+          deepest = Math.max(deepest, ground - vertex.y)
+        }
       }
       if (near) parts++
     })

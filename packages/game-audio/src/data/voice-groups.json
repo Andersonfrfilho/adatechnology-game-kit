@@ -1,4 +1,20 @@
 {
+  "body_blow": {
+    "maxConcurrent": 6,
+    "maxDistance": 30,
+    "steal": true,
+    "sources": [
+      "sdk: the hits of fights between others (a bout, a pair, a crowd) share six voices, the newest first, none past 30 m; the player's own never"
+    ]
+  },
+  "body_swing": {
+    "maxConcurrent": 3,
+    "maxDistance": 30,
+    "steal": true,
+    "sources": [
+      "sdk: the swings of fights between others have three voices of their own, so a new swing never cuts a hit; the player's own never"
+    ]
+  },
   "undead_voice": {
     "maxConcurrent": 5,
     "cooldown": 0.25,
@@ -7,6 +23,43 @@
       "cena:L1342 `AU.groans > 4` refuses, so five play at once",
       "jogo:L66986 one groan every 0.25 s (`groanBudget`), only nearer than 40 m",
       "jogo:L70472 the budget counts down by the frame time"
+    ]
+  },
+  "undead_call": {
+    "maxConcurrent": 2,
+    "cooldown": 0.35,
+    "maxDistance": 40,
+    "sources": [
+      "sdk: what one of the dead calls out for a reason (it noticed someone, comes for them, has them) is heard over the groans, two at a time: more of them is one noise and hides a gunshot"
+    ]
+  },
+  "undead_breath": {
+    "maxConcurrent": 2,
+    "maxDistance": 16,
+    "sources": [
+      "sdk: one of them breathes; the second voice is its next breath, or another's as the first goes out"
+    ]
+  },
+  "person_voice": {
+    "maxConcurrent": 3,
+    "cooldown": 0.4,
+    "maxDistance": 40,
+    "sources": [
+      "sdk: the living scream over the groans, three at a time: more of them is one noise and hides a gunshot"
+    ]
+  },
+  "round_flesh": {
+    "maxConcurrent": 2,
+    "cooldown": 0.06,
+    "sources": [
+      "sdk: the pellets of one load meet a body together: it is one blow to the ear, not nine"
+    ]
+  },
+  "round_exit": {
+    "maxConcurrent": 2,
+    "cooldown": 0.06,
+    "sources": [
+      "sdk: as `round_flesh`, for the way out"
     ]
   },
   "fire_ignite": {

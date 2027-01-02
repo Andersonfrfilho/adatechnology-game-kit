@@ -1,7 +1,7 @@
-import { centreOfMass, outsideHull } from '../interaction/check'
-import { createPose, createPosedSkeleton, poseSkeleton } from '../skeleton'
+import { centreOfMass, hullOf, outsideOf } from '../interaction/check'
+import { copyJoints, createPose, createPosedSkeleton, jointsUnder, poseJoints, poseSkeleton } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
-import { ELEMENT_STRIDE, centreInto, groundBody, lowestPointOf, partIndex, supportPoints } from './volume'
+import { ELEMENT_STRIDE, centreInto, groundBody, lowestPointOf, lowsInto, partIndex, supportPoints } from './volume'
 import type { GroundPart, GroundVolume } from './volume'
 
 /**
@@ -160,7 +160,13 @@ export const offSupport = (volume: GroundVolume, posed: PosedSkeleton, parts: re
 export const outsideSupport = (volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, x: number, z: number, band = TOUCH_BAND): number => {
   const points: [number, number][] = []
   supportPoints(volume, posed, parts, band, points)
-  const outside = outsideHull(points, x, z)
+  return outsidePolygon({ points, hull: hullOf(points) }, x, z)
+}
+
+/** The support points of a posed body and their hull. */
+type Polygon = { readonly points: readonly (readonly [number, number])[]; readonly hull: ReturnType<typeof hullOf> }
+const outsidePolygon = ({ points, hull }: Polygon, x: number, z: number): number => {
+  const outside = outsideOf(hull, x, z)
   if (Number.isFinite(outside)) return outside
   let nearest = 1
   for (const [px, pz] of points) nearest = Math.min(nearest, Math.hypot(px - x, pz - z))
@@ -179,6 +185,9 @@ const MAX_STEP_M = 0.05
 /** The starts around the declared angles, degrees. */
 const START_SPREAD = 12
 
+/** What moving one variable moves: its slots of the pose (but those a later variable names too, which has the last word), its joints with those under them, the elements they carry, and whether the support polygon is read from any of them. */
+type Moved = { readonly slots: readonly number[]; readonly joints: Int32Array; readonly elements: Int32Array; readonly support: boolean }
+
 /** What one key reads, made once per key. */
 type Context = {
   readonly skeleton: Skeleton
@@ -188,45 +197,69 @@ type Context = {
   readonly base: Float64Array
   readonly pose: Float64Array
   readonly posed: PosedSkeleton
-  readonly touch: readonly (readonly number[])[]
-  readonly clear: readonly number[]
+  /** The elements of each touch contact, and of each part held clear, in order. */
+  readonly touch: readonly Int32Array[]
+  readonly clear: readonly Int32Array[]
   readonly supportParts: readonly number[]
   /** The placed parts of the spec: their elements and the place (see `GroundKeySpec.place`). */
   readonly places: readonly { readonly elements: Int32Array; readonly x: number | undefined; readonly z: number | undefined; readonly height: number | undefined; readonly below: number | undefined; readonly above: number | undefined }[]
   /** The lowest y of each element at the last read. */
   readonly low: Float64Array
+  /** What each variable moves (one entry per variable), and the posed body and the lowest points it is put back to between two of them. */
+  readonly moved: readonly Moved[]
+  readonly every: Int32Array
+  readonly at: PosedSkeleton
+  readonly lowAt: Float64Array
+  /** The support polygon of the last read that moved it (a balanced spec's). */
+  polygon: Polygon
   /** The weight on the declared angles: `W_DECLARED`, a tenth of it in the polish that lets the contacts win. */
   declared: number
   /** The band of the support polygon: `SOLVE_BAND` (smoother) in the starts, the check's `TOUCH_BAND` in the polish. */
   band: number
 }
 
+/** The lowest y of these elements at the last read. */
+const lowestAmong = (low: Float64Array, elements: Int32Array): number => {
+  let lowest = Infinity
+  for (let k = 0; k < elements.length; k++) if (low[elements[k]!]! < lowest) lowest = low[elements[k]!]!
+  return lowest
+}
+
+/** The row of element `e`: how deep it is under the floor (0 over it). */
+const depthRow = (c: Context, e: number): number => Math.min(0, c.low[e]!) * W_CONTACT * (c.spec.floor ?? 1)
+
 /** Poses the body at the variables `x` and writes the residual; returns the cost (the sum of squares). */
 const read = (c: Context, x: Float64Array, out: Float64Array): number => {
   c.pose.set(c.base)
-  c.vars.forEach((v, k) => {
-    for (const slot of v.slots) c.pose[slot] = x[k]!
-  })
+  for (let k = 0; k < c.vars.length; k++) for (const slot of c.vars[k]!.slots) c.pose[slot] = x[k]!
   poseSkeleton(c.skeleton, c.pose, c.posed, false)
-  const s = c.volume.elements
-  let r = 0
+  lowsInto(c.volume, c.posed, null, c.low)
   // no part under the floor: every element below it adds its depth
-  for (let e = 0; e < c.volume.count; e++) {
-    const y = lowestPointOf(c.volume, c.posed, e, P, 0)
-    c.low[e] = y
-    out[r++] = Math.min(0, y) * W_CONTACT * (c.spec.floor ?? 1)
+  for (let e = 0; e < c.volume.count; e++) out[e] = depthRow(c, e)
+  const r = readRest(c, x, out, null)
+  let cost = 0
+  for (let i = 0; i < r; i++) cost += out[i]! * out[i]!
+  return cost
+}
+
+/** Writes the rows of the residual after the elements' from the body posed at `x` (`moved`: what moved since the support polygon was read); returns the count of rows. */
+const readRest = (c: Context, x: Float64Array, out: Float64Array, moved: Moved | null): number => {
+  let r = c.volume.count
+  for (const elements of c.touch) out[r++] = lowestAmong(c.low, elements) * W_CONTACT
+  for (const elements of c.clear) out[r++] = Math.max(0, CLEAR - lowestAmong(c.low, elements)) * W_CONTACT
+  if (c.spec.balance) {
+    centreOfMass(c.skeleton, c.posed, COM)
+    if (!moved || moved.support) {
+      const points: [number, number][] = []
+      supportPoints(c.volume, c.posed, c.supportParts, c.band, points, c.low)
+      c.polygon = { points, hull: hullOf(points) }
+    }
+    out[r++] = Math.max(0, outsidePolygon(c.polygon, COM[0]!, COM[2]!) + BALANCE_MARGIN) * W_BALANCE
   }
-  const lowestOf = (parts: readonly number[]): number => {
-    let lowest = Infinity
-    for (let e = 0; e < c.volume.count; e++) if (c.low[e]! < lowest && parts.includes(s[e * ELEMENT_STRIDE + 13]!)) lowest = c.low[e]!
-    return lowest
-  }
-  for (const parts of c.touch) out[r++] = lowestOf(parts) * W_CONTACT
-  for (const part of c.clear) out[r++] = Math.max(0, CLEAR - lowestOf([part])) * W_CONTACT
-  if (c.spec.balance) out[r++] = Math.max(0, offSupport(c.volume, c.posed, c.supportParts, c.band) + BALANCE_MARGIN) * W_BALANCE
-  c.vars.forEach((v, k) => {
+  for (let k = 0; k < c.vars.length; k++) {
+    const v = c.vars[k]!
     out[r++] = v.slots[0] === 1 ? 0 : v.slots[0]! < 3 ? (x[k]! - v.declared) * W_ROOT : (x[k]! - v.declared) * c.declared
-  })
+  }
   for (const place of c.places) {
     let x = 0
     let z = 0
@@ -244,9 +277,7 @@ const read = (c: Context, x: Float64Array, out: Float64Array): number => {
     if (place.below !== undefined) out[r++] = Math.max(0, lowest - place.below) * W_CONTACT
     if (place.above !== undefined) out[r++] = Math.min(0, lowest - place.above) * W_CONTACT
   }
-  let cost = 0
-  for (let i = 0; i < r; i++) cost += out[i]! * out[i]!
-  return cost
+  return r
 }
 
 /** The residual rows the places of a spec add. */
@@ -288,6 +319,9 @@ const descend = (c: Context, x: Float64Array, iterations: number, tolerance = 1e
   const r = new Float64Array(m)
   const rStep = new Float64Array(m)
   const J = new Float64Array(m * n)
+  // the rows each variable moves, in order, variable after variable: most elements are over the floor whatever moves, and a zero adds nothing to the normal equations
+  const rows = new Int32Array(m * n)
+  const rowCounts = new Int32Array(n)
   const trial = new Float64Array(n)
   const A = new Float64Array(n * n)
   const damped = new Float64Array(n * n)
@@ -296,21 +330,45 @@ const descend = (c: Context, x: Float64Array, iterations: number, tolerance = 1e
   let cost = read(c, x, r)
   let lambda = 1e-2
   for (let it = 0; it < iterations && cost > 1e-8; it++) {
-    // the Jacobian by forward differences from the residual at x (degrees: 0.05; root: 0.5 mm)
+    // the Jacobian by forward differences from the residual at x (degrees: 0.05; root: 0.5 mm); the last read was of x (the descent goes on only from a step it took), so each
+    // variable poses only what it moves and puts it back
+    copyJoints(c.posed, c.at, c.every, 0, c.every.length)
+    c.lowAt.set(c.low)
+    const polygon = c.polygon
+    J.fill(0)
     for (let k = 0; k < n; k++) {
       const h = vars[k]!.slots[0]! < 3 ? 5e-4 : 0.05
+      const moved = c.moved[k]!
       trial.set(x)
       trial[k] = x[k]! + h
-      read(c, trial, rStep)
-      for (let i = 0; i < m; i++) J[i * n + k] = (rStep[i]! - r[i]!) / h
+      for (const slot of moved.slots) c.pose[slot] = trial[k]!
+      poseJoints(c.skeleton, c.pose, c.posed, moved.joints, 0, moved.joints.length)
+      lowsInto(c.volume, c.posed, moved.elements, c.low)
+      let count = 0
+      const add = (i: number, value: number): void => {
+        const slope = (value - r[i]!) / h
+        if (slope === 0) return
+        J[i * n + k] = slope
+        rows[k * m + count++] = i
+      }
+      for (let e = 0; e < moved.elements.length; e++) add(moved.elements[e]!, depthRow(c, moved.elements[e]!))
+      readRest(c, trial, rStep, moved)
+      for (let i = c.volume.count; i < m; i++) add(i, rStep[i]!)
+      for (const slot of moved.slots) c.pose[slot] = x[k]!
+      rowCounts[k] = count
+      copyJoints(c.at, c.posed, moved.joints, 0, moved.joints.length)
+      for (let e = 0; e < moved.elements.length; e++) c.low[moved.elements[e]!] = c.lowAt[moved.elements[e]!]!
+      c.polygon = polygon
     }
     for (let a = 0; a < n; a++) {
+      const from = a * m
+      const to = from + rowCounts[a]!
       let sum = 0
-      for (let i = 0; i < m; i++) sum += J[i * n + a]! * r[i]!
+      for (let i = from; i < to; i++) sum += J[rows[i]! * n + a]! * r[rows[i]!]!
       g[a] = -sum
       for (let b = 0; b <= a; b++) {
         let s = 0
-        for (let i = 0; i < m; i++) s += J[i * n + a]! * J[i * n + b]!
+        for (let i = from; i < to; i++) s += J[rows[i]! * n + a]! * J[rows[i]! * n + b]!
         A[a * n + b] = s
         A[b * n + a] = s
       }
@@ -352,6 +410,22 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
   const vars = parseVariables(skeleton, spec)
   const base = declaredPose(skeleton, spec.angles)
   const posed = createPosedSkeleton(skeleton)
+  const s = volume.elements
+  const elementsWhere = (kept: (joint: number, part: number) => boolean): Int32Array => {
+    const elements: number[] = []
+    for (let e = 0; e < volume.count; e++) if (kept(s[e * ELEMENT_STRIDE]!, s[e * ELEMENT_STRIDE + 13]!)) elements.push(e)
+    return Int32Array.from(elements)
+  }
+  const elementsOfParts = (parts: readonly number[]): Int32Array => elementsWhere((_, part) => parts.includes(part))
+  const every = Int32Array.from({ length: skeleton.count }, (_, j) => j)
+  const supportParts = spec.support ? spec.support.map(partIndex) : (spec.touch ?? []).flatMap(partsOf)
+  const movedBy = (v: Variable, k: number): Moved => {
+    // a place of the root moves the whole body; an angle, its joints and those under them
+    const joints = v.slots[0]! < 3 ? every : jointsUnder(skeleton, v.slots.map((slot) => skeleton.slot.findIndex((first, j) => first <= slot && slot < first + skeleton.slotCount[j]!)))
+    const elements = elementsWhere((joint) => joints.includes(joint))
+    return { slots: v.slots.filter((slot) => !vars.some((later, l) => l > k && later.slots.includes(slot))), joints, elements, support: elements.some((e) => supportParts.includes(s[e * ELEMENT_STRIDE + 13]!)) }
+  }
+  const touch = (spec.touch ?? []).map(partsOf)
   const context: Context = {
     skeleton,
     volume,
@@ -360,16 +434,16 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
     base,
     pose: createPose(skeleton),
     posed,
-    touch: (spec.touch ?? []).map(partsOf),
-    clear: (spec.clear ?? []).map(partIndex),
-    supportParts: spec.support ? spec.support.map(partIndex) : (spec.touch ?? []).flatMap(partsOf),
-    places: (spec.place ?? []).map((place) => {
-      const wanted = place.parts.map(partIndex)
-      const elements: number[] = []
-      for (let e = 0; e < volume.count; e++) if (wanted.includes(volume.elements[e * ELEMENT_STRIDE + 13]!)) elements.push(e)
-      return { elements: Int32Array.from(elements), x: place.x, z: place.z, height: place.height, below: place.below, above: place.above }
-    }),
+    touch: touch.map(elementsOfParts),
+    clear: (spec.clear ?? []).map((part) => elementsOfParts([partIndex(part)])),
+    supportParts,
+    places: (spec.place ?? []).map((place) => ({ elements: elementsOfParts(place.parts.map(partIndex)), x: place.x, z: place.z, height: place.height, below: place.below, above: place.above })),
     low: new Float64Array(volume.count),
+    moved: vars.map(movedBy),
+    every,
+    at: createPosedSkeleton(skeleton),
+    lowAt: new Float64Array(volume.count),
+    polygon: { points: [], hull: null },
     declared: spec.pull ?? W_DECLARED,
     band: SOLVE_BAND,
   }
@@ -427,7 +501,7 @@ export function solveGroundKey(volume: GroundVolume, spec: GroundKeySpec, iterat
     }
   }
   let gap = 0
-  for (const parts of context.touch) gap = Math.max(gap, lowestOfParts(volume, posed, parts, P))
+  for (const parts of touch) gap = Math.max(gap, lowestOfParts(volume, posed, parts, P))
   const offBalance = spec.balance ? offSupport(volume, posed, context.supportParts) : 0
   return { angles, root: [posed.angles[0]!, posed.angles[1]!, posed.angles[2]!], gap, offBalance, posed }
 }

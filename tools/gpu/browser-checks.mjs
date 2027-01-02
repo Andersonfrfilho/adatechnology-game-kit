@@ -95,6 +95,18 @@ const areas = SUITES.filter((suite) => suite.group === 'areas' && chosen.has(sui
 const steps = [{ label: 'build test-room', args: ['examples/test-room/build.mjs'], fatal: true }]
 for (const area of areas) if (area !== 'test-room') steps.push({ label: `build ${area}`, args: [`examples/${area}/build.mjs`] })
 for (const area of areas) steps.push({ label: `open ${area}`, args: [`examples/${area}/test.mjs`], env: { EXAMPLE_PART: '' }, needs: `build ${area}` })
+// asked for by hand (BLOWS_ACCEPTANCE=1), not by the daily round yet: the page plays in real time and the same code measures up to 38 mm apart from one round to the next,
+// more than the ratchet's slack, so the round would fail with nothing broken. It joins the daily round once the page plays it with a fixed step.
+if (areas.includes('characters-test-area') && process.env.BLOWS_ACCEPTANCE === '1') {
+  // the blows of the player, played with the keyboard and the mouse: what goes through a body, what lands where, what answers
+  steps.push({ label: 'the blows of the player: the short acceptance round', args: ['examples/characters-test-area/aceite-golpes.mjs'], env: { ACEITE_CHECK: '1' }, needs: 'build characters-test-area' })
+}
+if (areas.includes('characters-test-area')) {
+  // the light zombie bench, a page of its own that the area's build does not make: it has to go on building
+  steps.push({ label: 'build the light zombie bench', args: ['examples/characters-test-area/zombies.mjs'] })
+  // strips to look at, not a gate: the player and a body about unhurt, limping, dragging a leg and bent over the belly
+  steps.push({ label: 'the walk of a wounded body', args: ['examples/characters-test-area/mancar.mjs'], needs: 'build characters-test-area' })
+}
 if (areas.includes('test-room')) {
   // a round into a car: the mark lies on the panel and goes with the door; the chips of a shot pile up and stop at the player
   steps.push({ label: 'bullet holes on the car', args: ['examples/test-room/car-holes-test.mjs'], needs: 'build test-room' })
@@ -123,6 +135,7 @@ if (areas.includes('test-room')) {
 if (areas.includes('floorplan-test-area')) {
   // the street's spun concrete poles: rounds open the wall into the bore, a C4 on each face brings the top down (owner, 2026-12-16)
   steps.push({ label: 'the street poles: rounds and C4 on the hollow mast', args: ['examples/floorplan-test-area/pole-test.mjs'], needs: 'build floorplan-test-area' })
+  steps.push({ label: 'the lot objects (barbecue, tub, kennel, bin): rounds and C4', args: ['examples/floorplan-test-area/lot-objects-test.mjs'], needs: 'build floorplan-test-area' })
 }
 if (chosen.has('scene')) steps.push({ label: 'where every drawn piece comes from', args: ['tools/kit-audit/scene.mjs', '--check'] })
 if (chosen.has('cost')) steps.push({ label: 'what every piece costs to draw', args: ['tools/kit-audit/cost.mjs', '--check'] })

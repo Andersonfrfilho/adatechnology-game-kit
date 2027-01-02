@@ -35,6 +35,18 @@ const verticesOf = (mesh: THREE.Mesh): THREE.Vector3[] => {
   return Array.from({ length: at.count }, (_, i) => new THREE.Vector3(at.getX(i), at.getY(i), at.getZ(i)).add(mesh.position))
 }
 
+describe('a bed against the kerb', () => {
+  it('has the kerb for its border: no stone of its own lies inside the kerb stone, its faces in the kerb\'s planes (rule 13)', () => {
+    // the lawn ends at the kerb stone's inner face (z -0.15), as the street plants it
+    const drawn = drawKerbs(THREE, { kerbs: [[0, -KERB_WIDTH, 30, 0]], beds: [[4, -0.95, 7, -KERB_WIDTH]] })
+    expect(drawn.beds.children).toHaveLength(3)
+    for (const stone of drawn.beds.children) {
+      const box = new THREE.Box3().setFromObject(stone)
+      expect(box.max.z, 'no stone toward the kerb').toBeLessThanOrEqual(-KERB_WIDTH + 1e-6)
+    }
+  })
+})
+
 describe('the gutter and the lowered kerb of a vehicle gate', () => {
   // side 0 of a road whose edge is z = 0: the kerb stone at z in [-0.15, 0], the gutter at z in [0, 0.5] (kerb at its z0 edge), a gate opening at x 10 to 13.4
   const way = drivewayOf({ x0: 10, x1: 13.4 })

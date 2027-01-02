@@ -24,13 +24,20 @@ import type { PosedSkeleton, Skeleton } from './skeleton'
  * 0.1 s and comes back in 0.3 to 0.6 s. No sweep is in the data: the nearest, ACCAD G12 (a crescent kick), carries the foot at about 0.12 m over the floor at 10.6 m/s.
  */
 
-export type KickKind = 'front' | 'side' | 'round' | 'sweep'
+/**
+ * `low` and `stomp` are the kicks at a body on the floor (owner, 2026-12-21: "chutar quem está no chão"): the low kick swings the straight leg from behind and strikes with the instep (a body
+ * kicked as a ball is); the stomp raises the knee over the body and drives the heel down onto it. No capture of either is kept here: their numbers are CHOSEN (`KICK_PLAN`), inside the measured
+ * timing of the kicks (the extension about 0.1 s, the way back 0.3 to 0.6 s).
+ */
+export type KickKind = 'front' | 'side' | 'round' | 'sweep' | 'low' | 'stomp'
 /** The leg a kick is thrown with, as the guard has it: the one behind (the default) or the one ahead. */
 export type KickLimb = 'rear' | 'lead'
 
 /** The kicks proper (the sweep is apart: it goes for the foot, not the trunk). */
 export const KICK_KINDS: readonly Exclude<KickKind, 'sweep'>[] = ['front', 'side', 'round']
-export const ALL_KICK_KINDS: readonly KickKind[] = ['front', 'side', 'round', 'sweep']
+/** The kicks at a body on the floor (`ground-kick.ts` picks one by the distance to it). */
+export const GROUND_KICK_KINDS: readonly Extract<KickKind, 'low' | 'stomp'>[] = ['low', 'stomp']
+export const ALL_KICK_KINDS: readonly KickKind[] = ['front', 'side', 'round', 'sweep', 'low', 'stomp']
 
 /** The numbers measured (see the header for the sources): ranges as [least, most]; `about` is a single measure. Heights and reach are shares of the stature; the sweep's height is metres. */
 export const KICK_MEASURED = {
@@ -63,7 +70,13 @@ export const KICK_PLAN = {
   side: { chamber: 0.3, extension: 0.1, retraction: 0.4, rechamber: 0.35, height: 0.74, twist: 16, pivot: 55, tilt: 0, lean: -14, chest: -25, hipTurn: [30, 42] },
   round: { chamber: 0.28, extension: 0.1, retraction: 0.4, rechamber: 0.35, height: 0.76, twist: 70, pivot: 70, tilt: -45, lean: -18, chest: 20, hipTurn: [42, 40] },
   sweep: { chamber: 0.2, extension: 0.14, retraction: 0.45, rechamber: 0.25, height: 0.12, twist: 25, pivot: 20, tilt: 0, lean: 4, chest: 15, hipTurn: [-15, 25] },
+  low: { chamber: 0.22, extension: 0.1, retraction: 0.38, rechamber: 0.35, height: 0.25, twist: 10, pivot: 10, tilt: 0, lean: -4, chest: 10, hipTurn: [0, 0] },
+  stomp: { chamber: 0.3, extension: 0.12, retraction: 0.36, rechamber: 0.3, height: 0.22, twist: 5, pivot: 5, tilt: 0, lean: 6, chest: 5, hipTurn: [0, 0] },
 } as const satisfies Readonly<Record<KickKind, { readonly chamber: number; readonly extension: number; readonly retraction: number; readonly rechamber: number; readonly height: number; readonly twist: number; readonly pivot: number; readonly tilt: number; readonly lean: number; readonly chest: number; readonly hipTurn: readonly [number, number] }>>
+/** The kicks whose `height` is metres over the floor (the sweep's foot, the ground kicks' instep and heel), not a share of the stature. */
+const IN_METRES: ReadonlySet<KickKind> = new Set(['sweep', 'low', 'stomp'])
+/** How far ahead of the kicking hip the stomp's heel comes down (share of the stature, CHOSEN: the knee raised over the body, the shin near upright). */
+const STOMP_AHEAD = 0.2
 
 /** The seconds a kick takes from the guard back to the guard. */
 export const kickDurationOf = (kind: KickKind): number => KICK_PLAN[kind].chamber + KICK_PLAN[kind].extension + KICK_PLAN[kind].retraction
@@ -73,7 +86,7 @@ export const kickLegOf = (limb: KickLimb, lead: Side): Side => (limb === 'lead' 
 
 /** The id of the clip of a kick of `kind` with the leg of `side` from a guard with its lead on `lead`'s side (an orthodox guard has the left ahead). */
 export const kickClipId = (kind: KickKind, side: Side, lead: Side = 'L'): string => `kick_${kind}_${side}${lead === 'L' ? '' : '_southpaw'}`
-const CLIP_PATTERN = /^kick_(front|side|round|sweep)_([LR])(_southpaw)?$/
+const CLIP_PATTERN = /^kick_(front|side|round|sweep|low|stomp)_([LR])(_southpaw)?$/
 /** What a kick clip's id names, or null for an id that is not one. */
 export const kickOfClip = (id: string): { readonly kind: KickKind; readonly side: Side; readonly lead: Side } | null => {
   const match = CLIP_PATTERN.exec(id)
@@ -100,6 +113,9 @@ export const kickPointOf = (skeleton: Skeleton, kind: KickKind, side: Side): Rea
   const inward = side === 'L' ? -1 : 1
   if (kind === 'front') return { joint: `toes${side}`, at: [r[toes]!, r[toes + 1]!, r[toes + 2]!] }
   if (kind === 'side') return { joint: `ankle${side}`, at: [ax, ay * 0.3, az - 0.4 * length] }
+  // the stomp's heel, under the ankle and behind it; the low kick's instep, on top of the foot
+  if (kind === 'stomp') return { joint: `ankle${side}`, at: [ax, ay * 0.15, az - 0.25 * length] }
+  if (kind === 'low') return { joint: `ankle${side}`, at: [ax, ay * 1.05, az + 0.5 * length] }
   if (kind === 'round') return { joint: `ankle${side}`, at: [ax, ay * 1.05, az + 0.5 * length] }
   return { joint: `ankle${side}`, at: [ax + inward * 0.35 * Math.abs(r[toes]! - ax + 0.07), ay * 0.55, az + 0.25 * length] }
 }
@@ -133,6 +149,8 @@ const FOOT: Readonly<Record<KickKind, { readonly chamber: readonly [number, numb
   side: { chamber: [10, 10], contact: [15, 10] },
   round: { chamber: [-40, -10], contact: [-48, -15] },
   sweep: { chamber: [10, 0], contact: [12, 0] },
+  low: { chamber: [-30, -10], contact: [-45, -15] },
+  stomp: { chamber: [10, 0], contact: [5, 0] },
 }
 /** How bent the knee of the standing leg is at the kick (degrees, declared: a fighter kicks off a soft knee). */
 const SUPPORT_KNEE = 22
@@ -145,9 +163,11 @@ const WEIGHT_SHIFT = 0.5
 const MIDS = 10
 /** The leg reaches out to this share of its straight length at the extension (a hair short of locking the knee). */
 const EXTEND = 0.97
+/** The low kick's share: its knee about 25 degrees bent at the contact, so the aim can bring the instep nearer or higher. */
+const LOW_EXTEND = 0.93
 
 /** How hard the solve holds the standing foot's ankle and ball where the guard had them, against the kicking leg's points (declared: the planted foot does not slide, the leg gives first). */
-const SUPPORT_WEIGHT: Readonly<Record<KickKind, number>> = { front: 10, side: 10, round: 10, sweep: 10 }
+const SUPPORT_WEIGHT: Readonly<Record<KickKind, number>> = { front: 10, side: 10, round: 10, sweep: 10, low: 10, stomp: 10 }
 
 /** The kicking leg's angles the solve moves (its hip's turn about the thigh is the plan's), and the standing leg's. */
 const LEG_SLOTS = (side: Side): string[] => [`hip${side}.flexion`, `hip${side}.abduction`, `knee${side}.flexion`]
@@ -284,7 +304,7 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
     return pose
   }
 
-  /** The knee armed: up in front of the hip (the front kick), up ahead with the heel cocked at it (the side kick), up and out to the side with the shin level (the roundhouse); the sweep takes the foot out to the side, low, the leg straight. */
+  /** The knee armed: up in front of the hip (the front kick), up ahead with the heel cocked at it (the side kick), up and out to the side with the shin level (the roundhouse); the sweep takes the foot out to the side, low, the leg straight; the stomp raises the knee in front as the front kick does; the low kick cocks the foot back behind the knee. */
   const chamber = (hip: readonly [number, number, number], t: Float64Array, w: Float64Array): void => {
     if (kind === 'sweep') {
       // the foot out to the side, low, the knee on the line to it (the leg straight): the arc to the contact is the sweep
@@ -296,7 +316,17 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
       w[2] = 1
       return
     }
-    const up = kind === 'front' ? 0.58 : kind === 'side' ? 0.55 : 0.57
+    if (kind === 'low') {
+      // the knee a little ahead, the foot cocked back behind it (the leg swings from behind)
+      const rise = 0.38 * stature - hip[1]
+      const kz = hip[2] + Math.sqrt(Math.max(0, thigh * thigh - rise * rise))
+      t.set([hip[0], 0.38 * stature, kz], 6)
+      w[2] = 3
+      t.set([hip[0], 0.38 * stature - shin * 0.6, kz - shin * 0.75], 9)
+      w[3] = 2
+      return
+    }
+    const up = kind === 'front' ? 0.58 : kind === 'side' ? 0.55 : kind === 'stomp' ? 0.5 : 0.57
     const out = kind === 'round' ? 0.25 : kind === 'side' ? -0.05 : 0
     const kx = hip[0] + outward * out * thigh
     const ky = up * stature
@@ -304,29 +334,42 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
     const kz = hip[2] + Math.sqrt(Math.max(0, thigh * thigh - rise * rise - (out * thigh) ** 2))
     t.set([kx, ky, kz], 6)
     w[2] = 3
-    if (kind === 'front') t.set([kx, ky - shin * 0.97, kz + shin * 0.05], 9)
+    if (kind === 'front' || kind === 'stomp') t.set([kx, ky - shin * 0.97, kz + shin * 0.05], 9)
     else if (kind === 'side') t.set([kx + outward * shin * 0.45, ky - shin * 0.55, kz - shin * 0.6], 9)
     else t.set([kx + outward * shin * 0.9, ky - shin * 0.15, kz - shin * 0.3], 9)
     w[3] = 2
   }
   /** The leg out: the striking point at the plan's height, as far ahead of the hip as the leg reaches, toward the line between the two bodies; the toes as the striking surface wants them. */
   const extension = (hip: readonly [number, number, number], t: Float64Array, w: Float64Array): void => {
-    const height = kind === 'sweep' ? plan.height : plan.height * stature
-    const x = kind === 'sweep' ? hip[0] - outward * SWEEP_ACROSS * stature : kind === 'front' ? hip[0] : hip[0] * 0.8
-    const reach = EXTEND * leg
+    const height = IN_METRES.has(kind) ? plan.height : plan.height * stature
+    if (kind === 'stomp') {
+      // the heel down ahead of the hip, the knee over it (the shin near upright), the toes ahead
+      const heel: [number, number, number] = [hip[0], height, hip[2] + STOMP_AHEAD * stature]
+      t.set(heel, 12)
+      w[4] = 4
+      t.set([heel[0], height + shin * 0.95, heel[2] - shin * 0.1], 6)
+      w[2] = 1
+      t.set([heel[0], height + foot * 0.15, heel[2] + foot * 0.9], 15)
+      w[5] = 0.3
+      return
+    }
+    const x = kind === 'sweep' ? hip[0] - outward * SWEEP_ACROSS * stature : kind === 'front' || kind === 'low' ? hip[0] : hip[0] * 0.8
+    // the low kick a little short of straight (`LOW_EXTEND`): a leg locked straight cannot be aimed nearer (the knee's turn moves nothing at 180 degrees)
+    const reach = (kind === 'low' ? LOW_EXTEND : EXTEND) * leg
     const dy = height - hip[1]
     const dx = x - hip[0]
     const ahead = Math.sqrt(Math.max(0.01, reach * reach - dy * dy - dx * dx))
     const strike: [number, number, number] = [x, height, hip[2] + ahead]
     t.set(strike, 12)
     w[4] = 4
-    // the knee on the line from the hip to the foot (the leg straight, in the plane of the kick)
+    // the knee on the line from the hip to the foot (the leg straight, in the plane of the kick; the low kick held to it: left loose its knee came up ahead and the shin dropped, a stomp)
     t.set([hip[0] + dx * 0.5, hip[1] + dy * 0.5, hip[2] + ahead * 0.5], 6)
-    w[2] = 0.5
+    w[2] = kind === 'low' ? 3 : 0.5
     // the toes: up and ahead (the front kick, on the ball), level across the body (the side kick's blade, the roundhouse's pointed foot), ahead of the sweeping foot
     if (kind === 'front') t.set([strike[0], strike[1] + foot * 0.3, strike[2] + foot * 0.2], 15)
     else if (kind === 'side') t.set([strike[0] - outward * foot * 0.9, strike[1] + foot * 0.1, strike[2] + foot * 0.1], 15)
     else if (kind === 'round') t.set([strike[0] - outward * foot * 0.6, strike[1] - foot * 0.1, strike[2] - foot * 0.2], 15)
+    else if (kind === 'low') t.set([strike[0], strike[1] - foot * 0.35, strike[2] + foot * 0.5], 15)
     else t.set([strike[0] - outward * foot * 0.2, strike[1], strike[2] + foot * 0.6], 15)
     w[5] = 0.3
   }
@@ -348,7 +391,7 @@ export const kickKeysOf = (skeleton: Skeleton, kind: KickKind, side: Side, guard
   }
   const between = (from: number, to: number, share: number, f: number, angles: readonly [number, number], hipTurn: number): SequenceKey =>
     keyOf(skeleton, stage(share * f, angles, hipTurn * f, toward(f), Math.min(1, f / WEIGHT_SHIFT)), from + (to - from) * f, undefined, true)
-  const mids: readonly number[] = plan.pivot > 20 || kind === 'sweep' ? Array.from({ length: MIDS - 1 }, (_, k) => (k + 1) / MIDS) : []
+  const mids: readonly number[] = plan.pivot > 20 || IN_METRES.has(kind) ? Array.from({ length: MIDS - 1 }, (_, k) => (k + 1) / MIDS) : []
   return [
     keyOf(skeleton, guard, 0, 'setup'),
     ...mids.map((f) => between(0, tStrike, 0.75, f, FOOT[kind].chamber, plan.hipTurn[0])),
@@ -371,6 +414,8 @@ const NAMES: Readonly<Record<KickKind, { readonly en: string; readonly 'pt-BR': 
   side: { en: 'Side kick', 'pt-BR': 'Chute lateral' },
   round: { en: 'Roundhouse kick', 'pt-BR': 'Chute circular' },
   sweep: { en: 'Foot sweep', 'pt-BR': 'Rasteira' },
+  low: { en: 'Low kick at a body on the floor', 'pt-BR': 'Chute baixo (em quem está no chão)' },
+  stomp: { en: 'Stomp', 'pt-BR': 'Pisão' },
 }
 const SOURCE = 'packages/game-characters/src/skeleton/kicks.ts (CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu; The 100STYLE Dataset - Ian Mason, CC BY 4.0; ACCAD Open Motion Project, Ohio State, CC BY 3.0)'
 

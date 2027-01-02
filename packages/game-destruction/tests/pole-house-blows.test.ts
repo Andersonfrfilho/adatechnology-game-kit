@@ -35,7 +35,8 @@ const setUp = () => {
 describe('the padrão of the whole house under rifle fire and grenades at its base', () => {
   it('rifle rounds on its foot break the concrete out to the bars, cut them one by one and the pole comes down; the stub stays set in the ground', () => {
     const h = setUp()
-    for (let i = 0; i < 160 && h.yields().at(-1)?.moment !== 0; i++) {
+    // a round digs only its crater (two calibres) and its tunnel: the 30 cm foot takes hundreds of rounds before it is cut
+    for (let i = 0; i < 800 && h.yields().at(-1)?.moment !== 0; i++) {
       h.world.shoot([P[0] + 0.1 * ((i % 3) - 1), 0.12 + 0.006 * (i % 4), P[2] - 3], [0, 0, 1], RIFLE.energy, RIFLE.caliber, 'test')
       h.settle(0.05)
     }
@@ -57,7 +58,8 @@ describe('the padrão of the whole house under rifle fire and grenades at its ba
   it('rifle rounds fired from a standing man 2.2 m off, down at 30 cm up its foot, cut it as well: where the blocks they broke out at the front lie under ones out at the back, no concrete stands on concrete and the pole comes down', () => {
     const h = setUp()
     const eye: Vec3 = [P[0], 1.6, P[2] - 2.2]
-    for (let i = 0; i < 160 && !h.events.some((e) => e.type === 'collapse'); i++) {
+    // a round digs only its crater (two calibres) and its tunnel: hundreds of them before the foot is cut
+    for (let i = 0; i < 800 && !h.events.some((e) => e.type === 'collapse'); i++) {
       const at: Vec3 = [P[0], 0.3 + 0.006 * (i % 4), P[2]]
       const d: Vec3 = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]
       const l = Math.hypot(...d)

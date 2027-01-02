@@ -15,6 +15,8 @@ export type RunoffDrawParams = {
   readonly gutterZ: readonly [number, number]
   readonly sidewalkZ: readonly [readonly [number, number], readonly [number, number]]
   readonly road: Rect
+  /** The height of the road's surface, metres (default 0): the water of the gutters and the inlets, the wet of the road and the puddles lie on it, the sidewalk's and the beds' on the sidewalk (0). */
+  readonly roadLevel?: number
   /** Where each planting bed lies (its lawn), in the order of the state's beds. */
   readonly beds: readonly Rect[]
   /** Where each inlet's grate is (x, z), in the order of the state's inlets. */
@@ -123,6 +125,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   const inletCell = params.inlets.map(([x, z]) => cellOf(x, z))
   const spoutCell = (params.downspouts ?? []).map(([x, z]) => cellOf(x, z))
 
+  const roadLevel = params.roadLevel ?? 0
   const stream = createStream(THREE, { x0: params.x0, cell: state.cell, count, kerbZ: [params.road[1], params.road[3]], flow: flowFilm, inlets: params.inlets.map(([x], index) => ({ x, at: inletCell[index]! })) }, uniforms)
   const cascade = createCascade(THREE, {
     inlets: params.inlets.map(([x, z], index) => {
@@ -131,7 +134,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
       const from: (-1 | 1)[] = []
       if (at > first && state.downhill[at - 1] === at) from.push(-1)
       if (at < first + count - 1 && state.downhill[at + 1] === at) from.push(1)
-      return { x, z, from }
+      return { x, y: roadLevel, z, from }
     }),
     downspouts: params.downspouts ?? [],
   }, uniforms.uClock, uniforms.uLight)
@@ -169,10 +172,10 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   materials.push(paving)
   const planes = new THREE.Group()
   const span = count * state.cell
-  for (const [z0, z1] of [[params.road[1], params.road[3]], ...params.sidewalkZ]) {
+  for (const [z0, z1, level] of [[params.road[1], params.road[3], roadLevel], ...params.sidewalkZ.map(([a, b]) => [a, b, 0] as const)] as const) {
     const plane = new THREE.Mesh(box, paving)
     plane.scale.set(span, WET_THICKNESS, z1 - z0)
-    plane.position.set(params.x0 + span / 2, WET_LIFT + WET_THICKNESS / 2, (z0 + z1) / 2)
+    plane.position.set(params.x0 + span / 2, level + WET_LIFT + WET_THICKNESS / 2, (z0 + z1) / 2)
     planes.add(plane)
   }
   const mud = params.beds.map(([x0, z0, x1, z1]) => {
@@ -183,7 +186,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   })
   const puddles = params.inlets.map(([x, z]) => {
     const mesh = new THREE.Mesh(disc, material(WATER, 0.6))
-    mesh.position.set(x, PUDDLE_DEPTH / 2, z)
+    mesh.position.set(x, roadLevel + PUDDLE_DEPTH / 2, z)
     mesh.scale.set(1e-4, PUDDLE_DEPTH, 1e-4)
     mesh.visible = false
     return mesh
@@ -192,6 +195,7 @@ export function drawRunoff(THREE: Three, state: RunoffState, params: RunoffDrawP
   dummy.position.set(0, 0, 0)
   dummy.updateMatrix()
   for (let index = 0; index < total; index++) sheet.setMatrixAt(index, dummy.matrix)
+  stream.mesh.position.y = roadLevel
   root.add(planes, stream.mesh, sheet, cascade.points, ...mud, ...puddles)
 
   // per gutter cell, written by `update`: the stream's width and depth, its mud and its foam; per grate and downspout, how hard the water falls there

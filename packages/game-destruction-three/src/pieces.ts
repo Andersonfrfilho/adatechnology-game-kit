@@ -3,7 +3,9 @@ import type { DestructionWorld, RayBroadPhase, Vec3 } from '@adatechnology/game-
 import { AwakeList } from './awake-list'
 import { PoseTrail } from './pose-trail'
 import type { PartBox, PieceBody, PieceFriction, PieceSweepHit } from './internal'
-import { HINGE_SECONDS, isStillMotion, squareBoxOf } from './internal'
+import { CalmSleep, terrainNormal } from './calm'
+import type { CalmHost } from './calm'
+import { HINGE_SECONDS, STEADY_SECONDS, isStillMotion, squareBoxOf } from './internal'
 import { GROUND_ROLLING_DAMPING, PIECE_ROLLING_DAMPING } from './friction'
 import { boxesApartAlongGround, levelBoxesApart, shapeContact } from './piece-contacts'
 import type { ContactShape, ShapeContact } from './piece-contacts'
@@ -77,6 +79,8 @@ export interface PieceSystemOptions {
    * sleeps under it too. Default: no limit.
    */
   maxAwake?: number
+  /** Whether a piece that stays in place for 2 s sleeps there (`CalmSleep`; default on). Off, only the engine's own sleep puts a piece to sleep. */
+  calmSleep?: boolean
   /** Engine only: lay the ground under each part box of a piece of several parts, not under the box around all of them (default off; `RendererOptions.tilesUnderParts`). */
   tilesUnderParts?: boolean
   /** Engine only: the body a piece in a hand passes through (the holder's own). */
@@ -116,7 +120,6 @@ const ROLLING_RESISTANCE = 0.015
 /** The least half side (m) of a piece's box on the engine, however thin what is drawn of it: the box is the drawing (a 2 cm laptop is a 2 cm box); this much is only so that a face is not a plane. */
 export const MIN_PIECE_HALF = 0.001
 const SLEEP_AFTER = 0.5
-const STEADY_SECONDS = 1.5
 /** Contact tolerance in metres: corners this close to the ground count as touching, which keeps the contact set (and a resting box) stable. */
 const SLOP = 0.002
 const TIP_SECONDS = 3
@@ -289,6 +292,9 @@ const pairFriction = (a: PieceFriction | undefined, b: PieceFriction | null): Pi
 export class PieceSystem {
   readonly list: PieceBody[] = []
   private time = 0
+  private readonly calm = new CalmSleep()
+  private readonly terrainN: Vec3 = [0, 1, 0]
+  private readonly calmHost: CalmHost = { cell: SURFACE_CELL, centre: (b) => this.centerOf(b, this.p), rests: (b) => this.restPointsOf(b).length > 0, steep: (b) => this.onSteepSupport(b, true), surfaces: (x, z) => this.surfacesAt(x, z) }
   private generations = 0
   private readonly p: THREE_NS.Vector3
   private readonly dq: THREE_NS.Quaternion
@@ -1168,12 +1174,28 @@ export class PieceSystem {
       const rest = b.restPoints
       const budgeted = !!rest && rest.length > 0
       const held = onlyBudget && !budgeted ? true : budgeted ? rest.every((point) => this.supportsPoint(b, point)) : this.supported(b, false) || this.supported(b, true)
-      if (held && !this.onSteepSupport(b)) continue
+      if (held && (!this.onSteepSupport(b) || this.staysOnSlope(b))) continue
+      if (held) this.keepSlopePlace(b)
       b.sleeping = false
       b.still = 0
       b.calmAt = null
       b.restPoints = undefined
     }
+  }
+
+  /**
+   * Whether `b` already stayed where it is on a slope steeper than its friction holds: put to sleep there by the calm rule (awake in place for seconds) or woken there once and
+   * at rest again. A side or a neighbour holds it (a book between others on a leaning board), and waking it again woke the whole pile, which slept and was woken again for good.
+   */
+  private staysOnSlope(b: PieceBody): boolean {
+    const at = b.heldOnSlope
+    const c = this.centerOf(b, this.p)
+    return at !== undefined && Math.hypot(c.x - at[0], c.y - at[1], c.z - at[2]) <= SUPPORT_GAP
+  }
+
+  private keepSlopePlace(b: PieceBody): void {
+    const c = this.centerOf(b, this.p)
+    b.heldOnSlope = [c.x, c.y, c.z]
   }
 
   /**
@@ -1253,16 +1275,20 @@ export class PieceSystem {
    * pile still moving) it is not this case: the contacts hold or move it. A face lies on a slope by three corners at least (`FACE_CORNERS`): a board that touches a steep top
    * by one corner leans on something else too, and the engine holds it (a pile of branches woke each other for good, property-break, cases 90 and 197).
    */
-  private onSteepSupport(b: PieceBody): boolean {
+  private onSteepSupport(b: PieceBody, terrain = false): boolean {
     const c = this.centerOf(b, this.p)
     const e = this.m.makeRotationFromQuaternion(b.root.quaternion).elements
     let touching = 0
     for (const [sx, sy, sz] of this.samples(b, false)) {
       const y = c.y + e[1] * sx + e[5] * sy + e[9] * sz
-      if (this.supportAt(b, c.x + e[0] * sx + e[4] * sy + e[8] * sz, y, c.z + e[2] * sx + e[6] * sy + e[10] * sz, STEP) < y - SUPPORT_GAP) continue
+      const x = c.x + e[0] * sx + e[4] * sy + e[8] * sz
+      const z = c.z + e[2] * sx + e[6] * sy + e[10] * sz
+      const top = this.supportAt(b, x, y, z, STEP)
+      if (top < y - SUPPORT_GAP) continue
       // a top that is itself still moving (a pile being knocked about) is not a slope that has settled
       if (this.supportBody && !this.supportBody.sleeping) return false
-      const n = this.supportNormal
+      // the ground itself (no top of a piece or a fixed thing under it) leans as the terrain does
+      const n = terrain && !this.supportBody && top <= this.o.groundAt(x, z) + 1e-6 ? terrainNormal(this.o.groundAt, x, z, this.terrainN) : this.supportNormal
       const ny = n[1]
       const holds = pairFriction(b.friction, this.supportFriction).static
       if (ny >= 1 - 1e-6 || ny < SLOPE_MIN_NORMAL || Math.sqrt(Math.max(0, 1 - ny * ny)) / ny <= holds * STEEP_MARGIN) return false
@@ -1292,6 +1318,12 @@ export class PieceSystem {
    * itself, it answers to every point that holds it.
    */
   private keepBudget(): void {
+    if (this.o.calmSleep !== false) {
+      const calm = this.calm.step(this.list, this.time, this.calmHost)
+      for (const b of calm) this.sleepByBudget(b)
+      // the pieces under it were awake when its slope was looked at (`onSteepSupport` answers no): looked at now they sleep, one that stayed on such a slope is held there
+      for (const b of calm) if (this.onSteepSupport(b)) this.keepSlopePlace(b)
+    }
     const most = this.o.maxAwake
     if (most === undefined || !Number.isFinite(most)) return
     let awake = 0

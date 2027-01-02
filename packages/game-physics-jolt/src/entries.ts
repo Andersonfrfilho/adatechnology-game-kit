@@ -30,13 +30,14 @@ export interface BodyEntry {
   readonly slab?: Slab
   mutable?: JoltNS.MutableCompoundShape
   handles?: number[]
-  /** What its turn sweeps, by the shape it had when `turnSteps` last read it. */
+  /** The handle the next child added to it gets (`addChildShape`). */
+  nextHandle?: number
+  /** What its turn sweeps, read by `turnSteps` once per shape: whatever gives the body another shape, or changes a child of it, drops it. */
   turn?: TurnShape
 }
 
-/** A shape's inner radius and its bounds from its centre of mass (min x y z, max x y z), and the shape they were read from (its address). */
+/** A shape's inner radius and its bounds from its centre of mass (min x y z, max x y z). */
 export interface TurnShape {
-  readonly shape: number
   readonly thin: number
   readonly box: Float64Array
 }

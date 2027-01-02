@@ -38,7 +38,8 @@ describe('shove fall: the way it goes', () => {
     // the clips a way asks off the frame
     expect(pure.fallClipIdsOf('shove', 'left')).toEqual(['shove_fall_left', 'shove_get_up_left'])
     expect(pure.fallClipIdsOf('shove', 'back')).toEqual(['shove_fall_back', 'shove_get_up_back', 'shove_fall_flat', 'knockout_get_up_back'])
-    expect(pure.fallClipIdsOf('shove')).toHaveLength(10)
+    // every way's (a push from behind all the way down to the belly and up from it, `get_up`, and caught on the hands and knees, `PARTIAL_CLIPS`)
+    expect(pure.fallClipIdsOf('shove')).toHaveLength(12)
     expect(pure.FALL_CAUSES_MADE).toContain('shove')
   })
 
@@ -71,11 +72,14 @@ describe('shove fall: the hands take it', () => {
       expect(hand[1], `hand ${side} height`).toBeLessThan(0.14)
       expect(hand[2], `hand ${side} behind the pelvis`).toBeLessThan(pelvis[2] - 0.05)
     }
-    // on the way the arms open (lean): a hand well off the floor and out to the side, where a limp fall has them hanging
+    // on the way the arms reach forward and down to cushion (lean): a hand well off the floor and ahead of its shoulder, where a limp fall has them hanging under it; not opened in a
+    // cross (review, 2026-12-21: the arms out to the sides over straight legs)
     const lean = labelAt(body, clip, 'lean')
     const open = at(body, clip, lean, 'wristL')
+    const shoulder = at(body, clip, lean, 'shoulderL')
     expect(open[1]).toBeGreaterThan(0.6)
-    expect(Math.abs(open[0]) - Math.abs(at(body, clip, lean, 'pelvis')[0])).toBeGreaterThan(0.35)
+    expect(open[2] - shoulder[2], 'the hand ahead of the shoulder').toBeGreaterThan(0.3)
+    expect(Math.abs(open[0]) - Math.abs(shoulder[0]), 'the hand out of the shoulder').toBeLessThan(0.25)
   }, 40000)
 
   it('puts both palms on the floor in the seat (the posture meets its hands variant), not only near it', () => {
@@ -119,16 +123,18 @@ describe('shove fall: the clock', () => {
     const plan = pure.fallOf(MAN, { direction: [0, -1], cause: 'shove', energy: 0.7 })!
     const stature = MAN.measures.stature
     const fall = pure.FALL_MEASURED_SHOVE
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within + 0.01) * plan.rate)).toBeLessThan(fall.pelvisBelow * stature)
-    expect(pure.groundPelvisHeightAt(MAN, plan.down, (fall.within - 0.08) * plan.rate)).toBeGreaterThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within + 0.01)).toBeLessThan(fall.pelvisBelow * stature)
+    expect(pure.fallPelvisHeightAt(MAN, plan, fall.within - 0.08)).toBeGreaterThan(fall.pelvisBelow * stature)
     expect(durationOf(MAN, plan.down) / plan.rate).toBeLessThan(1.25)
   }, 30000)
 
-  it('gets up in 2 to 4 s from the seat, the hip and the hands and knees', () => {
-    for (const clip of ['shove_get_up_back', 'shove_get_up_left', 'shove_get_up_forward']) {
+  // from the seat and the hip up to 5 s (owner, 2026-12-21: he chose "até ~5 s" for the rise, the ceiling was 4 s): the back foot's own step (the knee up, the foot folded, set down beside the other, never dragged) does not fit in 4 s after the
+  // roll onto the belly; from the hands and knees there is no roll, so 4 s still holds
+  it('gets up in 2 to 5 s from the seat and the hip, in 2 to 4 s from the hands and knees', () => {
+    for (const [clip, most] of [['shove_get_up_back', 5], ['shove_get_up_left', 5], ['shove_get_up_forward', 4]] as const) {
       const seconds = durationOf(MAN, clip)
       expect(seconds, clip).toBeGreaterThan(2)
-      expect(seconds, clip).toBeLessThan(4)
+      expect(seconds, clip).toBeLessThan(most)
     }
   }, 40000)
 })

@@ -109,17 +109,17 @@ describe('a concrete pole cut through at its foot', () => {
     const events: DestructionEvent[] = []
     world.on('*', (e) => events.push(e))
     let holes = 0
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 1000; i++) {
       world.shoot([0.04 * ((i % 5) - 2), 1.0 + 0.01 * (i % 3), 6], [0, 0, -1], 2000, 7.62, 'test')
       for (let t = 0; t < 0.05; t += 1 / 60) world.update(1 / 60)
       holes = events.filter((e) => e.type === 'hole').length
       if (events.some((e) => e.type === 'collapse')) break
     }
     // the craters break the cover out where they land and wear the band behind it; once they took the section the band is cut. Only the cover spalls: the
-    // concrete behind it, held by the bars, goes as the craters take it, so the 26 cm section takes about three times the rounds of the houses' 15 cm pillar
-    // (20 to 30, `pillar-gunfire` of game-floorplan-three: rounds in proportion to the concrete)
-    expect(holes).toBeGreaterThan(40)
-    expect(holes).toBeLessThan(100)
+    // concrete behind it, held by the bars, goes as the craters take it. Each round takes its crater (two calibres deep, 3.4 across) and the tunnel of its
+    // calibre (about 15 cm³ for this one, 111 mm into the concrete): 90% of a 10 cm band of the 26 cm section is some 400 of them, a little fewer with the cover
+    expect(holes).toBeGreaterThan(250)
+    expect(holes).toBeLessThan(420)
     const collapse = events.find((e): e is Extract<DestructionEvent, { type: 'collapse' }> => e.type === 'collapse')
     expect(collapse, 'the pole comes down').toBeDefined()
     // with the piece of the cut stretch above the cut (`sever`): the pole comes down from the height of the rounds, not from the seam above them

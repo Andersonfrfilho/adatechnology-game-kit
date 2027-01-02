@@ -11,6 +11,9 @@ number is in `src/data/defaults.json` with its source line, and the golden `game
 
 - **The pack is data.** Types (health, speeds, damage, bite, multipliers, perception, size), ages, outfits, segments and the clothes palette come in
   `pack`. `@adatechnology/game-characters-undead` gives the undead one (`undeadCrowdPack()`, the game's 13 types); any game writes its own.
+- **Fast and without a thought** (`heedless`, `scales`): a type that runs straight at its prey and into what is between them. A low wall throws it over, a high one back; those pressed against the high one become
+  steps (`STATE.PILE_STEP`, `crowd.pile`), the next climb onto them where they stand highest, and whoever has the top within `scales.reach` hauls itself up by its hands (`crowd.hauling`: metres of wall over its feet, 0 when it is not), goes over and falls on
+  the other side. It takes hold only where there is a way down, and never hangs there.
 - **Special moves are traits** of a type (`vaultsLow`, `pounce`, `heavySwing`, `soundSeeker`, `caller`, `burns`, `waterWeak`, `submerged`, `ambush`,
   `burst`, `eatsCorpses`, `tracker`...). A type without traits only walks, hears, sees and hits. `plugins` add moves without touching the core.
 - **The normal world comes first.** With no target (`target: null`) nobody chases: agents wander and pause. The target is anything with the
@@ -73,6 +76,18 @@ stops at its face and, going into it, leans `numbers.shoveForce` newtons (by its
 look of `game-crowd-three`). The forces of the agents on the same piece add up, once per agent and update: `crowd.shoves` lists, after each `update`, the summed force, its
 direction and how many push. The host decides whether the piece moves (its mass and friction) and moves it. Civilians do not shove: `crowd.movableAt(x, z, radius)` tells them a piece is ahead, and they walk round it along its face, always turning the same way.
 
+## A body that is shot
+
+`shootCrowd` hands each hit its `impact` (point, direction, `strength`: `hitStrengthOf(joules, grams)`, 1 for a 9x19). The part hit jerks the way of the round, over the clip it plays
+(`store.flinch`, drawn by `createMannequinHorde` with `skeleton.flinchPose`); heavy rounds, or several close together, make the body stagger, slow or fall (`FALL_CAUSE.SHOT`, with the balance on); the
+dead fall from their pose to the side of the round (`Corpse.side`, `Corpse.flinch`). No round gives a body speed: the jerk is an exaggeration to be read from 20 m away, not the physics of a bullet
+(which hardly moves 75 kg); only the ratio between calibers comes from their energy and momentum. The feet stay where the clip has them, and a body on the floor curls up off it.
+
+For an agent that can stagger (`balance` on and `canFall`), the stagger takes the place of the old stun: it stops for as long as the stun did (`hitStun`), then goes on at `staggerSpeed`; its swing or
+its call is cut. One that cannot stagger (a crawler, `canFall: false`, no `balance`) keeps the stun. `hitReaction: false` brings the stun back for all. The snapshot of a horde (`writeHordeSnapshot`)
+carries the reaction (441 bytes an agent when it came in, more since) instead of 288: one written by an older version is not read by this one. 
+`createCrowd({ hitReaction: false })` turns it off, an object changes `HIT_REACTION_DEFAULTS`, and `CrowdType.hitReaction` scales one kind of agent. A hit without an `impact` does not react.
+
 ## Civilians, herds, flocks and the region model
 
 ```ts
@@ -120,7 +135,11 @@ flow.stats // bumps, playerBumps, twists, staggers, falls, stops, glances, follo
 
 N walkers cross a street each to a destination on another edge (along it, across, on the diagonals), look ahead (time and distance of closest approach, within their field of view) and step round each other; lapses of attention (`distractedChance`) and bodies coming from behind make the avoidance fail, and the bodies that touch bump (`skeleton.bumpOf` of `game-characters`: the jolt, the stumble or the fall of each, the one who bumps included). The one bumped looks at the other and then stops and complains, complains walking on, or follows (`aftermathOf`, `AFTERMATH_RULES`). The separation is the horde's (`CROWD_DEFAULTS.numbers.separation`, `separationPush`); the walk to a destination, the look ahead and the lapses are new (the horde wanders and pauses). Numbers: `PEDESTRIAN_DEFAULTS` (chosen).
 
+**The contact pieces are shared** (`behaviours/contact.ts`): `createContactLatch(numbers)` (a new touch bumps once; the pair stays touching until `releaseGap` beyond its reach and does not bump again within `pairCooldown` s of its last touch), `createImpactTracker(IMPACT_DEFAULTS)` (the speed a body arrived at the contact with, kept through it; a move over `teleport` metres in a frame is no speed) and `facesWithin(yaw, from, to, angle)` (who sees the bump coming: `PLAYER_SEES` for the player). The flow reads its pairs with them and a host with bodies of its own (the mannequin area's play mode) reads the player against them the same way.
+
 **The bodies walk in the engine** (regra 12: no integrator outside `game-physics`): each walker is a walking capsule of the host's world (`createCharacter`, its shadow on the `character` layer, so walkers, the player and loose props stop one another). The flow decides the velocity each one wants every `PEDESTRIAN_DEFAULTS.step` (rounded to the world's fixed steps) and hands it to `moveCharacter` in the loop's `actors` phase; the engine moves it, keeps it out of the others (never inside: two shoulders touch at the engine's 2 cm skin, `touch`) and the flow reads where it went. The street's edges are steering (a walker at an edge walks along it); a body the flow moves (a stumble's steps ended, `moveBy`) walks there in the engine at `shiftSpeed`, stopped by what is in the way, never put inside it; a body down is a low capsule (a ball of its shoulders' radius) until it gets up, so nothing stands invisible where it lies. `flow.frameMs` is what the flow spent inside the loop's last frame (its decisions and the sweeps of its capsules).
+
+**The chain (`skeleton.CHAIN_RULES`, `chain` option, `null` turns it off):** a body a bump throws down or off its feet (a fall swings its trunk over the feet, a stumble carries it along the way it was thrown) is a moving mass for the bodies its trunk reaches: each is hit once by it (`bumpOf` with the trunk point's velocity and a share of its mass) and takes a chain bump at most once in `reactEvery` s (the safety limit; there is no count of levels, the chain stops when the push is under what a body feels). The bump carries `chain: { from, generation }`; `stats.chains` and `stats.chainDepth` count them. The player is a body of the chain: a walker falling on it bumps it (`b: 'player'`), and `FlowExternal.toppling` (`{ fall, at, from, generation }`: a fall of the player's own) throws the walkers it falls on. `PedestrianBehaviour.startOf` lays the bodies out (a queue, a cluster). `pressedCrowd()` is the scene where the chain becomes a domino: 36 standing, shoulders touching (4.6 people/m2), with `numbers` `separationPush` 0 and `crowdedGap` 0.15 (a stumble with a body against it is a fall); the room's street choice `dense` lays it. Measured in `tests/pedestrian-chain.test.ts`: at 2.8, 3.65 and 5 m/s every trial goes 2 levels deep or more (3 the deepest), 8 to 10 falls a trial (1.3 to 1.6 without the chain), 13 to 14 of 36 down at the most; the loose crowd stays at 1 level.
 
 **Point of extension (hordes, undead types, a rush):** the flow names no body and no behaviour. `kinds` are the bodies (mass, shoulders, speed range, share: a drawing maps `kind.id` to a body) and `behaviour` (`PedestrianBehaviour`: `goalOf`, `speedOf`, `anticipates`) what each one wants; `WALKERS` is the street's. A horde is a behaviour whose goal is the target and that does not anticipate, a rush one whose speed is a run and whose goal is away from the danger; the bumps, the reactions and the counts stay as they are.
 

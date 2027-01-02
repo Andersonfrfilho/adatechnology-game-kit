@@ -1,16 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+import { PUNCH_COMBO } from '@adatechnology/game-characters-people'
 import { createTestRoom } from '@adatechnology/game-test-room'
 import type { RoomAvatar } from '@adatechnology/game-test-room'
 import type { TestableModule } from '@adatechnology/game-contracts'
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
-import { fightMoveOf } from '../src/test-area/mannequin-avatar'
-import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
+import { fightMoveOf } from '../src/avatar/mannequin-avatar'
+import { MANNEQUIN_AREA_ID, PLAY_TOGGLE, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
 import { roomPhysics } from './support/room-physics'
+import { WARM_PLAY_MS, warmPlay } from './support/warm-play'
 
 const stubRenderer = (): THREE.WebGLRenderer => {
   const dom = document.createElement('canvas')
@@ -29,9 +31,9 @@ const otherArea = (id: string): TestableModule => ({
 })
 
 /** The room's page: the body of the room page, the mannequin module with its default body, and the areas the page opens. */
-const open = (area: string | null = MANNEQUIN_AREA_ID) => {
+const open = (area: string | null = MANNEQUIN_AREA_ID, extra: Pick<Parameters<typeof createTestRoom>[0], 'strikeCombo' | 'strikeComboOn'> = {}) => {
   const old: RoomAvatar = { root: new THREE.Group(), update: () => undefined }
-  const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old })
+  const room = createTestRoom({ physics: roomPhysics(), THREE, container: document.body.appendChild(document.createElement('div')), locale: 'pt-BR', catalog: [], renderer: stubRenderer(), ui: false, avatar: old, ...extra })
   // as the page does: the slot hands the body to the room and gives back the one it had
   let before: RoomAvatar | null = null
   let playing = false
@@ -70,6 +72,9 @@ const open = (area: string | null = MANNEQUIN_AREA_ID) => {
   return { module, room, play, old, frames, settle }
 }
 
+// the play mode's solves once for the file, outside every test's own time (support/warm-play.ts)
+beforeAll(warmPlay, WARM_PLAY_MS)
+
 describe('the mannequin as the room body from the start, on this page', () => {
   it('has the mannequin as the body of the mannequin area at once, with the bodies about and the pair, without pressing Jogar', async () => {
     const { module, room, play, old, frames, settle } = open()
@@ -105,6 +110,33 @@ describe('the mannequin as the room body from the start, on this page', () => {
     await settle()
     expect(room.avatar).toBe(play.avatar)
     expect(play.others.filter((other) => !other.pair)).toHaveLength(4)
+  })
+
+  it('Jogar / sair leaves the play mode and stays out: the room body is back and free; pressed again, the mannequin is back', async () => {
+    const { module, room, play, old, frames, settle } = open()
+    frames(2)
+    await settle()
+    expect(room.avatar).toBe(play.avatar)
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    frames(10)
+    expect(play.active).toBe(false)
+    expect(room.avatar).toBe(old)
+    expect(module.row.some((mannequin) => mannequin.root.visible)).toBe(true)
+    // the keys are the room's again
+    const digit = new KeyboardEvent('keydown', { code: 'Digit1', cancelable: true })
+    window.dispatchEvent(digit)
+    expect(digit.defaultPrevented).toBe(false)
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    expect(play.active).toBe(true)
+    await settle()
+    expect(room.avatar).toBe(play.avatar)
+    expect(module.row.every((mannequin) => !mannequin.root.visible)).toBe(true)
+    // left again and the area opened anew: the default body once more
+    room.bench(MANNEQUIN_AREA_ID)!.act(PLAY_TOGGLE)
+    room.openArea('plain')
+    room.openArea(MANNEQUIN_AREA_ID)
+    frames(2)
+    expect(play.active).toBe(true)
   })
 
   it('the digit row throws the strikes (the numpad too), and 0 is not a swap of body any more', async () => {
@@ -204,6 +236,49 @@ describe('the room blows through the mannequin body', () => {
     expect(Math.abs(landedJab - second)).toBeLessThan(2.5 / 60)
   })
 
+  /** The page's combo on: clicks every `every` frames from the first, `count` of them (one every half second: each lands during the blow before, kept for its window); answers the strikes the body started, in order, and the frames they started at. */
+  const clicked = async (count: number, every: number, southpaw = false) => {
+    const { room, play, frames, settle } = open(MANNEQUIN_AREA_ID, { strikeCombo: PUNCH_COMBO, strikeComboOn: true })
+    frames(2)
+    await settle()
+    faceAway(room, frames)
+    if (southpaw) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyH', shiftKey: true }))
+    room.setTool('hand')
+    frames(30)
+    const fight = play.avatar!.fight
+    const started: Array<{ id: string; frame: number }> = []
+    let seen = fight.started
+    for (let frame = 0; frame < 240; frame++) {
+      if (frame % every === 0 && frame / every < count) room.use()
+      frames(1)
+      if (fight.started > seen) {
+        seen = fight.started
+        started.push({ id: fight.strike!, frame })
+      }
+    }
+    return { room, avatar: play.avatar!, started }
+  }
+
+  it('clicks in a row during the blows chain the combo of the room (jab, cross, hook, uppercut), each from the way back of the one before, and each lands', async () => {
+    // owner, 2026-12-21: "estou clicando com o mouse várias vezes com o golpe e ele não parte para o combo"
+    const { room, started } = await clicked(4, 30)
+    console.log(`room combo on the mannequin: ${started.map((entry) => `${entry.id}@${entry.frame}`).join(', ')}`)
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(room.log.entries({ type: 'melee' })).toHaveLength(4)
+  })
+
+  it('ten clicks mashed during the first blow throw two blows, the next step of the chain', async () => {
+    const { started } = await clicked(10, 2)
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right'])
+  })
+
+  it('a left-handed body (Shift+H, southpaw) throws the same chain mirrored: the jab and the hook with the right hand, the cross and the uppercut with the left', async () => {
+    const { avatar, started } = await clicked(4, 30, true)
+    expect(avatar.lead()).toBe('R')
+    expect(started.map((entry) => entry.id)).toEqual(['jab', 'punch_right', 'hook', 'uppercut'])
+    expect(['jab', 'punch_right', 'hook', 'uppercut'].map((id) => avatar.fight.fistOf(id)?.hand)).toEqual(['R', 'L', 'R', 'L'])
+  })
+
   it('lands the room kick at the impact of the front kick, with the legs even while walking', async () => {
     const { room, play, frames, settle } = open()
     frames(2)
@@ -277,5 +352,6 @@ describe('the first blow on each body is answered', () => {
     const after = play.prewarmed
     expect(after.asked).toBeGreaterThan(before)
     expect(after.cached).toBe(after.asked)
-  })
+    // (every staging of a second body: 55 s on a loaded machine)
+  }, 180_000)
 })

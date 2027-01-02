@@ -41,14 +41,16 @@ describe('a hand grenade going off 0.8 m from a 2 kg shovel lying on the floor',
     const launch = Math.hypot(...(piece.velocity as [number, number, number]))
     expect(launch).toBeGreaterThan(1)
     expect(launch).toBeLessThan(10)
-    // while it is in the air its vertical speed falls by g each second
+    // while it is in the air its vertical speed falls by g each second: from the launch until its turning blade comes back to within 1 mm of the floor, still rising (a push of the floor is no flight)
     const samples: Array<{ t: number; vy: number }> = []
     let landedAt = Infinity
     let hasPeaked = false
+    let inAir = true
     for (let i = 1; i <= 1000; i++) {
       room.update(dt)
       const t = i * dt
-      if (!hasPeaked && piece.velocity[1] > 0 && root.position.y > start.y + 0.05) samples.push({ t, vy: piece.velocity[1] })
+      if (lowest() <= floor + 0.001) inAir = false
+      if (inAir && !hasPeaked && piece.velocity[1] > 0 && root.position.y > start.y + 0.05) samples.push({ t, vy: piece.velocity[1] })
       else if (samples.length > 0) hasPeaked = true
       if (landedAt === Infinity && t > 0.1 && lowest() <= floor + 0.03) landedAt = t
     }

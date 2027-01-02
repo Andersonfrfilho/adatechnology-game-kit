@@ -28,6 +28,9 @@ export function installTick(kit: Kit) {
       c.vehicle.rotation.z = Math.sin(c.time * 0.9) * 0.02
     }
   }
+  kit.spinners = function (c: BuildContext) {
+    return c.spin.filter((s) => !s.track && !s.hook)
+  }
   kit.settle = function (c: BuildContext, sec: number) {
     const n = Math.round(sec * 30)
     for (let i = 0; i < n; i++) kit.tick(c, 1 / 30)

@@ -306,6 +306,43 @@
     ]
   },
   {
+    "id": "switchable_scope_1_4x",
+    "name": "Switchable sight 1x/4x",
+    "kind": "optic",
+    "mounts": [
+      "rail_top"
+    ],
+    "interfaces": [
+      "picatinny"
+    ],
+    "mass": 0.66,
+    "install": "tool",
+    "model": "switchable_scope_1_4x",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://en.wikipedia.org/wiki/ELCAN_Specter",
+    "dims": {
+      "length": 0.153,
+      "width": 0.074,
+      "height": 0.078
+    },
+    "optic": {
+      "zoom": [
+        1,
+        4
+      ],
+      "reticle": "chevron"
+    },
+    "effects": [
+      {
+        "stat": "aim",
+        "mul": 1.1
+      }
+    ]
+  },
+  {
     "id": "scope_3_9x",
     "name": "Rifle scope 3-9x",
     "kind": "optic",
@@ -558,6 +595,83 @@
     ]
   },
   {
+    "id": "angled_grip",
+    "name": "Angled foregrip",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "picatinny"
+    ],
+    "mass": 0.072,
+    "install": "field",
+    "model": "angled_grip",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.impactguns.com/AR-15-Parts/MagPul-Grip-AFG2-Angled-Fore-Grip-FDE-873750003436-MAG414-FDE",
+    "dims": {
+      "length": 0.119,
+      "width": 0.035,
+      "height": 0.049
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.92
+      },
+      {
+        "stat": "aim",
+        "mul": 0.95
+      }
+    ]
+  },
+  {
+    "id": "grip_bipod",
+    "name": "Vertical foregrip with bipod legs",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "picatinny"
+    ],
+    "mass": 0.198,
+    "install": "field",
+    "model": "grip_bipod",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.modarmory.com/?p=2699",
+    "dims": {
+      "length": 0.146,
+      "width": 0.044
+    },
+    "legs": {
+      "height": 0.2096,
+      "width": 0.184
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      },
+      {
+        "stat": "recoilVertical",
+        "mul": 0.55,
+        "when": "supported"
+      },
+      {
+        "stat": "recoilHorizontal",
+        "mul": 0.5,
+        "when": "supported"
+      }
+    ]
+  },
+  {
     "id": "bipod",
     "name": "Bipod",
     "kind": "bipod",
@@ -569,6 +683,7 @@
       "bipod_stud"
     ],
     "mass": 0.4,
+    "legs": {},
     "install": "field",
     "model": "bipod",
     "sources": [
@@ -691,7 +806,8 @@
     ],
     "interfaces": [
       "picatinny",
-      "mlok"
+      "mlok",
+      "forend_light"
     ],
     "mass": 0.12,
     "install": "field",
@@ -740,6 +856,44 @@
     "dims": {
       "length": 0.08,
       "diameter": 0.025
+    },
+    "effects": [
+      {
+        "stat": "hipSpreadExcess",
+        "mul": 0.5,
+        "when": "hip"
+      }
+    ]
+  },
+  {
+    "id": "aiming_laser",
+    "name": "Military aiming laser",
+    "kind": "laser",
+    "mounts": [
+      "rail_left",
+      "rail_right",
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "picatinny"
+    ],
+    "mass": 0.213,
+    "install": "field",
+    "model": "aiming_laser",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.l3harris.com/sites/default/files/2025-01/l3harris-an-peq-15-advanced-target-pointer-illuminator-aiming-laser-atpial-spec-sheet-ps-cs-ivs.pdf",
+    "laser": {
+      "color": 16711680,
+      "range": 200,
+      "visibleFrom": 30
+    },
+    "dims": {
+      "length": 0.117,
+      "width": 0.071,
+      "height": 0.041
     },
     "effects": [
       {
@@ -872,6 +1026,9 @@
     ],
     "mass": -0.4,
     "install": "bench",
+    "barrel": {
+      "length": 0.318
+    },
     "model": "sawn_off_barrel",
     "sources": [
       "arsenal",
@@ -907,6 +1064,9 @@
     ],
     "mass": 0.4,
     "install": "bench",
+    "barrel": {
+      "length": 0.711
+    },
     "model": "long_barrel",
     "sources": [
       "arsenal",
@@ -1090,5 +1250,320 @@
     },
     "removable": false,
     "effects": []
+  },
+  {
+    "id": "pistol_suppressor",
+    "name": "Pistol suppressor",
+    "kind": "suppressor",
+    "mounts": [
+      "muzzle"
+    ],
+    "interfaces": [
+      "pistol_thread"
+    ],
+    "mass": 0.23,
+    "install": "field",
+    "model": "pistol_suppressor",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "calibers": {
+      "maxDiameter": 11.6
+    },
+    "dims": {
+      "length": 0.18,
+      "diameter": 0.034
+    },
+    "removable": true,
+    "effects": [
+      {
+        "stat": "noise",
+        "mul": 0.4
+      },
+      {
+        "stat": "noise",
+        "mul": 0.625,
+        "when": "subsonic"
+      },
+      {
+        "stat": "muzzleSpeed",
+        "mul": 0.98
+      },
+      {
+        "stat": "heatPerShot",
+        "mul": 1.5
+      }
+    ]
+  },
+  {
+    "id": "pistol_red_dot",
+    "name": "Pistol red dot sight",
+    "kind": "optic",
+    "mounts": [
+      "rail_top"
+    ],
+    "interfaces": [
+      "pistol_optic"
+    ],
+    "mass": 0.035,
+    "install": "field",
+    "model": "pistol_red_dot",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "dims": {
+      "length": 0.045,
+      "width": 0.03,
+      "height": 0.028
+    },
+    "optic": {
+      "zoom": [
+        1,
+        1
+      ],
+      "reticle": "dot",
+      "switched": true
+    },
+    "effects": [
+      {
+        "stat": "aim",
+        "mul": 0.85
+      }
+    ]
+  },
+  {
+    "id": "pistol_light",
+    "name": "Pistol light",
+    "kind": "light",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "pistol_rail"
+    ],
+    "mass": 0.115,
+    "install": "field",
+    "model": "pistol_light",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "light": {
+      "coneDeg": 30,
+      "range": 60,
+      "visibleFrom": 40,
+      "batteryHours": 1.5
+    },
+    "dims": {
+      "length": 0.072,
+      "width": 0.03,
+      "height": 0.03
+    },
+    "effects": []
+  },
+  {
+    "id": "pistol_laser",
+    "name": "Pistol laser",
+    "kind": "laser",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "pistol_rail"
+    ],
+    "mass": 0.045,
+    "install": "field",
+    "model": "pistol_laser",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "laser": {
+      "color": 16711680,
+      "range": 100,
+      "visibleFrom": 30
+    },
+    "dims": {
+      "length": 0.05,
+      "width": 0.026,
+      "height": 0.022
+    },
+    "effects": [
+      {
+        "stat": "hipSpreadExcess",
+        "mul": 0.5,
+        "when": "hip"
+      }
+    ]
+  },
+  {
+    "id": "stock_870_sporter_walnut",
+    "name": "870 one-piece stock, American walnut",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "walnut"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.remarms.com/shotguns/pump-action/model-870/model-870-wingmaster",
+    "effects": []
+  },
+  {
+    "id": "stock_870_sporter_hardwood",
+    "name": "870 one-piece stock, hardwood",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "hardwood"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.primaryarms.com/remington-870-fieldmaster-12-gauge-shotgun-4-shot-26",
+    "effects": []
+  },
+  {
+    "id": "stock_870_sporter_synthetic",
+    "name": "870 one-piece stock, synthetic",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "sporter",
+      "finish": "synthetic"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.remarms.com/shotguns/pump-action/model-870/model-870-fieldmaster-synthetic",
+    "effects": []
+  },
+  {
+    "id": "stock_870_pistol_synthetic",
+    "name": "870 pistol grip stock, synthetic",
+    "kind": "stock",
+    "mounts": [
+      "stock"
+    ],
+    "interfaces": [
+      "stock_870"
+    ],
+    "mass": 0,
+    "install": "tool",
+    "stock": {
+      "grip": "pistol",
+      "finish": "synthetic"
+    },
+    "model": "stock_swap",
+    "sources": [
+      "reference"
+    ],
+    "source": "https://www.gun-tests.com/?p=26992",
+    "effects": []
+  },
+  {
+    "id": "forend_grip_shells",
+    "name": "Forend with vertical grip and shell holder",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "forend_870"
+    ],
+    "mass": 0.384,
+    "install": "tool",
+    "replaces": "forend",
+    "calibers": {
+      "ids": [
+        "12ga_00buck",
+        "12ga_slug",
+        "12ga_birdshot"
+      ]
+    },
+    "model": "forend_grip_shells",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.adorama.com/fabdpr870.html",
+    "dims": {
+      "length": 0.186,
+      "height": 0.056,
+      "width": 0.063
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      }
+    ]
+  },
+  {
+    "id": "forend_grip_shells_mossberg",
+    "name": "Forend with vertical grip and shell holder",
+    "kind": "grip",
+    "mounts": [
+      "rail_bottom"
+    ],
+    "interfaces": [
+      "forend_mossberg"
+    ],
+    "mass": 0.418,
+    "install": "tool",
+    "replaces": "forend",
+    "calibers": {
+      "ids": [
+        "12ga_00buck",
+        "12ga_slug",
+        "12ga_birdshot"
+      ]
+    },
+    "model": "forend_grip_shells",
+    "sources": [
+      "reference",
+      "derived"
+    ],
+    "source": "https://www.primaryarms.com/fab-defense-prmo-mossberg-500-rail-system",
+    "dims": {
+      "length": 0.201,
+      "height": 0.056,
+      "width": 0.063
+    },
+    "effects": [
+      {
+        "stat": "recoilVertical",
+        "mul": 0.85
+      }
+    ]
   }
 ]

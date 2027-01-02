@@ -1,10 +1,12 @@
+import { BLOOD, BLOOD_AGES } from '@adatechnology/game-contracts'
+
 import type { WorkshopEngine } from '../../workshop/engine'
 import type { Vec3Tuple } from '../../workshop/types'
 import { negated, plus, plusScaled } from '../vector-math'
 import { sparkSpec } from './impact-table'
 
 /** The blood colour of each infection age (W116) and how much each bleeds (W392). */
-export const BLOOD_COLORS = [0x8a0a0a, 0x5a0c10, 0x3a1c12, 0x1d1914] as const
+export const BLOOD_COLORS = BLOOD_AGES.map((age) => BLOOD[age].thin)
 const BLEED_BY_AGE = [1, 0.7, 0.35, 0.1] as const
 
 /** The dust and dry flakes a decrepit body gives instead of blood. */

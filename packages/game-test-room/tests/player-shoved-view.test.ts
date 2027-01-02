@@ -17,7 +17,7 @@ const frames = (room: ReturnType<typeof makeRoom>, seconds: number, each?: () =>
   }
 }
 /** The most the view turned (degrees) from where it looked before the shove, over the shove's seconds. */
-const turnedBy = (mode: 'first' | 'third', view?: 'first' | 'always'): { readonly most: number; readonly moved: number } => {
+const turnedBy = (mode: 'first' | 'third', view?: 'first' | 'always' | 'none'): { readonly most: number; readonly moved: number } => {
   const room = makeRoom()
   room.setAvatar(fakeAvatar())
   room.setCameraMode(mode)
@@ -46,7 +46,33 @@ describe('the view of a shoved player', () => {
     expect(third.moved).toBeGreaterThan(0.015)
   })
 
+  it('keeps a first-person view steady when a crowd bump only moves the player', () => {
+    const bump = turnedBy('first', 'none')
+    expect(bump.most).toBeLessThan(0.01)
+    expect(bump.moved).toBeGreaterThan(0.015)
+  })
+
   it('snaps in the third person too when the shove asks for it (`view: always`)', () => {
     expect(turnedBy('third', 'always').most).toBeGreaterThan(5)
+  })
+})
+
+describe('a planted shove', () => {
+  // a blow with the butt of a pistol struck with W down walked into who was struck (2026-12-25)
+  it.each([[true, 0], [false, 1]] as const)('planted %s: the keys do not walk while it lasts, and do after', (planted, walks) => {
+    const room = makeRoom()
+    room.look([0, 1.6, 0], [0, 1.6, -3])
+    frames(room, 0.2)
+    globalThis.window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }))
+    room.shovePlayer({ away: [1, 0, 0], distance: 0, seconds: 0.5, strength: 0, planted })
+    const from = room.playerPosition[2]!
+    frames(room, 0.45)
+    const during = Math.abs(room.playerPosition[2]! - from)
+    frames(room, 0.5)
+    const after = Math.abs(room.playerPosition[2]! - from)
+    globalThis.window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }))
+    expect(during > 0.3 ? 1 : 0).toBe(walks)
+    if (planted) expect(during).toBeLessThan(0.01)
+    expect(after - during).toBeGreaterThan(0.3)
   })
 })

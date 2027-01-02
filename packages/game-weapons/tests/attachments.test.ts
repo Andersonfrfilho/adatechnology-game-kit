@@ -161,25 +161,26 @@ describe('what the accessories do', () => {
     expect((shot?.energy ?? 0) / (plain?.energy ?? 1)).toBeCloseTo(0.95, 3)
   })
 
-  it('gives an AK-47 an extended magazine: 45 rounds and a reload 15% slower (and none left over when it comes off)', () => {
+  it('gives an AK-47 the 40 round magazine of the RPK and a reload 15% slower (and none left over when it comes off)', () => {
     const state = arsenal.create('ak_47', { reserve: 90 })
     const base = arsenal.weapons.get('ak_47')
     if (base?.action.kind !== 'firearm') throw new Error('no ak')
     fitted(state, 'extended_magazine', 'field')
-    expect(state.capacity).toBe(45)
+    expect(state.capacity).toBe(40)
     state.refill()
-    expect(state.ammo).toBe(45)
+    expect(state.ammo).toBe(40)
     state.trigger(ORIGIN, AIM, 0, false)
     state.update(5)
     state.reload()
     const phase = state.phase
     expect((phase?.end ?? 0) - (phase?.start ?? 0)).toBeCloseTo((base.action.timings?.reload ?? base.action.reload) * 1.15, 6)
     state.update(FOREVER)
-    expect(state.ammo).toBe(45)
+    // and the one that stayed in the chamber
+    expect(state.ammo).toBe(41)
     removed(state, 'extended_magazine')
     expect(state.capacity).toBe(30)
-    expect(state.ammo).toBe(30)
-    expect(state.reserve).toBe(90 - 1 + 15 - 0)
+    expect(state.ammo).toBe(31)
+    expect(state.reserve).toBe(90 - 2 + 10)
   })
 
   it('makes a drum magazine hold 75 and jam half as much again, a dual coupler halve every second reload', () => {
@@ -256,7 +257,7 @@ describe('what the accessories do', () => {
     expect(new Set(Array.from({ length: 12 }, (_, seed) => run(seed + 100, true).breakAt)).size).toBeGreaterThan(3)
   })
 
-  it('cuts the recoil of a bipod only when supported and a vertical grip always', () => {
+  it('cuts the recoil of a bipod only with its legs out on something and a vertical grip always', () => {
     const base = arsenal.weapons.get('colt_m4a1')
     if (base?.action.kind !== 'firearm') throw new Error('no m4')
     const grip = fitted(arsenal.create('colt_m4a1'), 'vertical_grip', 'field')
@@ -265,7 +266,38 @@ describe('what the accessories do', () => {
     expect(bipod.trigger(ORIGIN, AIM, 0, false).recoil[0]).toBeCloseTo(base.action.recoil[0], 10)
     const lying = fitted(arsenal.create('colt_m4a1'), 'bipod', 'field')
     lying.setStance({ supported: true })
+    expect(lying.toggle('bipod')).toBe(true)
     expect(lying.trigger(ORIGIN, AIM, 0, false).recoil[0]).toBeCloseTo(base.action.recoil[0] * 0.4, 10)
+  })
+
+  it('rests on the legs of a grip only with them out, and holds as a grip either way', () => {
+    const base = arsenal.weapons.get('colt_m4a1')
+    if (base?.action.kind !== 'firearm') throw new Error('no m4')
+    const up = base.action.recoil[0]
+    const kick = (legs: boolean, supported: boolean): number => {
+      const state = fitted(arsenal.create('colt_m4a1'), 'grip_bipod', 'field')
+      state.setStance({ supported })
+      if (legs) expect(state.toggle('grip_bipod')).toBe(supported ? true : null)
+      return state.trigger(ORIGIN, AIM, 0, false).recoil[0] / up
+    }
+    expect(kick(false, false)).toBeCloseTo(0.85, 10)
+    expect(kick(false, true)).toBeCloseTo(0.85, 10)
+    expect(kick(true, false)).toBeCloseTo(0.85, 10)
+    expect(kick(true, true)).toBeCloseTo(0.85 * 0.55, 10)
+  })
+
+  it('starts with the legs in, and folds them when there is nothing left to stand on', () => {
+    const state = fitted(arsenal.create('colt_m4a1'), 'grip_bipod', 'field')
+    const out = (): boolean => state.attachments.find(({ id }) => id === 'grip_bipod')?.on === true
+    expect(out()).toBe(false)
+    state.setStance({ supported: true })
+    expect(out()).toBe(false)
+    state.toggle('grip_bipod')
+    expect(out()).toBe(true)
+    state.setStance({ aiming: true })
+    expect(out()).toBe(true)
+    state.setStance({ supported: false })
+    expect(out()).toBe(false)
   })
 
   it('makes the hip as wide as the rules say and a laser takes half of the excess; aiming takes it all', () => {
@@ -306,7 +338,7 @@ describe('canFit', () => {
   it('fits a suppressor on a threaded muzzle within its calibre limits, not on a pistol or a weapon with a fixed device', () => {
     expect(arsenal.canFit('colt_m4a1', 'suppressor')).toEqual({ ok: true, mount: 'muzzle' })
     expect(arsenal.canFit('ak_47', 'suppressor')).toEqual({ ok: true, mount: 'muzzle' })
-    expect(arsenal.canFit('glock_17', 'suppressor')).toEqual({ ok: false, reason: 'no_mount' })
+    expect(arsenal.canFit('glock_17', 'suppressor')).toEqual({ ok: false, reason: 'interface' })
     expect(arsenal.canFit('mac_10', 'suppressor')).toEqual({ ok: false, reason: 'interface' })
     expect(arsenal.canFit('fn_scar_h', 'oil_filter_suppressor')).toEqual({ ok: false, reason: 'caliber' })
     expect(arsenal.canFit('colt_m4a1', 'oil_filter_suppressor')).toEqual({ ok: true, mount: 'muzzle' })

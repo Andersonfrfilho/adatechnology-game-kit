@@ -1,5 +1,5 @@
 import { GUIDE, corpseBodyKit, createRig } from '@adatechnology/game-characters'
-import { relocateCorpse } from '@adatechnology/game-crowd'
+import { corpsePlaceAt, relocateCorpse } from '@adatechnology/game-crowd'
 import type { Corpse, Crowd } from '@adatechnology/game-crowd'
 import { CROWD_DYING_VELOCITY_CHANNEL } from '@adatechnology/game-physics'
 import type { CorpseBodies, CorpseBodyKit, DyingVelocity, PhysicsServices, Vec3 } from '@adatechnology/game-physics'
@@ -21,6 +21,7 @@ export type CorpseBinding = {
 const DROP_FROM_M = 3
 const SURFACE_LAYERS = ['static', 'corpse'] as const
 const DOWN: Vec3 = [0, -1, 0]
+const DEATH_PLACE = { x: 0, z: 0 }
 
 const roundedTo = (value: number): number => Math.max(SIZE_STEP, Math.round(value / SIZE_STEP) * SIZE_STEP)
 
@@ -48,9 +49,10 @@ export const bindCorpseBodies = (services: PhysicsServices, crowd: Crowd): Corps
   const dying = services.channel<DyingVelocity>(CROWD_DYING_VELOCITY_CHANNEL)
   const stopFollowing = crowd.corpses.subscribe({
     added: (entry) => {
-      // a body a car kills in this very step starts at the car's speed
-      const velocity = dying.values[0]?.()
-      bodies.add({ id: entry.id, kit: kitOf(entry.data), position: [entry.data.x, surfaceAt(entry.data.x, entry.data.z), entry.data.z], yaw: entry.data.yaw, ...(velocity ? { velocity } : {}) })
+      // the body stands where it died and the engine carries it: at the car's speed when a car kills it in this very step, else at the speed it died with (`slid`: it died moving)
+      const { x, z } = corpsePlaceAt(entry.data, entry.age, DEATH_PLACE)
+      const velocity = dying.values[0]?.() ?? (entry.data.slid === undefined ? undefined : ([entry.data.vx ?? 0, 0, entry.data.vz ?? 0] as const))
+      bodies.add({ id: entry.id, kit: kitOf(entry.data), position: [x, surfaceAt(x, z), z], yaw: entry.data.yaw, ...(velocity ? { velocity } : {}) })
     },
     removed: (entry) => bodies.follower.removed(entry),
   })

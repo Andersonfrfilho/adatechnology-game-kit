@@ -9,7 +9,7 @@ import type { JoltWorld } from '@adatechnology/game-physics-jolt'
 import { createRunOver } from '@adatechnology/game-vehicles-driving'
 import type { RunOverHit } from '@adatechnology/game-vehicles-driving'
 
-import { BALANCE, createAgentBodies, createCrowd, createNavGrid, FALL_CAUSE, relocateCorpse, STATE } from '../../src'
+import { BALANCE, BALANCE_DEFAULTS, createAgentBodies, createCrowd, createNavGrid, FALL_CAUSE, relocateCorpse, STATE } from '../../src'
 import type { Crowd } from '../../src'
 import { packWithBalance, physicsOptions } from './scenes'
 import { hashCrowdState } from './state-hash'
@@ -145,7 +145,7 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     expect(store.z[0]!).toBeGreaterThan(slidFrom)
     scene.run(1.4)
     expect(store.balance[0]).toBe(BALANCE.GETTING_UP)
-    scene.run(1.6)
+    scene.run(BALANCE_DEFAULTS.getUpSeconds)
     expect(store.balance[0]).toBe(BALANCE.STANDING)
     expect(scene.crowd.stats.physics.falls.reduce((sum, count) => sum + count, 0)).toBe(1)
     expect([store.x[1]!, store.z[1]!]).toEqual(neighbourBefore)
@@ -197,7 +197,18 @@ describe('T6.26: cars run over the crowd (veiculos.md 7.8)', () => {
     // ids of their bodies, so any body made before the corpses (a hull's stand-in boxes, even a still box far
     // away) shifts the ids and gives another, equally reproducible, scene. Record the new hash when a change
     // adds or removes a body on purpose; a hash that differs between the two runs is the real failure.
-    expect(first.hash).toBe('9a87b2b6')
+    // f19270eb: the two fields more of the store (`fallSide`, `landed`); left out of the hash it is 3d627eff again
+    // bd843bd2: the round parts that roll and the corners that rest of game-physics-jolt (fix/pecas-assentam); with the sources of game-physics-jolt from before it, it is f19270eb again
+    // ac90e886: the reaction to a round in the store (zero here) and the seventh cause of fall in the counters; left out of the hash it is bd843bd2 again
+    // 5292f5f6: the two arm fields of the limb combat in the store (`strikeArm`, `grabArm`); left out of the hash this scene is still ac90e886
+    // 425585f6: the four fields of a body going over a low wall in the store (`over`, `overHeight`, `overX`, `overZ`, zero here); left out of the hash this scene is still 5292f5f6
+    // 19686436: the way up drawn for a body in the store (`riseWay`, 0 here); left out of the hash this scene is still 425585f6
+    // 3eeb7476: whether a body rolls on from a hard fall in the store (`rolling`, 0 here); left out of the hash this scene is still 19686436
+    // 3c8d8db6: the torn flesh by piece of each limb (`torn`, 0 here) and room for its bits in `missing`; hashed in the old layout this scene is still 3eeb7476
+    // 90f62ab6: the torn flesh of each side of the chest in `torn` (two numbers more, 0 here); hashed without them this scene is still 3c8d8db6
+    // c34e3536: how long a body has been throwing itself at its prey in the store (`lunge`, 0 here); left out of the hash this scene is still 90f62ab6
+    // d59c12b6: how long a body has been charging and braking in the store (`charge`, `brake`, 0 here); left out of the hash this scene is still c34e3536
+    expect(first.hash).toBe('d59c12b6')
   })
 
   it('the heap is what it was after three warm-up cycles: makes and throws away the run-over, the agents and the corpses', { timeout: 120000 }, async () => {

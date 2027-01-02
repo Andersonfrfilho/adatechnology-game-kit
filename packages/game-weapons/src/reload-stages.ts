@@ -23,7 +23,8 @@ const revolverOpen = { stage: 'cylinder_open', at: 0 } as const
 const revolverEject = { stage: 'cylinder_eject', at: 0.246 } as const
 const revolverClose = { stage: 'cylinder_close', at: 0.808 } as const
 const revolverJet: readonly ReloadStage[] = [revolverOpen, revolverEject, { stage: 'cylinder_load', at: 0.538 }, revolverClose]
-const revolverRounds: readonly ReloadStage[] = [revolverOpen, revolverEject, revolverClose]
+// round by round the reload is longer the more go in: the cases are out early and it closes after the last one of a full cylinder
+const revolverRounds: readonly ReloadStage[] = [revolverOpen, { stage: 'cylinder_eject', at: 0.13 }, { stage: 'cylinder_close', at: 0.93 }]
 
 const breechSwing: readonly ReloadStage[] = [
   { stage: 'barrels_open', at: 0 },
@@ -48,6 +49,16 @@ const beltSwap: readonly ReloadStage[] = [
 
 /** Families that load an empty tube round by round and then work the action (pump, lever, charging handle) to chamber the first round. */
 export const LOADS_THEN_WORKS: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['top_load_semi', 'tube_semi', 'pump', 'lever'])
+
+/** Families that change a magazine for another, whole. */
+export const CHANGES_MAGAZINES: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['pistol', 'magazine', 'top_magazine', 'bolt_magazine'])
+
+/** Families whose round in the chamber stays there while the magazine is changed, so a full magazine goes in over it (15+1). A long gun's contract says it of the gun (`MagazineGunContract.bolt`), not of the family. */
+export const KEEPS_CHAMBERED: ReadonlySet<ReloadFamily> = new Set<ReloadFamily>(['pistol'])
+
+/** The steps that take the rounds out of a weapon, and those with which the new ones are in it and ready. */
+export const EMPTIES: ReadonlySet<ReloadStage['stage']> = new Set<ReloadStage['stage']>(['magazine_out', 'cylinder_eject', 'casings_eject', 'belt_swap'])
+export const FILLS: ReadonlySet<ReloadStage['stage']> = new Set<ReloadStage['stage']>(['magazine_in', 'charge', 'cylinder_load', 'rounds_in', 'round_in', 'belt_swap'])
 
 /** Where each step of a reload falls, as a fraction of its duration, from the key frames of the gallery animations. The runtime scales them to the duration of the weapon. */
 export const RELOAD_STAGES: Readonly<Record<ReloadFamily, StageTable>> = {

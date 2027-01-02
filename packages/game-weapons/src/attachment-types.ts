@@ -1,3 +1,4 @@
+import type { Magazine } from './magazine-belt'
 import type { CaliberId, DataSource, FireMode, WeaponCategory, WeaponDef, WeaponId } from './types'
 
 export type AttachmentId = string
@@ -7,14 +8,25 @@ export type MountKind = 'muzzle' | 'rail_top' | 'rail_bottom' | 'rail_left' | 'r
 
 /**
  * A place on a weapon an accessory can take. `interfaces` is what the place accepts: `picatinny`, `mlok`, `ak_side`, `dovetail`, `thread_1/2x28`, `thread_5/8x24`,
- * `thread_14x1lh`, `thread_24x1.5`, `hk_3lug`, `m203`, `gp25`, `ag36`, `mag_<family>`, `buffer_tube`, `swivel`, `belt`, `tripod`.
+ * `thread_14x1lh`, `thread_24x1.5`, `hk_3lug`, `m203`, `gp25`, `ag36`, `mag_<family>` (`mag_flush`: a handgun nobody makes a longer magazine for), `pistol_rail`, `pistol_thread`, `pistol_optic` (a handgun's own sizes: a rifle's part does not go there), `buffer_tube`, `swivel`, `belt`, `tripod`,
+ * `forend_light` (the pump's forend made with a light in it: only a light takes its place, and it goes with the pump), `forend_870` and `forend_mossberg`
+ * (the place of the factory forend itself, for a forend that replaces it).
  */
 export interface MountDef {
   readonly kind: MountKind
   readonly interfaces: readonly string[]
   /** Metres of rail or free length at the place. */
   readonly length?: number
+  /** Rounds the longest magazine made for this very weapon holds, taken with an accessory of kind `magazine` (absent: the accessory's own effect counts). */
+  readonly rounds?: number
+  /**
+   * Rounds of each other magazine really made for the weapon, by the accessory's id: one that changes the capacity and is not here does not go in. Absent: any magazine of its interface does, with the
+   * accessory's own effect.
+   */
+  readonly capacities?: Readonly<Record<AttachmentId, number>>
   readonly sources: readonly DataSource[]
+  /** Where it was read that the weapon takes it; absent: from memory, still to be checked against the maker's page. */
+  readonly source?: string
 }
 
 /** What an accessory changes on the weapon it is on. */
@@ -83,13 +95,23 @@ export interface AttachmentDef {
   readonly mass: number
   /** Metres. */
   readonly dims?: { readonly length: number; readonly diameter?: number; readonly width?: number; readonly height?: number }
+  /** A part of the weapon this one takes the place of: a `forend` swap hides the factory one and moves the sling's front swivel and the tube clamp ahead of it. */
+  readonly replaces?: 'forend'
   /** Where it can be put on: in the field with the hands, with a tool, or only at a bench. */
   readonly install: AttachmentInstall
   readonly removable?: boolean
   readonly effects: readonly StatModifier[]
-  readonly optic?: { readonly zoom: readonly [number, number]; readonly reticle: 'dot' | 'holo' | 'chevron' | 'duplex' | 'mildot'; readonly vision?: 'day' | 'night' | 'thermal'; readonly batteryHours?: number }
+  readonly optic?: { readonly zoom: readonly [number, number]; readonly reticle: 'dot' | 'holo' | 'chevron' | 'duplex' | 'mildot'; readonly vision?: 'day' | 'night' | 'thermal'; readonly batteryHours?: number; /** Its dot is turned on and off (`toggle`), on as it is fitted; it helps the aim only while on. */ readonly switched?: boolean }
   readonly light?: { readonly coneDeg: number; readonly range: number; readonly visibleFrom: number; readonly batteryHours?: number }
   readonly laser?: { readonly color: number; readonly range: number; readonly visibleFrom: number }
+  /** Legs folded inside it: turned on (`toggle`) they are out, this high and this wide, metres, and only then does it support the gun. */
+  readonly legs?: { readonly height?: number; readonly width?: number }
+  /** The barrel a swap (kind `barrel`) puts on: its length, metres. The renderer draws it, cuts a tube under it that would stick out past it and moves the muzzle. */
+  readonly barrel?: { readonly length: number }
+  /** The stock a swap (kind `stock`) puts on: a pistol grip or one piece with its semi pistol grip (`sporter`), and the finish of stock and forend together. */
+  readonly stock?: { readonly grip: 'pistol' | 'sporter'; readonly finish: 'walnut' | 'hardwood' | 'synthetic' }
+  /** Where it was read that the maker sells it so. */
+  readonly source?: string
   /** The weapon a grenade launcher accessory is. */
   readonly launcher?: WeaponId
   /** Shots until it breaks, between the two numbers (a home-made suppressor). */
@@ -105,7 +127,7 @@ export interface AttachmentDef {
   readonly sources: readonly DataSource[]
 }
 
-/** An accessory on a weapon: the place it is in, whether it came with the weapon (`integral`) and, for a light or a laser, whether it is on. */
+/** An accessory on a weapon: the place it is in, whether it came with the weapon (`integral`) and, for a light, a laser or a dot sight with a switch, whether it is on. */
 export interface FittedAttachment {
   readonly id: AttachmentId
   readonly mount: MountKind
@@ -133,7 +155,11 @@ export interface WeaponSnapshot {
   readonly mode: FireMode
   readonly condition: string
   readonly ammoQuality: string
+  /** Rounds in an empty tube that was filled and left before the action was worked: the chamber is empty. */
+  readonly unchambered?: boolean
   readonly ammoKind?: string
+  /** The magazine in it when they are counted one by one; the belt is the game's to keep. */
+  readonly magazine?: Magazine
   readonly underbarrel?: WeaponSnapshot
 }
 

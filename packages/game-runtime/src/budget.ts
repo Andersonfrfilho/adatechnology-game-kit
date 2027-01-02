@@ -2,7 +2,7 @@ import { MUST_DRAIN_QUEUE_IDS, type DeferredQueueOptions } from '@adatechnology/
 import { createQueueEntry, insertByPriority, queueStats, type QueueEntry } from './budget-entry'
 import { defaultClock } from './clock'
 import { createRenderEstimate } from './render-estimate'
-import type { BudgetStats, FrameBudget } from './types'
+import type { BudgetStats, FrameBudget, SystemProbe } from './types'
 
 const DEFAULT_MS = 4
 const DEFAULT_MIN_MS = 1
@@ -20,6 +20,11 @@ export interface FrameBudgetOptions {
   readonly mustDrainIds?: ReadonlySet<string> | undefined
   /** A queue that throws in `run`: default logs once per queue id. The frame goes on and the queue counts 0 units. */
   readonly onError?: (error: unknown, queue: { readonly id: string; readonly phase: 'present' | 'idle' }) => void
+  /**
+   * Told around every run of a queue as `queue:<id>`, like a system (`Scheduler.systemProbe`): what a drain spends between the phases is named in the frame's systems,
+   * not left out of every one of them (a tube built here when its worker is late, a must-drain queue).
+   */
+  readonly probe?: () => SystemProbe | undefined
 }
 
 export function createFrameBudget(options: FrameBudgetOptions = {}): FrameBudget {
@@ -109,11 +114,15 @@ export function createFrameBudget(options: FrameBudgetOptions = {}): FrameBudget
   }
 
   const runQueue = (entry: QueueEntry, deadline: number): number => {
+    const watcher = options.probe?.()
+    watcher?.enter(entry.probeId)
     try {
       return entry.queue.run(deadline, clock)
     } catch (error) {
       reportError(error, entry)
       return 0
+    } finally {
+      watcher?.leave(entry.probeId)
     }
   }
 

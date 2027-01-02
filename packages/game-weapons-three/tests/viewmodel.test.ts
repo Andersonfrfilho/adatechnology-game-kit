@@ -131,7 +131,7 @@ describe('weapon in the hands: the gallery model and its clips', () => {
 
   it('the safety lever of a weapon that has one moves with B', () => {
     const { room } = roomWith()
-    equip(room, 'glock_18')
+    equip(room, 'colt_m1911')
     const lever = part(room, 'safety')
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }))
     run(room, 0.3)

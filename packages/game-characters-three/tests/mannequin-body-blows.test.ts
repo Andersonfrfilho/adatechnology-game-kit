@@ -4,7 +4,7 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
+import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
 import type { OwnBlow } from '../src/test-area/mannequin-play'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
@@ -207,7 +207,8 @@ describe('blows to the body', () => {
     expect(play.cast(id, 'untrained')).toBe(true)
     frames(120)
     const near = play.strikeReach('jab') - 0.1
-    standAt(id, near, 0.9)
+    // at the stomach itself (`standAt` looks at the body's axis: the line meets its front 8 cm higher): lower, the player goes down for the hips (`mannequin-punch-stoop.test.ts`)
+    standAt(id, near, stomachOf(id)[1] - 0.08)
     frames(30)
     const before = { landed: play.fight.bodyLanded, hits: play.fight.hits }
     expect(play.act('jab')).toBe(true)
@@ -234,7 +235,7 @@ describe('blows to the body', () => {
     frames(60)
     squareUp(fighter, near)
     frames(20)
-    standAt(fighter, near, 0.9)
+    standAt(fighter, near, stomachOf(fighter)[1] - 0.08)
     frames(10)
     const stops = play.fight.lowStops
     const landed = play.fight.bodyLanded

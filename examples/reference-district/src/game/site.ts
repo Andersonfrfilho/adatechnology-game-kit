@@ -85,7 +85,7 @@ const readLot: Reader<Lot> = (value, path) => {
   }
 }
 
-const readProp: Reader<Prop> = (value, path) => {
+export const readProp: Reader<Prop> = (value, path) => {
   const record = readStrict(['id', 'kind', 'ref', 'at', 'ry', 'y'])(value, path)
   return {
     id: readField(record, path, 'id', readString),

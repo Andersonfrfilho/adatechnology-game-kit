@@ -26,7 +26,7 @@ const DEFAULT_HEIGHT = 1.7
 /**
  * Every agent of the crowd as a kinematic capsule on the `agent` layer: game-crowd moves them, the engine only lets them push what they meet (a door leaf, a prop, debris).
  * Capsule `i` follows agent `i` of the store, whichever agent that is after a removal moved the last one into its place; it moves in the loop's `crowd` phase, before each fixed step.
- * An agent that takes a vacancy (a removal's last agent, a spawn) is placed there with `setPose`: a kinematic move across the world would push whatever is on the way.
+ * An agent that takes a vacancy (a removal's last agent, a spawn) or stands up where its rise left it is placed there with `setPose`: a kinematic move across the world would push whatever is on the way.
  */
 export const createAgentBodies = (loop: PhysicsLoop, crowd: Pick<Crowd, 'on'> & { readonly store: CrowdStore }, options: AgentBodiesOptions = {}): AgentBodies => {
   const { store } = crowd
@@ -41,11 +41,14 @@ export const createAgentBodies = (loop: PhysicsLoop, crowd: Pick<Crowd, 'on'> & 
   // x, y, z, yaw last handed to the engine, per agent; `isSettled` once the engine was told the same pose twice (a kinematic body keeps the speed of its last move until it is told it is there)
   const delivered = new Float64Array(store.capacity * 4)
   const isSettled = new Uint8Array(store.capacity)
-  const stopTakingVacancies = [
+  const stopPlacing = [
     crowd.on('remove', (event) => {
       if (event.moved >= 0) shouldTeleport[event.agent] = 1
     }),
     crowd.on('spawn', (event) => {
+      shouldTeleport[event.agent] = 1
+    }),
+    crowd.on('stand', (event) => {
       shouldTeleport[event.agent] = 1
     }),
   ]
@@ -110,7 +113,7 @@ export const createAgentBodies = (loop: PhysicsLoop, crowd: Pick<Crowd, 'on'> & 
     bodyOf: (i) => bodies[i],
     dispose: () => {
       removePhase()
-      for (const stop of stopTakingVacancies) stop()
+      for (const stop of stopPlacing) stop()
       for (const body of bodies) if (world.has(body)) world.removeBody(body)
       bodies.length = 0
     },

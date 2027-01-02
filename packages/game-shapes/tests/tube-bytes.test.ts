@@ -18,6 +18,7 @@ const hashOf = (a: TubeArrays): string => {
 /**
  * The bytes of the tube kernel as it was before its broken stretch was split into grid, stretch and side (`tubeArraysNear`), recorded on origin/main (84b94f7d7): pole
  * (`POLES`), burst seed and rounds (`burstGaps`; 0 rounds is the plain tube). A change of any of these is a change of every pole drawn, and of the goldens with it.
+ * Pole 1, seed 53 was recorded again when a gap that reaches the tube's end began to take the end with it (6 of its 19 gaps do): the ring of the end stood in the air.
  */
 const RECORDED: ReadonlyArray<readonly [number, number, number, string]> = [
   [0, 0, 0, '5e998eec'],
@@ -30,7 +31,7 @@ const RECORDED: ReadonlyArray<readonly [number, number, number, string]> = [
   [1, 5, 60, '8ac28800'],
   [2, 8, 30, '0f98f835'],
   [0, 47, 12, 'def2bf88'],
-  [1, 53, 60, '193912cf'],
+  [1, 53, 60, 'a5a836ce'],
   [2, 62, 4, 'e286c43f'],
 ]
 

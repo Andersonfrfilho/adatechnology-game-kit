@@ -289,13 +289,16 @@ describe('room avatar', () => {
     expect(a.calls.at(-1)!.state.speed).toBe(0)
   })
 
-  it('V toggles the view when a body is set, logs it and tells the listeners; without a body V stays the kick', () => {
+  it('V goes round the three views (eyes, over the shoulder, from the front) when a body is set, logs it and tells the listeners; without a body V stays the kick', () => {
     const r = room()
     const seen: unknown[] = []
     r.on('camera', (m) => seen.push(m))
     key('KeyV')
     expect(r.cameraMode).toBe('first')
     r.setAvatar(fakeAvatar())
+    key('KeyV')
+    expect(r.cameraMode).toBe('third')
+    // from the front the body is still seen from outside
     key('KeyV')
     expect(r.cameraMode).toBe('third')
     key('KeyV')

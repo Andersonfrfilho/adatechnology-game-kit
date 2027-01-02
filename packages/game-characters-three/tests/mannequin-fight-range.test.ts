@@ -4,8 +4,8 @@ import type { RoomAvatar } from '@adatechnology/game-test-room'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import type { MannequinAvatar } from '../src/test-area/mannequin-avatar'
-import { CROWDED, rangeStepOf } from '../src/test-area/mannequin-npc'
+import type { MannequinAvatar } from '../src/avatar/mannequin-avatar'
+import { CROWDED, rangeStepOf } from '../src/avatar/mannequin-npc'
 import type { OwnBlow } from '../src/test-area/mannequin-play'
 import { MANNEQUIN_AREA_ID, createMannequinTestModule } from '../src/testing'
 import { CHILD_PRESET } from './helpers/mannequin-row'
@@ -55,16 +55,16 @@ const open = () => {
     await ready
   }
   const bodyOf = (id: string) => play.others.find((other) => other.id === id && !other.pair)!
-  const standAt = (id: string, at: number): void => {
+  const standAt = (id: string, at: number, height = 1.4): void => {
     const body = bodyOf(id)
-    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, 1.4, body.z])
+    room.look([body.x + Math.sin(body.yaw) * at, 1.6, body.z + Math.cos(body.yaw) * at], [body.x, height, body.z])
   }
-  const squareUp = (id: string, at: number): void => {
-    standAt(id, 3.4)
+  const squareUp = (id: string, at: number, height = 1.4): void => {
+    standAt(id, 3.4, height)
     frames(2)
     expect(play.act('jab')).toBe(true)
     frames(40)
-    standAt(id, at)
+    standAt(id, at, height)
   }
   const avatar = (): MannequinAvatar => room.avatar as unknown as MannequinAvatar
   /** A body about's joints as drawn (world). */
@@ -80,13 +80,13 @@ const open = () => {
     })
   }
   /** The player's joints as drawn (world). */
-  const playerPoints = (joints: readonly string[]): Vec[] => {
+  const playerPoints = (joints: readonly string[], posed?: { readonly position: ArrayLike<number> }): Vec[] => {
     const me = avatar()
     const c = Math.cos(me.root.rotation.y)
     const s = Math.sin(me.root.rotation.y)
     return joints.map((joint) => {
       const j = me.skeleton.index.get(joint)! * 3
-      const p = me.drawn.position
+      const p = (posed ?? me.drawn).position
       return [me.root.position.x + p[j]! * c + p[j + 2]! * s, me.root.position.y + p[j + 1]!, me.root.position.z - p[j]! * s + p[j + 2]! * c]
     })
   }
@@ -225,8 +225,9 @@ describe('the real guard', () => {
     expect(play.npcOf(id)!.armed).toBeGreaterThan(0.85)
     const me = playerPoints(['eyeL'])[0]!
     const her = bodyOf(id)
+    // the player's as the blows read it: from its own eyes the arms are drawn aside of the view (`mannequin-view-guard`)
     for (const [who, shape] of [
-      ['player', guardShape(playerPoints(GUARD_JOINTS), [her.x, me[1], her.z])],
+      ['player', guardShape(playerPoints(GUARD_JOINTS, avatar().guardDrawn), [her.x, me[1], her.z])],
       [id, guardShape(npcPoints(id, GUARD_JOINTS), me)],
     ] as const) {
       console.log(
@@ -254,17 +255,19 @@ describe('the real guard', () => {
     expect(play.cast(id, 'defensive')).toBe(true)
     frames(120)
     const reach = play.strikeReach('jab')
+    // looking at the face: the guard covers the head, and a punch goes to the region under the aim
+    const face = play.npcOf(id)!.skeleton.measures.eyeHeight - 0.05
     // from the edge of the player's reach (its jab does not get to the face, the body does not answer it) inward: the first jab that arrives arrives on the raised guard
     let found: { at: number; glove: number; face: number } | null = null
     for (let at = reach + 0.25; at >= reach - 0.15 && !found; at -= 0.03) {
-      squareUp(id, at)
+      squareUp(id, at, face)
       frames(30)
       expect(play.npcOf(id)!.armed, 'the guard up').toBeGreaterThan(0.85)
       const before = { hits: play.fight.hits, stops: play.fight.guardStops, landed: play.fight.landed }
       expect(play.act('jab')).toBe(true)
       let shot: { glove: number; face: number } | null = null
       frames(90, () => {
-        standAt(id, at)
+        standAt(id, at, face)
         if (play.fight.hits > before.hits && !shot) {
           const knuckle = playerPoints(['middleMCPL'])[0]!
           const [wristR, knuckleR, wristL, knuckleL, eyeL, eyeR] = npcPoints(id, ['wristR', 'middleMCPR', 'wristL', 'middleMCPL', 'eyeL', 'eyeR'])

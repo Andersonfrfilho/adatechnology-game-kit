@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createDestruction, GROUND_LOSS_DEFAULTS, settlementAt, undercutAt } from '../src'
 import { judgeBeam, mergeRuns, voidRuns } from '../src/foundation-span'
 import type { BeamCheck } from '../src/foundation-span'
-import { distortionOf, relativeToChord } from '../src/ground-loss'
+import { distortionOf, relativeToChord, shaftEmbedmentAfter, shaftHolds } from '../src/ground-loss'
 import type { DestructibleSpec, DestructionEvent, GroundLoss, JointSpec, PartSpec } from '../src'
 import { ofType, runFor } from './wall-helpers'
 
@@ -460,5 +460,65 @@ describe('the drop of a settlement at a point', () => {
     expect(settlementAt(twisted, [-1, 0, 0.2])).toBeCloseTo(0.01, 12)
     // past the end the section is the end's: the distance along the line adds nothing
     expect(settlementAt(twisted, [3, 0, 0.2])).toBeCloseTo(0.03 + 0.1 * 0.2, 12)
+  })
+})
+
+describe('a buried shaft (a bored pile) is held along its length, not under its tip', () => {
+  const loss = (depth: number): GroundLoss => ({ x: 0, z: 0, radius: 3, depth, source: 'crater' })
+
+  it('keeps what the bowl leaves of it in the ground: length minus the bowl over its axis', () => {
+    expect(shaftEmbedmentAfter(loss(2), 0, 2.1)).toBeCloseTo(0.1, 6)
+    expect(shaftEmbedmentAfter(loss(2), 3, 2.1)).toBeCloseTo(2.1, 6)
+    expect(shaftEmbedmentAfter(loss(3), 0, 2.1)).toBe(0)
+    // a bowl above the head takes nothing of the shaft: only what is under the head counts
+    expect(shaftEmbedmentAfter(loss(0.2), 0, 2.1, 0.3)).toBeCloseTo(1.8, 6)
+    expect(shaftEmbedmentAfter(loss(1), 0, 2.1, 0.3)).toBeCloseTo(1.1, 6)
+  })
+
+  it('holds while (left / length)^3 keeps 1 / safety of its moment (Broms, safety 2)', () => {
+    expect(shaftHolds(1.8, 1.8, 2)).toBe(true)
+    expect(shaftHolds(1.5, 1.8, 2)).toBe(true)
+    expect(shaftHolds(1.4, 1.8, 2)).toBe(false)
+    expect(shaftHolds(0.1, 1.8, 2)).toBe(false)
+  })
+})
+
+describe('a bored pile under a pillar, judged by what the crater leaves of its length', () => {
+  /** Two piles 6 m apart, 1.8 m long, the head `head` m over the surface (negative: under it), a concrete pillar on each. */
+  const pilesWithPillars = (head: number): DestructibleSpec => {
+    const pile = (id: string, x: number): PartSpec => ({ id, material: 'concrete', anchored: true, structure: { role: 'foundation' }, shape: { kind: 'box', size: [0.3, 1.8, 0.3] }, position: [x, head - 0.9, 0] })
+    const pillar = (id: string, x: number): PartSpec => ({ id, material: 'concrete', structure: { role: 'column' }, shape: { kind: 'box', size: [0.2, 2, 0.2] }, position: [x, head + 1, 0] })
+    const parts: PartSpec[] = [
+      { id: 'ground', material: 'concrete', anchored: true, hp: 1e12, structure: { role: 'foundation' }, tags: ['terrain'], shape: { kind: 'box', size: [20, 0.5, 20] }, position: [0, -0.25, 0] },
+      pile('pile_a', 0), pile('pile_b', 6), pillar('col_a', 0), pillar('col_b', 6),
+    ]
+    const on = (a: string, b: string): JointSpec => ({ a, b, kind: 'rebar', bears: 'a_on_b' })
+    return { name: 'piles', parts, joints: [on('pile_a', 'ground'), on('pile_b', 'ground'), on('col_a', 'pile_a'), on('col_b', 'pile_b')], tags: ['structure'] }
+  }
+  const crater = (head: number, loss: GroundLoss) => {
+    const world = createDestruction({ seed: 3 })
+    const id = world.add(pilesWithPillars(head))
+    const events: DestructionEvent[] = []
+    world.on('*', (event) => events.push(event))
+    world.groundLoss(loss)
+    for (let t = 0; t < 4; t += 0.25) world.update(0.25)
+    const down = world.state(id)!.parts.filter((p) => p.status === 'broken' || p.status === 'collapsed').map((p) => p.id)
+    return { down, subsided: ofType(events, 'subside').map((e) => e.part) }
+  }
+
+  it.each([-0.3, 0, 0.3])('a pile with its head %f m over the surface goes with the bowl over its axis once it keeps less than 79%% of its length in the ground', (head) => {
+    // 1.8 m in the ground less the head's depth when it is under: 1.8 and 1.5 m left of 1.8 are 100% and 83%: the second still holds
+    const length = head < 0 ? 1.8 + head : 1.8
+    const holds = crater(head, { x: 0, z: 0, radius: 3, depth: 0.5 * length * (1 - 0.794) + Math.max(0, -head), source: 'crater' })
+    expect(holds.down).toEqual([])
+    expect(holds.subsided).toEqual([])
+    const gives = crater(head, { x: 0, z: 0, radius: 3, depth: length * (1 - 0.794) * 2 + Math.max(0, -head), source: 'crater' })
+    expect(gives.down).toEqual(expect.arrayContaining(['pile_a', 'col_a']))
+    expect(gives.down).not.toContain('pile_b')
+  })
+
+  it('judges the pile by the bowl at its axis: a crater beside it cuts less than one over it', () => {
+    expect(crater(0, { x: 2, z: 0, radius: 3, depth: 2, source: 'crater' }).down).toEqual(expect.arrayContaining(['pile_a', 'col_a']))
+    expect(crater(0, { x: 2.8, z: 0, radius: 3, depth: 2, source: 'crater' }).down).toEqual([])
   })
 })

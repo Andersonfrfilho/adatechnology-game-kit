@@ -1,10 +1,12 @@
 import type * as THREE_NS from 'three'
+import type { Blocked } from './module-blockers'
 import { squatShoulder } from '@adatechnology/game-contracts'
 import type { Knock } from '@adatechnology/game-contracts'
 import type { Vec3 } from '@adatechnology/game-destruction'
 import type { BodyId, PhysicsServices } from '@adatechnology/game-physics'
 import type { Scheduler } from '@adatechnology/game-runtime'
 
+import { createFallView, FALL_PITCH_DOWN_MAX, FALL_PITCH_UP_HEADLESS, FALL_PITCH_UP_MAX } from './fall-view'
 import { directionFactorOf } from './avatar'
 import type { RoomAvatarGaits, RoomAvatarProne } from './avatar'
 import { LANDING_MIN_SPEED, PLAYER_RADIUS, SLAM_MIN_SPEED } from './locomotion'
@@ -26,6 +28,8 @@ export interface PlayerHooks {
   secondaryUp?(): void
   key(code: string, down: boolean, event: KeyboardEvent): void
   wheel(direction: 1 | -1): void
+  /** Takes a move of the mouse for another view; true, the player does not turn. */
+  look?(dx: number, dy: number): boolean
 }
 
 export interface PlayerOptions {
@@ -34,9 +38,9 @@ export interface PlayerOptions {
   /** `[minX, minZ, maxX, maxZ]` boxes to stay out of. */
   colliders: Array<[number, number, number, number]>
   /** Extra places to stay out of, asked on every step (a module's walls): `(x, z, radius) => blocked`. The set may change while the player walks. */
-  blockers?: ReadonlySet<(x: number, z: number, radius: number) => boolean>
+  blockers?: ReadonlySet<Blocked>
   /** The blockers that have a body in the physics world: the body stops the player, so the veto skips them. */
-  bodiedBlockers?: ReadonlySet<(x: number, z: number, radius: number) => boolean>
+  bodiedBlockers?: ReadonlySet<Blocked>
   /**
    * What stands where the body would be, asked on every step with the feet height: `floor` is the highest top it can step onto there (a low
    * heap of debris; 0 is the floor), `blocked` that something taller is in the way. Without it the floor is flat and only the colliders stop. `bodiless`: only what the
@@ -53,6 +57,8 @@ export interface PlayerOptions {
    * at the player's own eye, and the room puts the body's eyes back where it wants the camera before anything (the weapon in the hands) is placed against it.
    */
   afterView?: () => void
+  /** The feet are where this frame draws them (`drawnX`): the room puts the body there, with the view. Not called on a frame after a `moveBy`. */
+  onDrawn?: () => void
   /** Half size of the arena. */
   limit: number
   start: Vec3
@@ -61,6 +67,12 @@ export interface PlayerOptions {
   gaitsOf?: () => RoomAvatarGaits | null
   /** The body lies face down (`RoomAvatar.prone`), asked every step: the speed it crawls at and the eye's height over the feet, or null on its feet. */
   proneOf?: () => RoomAvatarProne | null
+  /** The elevation of the body's head (`RoomAvatar.headElevation`): a fall turns the view where it faces. */
+  headElevationOf?: () => number | null
+  /** Whether the player's body is down by a fall, with or without a knock of the room (`RoomAvatar.falling`). */
+  fallingOf?: () => boolean
+  /** Whether the camera is at the body's eyes (default yes). From outside, a fall does not hold the mouse to its limits: that camera takes only the player's own pitch. */
+  atEyesOf?: () => boolean
   /** `KeyboardEvent.code`s that crouch (default `['KeyC']`): a tap stays crouched until the next tap, a longer press crouches while held. Ctrl is not one by default: Ctrl+W closes the tab and no page can stop it. */
   crouchKeys?: readonly string[]
   /** Height of the ground the player walks on (a crater, a heap). Default flat at 0. */
@@ -141,7 +153,8 @@ export interface Player {
   readonly rise: number
   /** Held keys, by `KeyboardEvent.code`. */
   keys: ReadonlySet<string>
-  update(dt: number): void
+  /** One frame. `knockDt`, the time a knock moves on (the fall, the lie, the getting up): 0 while the world is paused, so the view does not rise from a body that stays down. */
+  update(dt: number, knockDt?: number): void
   setPose(position: Vec3, yaw: number, pitch: number): void
   /** Put the eye at `position` looking at `target`. */
   look(position: Vec3, target: Vec3): void
@@ -156,14 +169,22 @@ export interface Player {
   readonly jolted: { readonly pitch: number; readonly yaw: number; readonly roll: number }
   /** Turns the view by radians that do not come back on their own (a tired arm's sway: the next step turns it back). */
   turnBy(pitch: number, yaw: number): void
-  /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks). */
-  moveBy(dx: number, dz: number): void
+  /** Move the player by a world offset on the floor plane, stopped by the colliders and the arena limit (scripted walks); `beyondEdge`: a player already beyond that limit (an area laid outside) is moved too. */
+  moveBy(dx: number, dz: number, beyondEdge?: boolean): void
+  /** Where `moveBy` would take a body standing at `from` (x, z), nothing moved. */
+  wayOf(from: readonly [number, number], dx: number, dz: number, beyondEdge?: boolean): readonly [number, number]
   /** Where the keys ask to go on the floor: a unit `[x, z]`, or `[0, 0]`. */
   readonly walkIntent: readonly [number, number]
+  /** How many times the mouse has turned the view: the player looks for themself from there on (a view a script asked for ends). */
+  readonly turns: number
   /** Whether a body can stand at this point (arena, colliders, blockers). */
   canStand(x: number, z: number): boolean
+  /** Whether nothing solid (a wall, furniture, a vehicle; never somebody) is within `radius` of this point: room for a foot. */
+  hasRoom(x: number, z: number, radius: number): boolean
   /** While held the keys do not walk or jump: whoever holds it moves the player with `moveBy` (pushing a piece of furniture). */
   setWalkHeld(held: boolean): void
+  /** The feet stay where they are for these seconds (`RoomPlayerShove.planted`): the keys do not walk or jump, whoever else holds the walk. */
+  plantFor(seconds: number): void
   /** A module places the player itself (a vehicle, an aircraft): like `setWalkHeld`, and on the engine path the body also leaves the world while it lasts. */
   hold(held: boolean): void
   /** Seated, the body stays at the height its pose set: what it sits on is not a step to climb and it does not fall. */
@@ -189,6 +210,8 @@ export interface Player {
   knock(knock: Knock): void
   /** The knock on now, or null: `lying` 0..1 says how far down the body is. */
   readonly knocked: Readonly<Knock> | null
+  /** The knock is over: the player is on its feet from now on. */
+  standUp(): void
   /** Whether the knock that put the body down pushed it toward its facing (falls face down) rather than from the front (falls on its back). */
   readonly knockedForward: boolean
   /** Seconds of stun left from a blast (the view sways), 0 when clear. */
@@ -211,12 +234,8 @@ const RUN = 6.2
 const LOOK = 0.0022
 /** How far the view pitches up or down when no body limits it, radians. */
 const PITCH_LIMIT = 1.5
-/** Height of the eye (m above the floor) of a body lying on its back, where the view turns up to (radians above the level), and how far it rolls to one side. */
+/** Height of the eye (m above the floor) of a body lying on the floor (`fall-view.ts` turns the view). */
 const LYING_EYE = 0.3
-const LYING_PITCH = 1.05
-const LYING_ROLL = 0.35
-/** Where the view of a body fallen face down turns to: below the level, at the ground under the face (radians). */
-const LYING_PITCH_FACE_DOWN = -1.05
 /** The sway of a stunned view: radians of pitch and roll at full stun, reached with `STUN_FULL` seconds or more left. */
 const STUN_PITCH = 0.05
 const STUN_ROLL = 0.08
@@ -327,9 +346,13 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let nod = 0
   /** Which way the view rolls when the body falls: toward the side the shove came from. */
   let rollSide = 1
+  const fallView = createFallView()
+  /** How far down the view's fall has the body, 0 to 1 (`stepFallView`). */
+  let fallNow = 0
+  const fallState = { look: 0, fallen: 0, head: null as number | null, faceDown: false, rollSide: 0 }
   const apply = (): void => {
     const lying = knocked?.lying ?? 0
-    // a fall eases in: the eye goes down to the floor and the view turns up to the sky, a little onto one side (on its back, thrown away from the blast)
+    // a fall eases in: the eye goes down to the floor; the turn of the view is `fallView`'s, stepped with the time
     const fallen = lying * lying * (3 - 2 * lying)
     // a stunned head sways: slow, uneven, fading as the stun wears off
     const sway = Math.min(1, stunLeft / STUN_FULL)
@@ -339,7 +362,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     jolted.pitch = jolt.pitch * share
     jolted.yaw = jolt.yaw * share
     jolted.roll = jolt.roll * share
-    euler.set(pitch - nod * (1 - fallen) + ((knockedForward ? LYING_PITCH_FACE_DOWN : LYING_PITCH) - pitch) * fallen + swayPitch + jolted.pitch, yaw + jolted.yaw, LYING_ROLL * rollSide * fallen + swayRoll + jolted.roll, 'YXZ')
+    euler.set(pitch - nod * (1 - fallen) + fallView.pitch + swayPitch + jolted.pitch, yaw + jolted.yaw, fallView.roll + swayRoll + jolted.roll, 'YXZ')
     cam.quaternion.setFromEuler(euler)
     const upright = eye - CROUCH_DROP * crouch - squatShoulder(squatNow, squatMove)[0] - bend + riseNow
     const standing = upright + (proneEye - upright) * prone
@@ -354,6 +377,19 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   }
   apply()
   // the view follows the feet as they are drawn between two fixed steps: the scheduler's alpha, which `present` has and the loop's frame does not
+  // ... and so does the body, before the modules read either one: left where the input phase had it, a frame behind the view, it jumps against the view at every frame longer or shorter than the last
+  // moved by somebody else (`moveBy`: a blow's step, a shove) the body posed its feet on the floor from where it stood: it stays there until its next pose
+  let isCarried = false
+  const stopDrawn = o.engine?.scheduler.add(
+    (context) => {
+      if (context.scripted) return
+      locomotion.present?.(context.alpha)
+      if (!isCarried) o.onDrawn?.()
+      isCarried = false
+      applyMoved()
+    },
+    { phase: 'lateSimulate', order: -500, id: 'player.drawn' },
+  )
   const stopPresent = o.engine?.scheduler.add(
     (context) => {
       if (!context.simulated || context.scripted) return
@@ -382,18 +418,32 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
   let holdTimer: ReturnType<typeof setTimeout> | null = null
 
   let walkHeld = false
+  let planted = 0
   let lookLimit: LookLimit | null = null
   /** The pitch the view may reach: the default ends, or the body's (`setPitchRange`). */
   let pitchLow = -PITCH_LIMIT
   let pitchHigh = PITCH_LIMIT
-  const clampPitch = (value: number): number => Math.max(pitchLow, Math.min(pitchHigh, value))
+  /** The ends lying, taken up as the body goes down (`RoomAvatarProne.pitch`). */
+  let pronePitch: RoomAvatarProne['pitch']
+  const lowest = (): number => (pronePitch ? pitchLow + (Math.max(pitchLow, -pronePitch.down) - pitchLow) * prone : pitchLow)
+  const highest = (): number => (pronePitch ? pitchHigh + (Math.min(pitchHigh, pronePitch.up) - pitchHigh) * prone : pitchHigh)
+  const clampPitch = (value: number): number => Math.max(lowest(), Math.min(highest(), value))
+  let turns = 0
   const look = (dx: number, dy: number): void => {
+    if (o.hooks.look?.(dx, dy)) return
+    if (dx || dy) turns++
     yaw -= dx * LOOK
     if (lookLimit) {
       const off = Math.atan2(Math.sin(yaw - lookLimit.yaw), Math.cos(yaw - lookLimit.yaw))
       yaw = lookLimit.yaw + Math.max(-lookLimit.range, Math.min(lookLimit.range, off))
     }
-    pitch = Math.max(lookLimit?.pitchMin ?? pitchLow, Math.min(lookLimit?.pitchMax ?? pitchHigh, pitch - dy * LOOK))
+    let next = pitch - dy * LOOK
+    // falling, the mouse does not take the view past the fall's limits (from past them already it only comes back)
+    if (fallNow > 0 && o.atEyesOf?.() !== false) {
+      const up = fallState.head === null ? FALL_PITCH_UP_HEADLESS : FALL_PITCH_UP_MAX
+      next = Math.max(Math.min(pitch, -FALL_PITCH_DOWN_MAX - fallView.pitch), Math.min(Math.max(pitch, up - fallView.pitch), next))
+    }
+    pitch = Math.max(lookLimit?.pitchMin ?? lowest(), Math.min(lookLimit?.pitchMax ?? highest(), next))
   }
   const onLockChange = (): void => {
     locked = document.pointerLockElement === o.dom
@@ -535,13 +585,34 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     apply()
   }
 
+  const stepFallView = (dt: number): void => {
+    const lying = knocked?.lying ?? 0
+    const head = o.headElevationOf?.() ?? null
+    // the body's own word (`RoomAvatar.falling`) holds with no knock, or past its end with the body still down; it counts only with a head to follow
+    fallNow = head !== null && o.fallingOf?.() === true ? 1 : lying * lying * (3 - 2 * lying)
+    fallState.look = pitch
+    fallState.fallen = fallNow
+    fallState.head = head
+    fallState.faceDown = knockedForward
+    // the roll is the shove's (the knock's): a fall without one does not roll
+    fallState.rollSide = knocked ? rollSide : 0
+    fallView.step(dt, fallState)
+  }
+
   return {
+    get turns() {
+      return turns
+    },
     get walkIntent() {
       return walkKeys()
     },
     canStand(x, z) {
       return locomotion.canStand(x, z)
     },
+    hasRoom(x, z, radius) {
+      return locomotion.hasRoom(x, z, radius)
+    },
+    plantFor: (seconds) => void (planted = seconds),
     setWalkHeld(held) {
       walkHeld = held
     },
@@ -654,13 +725,18 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     get knocked() {
       return knocked
     },
+    standUp() {
+      if (knocked) Object.assign(knocked, { down: false, lying: 0, lieLeft: 0 })
+    },
     get knockedForward() {
       return knockedForward
     },
     get stunned() {
       return stunLeft
     },
-    update(dt) {
+    update(dt, knockDt = dt) {
+      // the view's fall moves on the knock's time: paused, it stays where the body is
+      stepFallView(knockDt)
       returnRecoil(dt)
       if (jolt.seconds > 0) {
         jolt.t += dt
@@ -671,7 +747,7 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
         stunPhase += dt * 2.4
       }
       if (knocked) {
-        stepKnocked(dt)
+        stepKnocked(knockDt)
         return
       }
       if (crouchPress) crouchPress.held += dt
@@ -679,15 +755,18 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       if (lying) {
         // the body keeps the crouch it chose (the keys' toggle of the first press of C C is given back, and the keys do not toggle it while it is down)
         proneEye = lying.eye
+        pronePitch = lying.pitch
         crouchLatched = lying.crouched
         crouchPress = null
       }
       prone += ((lying ? lying.depth : 0) - prone) * Math.min(1, dt * PRONE_RATE)
       if (!lying && prone < 1e-3) prone = 0
+      if (prone > 0) pitch = clampPitch(pitch)
       const crouched = isCrouched() || locomotion.mustCrouch
       crouch += ((crouched ? 1 : 0) - crouch) * Math.min(1, dt * CROUCH_RATE)
       if (!crouched && crouch < 1e-3) crouch = 0
       bend += (bendTarget - bend) * Math.min(1, dt * BEND_RATE)
+      planted -= Math.min(planted, dt)
       const [walkX, walkZ] = walkKeys()
       if (locomotion.flying) {
         const run = keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -699,18 +778,20 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
         return
       }
       // lying face down the body crawls: no run, no jump
-      const run = !lying && !crouched && !walkHeld && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
+      const run = !lying && !crouched && !walkHeld && planted <= 0 && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
       const jump = !lying && keys.has('Space')
       if ((walkX || walkZ || jump) && eye !== EYE) eye = EYE
       const gaits = o.gaitsOf?.() ?? null
       const speed = lying ? lying.speed : crouched ? (gaits?.crouchWalk ?? CROUCH_WALK) : run ? (gaits?.run ?? RUN) : (gaits?.walk ?? WALK)
       // a body that goes slower back and to the side (`RoomAvatarGaits.backward`, `sideways`): by the keys against the view, not the way the room turns them
       const factor = crouched || lying ? 1 : directionFactorOf(gaits, run, ...walkAxes())
-      locomotion.update(dt, { walkX, walkZ, speed: speed * factor, running: run, jump, walkHeld, crouched: isCrouched(), rise: 0 })
+      locomotion.update(dt, { walkX, walkZ, speed: speed * factor, running: run, jump, walkHeld: walkHeld || planted > 0, crouched: isCrouched(), rise: 0 })
       apply()
     },
     setPose(position, yw, pt) {
       knocked = null
+      fallView.reset()
+      fallNow = 0
       // a view set on purpose is where the kicks come back to
       recoilDebt.pitch = 0
       recoilDebt.yaw = 0
@@ -721,6 +802,8 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
     },
     look(position, target) {
       knocked = null
+      fallView.reset()
+      fallNow = 0
       // a view set on purpose is where the kicks come back to
       recoilDebt.pitch = 0
       recoilDebt.yaw = 0
@@ -762,16 +845,19 @@ export function createPlayer(THREE: typeof THREE_NS, o: PlayerOptions): Player {
       yaw += dYaw
       applyMoved()
     },
-    moveBy(dx, dz) {
-      locomotion.moveBy(dx, dz)
+    moveBy(dx, dz, beyondEdge) {
+      isCarried = true
+      locomotion.moveBy(dx, dz, beyondEdge)
       applyMoved()
     },
+    wayOf: (from, dx, dz, beyondEdge) => locomotion.wayOf(from, dx, dz, beyondEdge),
     takeWish: () => locomotion.takeWish(),
     walk(forward, right) {
       locomotion.moveBy(-Math.sin(yaw) * forward + Math.cos(yaw) * right, -Math.cos(yaw) * forward - Math.sin(yaw) * right)
       applyMoved()
     },
     dispose() {
+      stopDrawn?.()
       stopPresent?.()
       locomotion.dispose()
       if (holdTimer) clearTimeout(holdTimer)

@@ -1,3 +1,4 @@
+import { BORE_CLEARANCE, boreBottom, boreIn, boredX } from './muzzle-bore'
 import { captured } from './capture'
 import { heatify } from './kit'
 import type { ModelKit, Parent } from './kit'
@@ -31,14 +32,17 @@ function buildReceiver(kit: ModelKit, group: Parent, parts: ModelParts): void {
   kit.sphere(bolt, 0.007, M.metal, 0.4, 0.002, TUBE_RADIUS + 0.02, 1)
 }
 
+const MP40_CALIBER = '9×19'
+
 /** The barrel nut, the ribbed barrel, the sleeve at the muzzle with the hooded front sight, and the rest bar under it. */
 function buildBarrel(kit: ModelKit, group: Parent, parts: ModelParts, length: number): void {
   const { M, box, cylinderX } = kit
   cylinderX(group, 0.0185, 0.056, M.metal, RECEIVER_END + 0.028, 0, 0, 20)
-  heatify(parts.glow, cylinderX(group, 0.0105, length - RECEIVER_END - 0.03, M.metal, (length + RECEIVER_END + 0.03) / 2, 0, 0, 16))
+  const bore = boreIn(MP40_CALIBER, 0.0105)
+  heatify(parts.glow, boredX(kit, group, { radius: 0.0105, bore, length: length - RECEIVER_END - 0.03, material: M.metal, x: (length + RECEIVER_END + 0.03) / 2 }))
   for (let i = 0; i < 9; i++) cylinderX(group, 0.0122, 0.003, M.dark, 0.675 + i * 0.0125, 0, 0, 16)
-  cylinderX(group, 0.0118, 0.034, M.dark, length - 0.017, 0, 0, 16)
-  cylinderX(group, 0.0055, 0.004, M.hole, length + 0.0005, 0, 0, 12)
+  boredX(kit, group, { radius: 0.0118, bore: bore + BORE_CLEARANCE, length: 0.034, material: M.dark, x: length - 0.017 })
+  boreBottom(kit, group, { muzzle: length, bore })
   box(group, 0.012, 0.026, 0.012, M.dark, length - 0.02, 0.026, 0)
   box(group, 0.012, 0.01, 0.026, M.dark, length - 0.02, 0.015, 0)
   box(group, 0.1, 0.004, 0.012, M.metal, length - 0.1, -0.0135, 0)
@@ -52,7 +56,8 @@ function buildLower(kit: ModelKit, group: Parent, parts: ModelParts): void {
   for (let i = 0; i < 6; i++) box(group, 0.003, 0.006, 0.034, M.dark, 0.42 + i * 0.015, -0.047 + i * 0.0015, 0, -0.1)
   box(group, 0.006, 0.05, 0.012, M.metal, 0.362, -0.064, 0)
   box(group, 0.07, 0.007, 0.012, M.metal, 0.33, -0.09, 0)
-  parts.trigger = box(group, 0.004, 0.016, 0.006, M.dark, 0.33, -0.058, 0, 0.15)
+  // its root is in the housing
+  parts.trigger = box(group, 0.004, 0.034, 0.006, M.dark, 0.33, -0.0495, 0, 0.15)
   const grip = kit.pivot(group, GRIP_X, -0.085, 0)
   grip.rotation.z = -0.5
   parts.grip = grip

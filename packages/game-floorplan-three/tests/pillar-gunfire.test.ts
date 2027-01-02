@@ -71,24 +71,27 @@ const goneOfPillar = (s: ReturnType<typeof setup>): Array<{ low: number; high: n
     }))
 
 describe('concentrated fire on a pillar', () => {
-  it('a rifle cuts a 15 cm pillar in 20 to 30 rounds on the same place, a .50 in 5 to 10', () => {
-    const rifle = fireUntilCut(ROUNDS.rifle, middle, 60, 1, 0.15)
-    const fifty = fireUntilCut(ROUNDS.fifty, middle, 30, 1, 0.15)
+  // a round takes only the crater of its face (two calibres deep, 3.4 across), the tunnel of its calibre and, through the pillar, the scab of the far face
+  // (game-destruction `ROUND_CRATER_CALIBRES`): some 16 cm³ a rifle round that stays in the 15 cm pillar, some 115 cm³ a .50 through it. 90% of a 10 cm band
+  // of its section (2 000 cm³) less the cover that spalls off ahead of them is some 120 rifle rounds and 18 of .50
+  it('a rifle cuts a 15 cm pillar in 100 to 140 rounds on the same place, a .50 in 14 to 22', () => {
+    const rifle = fireUntilCut(ROUNDS.rifle, middle, 200, 1, 0.15)
+    const fifty = fireUntilCut(ROUNDS.fifty, middle, 40, 1, 0.15)
     expect(rifle.shots).not.toBeNull()
-    expect(rifle.shots!).toBeGreaterThanOrEqual(20)
-    expect(rifle.shots!).toBeLessThanOrEqual(30)
+    expect(rifle.shots!).toBeGreaterThanOrEqual(100)
+    expect(rifle.shots!).toBeLessThanOrEqual(140)
     expect(fifty.shots).not.toBeNull()
-    expect(fifty.shots!).toBeGreaterThanOrEqual(5)
-    expect(fifty.shots!).toBeLessThanOrEqual(10)
+    expect(fifty.shots!).toBeGreaterThanOrEqual(14)
+    expect(fifty.shots!).toBeLessThanOrEqual(22)
   })
 
-  it('the 20 cm pillar of the target wall takes as many more as it has more concrete (1.8 times): a rifle 35 to 50 rounds, a .50 8 to 15', () => {
-    const rifle = fireUntilCut(ROUNDS.rifle, middle, 80)
-    const fifty = fireUntilCut(ROUNDS.fifty, middle, 30)
-    expect(rifle.shots!).toBeGreaterThanOrEqual(35)
-    expect(rifle.shots!).toBeLessThanOrEqual(50)
-    expect(fifty.shots!).toBeGreaterThanOrEqual(8)
-    expect(fifty.shots!).toBeLessThanOrEqual(15)
+  it('the 20 cm pillar of the target wall takes as many more as it has more concrete (1.8 times): a rifle 180 to 250 rounds, a .50 25 to 36', () => {
+    const rifle = fireUntilCut(ROUNDS.rifle, middle, 300)
+    const fifty = fireUntilCut(ROUNDS.fifty, middle, 50)
+    expect(rifle.shots!).toBeGreaterThanOrEqual(180)
+    expect(rifle.shots!).toBeLessThanOrEqual(250)
+    expect(fifty.shots!).toBeGreaterThanOrEqual(25)
+    expect(fifty.shots!).toBeLessThanOrEqual(36)
   })
 
   it('shows its bars long before it is cut', () => {
@@ -124,7 +127,7 @@ describe('concentrated fire on a pillar', () => {
     ['at its foot', (s: ReturnType<typeof setup>) => s.bottom + 0.15, false],
   ] as const) {
     it(`cut ${name}: the concrete under and above the cut stays on its bars, only the cut is open, and the bond beam rests on the rest of the wall`, () => {
-      const { shots, s, at } = fireUntilCut(ROUNDS.fifty, height, 30)
+      const { shots, s, at } = fireUntilCut(ROUNDS.fifty, height, 60)
       expect(shots).not.toBeNull()
       for (let t = 0; t < 3; t += 1 / 30) s.world.update(1 / 30)
       // one cut: the blocks its crack breaks out past the band are its broken face, they do not part the stretch past it a second time

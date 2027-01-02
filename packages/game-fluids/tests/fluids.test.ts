@@ -1,3 +1,4 @@
+import { BLOOD } from '@adatechnology/game-contracts'
 import { describe, expect, it } from 'vitest'
 import { ITEM_USES, LIQUIDS, createFluids, createItemUse, locales, resolveStrings, stainDirection } from '../src'
 import type { FluidEvent, FluidWorld, Quat } from '../src'
@@ -402,9 +403,9 @@ describe('taps', () => {
 describe('the team defaults', () => {
   const liquid = (id: string) => LIQUIDS.find((l) => l.id === id)!
 
-  it('ships blood, old blood and bile with the Padrão de Fluidos colours and drying times', () => {
-    expect(liquid('blood')).toMatchObject({ stainColor: 0x3b1d14, dryTime: 600 })
-    expect(liquid('old_blood')).toMatchObject({ color: 0x6c1c16, stainColor: 0x2a160e, dryTime: 360, leavesMark: true })
+  it('ships blood and old blood in the one colour of the kit, bile and the drying times of the Padrão de Fluidos', () => {
+    expect(liquid('blood')).toMatchObject({ color: BLOOD.fresh.thin, stainColor: BLOOD.fresh.dry, dryTime: 600 })
+    expect(liquid('old_blood')).toMatchObject({ color: BLOOD.old.thin, stainColor: BLOOD.old.dry, dryTime: 360, leavesMark: true })
     expect(liquid('bile')).toMatchObject({ color: 0x8a9a2a, stainColor: 0x3e4220, dryTime: 900, leavesMark: true })
   })
 

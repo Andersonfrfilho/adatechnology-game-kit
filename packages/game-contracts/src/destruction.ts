@@ -595,7 +595,7 @@ export interface HitIgnition {
 }
 
 /** The ballistic fields of a `Hit` that come from the round and not from the shot geometry (see `shotExtras`). */
-export type BallisticExtras = Pick<Hit, 'piercing' | 'penetration' | 'incendiary' | 'tracer' | 'ignition'>
+export type BallisticExtras = Pick<Hit, 'piercing' | 'penetration' | 'incendiary' | 'tracer' | 'ignition' | 'mass' | 'ammo'>
 
 export interface Hit {
   type: DamageType
@@ -651,6 +651,8 @@ export interface Hit {
    * names: the weapons put the numbers here (`ammo.penetration` of `@adatechnology/game-weapons`, scaled by the energy left at the hit).
    */
   penetration?: Readonly<Record<string, number>>
+  /** Ballistic: the kind of the round (`Shot.ammo`: `fmj`, `hp`, `ap`...): what opens in flesh and what goes straight through it. */
+  ammo?: string
   /** Ballistic: the round carries an incendiary composition (it can light flammable vapour and fuel whatever it hits). */
   incendiary?: boolean
   /** Ballistic: the round is a tracer (a burning pyrotechnic in the base). */
@@ -1039,7 +1041,8 @@ export type DestructionEvent =
   | (EventBase & { type: 'collapse'; parts: string[]; mass: number })
   /** The outer coat of a layered part came off at `point` (`layer` indexes `PartSpec.layers`; `area` in m²); `layer` -1 is a crater in the bare core (`MaterialHit.crater`). */
   /** `normal`: world outward normal of the face the coat came off when that face is across a thick axis (a part covered all round), and always the face a crater (`layer` -1) is in; without it the face is one across the thin axis, found from the drawn box. */
-  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3 })
+  /** `depth`: metres deep a crater (`layer` -1) a round left in the face of a reinforced part goes, when the world knows it. */
+  | (EventBase & { type: 'spall'; part: string; layer: number; point: Vec3; area: number; normal?: Vec3; depth?: number })
   /**
    * A staged part changed stage. At stage 2 `opening` is where the breach is and `fragments` the unit-sized pieces that came out (the part is not
    * removed: draw the fragments and cut the opening, do not hide the part). Stage 3 follows a `fracture` or a `collapse`.

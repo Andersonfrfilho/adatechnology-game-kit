@@ -1,4 +1,5 @@
 import { skeleton as pure } from '@adatechnology/game-characters'
+import { WARM_UP_PROBES_KEY } from '@adatechnology/game-contracts'
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 
 import type { THREE_NS, Three } from '../three'
@@ -7,11 +8,13 @@ import { PUPIL, createFace } from './head'
 import type { HairAnchor } from './head'
 import { createAnatomyLevels, restSkinOf } from './anatomy'
 import type { LowerFold } from './anatomy/fold'
-import { BODY_LEVELS, TRANSLUCENT_LEVEL } from './bones'
+import { BODY_LEVELS, TRANSLUCENT_LEVEL, XRAY_LEVEL } from './bones'
 import { HAIR_STYLES, hairGeometry } from './hair'
 import { createHairGravity } from './hair-gravity'
 import type { HairGravity, HairHang } from './hair-gravity'
 import type { HairStyle } from './hair'
+import { applyAreolaPigment } from './areola'
+import { createSoftTissueMotion } from './soft-tissue'
 import { MANNEQUIN_COLORS, createKit } from './kit'
 import type { MannequinColors, V3 } from './kit'
 import { LAYER_COLORS, NO_LAYERS, createReadingLayers } from './layers'
@@ -24,7 +27,21 @@ import { pelvicAnatomy } from './pelvic-anatomy'
 import { CHEST_PROFILES, PROFILES_BY_SEX, profileForBody } from './chest-profiles'
 import type { ChestProfile } from './chest-profiles'
 import { lowerTrunk, midlineHeldAt } from './pelvis'
+import { readTrunkProfile, trunkProfileOf } from './trunk-profile'
 import { createBlinker } from './blink'
+import { dressMannequin } from './clothes'
+import type { MannequinClothes } from './clothes'
+import { createJointSkins } from './joint-skin'
+import type { JointCover } from './joint-skin'
+import { createBodyShadow } from './body-shadow'
+import { createMannequinShot } from './shot-ray'
+import type { MannequinShot } from './shot-ray'
+import { createMannequinFractures } from './fractures'
+import type { MannequinFractures } from './fractures'
+import { createMannequinOrgans } from './organ-shots'
+import type { MannequinOrgans } from './organ-shots'
+import { createBulletHoles } from './wounds-shader'
+import type { MannequinBulletHoles } from './wounds-shader'
 
 export { HAIR_STYLES, MANNEQUIN_COLORS }
 export type { HairAnchor, HairStyle, MannequinColors }
@@ -34,13 +51,21 @@ export type MannequinOptions = {
   readonly THREE: Three
   readonly colors?: Partial<MannequinColors>
   readonly hair?: HairStyle
+  /** Clothes painted on the skin (default none). */
+  readonly clothes?: MannequinClothes
+  /** Skin (or the cloth on it) over the joints instead of the balls and pins of the test body (joint-skin.ts). Default: the hardware in view. */
+  readonly coverJoints?: JointCover
   readonly chestProfile?: ChestProfile | 'auto'
   readonly chestSpacing?: number
+  /** Lower curve of the lifted chest profile, from 0 to 3. Defaults to 1. */
+  readonly chestLowerCurve?: number
   readonly showIntimateParts?: boolean
   readonly gluteVolume?: number
   readonly chestVolume?: number
   readonly chestMotion?: number
   readonly layers?: Partial<ReadingLayers>
+  /** The body throws a shadow (`body-shadow.ts`: one draw of the shadow map). Off by default: a sheet of the catalogue, or a crowd with its own, has no use for it. */
+  readonly shadow?: boolean
   /** Points kept by each hand and foot trail (default 90). */
   readonly trailLength?: number
   /**
@@ -56,8 +81,9 @@ export type Mannequin = {
   readonly nodes: ReadonlyMap<string, THREE_NS.Object3D>
   readonly hairAnchors: readonly HairAnchor[]
   readonly layers: ReadingLayersHandle
-  /** Copies the joint transforms of the posed skeleton into the nodes (the only thing that writes them) and refreshes the layers that are on. */
-  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number): void
+  /** Copies the pose into the mannequin. Pass frame time in seconds for secondary motion inferred from the pose.
+   * Zero resets that motion when seeking; null draws the same frame again (a pose corrected after it was drawn), the motion kept. */
+  apply(posed: pure.PosedSkeleton, inhale?: number, bounce?: number, sway?: number, frameSeconds?: number | null): void
   /** Eyelids, 0 open to 1 closed. */
   setEyelids(closed: number): void
   setHair(style: HairStyle): void
@@ -71,6 +97,14 @@ export type Mannequin = {
   setBreath(depth: number): void
   /** The foot breadth the body was drawn with, metres (the foot measure). */
   readonly footWidth: number
+  /** A bullet's ray against the drawn skin in the current pose: entry, exit and skin anchors (shot-ray.ts). */
+  readonly shot: MannequinShot
+  /** Bullet holes drawn by the shader on the skin, at the anchors `shot` gives; nothing is patched until the first one (wounds-shader.ts). */
+  readonly holes: MannequinBulletHoles
+  /** The bones of the limbs a bullet breaks, and the open fractures drawn on them (fractures.ts). */
+  readonly fractures: MannequinFractures
+  /** The organs a round goes through, once they are `ready` (organ-shots.ts). */
+  readonly organs: MannequinOrgans
   dispose(): void
 }
 
@@ -95,6 +129,19 @@ const RIGID_MARGIN = 0.05
 const FOLD_SECTOR = 1.8
 const FOLD_KEEP = 0.2
 const FOLD_BULGE = 0.2
+/** What the groin's sector keeps of its angle when the thigh comes up to the belly: less than FOLD_KEEP, because the belly over it stays out of the sector (`bellyAngle`) and only the groin's skin folds. */
+const FLEX_KEEP = 0.05
+/**
+ * How far the bent waist has to bring the belly's front down, as a share of the lumbar joint's height over the hips, for it to lie over the iliac spine: from there on the belly covers the
+ * spine and the groin folds as it does under any other skin (`bare`). The crouch brings it down 0.28 of that height (the spine shows); touching the toes, 0.7.
+ */
+const BELLY_OVER_SPINE = 0.55
+/**
+ * Over the crotch ring, the share of the hips-to-crotch drop by which the skin the flexion slides over the pelvis passes wholly outside it (`overTrunkOf`). The skin that lies on the anterior
+ * iliac spine with the hip at 100 degrees rests a third of the drop over the ring (the average man and the child). A longer ramp leaves the external oblique out in the crease of the crouch
+ * (tests/anatomy-muscles.test.ts); a shorter one folds the groin tighter than the crouch and the kicks do (tests/mannequin-strike-skin.test.ts).
+ */
+const OVER_TRUNK_BY = 0.46
 /** Vertices around a thigh ring of the lower trunk (whose trunk rings have one and a half times as many). */
 const THIGH_SEGMENTS = 48
 /** The lumbar joint takes the skin over the lumbosacral joint across this many spine gaps either side of it (the waist bends with the lumbar spine, smoothly). */
@@ -119,6 +166,13 @@ const JAW_TUCK = 0.015
  * notch, as the skin under the jaw does on a person (a drawing ratio: the skin of the upper neck is drawn by the head's turn, the lower by the neck's).
  */
 const HEAD_FOLLOW_SHARE = 0.5
+/**
+ * The girdle under the trunk's skin (`girdleShareOf`), as shares of the clavicle's length (the sternoclavicular joint to the shoulder's): how far out of the midline the shoulder blade's
+ * medial border lies, and how far under the shoulder joint its inferior angle. Measured on BodyParts3D's bones as registered on the average man, the full woman and the child: 0.33 to
+ * 0.41 and 0.76 to 0.88.
+ */
+const SCAPULA_BORDER_OF_CLAVICLE = 0.35
+const SCAPULA_DROP_OF_CLAVICLE = 0.8
 /** The neck's rings inside the head stay this far inside its surface: CLAUDE.md §13, two surfaces at least 2 mm apart (nearer, the depth buffer cannot tell them apart). */
 const NECK_IN_HEAD_CLEARANCE = 0.002
 /** A point of a ring drawn into the head (`insideHead`) eases its neighbours in over this many vertices each side, so the drawn-in outline has no single-vertex spike. */
@@ -305,6 +359,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const spacing = m.age >= 18 && m.sex === 'female' && Number.isFinite(options.chestSpacing)
     ? Math.max(-0.2, Math.min(0.3, options.chestSpacing!)) : 0
   const volume = scale(options.chestVolume, 0.6, 1.6)
+  const lowerCurve = scale(options.chestLowerCurve, 0, 3)
   const fullness = scale(options.gluteVolume, 0, 1.6)
   const movement = scale(options.chestMotion, 0, 2)
   const adultFemale = m.sex === 'female' && m.age >= 18
@@ -724,8 +779,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const g = gapOf(diameter)
       const lean = -to[0] / to[1]
       const round = (d: number, scale: number): Ring => ({ y: -d, breadth: width * scale, depth: width * scale, cx: lean * d })
-      const rings: Ring[] = [round(g, 1), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
-      if (tip) rings.push(round(l, 0.55))
+      // at a hinge the section stays inside the pin's length: as wide as the finger, its edge came out through the pin's flat ends
+      const rings: Ring[] = [round(g, isBall ? 1 : 0.97), round(g + (l - g) * 0.5, 0.94), round(tip ? l - 0.3 * width : l - g, 0.86)]
+      if (tip && options.coverJoints === 'all') rings.push(round(l - 0.17 * width, 0.75), round(l - 0.07 * width, 0.55), round(l - 0.015 * width, 0.3), round(l, 0.08))
+      else if (tip) rings.push(round(l, 0.55))
       kit.skin(node, rings, 'body', { name: `skin:${def.id}` })
       return
     }
@@ -798,7 +855,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           const h = base + y
           return Math.max(0, trunkCentre(h) + torsoDepth(h) / 2 - wallCentre(h) - wallDepth(h) / 2) * smooth(y / (fold - base))
         }
-        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, front: S.chestFront, nippleY: nippleHeight - base, recess })
+        const shaped = shapeChest(rings, segments, { roundUpper: adultFemale, profile, volume, spacing, lowerCurve, front: S.chestFront, nippleY: nippleHeight - base, recess })
         // the lower trunk's surface rounds the corners of its sections (between the axes it lies up to half a centimetre inside them): its top ring differs from the section
         // there, and the ring above, the section itself, stepped out in a few millimetres of height, a ledge around the trunk that read as a dark line under the chest. Every ring
         // here is an outline at equal steps of length (as the seam's), and the seam's difference from its section fades out smoothly by the nipple line
@@ -1095,7 +1152,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         }
         // the palm ends at the surface of the finger-root ball, not before it: a finger bent at its root swings its first ring through the space in front of the ball
         const dEnd = l - 2 * gKnuckle
-        kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, h.breadth, h.thickness, palmCentre, 'hand')], 'body', { name: 'skin:palm' })
+        // with the joints covered the palm goes on, thinner, round the knuckles and between the fingers' roots
+        // and holds the four roots, the outer fingers' own breadth and all
+        const isCovered = options.coverJoints === 'all', spread = isCovered ? Math.max(h.breadth, Math.max(...knuckleZ) - Math.min(...knuckleZ) + finger * 1.08) : h.breadth
+        const webs = isCovered ? [palm(l - gKnuckle, spread, h.thickness * 0.94, palmCentre), palm(l, spread, h.thickness * 0.78, palmCentre), palm(l + gKnuckle * 0.8, spread * 0.97, h.thickness * 0.5, palmCentre), palm(l + gKnuckle * 1.2, spread * 0.93, h.thickness * 0.15, palmCentre)] : []
+        kit.skin(node, [palm(g, h.breadth * 0.75, h.thickness * 1.1, 0), palm(g + (dEnd - g) * 0.5, h.breadth * 0.92, h.thickness, palmCentre * 0.5), palm(dEnd, spread, h.thickness, palmCentre, 'hand'), ...webs], 'body', { name: 'skin:palm' })
         break
       }
       case 'hip': {
@@ -1337,16 +1398,38 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const skinAtRest: { skin?: ReturnType<typeof restSkinOf> } = {}
   const anatomy = createAnatomyLevels(THREE, skeleton, nodes, (layer) => kit.material(layer), () => lowerFold, () => skinAtRest.skin)
   const pelvic = pelvicAnatomy(THREE, kit, at('pelvis'), m, lower!.rest)
-  let intimateParts = options.showIntimateParts ?? true
+  let intimateParts = options.showIntimateParts ?? options.clothes === undefined
   pelvic?.show(BODY_LEVELS[BODY_LEVELS.length - 1]!, intimateParts)
+  const areolaMaterial = m.age >= 18 && thoracicSkin && S.chestFront.form !== 'flat'
+    ? applyAreolaPigment(
+      THREE, thoracicSkin, kit.material('body'),
+      (S.chestFront.nippleToMidline + (preset.offset + spacing) * S.chestFront.halfBase) * 0.88,
+      S.torso.chest.height - at('thoracic').position.y - preset.drop * S.chestFront.below,
+      S.chestFront.halfBase * (adultFemale ? 0.23 : 0.16),
+      profile === 'lifted',
+    )
+    : undefined
+  const areolaMap = areolaMaterial?.map
+  const areolaRelief = areolaMaterial?.bumpMap
+  if (areolaMaterial && !intimateParts) {
+    areolaMaterial.map = null
+    areolaMaterial.bumpMap = null
+  }
+  const skinMaterials = [kit.material('body'), kit.material('lid'), kit.material('lip')]
+  if (areolaMaterial) skinMaterials.push(areolaMaterial)
+  const jointSkins = options.coverJoints ? createJointSkins({ THREE, kit, nodes, cover: options.coverJoints }) : null
+  if (options.clothes) dressMannequin(THREE, { root, nodes }, options.clothes, [kit.material('body'), kit.material('joint'), ...(areolaMaterial ? [areolaMaterial] : [])])
   let level = 'skin'
+  // made with the shot, below, while the body still stands at rest
+  let fractures: MannequinFractures | null = null
   const setLevel = (id: string, layers?: { readonly muscles?: boolean; readonly intimateParts?: boolean }): void => {
-    const found = id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
+    const found = id === XRAY_LEVEL.id ? XRAY_LEVEL : id === TRANSLUCENT_LEVEL.id ? TRANSLUCENT_LEVEL : BODY_LEVELS.find((entry) => entry.id === id)
     if (!found) throw new Error(`unknown body level "${id}"`)
     // the muscles over the organs on request (the organ level's toggle)
     const next = layers?.muscles === undefined ? found : { ...found, muscles: layers.muscles }
     level = id
     anatomy.show(next)
+    fractures?.setVisible(next.skin > 0)
     if (layers?.intimateParts !== undefined && layers.intimateParts !== intimateParts) {
       intimateParts = layers.intimateParts
       if (adultFemale && lower) {
@@ -1357,8 +1440,11 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
     }
     pelvic?.show(next, intimateParts)
-    for (const key of ['body', 'lid'] as const) {
-      const skin = kit.material(key)
+    if (areolaMaterial) {
+      areolaMaterial.map = intimateParts ? areolaMap ?? null : null
+      areolaMaterial.bumpMap = intimateParts ? areolaRelief ?? null : null
+    }
+    for (const skin of skinMaterials) {
       skin.opacity = next.skin
       skin.transparent = next.skin < 1
       skin.depthWrite = next.skin >= 1
@@ -1384,13 +1470,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
 
   /**
    * Skinning of the lower trunk, on the CPU (spec 027, the fold at the groin). Each hip's motion relative to the pelvis, M_pelvis^-1 * M_hip * M_hip,rest^-1 * M_pelvis,rest (the
-   * nodes rest at their reference positions, unrotated), is split into its twist about the thigh's rest axis and its swing about an axis across it. The twist turns each vertex by its
-   * share, fading from none at the hip joint's height to all of it at the crotch ring. The swing does not blend positions: about the swing axis through the hip joint every vertex keeps
+   * nodes rest at their reference positions, unrotated), has its flexion laid first (the same map as the swing's, about the line through both hip joints), and the rest is split into
+   * its twist about the flexed thigh's axis and its swing about an axis across it. The twist turns each vertex by its share, fading from none at the hip joint's height to all of it at the crotch ring. The swing does not blend positions: about the swing axis through the hip joint every vertex keeps
    * its distance from the axis and its place along it and only its angle changes, by a map that never reverses the order of angles (no two vertices can pass each other):
    * - the sector around the thigh's axis that holds the whole crotch ring turns rigidly, all of the swing (the thigh piece starts on that ring at every pose);
    * - on the side the thigh turns towards (the groin in flexion, the flank in abduction, the buttock in extension) the next sector is compressed: its angles slide towards the fold
    *   line, the trunk's edge of the sector pinned, the thigh's edge turned with the thigh, so the flesh there is pressed into a thin wedge between the thigh and the trunk, laid against
    *   both and never through either; the wedge is pushed out from the axis by the share it lost (the volume it would lose);
+   *   in flexion the skin that slides over the pelvis, which does not turn, passes outside it (trunk-profile.ts, `flexStage`);
    * - on the other side the sector stretches (the buttock over a flexed thigh), and beyond both sectors the trunk does not move.
    * Each hip moves the vertex by its share of the swing angle (half each on the midline, all of its own on a crotch ring); the crotch ring and the thigh below it turn rigidly with
    * their hip. Then the waist above the lumbosacral joint goes over to the lumbar joint's motion (a smooth blend across its band), and last each thigh vertex is held on its own
@@ -1415,6 +1502,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     return new THREE.Vector3(reference[k * 3]! - reference[p * 3]!, reference[k * 3 + 1]! - reference[p * 3 + 1]!, reference[k * 3 + 2]! - reference[p * 3 + 2]!)
   })
   const thighAxes = (['hipL', 'hipR'] as const).map((id) => new THREE.Vector3(...end(index.get(id)!)).normalize())
+  /** The same axis after the hip's flexion of this frame, in the pelvis node's frame (`hipPrepare`): what the rest of the hip's turn is split about. */
+  const flexedAxes = thighAxes.map((axis) => axis.clone())
   const HIPS = ['hipL', 'hipR'] as const
   // every buffer and transform the skinning writes each frame is made here, once (CLAUDE.md §15: no allocation per frame; tests/mannequin-alloc.test.ts)
   const turn = new THREE.Quaternion()
@@ -1433,6 +1522,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** Each hip's flexion angle this frame, and the sector of each crotch ring about the side axis (low, high; left then right). */
   const flexes = new Float64Array(2)
   const crotchSectors = new Float64Array(4)
+  /** What `bare` leaves this frame of the flexion's sector: its width (radians), the least share of its angles it keeps, and the share a column's vertex keeps of its rest gap (`columnStage`). */
+  const sectorKept = new Float64Array(3)
   /**
    * The numbers the helpers of the per-vertex loops take and give go through typed arrays, never as arguments or results: a call the optimiser does not inline boxes each number it
    * passes (a heap number per argument per vertex per frame), and whether it inlines depends on the size of the caller. `foldArgs` is what `fold` reads: [the angle `a` (radians,
@@ -1464,6 +1555,34 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   /** The side axis: a line through both hip joints. The angle about it of a vertex of `positions`, from straight down (0) towards the back (where a positive turn carries it). */
   const line = hipCentres[0]!
   const sideAngle = (positions: Float32Array, v: number): number => Math.atan2(-(positions[v * 3 + 2]! - line.z), -(positions[v * 3 + 1]! - line.y))
+  /** The trunk's skin at rest about the side axis: what the fold's skin slides over (trunk-profile.ts). */
+  const profileAtRest = lower && trunkProfileOf(lower.rest, lower.mesh.geometry.getIndex()!.array, line.y, line.z, S.torso.iliacCrest.height - S.torso.hips.height)
+  const profileQuery = new Float64Array(3)
+  /** The angle about the side axis at which the front of the waist lies: the belly over it is out of the flexion's sector while the thigh leaves it room. */
+  const bellyAngle = lower ? Math.PI - Math.atan2(trunkFront(S.torso.waist.height) - line.z, S.torso.waist.height - S.torso.hips.height) : Math.PI
+  /**
+   * How a point passes over the trunk as the fold slides it there (`flexStage`): the distance from the side axis at which the skin at rest lies at the point's own place and angle (what the
+   * skin gains or loses against it moves the point as well), and how much of the way it goes out: nothing at the thigh's crotch ring, which turns whole with the thigh, all of it from
+   * `OVER_TRUNK_BY` of the drop over it; and nothing on the side of the hip, level with the joints (there the skin slides along the trunk, not over it), all of it from a quarter of the
+   * hips' depth in front of them or behind; and nothing on the midline (the pubis, where each thigh takes its own side of the skin), all of it from the hip joint's distance out.
+   */
+  type OverTrunk = { readonly radii: Float32Array; readonly shares: Float32Array }
+  const overTrunkOf = (positions: Float32Array): OverTrunk => {
+    const { hipY, drop } = lower!
+    const radii = new Float32Array(positions.length / 3)
+    const shares = new Float32Array(radii.length)
+    for (let v = 0; v < radii.length; v++) {
+      profileQuery[0] = positions[v * 3]!
+      profileQuery[1] = sideAngle(positions, v)
+      readTrunkProfile(profileAtRest!, profileQuery)
+      radii[v] = profileQuery[2]!
+      shares[v] = smooth(Math.abs(positions[v * 3]!) / hipCentres[0]!.x)
+        * Math.min(1, Math.max(0, (positions[v * 3 + 1]! - hipY + drop) / (OVER_TRUNK_BY * drop)))
+        * smooth((4 * Math.abs(positions[v * 3 + 2]! - line.z)) / S.torso.hips.depth)
+    }
+    return { radii, shares }
+  }
+  const lowerOverTrunk = lower && overTrunkOf(lower.rest)
   const wrapped = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
   /** Vertex `v` about the hip `centre`, turned by its share (`twistShare`) of the twist (fading in from the hip joint's height to the crotch ring), into `point`. */
   const twistInto = (piece: NonNullable<typeof lower>, rest: Float32Array, out: Float32Array, v: number, centre: THREE_NS.Vector3): void => {
@@ -1647,10 +1766,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let h = 0; h < 2; h++) {
       turn.setFromRotationMatrix(relative[h]!)
       // the twist about the side axis (x): turn's x and w, normalised; then the residual, turn times the twist's inverse (see `residuals`)
-      const ax = turn.x
-      const ay = turn.y
-      const az = turn.z
-      const aw = turn.w
+      // on the positive half: from 120 degrees on, the matrix gives the same turn with w negative, its angle read a whole turn away, and the thigh's skin folded round the other way
+      const sign = turn.w < 0 ? -1 : 1
+      const ax = turn.x * sign
+      const ay = turn.y * sign
+      const az = turn.z * sign
+      const aw = turn.w * sign
       let tx = ax
       let tw = aw
       const lengthSq = tx * tx + tw * tw
@@ -1685,9 +1806,41 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       crotchSectors[h * 2] = low - RIGID_MARGIN
       crotchSectors[h * 2 + 1] = high + RIGID_MARGIN
     }
+    sectorKept[0] = FOLD_SECTOR + (Math.min(FOLD_SECTOR, bellyAngle + Math.min(crotchSectors[0]!, crotchSectors[2]!)) - FOLD_SECTOR) * bare[0]!
+    sectorKept[1] = FOLD_KEEP + (FLEX_KEEP - FOLD_KEEP) * bare[0]!
+    const most = Math.max(Math.abs(flexes[0]!), Math.abs(flexes[1]!))
+    sectorKept[2] = Math.min(FOLD_KEEP, 1 - most / Math.max(sectorKept[0]!, most / (1 - sectorKept[1]!)))
+  }
+  /**
+   * The compressed skin slides over the trunk, which does not turn: it passes as far out as the trunk's own skin lies there, by its share (`overTrunkOf`; none straight under the axis, where
+   * it is the thigh's). At its own distance, the groin's skin, nearer the axis, went through the iliac spine and the belly's wall. Reads `passArgs` (its distance from the axis, the sign of
+   * the turn, the trunk's distance where it came from, its share, its angle as a share of the thigh's sector), its x in `profileQuery` and its new angle in `folded`; writes the push out.
+   */
+  /** The front of the waist at rest: its height and its depth. */
+  const waistY = S.torso.waist.height - S.torso.hips.height + line.y
+  const waistZ = trunkFront(S.torso.waist.height)
+  /** How far the belly leaves the iliac spine uncovered this frame (`BELLY_OVER_SPINE`): 1 with a straight waist, 0 with the belly brought down over it. */
+  const bare = new Float64Array(1)
+  /** The lumbar and the thoracic joints' motions in the pelvis's frame this frame, and `bare`. */
+  const turnWaist = (pelvisInverse: THREE_NS.Matrix4): void => {
+    const lumbar = at('lumbar')
+    lumbar.updateMatrix()
+    lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
+    const thoracic = at('thoracic')
+    thoracic.updateMatrix()
+    thoracicRelative.copy(pelvisInverse).multiply(thoracic.matrix).multiply(thoracicRestInverse).multiply(pelvisRest)
+    const e = lumbarRelative.elements
+    bare[0] = 1 - smooth((waistY - (e[5]! * waistY + e[9]! * waistZ + e[13]!)) / (BELLY_OVER_SPINE * (lower!.lumbarY - line.y)))
+  }
+  const passArgs = new Float64Array(5)
+  const passOver = (): void => {
+    profileQuery[1] = passArgs[1]! * folded[0]!
+    readTrunkProfile(profileAtRest!, profileQuery)
+    const passing = 1 + ((profileQuery[2]! - passArgs[2]!) * passArgs[3]! * bare[0]! * smooth(passArgs[4]!)) / passArgs[0]!
+    if (passing > folded[1]!) folded[1] = passing
   }
   /** 1b. flexion of the points of `cloud` (the lower trunk's own vertices, or the points that move as its skin does) in `out`, from the turns and sectors of `flexTurns`. */
-  const flexStage = (cloud: FoldCloud, out: Float32Array): void => {
+  const flexStage = (cloud: FoldCloud, over: OverTrunk, out: Float32Array): void => {
     const { share, rigid } = cloud
     const count = out.length / 3
     const lowL = crotchSectors[0]!
@@ -1706,7 +1859,9 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const followed = sL + sR
       const rigidTowards = (sign > 0 ? sL * highL + sR * highR : -(sL * lowL + sR * lowR)) / followed
       const rigidAway = (sign > 0 ? -(sL * lowL + sR * lowR) : sL * highL + sR * highR) / followed
-      const towards = Math.min(Math.PI - rigidTowards, Math.max(FOLD_SECTOR, Math.abs(theta) / (1 - FOLD_KEEP)))
+      // in flexion (sign < 0) the belly stays out of the sector; a product, not a choice between the two widths, which boxed one of them on every vertex
+      const sector = FOLD_SECTOR + (Math.min(FOLD_SECTOR, bellyAngle - rigidTowards) - FOLD_SECTOR) * bare[0]! * (sign < 0 ? 1 : 0)
+      const towards = Math.min(Math.PI - rigidTowards, Math.max(sector, Math.abs(theta) / (1 - sectorKept[1]!)))
       const away = Math.min(Math.PI - rigidAway, FOLD_SECTOR)
       const dy = -(out[v * 3 + 1]! - line.y)
       const dz = -(out[v * 3 + 2]! - line.z)
@@ -1715,13 +1870,23 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         folded[0] = sign * Math.atan2(dz, dy) + Math.abs(theta)
         folded[1] = 1
       } else {
-        foldArgs[0] = sign * Math.atan2(dz, dy)
+        const a = sign * Math.atan2(dz, dy)
+        foldArgs[0] = a
         foldArgs[1] = Math.abs(theta)
         foldArgs[2] = rigidTowards
         foldArgs[3] = rigidAway
         foldArgs[4] = towards
         foldArgs[5] = away
         fold()
+        if (a > 0 && a < rigidTowards + towards && over.shares[v]! > 0) {
+          passArgs[0] = radius
+          passArgs[1] = sign
+          passArgs[2] = over.radii[v]!
+          passArgs[3] = over.shares[v]!
+          passArgs[4] = a / rigidTowards
+          profileQuery[0] = out[v * 3]!
+          passOver()
+        }
       }
       out[v * 3 + 1] = line.y - radius * folded[1]! * Math.cos(sign * folded[0]!)
       out[v * 3 + 2] = line.z - radius * folded[1]! * Math.sin(sign * folded[0]!)
@@ -1740,7 +1905,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         const below = column[i - 1]!
         const v = column[i]!
         const gap = wrapped(sideAngle(rest, v) - sideAngle(rest, below))
-        const need = FOLD_KEEP * Math.abs(gap)
+        const need = sectorKept[2]! * Math.abs(gap)
         const posed = sideAngle(out, below) + wrapped(sideAngle(out, v) - sideAngle(out, below))
         if (need < 1e-9 || (posed - sideAngle(out, below)) * Math.sign(gap) >= need) continue
         const b = sideAngle(out, below) + Math.sign(gap) * need
@@ -1762,7 +1927,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const hipPrepare = (piece: NonNullable<typeof lower>, out: Float32Array, h: number): void => {
     const matrix = relative[h]!
     const centre = hipCentres[h]!
-    const axis = thighAxes[h]!
+    // the flexion already turned the thigh (stage 1): about its rest axis a thigh flexed to 90 degrees lay along the swing's own axis, its crotch ring went all the way round it and left
+    // the fold's sectors no width, and the skin of the waist and the groin was thrown out from the axis by as much
+    const axis = flexedAxes[h]!
+    const rested = thighAxes[h]!
+    const c = Math.cos(flexes[h]!)
+    const s = Math.sin(flexes[h]!)
+    axis.y = rested.y * c - rested.z * s
+    axis.z = rested.y * s + rested.z * c
     const r = h * 4
     const ax = residuals[r]!
     const ay = residuals[r + 1]!
@@ -1849,7 +2021,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const { share, rigid } = cloud
     const count = out.length / 3
     const centre = hipCentres[h]!
-    const axis = thighAxes[h]!
+    const axis = flexedAxes[h]!
     const rigidTowards = hipSector[0]!
     const rigidAway = hipSector[1]!
     const towards = hipSector[2]!
@@ -1885,16 +2057,12 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       out[v * 3 + 2] = centre.z + (swingAxis.z * axial + axis.z * onAxis + across.z * onAcross) + moved.z * s
     }
   }
-  /** 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it. */
-  const waistStage = (piece: NonNullable<typeof lower>, cloud: FoldCloud, out: Float32Array, pelvisInverse: THREE_NS.Matrix4): void => {
+  /**
+   * 3. the waist: above the lumbosacral joint the skin goes over to the lumbar joint's motion, blended across the band either side of it (`turnWaist`).
+   */
+  const waistStage = (piece: NonNullable<typeof lower>, cloud: FoldCloud, out: Float32Array): void => {
     const rest = cloud.rest
     const count = out.length / 3
-    const lumbar = at('lumbar')
-    lumbar.updateMatrix()
-    lumbarRelative.copy(pelvisInverse).multiply(lumbar.matrix).multiply(lumbarRestInverse).multiply(pelvisRest)
-    const thoracic = at('thoracic')
-    thoracic.updateMatrix()
-    thoracicRelative.copy(pelvisInverse).multiply(thoracic.matrix).multiply(thoracicRestInverse).multiply(pelvisRest)
     for (let v = 0; v < count; v++) {
       const w = smooth((rest[v * 3 + 1]! - (piece.lumbarY - piece.lumbarBand)) / (2 * piece.lumbarBand))
       if (w === 0) continue
@@ -1914,10 +2082,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   }
   /** The points the lower trunk's fold moves besides its own vertices (`lowerFold`): rest positions, hip shares and rigid flags as a vertex of the piece has them, and where they are posed. */
   type FoldCloud = { readonly rest: Float32Array; readonly share: Float32Array; readonly rigid: Uint8Array }
-  let foldCloud: (FoldCloud & { readonly out: Float32Array; active: boolean }) | undefined
+  let foldCloud: (FoldCloud & { readonly overTrunk: OverTrunk; readonly out: Float32Array; active: boolean }) | undefined
   /** Offsets layered over the posed skin, with zero weight at the trunk seams and inner thighs. */
   const gluteMotion = (() => {
-    if (!lower) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
+    if (!lower || m.age < 18) return { vertices: new Uint32Array(), weights: new Float32Array(), mask: new Uint8Array() }
     const { rest, hipY, drop, thighSide } = lower
     const vertices: number[] = []
     const weights: number[] = []
@@ -1973,7 +2141,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     for (let v = 0; v < position.count; v++) {
       const x = position.getX(v), y = position.getY(v), z = position.getZ(v)
       if (z < S.torso.chest.front * 0.52) continue
-      const vertical = (y - nippleY) / (y < nippleY ? shape.below : shape.above)
+      const peakY = nippleY - preset.drop * shape.below
+      const vertical = (y - peakY) / (y < peakY ? shape.below : shape.above)
       const centre = shape.nippleToMidline + (preset.offset + spacing) * shape.halfBase
       const side = (Math.abs(x) - centre * 0.88) / (shape.halfBase * 0.9)
       const weight = 1 - smooth(Math.hypot(side, vertical))
@@ -1986,6 +2155,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   })()
   let priorBounce = 0
   let priorSway = 0
+  /** The upper trunk's skin before the neck, the head and the girdle move it (`joinNeck`): at rest, with the chest's own motion on it. */
+  const thoracicBase = thoracicSkin ? Float32Array.from(thoracicSkin.geometry.getAttribute('position').array as ArrayLike<number>) : new Float32Array()
   const moveChest = (bounce: number, sway: number): void => {
     if (!chestMotion || (bounce === priorBounce && sway === priorSway)) return
     priorBounce = bounce
@@ -1997,15 +2168,15 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const v = vertices[i]!
       const side = weights[i]!
       const delta = range * (Math.abs(side) * bounce + side * sway * 0.27)
-      array[v] = rest[i * 3]! + range * Math.abs(side) * sway * 0.48
-      array[v + 1] = rest[i * 3 + 1]! + delta
-      array[v + 2] = rest[i * 3 + 2]! + delta * 0.3
+      array[v] = thoracicBase[v] = rest[i * 3]! + range * Math.abs(side) * sway * 0.48
+      array[v + 1] = thoracicBase[v + 1] = rest[i * 3 + 1]! + delta
+      array[v + 2] = thoracicBase[v + 2] = rest[i * 3 + 2]! + delta * 0.3
     }
     position.needsUpdate = true
-    geometry.computeVertexNormals()
+    smoothNormals(geometry)
   }
 
-  const skinLower = (piece: NonNullable<typeof lower>, sway: number): void => {
+  const skinLower = (piece: NonNullable<typeof lower>, bounce: number, sway: number): void => {
     const pelvis = at('pelvis')
     pelvis.updateMatrix()
     const pelvisInverse = scratch.copy(pelvis.matrix).invert()
@@ -2017,13 +2188,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const attribute = piece.mesh.geometry.getAttribute('position') as THREE_NS.BufferAttribute
     const out = attribute.array as Float32Array
     out.set(piece.rest)
+    turnWaist(pelvisInverse)
     flexTurns(piece, out)
-    flexStage(piece, out)
+    flexStage(piece, lowerOverTrunk!, out)
     // the points that move as the skin does (the muscles', `lowerFold`) take the same stages, each right after the skin's own
     const cloud = foldCloud?.active ? foldCloud : undefined
     if (cloud) {
       cloud.out.set(cloud.rest)
-      flexStage(cloud, cloud.out)
+      flexStage(cloud, cloud.overTrunk, cloud.out)
     }
     columnStage(piece, out)
     for (let h = 0; h < 2; h++) {
@@ -2031,8 +2203,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       hipStage(piece, piece, out, h)
       if (cloud) hipStage(piece, cloud, cloud.out, h)
     }
-    waistStage(piece, piece, out, pelvisInverse)
-    if (cloud) waistStage(piece, cloud, cloud.out, pelvisInverse)
+    waistStage(piece, piece, out)
+    if (cloud) waistStage(piece, cloud, cloud.out)
     // 4. the inner thighs' contact against each other's posed rings (groin.ts)
     pressThighs(piece.contact, piece.thighSide, out, pelvisInverse, at('hipL').matrix, at('hipR').matrix)
     if (intimateParts && adultFemale) pelvic?.deform(out)
@@ -2043,11 +2215,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         out[z] = out[z]! - (1 - stretch) * gluteShape.offsets[i]!
       }
     }
-    if (sway !== 0) {
-      const amount = sway * Math.min(0.004, S.torso.hips.back * 0.035)
+    if (bounce !== 0 || sway !== 0) {
+      const amount = Math.min(0.007, S.torso.hips.back * 0.055)
+      const rise = amount * bounce * 0.65
+      const shift = amount * sway * 0.45
       for (let i = 0; i < gluteMotion.vertices.length; i++) {
         const v = gluteMotion.vertices[i]!
-        const delta = amount * gluteMotion.weights[i]!
+        const side = gluteMotion.weights[i]!
+        const delta = Math.abs(side) * rise + side * shift
         out[v + 1] = out[v + 1]! + delta
         out[v + 2] = out[v + 2]! - delta * 0.32
       }
@@ -2221,7 +2396,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
           }
           const positions = Float32Array.from(rest)
           shareGroin({ rest: positions, share, thighSide, rigid, copies: [], crotchY, drop: piece.drop }, hipX)
-          const cloud = { rest: positions, share, rigid, out: new Float32Array(positions.length), active: false }
+          const cloud = { rest: positions, share, rigid, overTrunk: overTrunkOf(positions), out: new Float32Array(positions.length), active: false }
           foldCloud = cloud
           return {
             slot,
@@ -2339,7 +2514,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const trunkPosition = trunk.geometry.getAttribute('position')
     const neckPosition = neck.geometry.getAttribute('position')
     const start = trunkPosition.count - count
-    const rest = Float32Array.from(trunkPosition.array as ArrayLike<number>)
+    const rest = thoracicBase
     const jawWeights = trunk.userData.follow as Float32Array
     const trunkNormal = trunk.geometry.getAttribute('normal')
     const neckNormal = neck.geometry.getAttribute('normal')
@@ -2356,9 +2531,51 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     const jawInTrunk = new THREE.Matrix4()
     const fadeFrom = S.torso.shoulders.height - trunkNode.position.y
     const seamY = rest[start * 3 + 1]!
-    const first = Math.floor(rest.findIndex((height, i) => i % 3 === 1 && height > fadeFrom) / 3)
+    /**
+     * The share of the shoulder girdle's turn (the clavicle's and, with it, the shoulder blade's, about the sternoclavicular joint) a point of the trunk's skin takes: all of it over
+     * those two bones, none on the midline between them, and it dies out under them, at the back from the blade's inferior angle to the piece's lower seam (which follows the ribs), in
+     * front from the shoulder joint's height to the chest's (the skin there lies on the ribs). Without it the blade and the clavicle, pulled back, came out of a skin that stayed on the ribs.
+     */
+    const girdleShareOf = (() => {
+      const k = index.get('clavicleL')! * 3
+      const j = index.get('shoulderL')! * 3
+      const length = Math.hypot(reference[j]! - reference[k]!, reference[j + 1]! - reference[k + 1]!, reference[j + 2]! - reference[k + 2]!)
+      const shoulderY = reference[j + 1]! - trunkNode.position.y
+      const chestY = S.torso.chest.height - trunkNode.position.y
+      const bladeY = shoulderY - SCAPULA_DROP_OF_CLAVICLE * length
+      return (x: number, y: number, z: number): number => {
+        const back = smooth(0.5 - z / S.torso.shoulders.depth)
+        const from = chestY * (1 - back)
+        const to = shoulderY + (bladeY - shoulderY) * back
+        return smooth(Math.abs(x) / (SCAPULA_BORDER_OF_CLAVICLE * length)) * smooth((y - from) / (to - from))
+      }
+    })()
+    const girdleShares = Float32Array.from({ length: start }, (_, v) => girdleShareOf(rest[v * 3]!, rest[v * 3 + 1]!, rest[v * 3 + 2]!))
+    const clavicles = [at('clavicleL'), at('clavicleR')] as const
+    const clavicleRest = clavicles.map((node) => new THREE.Matrix4().makeTranslation(
+      trunkNode.position.x - node.position.x,
+      trunkNode.position.y - node.position.y,
+      trunkNode.position.z - node.position.z,
+    ))
+    const girdle = [new THREE.Matrix4(), new THREE.Matrix4()] as const
+    const girdleBefore = [new THREE.Matrix4(), new THREE.Matrix4()] as const
+    /** The girdles' turns in the trunk's frame this frame, into `girdle`; whether one changed. */
+    const turnGirdles = (): boolean => {
+      let changed = false
+      for (let h = 0; h < 2; h++) {
+        const node = clavicles[h]!
+        node.updateMatrix()
+        girdle[h]!.copy(fromTrunk).multiply(node.matrix).multiply(clavicleRest[h]!)
+        if (girdle[h]!.equals(girdleBefore[h]!)) continue
+        girdleBefore[h]!.copy(girdle[h]!)
+        changed = true
+      }
+      return changed
+    }
+    const neckFirst = Math.floor(rest.findIndex((height, i) => i % 3 === 1 && height > fadeFrom) / 3)
+    const first = Math.min(neckFirst, girdleShares.findIndex((share) => share > 0))
     // each vertex's share of the neck's turn, read once: `smooth` called per vertex every frame returned a boxed number when it was not inlined (tests/mannequin-ground.test.ts)
-    const neckShares = Float32Array.from({ length: start }, (_, v) => (v < first ? 0 : smooth((rest[v * 3 + 1]! - fadeFrom) / (seamY - fadeFrom))))
+    const neckShares = Float32Array.from({ length: start }, (_, v) => (v < neckFirst ? 0 : smooth((rest[v * 3 + 1]! - fadeFrom) / (seamY - fadeFrom))))
     // the trunk's top over the throat goes with the head as the neck's top does (`followHead`), by the same share at the same height
     const headShares = Float32Array.from({ length: start }, (_, v) => headShareAt(rest[v * 3 + 1]! + trunkNode.position.y - neckNode.position.y))
     const headRestFromTrunk = new THREE.Matrix4().makeTranslation(
@@ -2373,7 +2590,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       neckNode.updateMatrix()
       fromTrunk.copy(trunkNode.matrix).invert()
       toTrunk.copy(fromTrunk).multiply(neckNode.matrix)
-      if (joined && !refresh && previous.equals(toTrunk)) return
+      const girdleMoved = turnGirdles()
+      if (joined && !refresh && !girdleMoved && previous.equals(toTrunk)) return
       previous.copy(toTrunk)
       relative.copy(toTrunk).multiply(inverseRest)
       headNode.updateMatrix()
@@ -2383,6 +2601,8 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       const r = relative.elements
       const h = headInTrunk.elements
       const j = jawInTrunk.elements
+      const left = girdle[0].elements
+      const right = girdle[1].elements
       const out = trunkPosition.array as Float32Array
       for (let v = first; v < start; v++) {
         const x0 = rest[v * 3]!
@@ -2392,6 +2612,14 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
         let x = x0 + (r[0]! * x0 + r[4]! * y0 + r[8]! * z0 + r[12]! - x0) * weight
         let y = y0 + (r[1]! * x0 + r[5]! * y0 + r[9]! * z0 + r[13]! - y0) * weight
         let z = z0 + (r[2]! * x0 + r[6]! * y0 + r[10]! * z0 + r[14]! - z0) * weight
+        // what the neck does not take of the point goes with the girdle under it, by its share
+        const held = girdleShares[v]! * (1 - weight)
+        if (held > 0) {
+          const g = x0 > 0 ? left : right
+          x += (g[0]! * x0 + g[4]! * y0 + g[8]! * z0 + g[12]! - x0) * held
+          y += (g[1]! * x0 + g[5]! * y0 + g[9]! * z0 + g[13]! - y0) * held
+          z += (g[2]! * x0 + g[6]! * y0 + g[10]! * z0 + g[14]! - z0) * held
+        }
         const share = headShares[v]!
         if (share > 0) {
           x += (h[0]! * x0 + h[4]! * y0 + h[8]! * z0 + h[12]! - x) * share
@@ -2464,15 +2692,46 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
   const nodeOf = defs.map((def) => nodes.get(def.id)!)
 
   skinAtRest.skin = restSkinOf(root)
-  return {
+  const shot = createMannequinShot(THREE, root, nodes)
+  const holes = createBulletHoles(THREE, shot.restPieces)
+  fractures = createMannequinFractures(THREE, root, nodes)
+  const organs = createMannequinOrgans(THREE, skeleton, root, nodes)
+  const shadow = options.shadow ? createBodyShadow(THREE, skeleton, nodes) : null
+  if (shadow) root.add(shadow.mesh)
+  // found by the warm-up of any host that draws the body: the bullet holes' programs are linked at load, not at the first shot
+  root.userData[WARM_UP_PROBES_KEY] = () => {
+    const probes = holes.warmUpProbes()
+    if (!probes) return null
+    const bone = fractures.probe()
+    const group = probes.group as THREE_NS.Group
+    group.add(bone)
+    return {
+      group,
+      dispose: () => {
+        bone.geometry.dispose()
+        probes.dispose()
+      },
+    }
+  }
+  const tissueMotion = m.age >= 18 ? createSoftTissueMotion(skeleton) : undefined
+  const made: Mannequin = {
     root,
     nodes,
     layers,
     footWidth,
+    shot,
+    holes,
+    fractures,
+    organs,
     get hairAnchors() {
       return anchors
     },
-    apply(posed, inhale, bounce = 0, sway = 0) {
+    apply(posed, inhale, bounce = 0, sway = 0, frameSeconds = 0) {
+      if (tissueMotion) {
+        const motion = tissueMotion(posed, root.position.y, frameSeconds)
+        if (motion.bounce !== 0) bounce = Math.max(-1, Math.min(1, bounce + motion.bounce))
+        if (motion.sway !== 0) sway = Math.max(-1, Math.min(1, sway + motion.sway))
+      }
       // read straight from the posed arrays: passing each number to set() boxed it whenever the call was not inlined
       for (let i = 0; i < count; i++) {
         const node = nodeOf[i]!
@@ -2489,9 +2748,10 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       if (chestChanged) moveChest(bounce, sway)
       joinNeck?.(jawChanged || chestChanged || headMoved, jawChanged || headMoved)
       if (lower) {
-        skinLower(lower, sway)
+        skinLower(lower, bounce, sway)
         shareSeamNormals()
       }
+      jointSkins?.follow()
       if (hairGravity) {
         // the pull of gravity in the head's frame: the world's down turned by the head's orientation (the middle row of its matrix), read without allocating: Math.hypot boxes its numbers
         headNode.updateWorldMatrix(true, false)
@@ -2505,6 +2765,7 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
       }
       anatomy.follow(posed, inhale)
       layers.update(posed)
+      shadow?.follow()
     },
     setEyelids,
     setHair,
@@ -2517,9 +2778,20 @@ export const createMannequin = (skeleton: pure.Skeleton, options: MannequinOptio
     setBreath: (depth) => anatomy.setBreath(depth),
     dispose() {
       anatomy.dispose()
+      fractures?.dispose()
       root.parent?.remove(root)
+      if (areolaMaterial && !areolaMaterial.map) {
+        areolaMap?.dispose()
+        areolaRelief?.dispose()
+      }
       discardObject3D(root)
       kit.materials.clear()
     },
   }
+  BY_ROOT.set(root, made)
+  return made
 }
+
+const BY_ROOT = new WeakMap<THREE_NS.Object3D, Mannequin>()
+/** The mannequin whose `root` this object is, if it is one: what a ray through a whole scene reads each body by. */
+export const mannequinOfRoot = (object: THREE_NS.Object3D): Mannequin | undefined => BY_ROOT.get(object)

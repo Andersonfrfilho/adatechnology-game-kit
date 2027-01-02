@@ -11,4 +11,8 @@ export type GroundSequenceKey = SequenceKey & {
   readonly between: boolean
   /** The transition into this key is not quasi-static (`GroundClipKey.dynamic`, a roll): the floor checks that read the weight's place do not apply. */
   readonly dynamic: boolean
+  /** How far the body is turned about the vertical at this key (radians, over what its angles say; 0 when left out): what the turns over before it left (`axis`). */
+  readonly heading?: number
+  /** In the transition into this key the body turns over with its long axis (the pelvis to the neck) at this bearing (radians about the vertical): a body rolls, its head stays where it points. */
+  readonly axis?: number
 }

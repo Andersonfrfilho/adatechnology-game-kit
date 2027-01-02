@@ -2,6 +2,7 @@ import { blastShove } from '@adatechnology/game-contracts'
 
 import { SALT, unit } from '../identity'
 import { BALANCE, FALL_CAUSE, MISSING, STATE } from '../types'
+import { CHEST_SIDE_BITS } from '../limb-damage'
 import type { CrowdBlast, Region } from '../types'
 import type { Balance } from './balance'
 import type { PhysicsContext } from './context'
@@ -12,6 +13,10 @@ const CENTRE_HEIGHT = 1
 const SHELTERED = 0.5
 const DISMEMBER_SHARE = 0.5
 const LIMB_CHANCE = 0.5
+/** Of the arms it takes off a body that comes apart by its pieces, how many bring their side of the chest along. */
+const SIDE_CHANCE = 0.4
+/** Of those who face a blast and live, how many lose each eye to its splinters, right beside it. */
+const EYE_CHANCE = 0.5
 const STUN_BASE = 0.45
 const BLOOD_PER_BODY = 60
 const LIMBS = [
@@ -61,6 +66,7 @@ export function createBlasts(ctx: PhysicsContext, hooks: BlastHooks): Blasts {
       for (let k = 0; k < LIMBS.length; k++) {
         if (unit(store.identity[i]!, ctx.step, SALT.LIMB + k) >= LIMB_CHANCE) continue
         store.missing[i]! |= LIMBS[k]!.bit
+        if (k < 2 && ctx.typeOf(i).traits?.limbCombat && unit(store.identity[i]!, ctx.step, SALT.LIMB + LIMBS.length + k) < SIDE_CHANCE) store.missing[i]! |= CHEST_SIDE_BITS[k]!
         emitLimb(tally, i, LIMBS[k]!.region)
       }
     }
@@ -73,6 +79,9 @@ export function createBlasts(ctx: PhysicsContext, hooks: BlastHooks): Blasts {
     const falloff = (1 - distance / blast.radius) ** 2 * reach
     const amount = (blast.energy / 1000) * options.pointsPerKilojoule * falloff
     const draw = (salt: number) => () => unit(store.identity[i]!, ctx.step, salt)
+    // splinters in the face of whoever was looking that way
+    if (ctx.typeOf(i).traits?.limbCombat && (blast.point[0] - store.x[i]!) * Math.sin(store.yaw[i]!) + (blast.point[2] - store.z[i]!) * Math.cos(store.yaw[i]!) > 0)
+      for (const [k, bit] of [MISSING.EYE_L, MISSING.EYE_R].entries()) if (unit(store.identity[i]!, ctx.step, SALT.LIMB + 8 + k) < EYE_CHANCE * falloff) store.missing[i]! |= bit
     if (ctx.damage(i, { region: 1, amount, distance, cut: falloff }, draw(SALT.JAW + index)).died) return true
     const region = Math.floor(unit(store.identity[i]!, ctx.step, SALT.REGION + index) * 6) as Region
     return ctx.damage(i, { region, amount: amount / 2, distance, cut: falloff }, draw(SALT.JAW + 8 + index)).died
@@ -87,7 +96,7 @@ export function createBlasts(ctx: PhysicsContext, hooks: BlastHooks): Blasts {
     let falloff = 0
     for (let b = 0; b < blasts.length; b++) {
       const blast = blasts[b]!
-      const shove = blastShove({ point: blast.point as [number, number, number], energy: blast.energy, radius: blast.radius, reach: reaches?.[b] ?? 1 }, { position, mass: store.mass[i]! }, options.shove)
+      const shove = blastShove({ point: blast.point as [number, number, number], energy: blast.energy, radius: blast.radius, reach: reaches?.[b] ?? 1 }, { position, mass: store.mass[i]!, ground: store.y[i]! }, options.shove)
       if (!shove) continue
       vx += shove.speed * shove.direction[0]
       vy += shove.speed * shove.direction[1]

@@ -1,5 +1,57 @@
 # @adatechnology/game-items-three
 
+## 0.14.17
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-contracts@0.65.0
+  - @adatechnology/game-floorplan-three@15.0.4
+  - @adatechnology/game-items@0.11.7
+  - @adatechnology/game-fluids@0.9.4
+  - @adatechnology/game-interactables@0.15.8
+
+## 0.14.16
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+  - @adatechnology/game-contracts@0.64.0
+  - @adatechnology/game-floorplan-three@15.0.3
+  - @adatechnology/game-fluids@0.9.3
+  - @adatechnology/game-interactables@0.15.7
+  - @adatechnology/game-items@0.11.6
+
+## 0.14.15
+
+### Patch Changes
+
+- e2d3525: Um buraco que chega à ponta de um tubo leva a ponta junto (o anel ficava desenhado no ar). O bloco arrancado de um poste tira do corpo só a largura dele. O gerador portátil é uma peça só. O bloqueio desce a luva ao tronco quando o soco não alcança o rosto, e o passo lateral abre os braços. O avatar do manequim mora em `src/avatar`. As pistolas montam em um terço do tempo: cilindros, guarda-matos e medidas são feitos uma vez e reusados.
+- Updated dependencies [be54dff]
+- Updated dependencies [7d7ff03]
+- Updated dependencies [5e5b16e]
+- Updated dependencies [ef6ce5a]
+- Updated dependencies [3de5b97]
+- Updated dependencies [51d3001]
+- Updated dependencies [d3378a1]
+- Updated dependencies [3e41802]
+- Updated dependencies [217b308]
+- Updated dependencies [5f42442]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+- Updated dependencies [22f8efd]
+- Updated dependencies [32f4776]
+- Updated dependencies [78a0fbf]
+- Updated dependencies [fc84838]
+  - @adatechnology/game-contracts@0.63.0
+  - @adatechnology/game-floorplan-three@15.0.2
+  - @adatechnology/game-shapes-three@0.7.0
+  - @adatechnology/game-fluids@0.9.2
+  - @adatechnology/game-interactables@0.15.6
+  - @adatechnology/game-items@0.11.5
+
 ## 0.14.14
 
 ### Patch Changes

@@ -4,8 +4,12 @@ import type { DestructibleSpec, DestructionEvent } from '../src'
 
 /** A 7.62x51 ball round as the arsenal has it (9.7 g at 850 m/s, 120 mm into structural concrete). */
 const RIFLE = { energy: 0.5 * 0.0097 * 850 * 850, caliber: 7.8, penetration: { concrete: 120 } }
-/** The crater a round leaves in a member (`MEMBER_CRATER_CALIBRES` calibres across, as deep as it goes in): what the band loses to each round that only craters. */
-const CRATER = (Math.PI / 3) * ((3.4 * RIFLE.caliber) / 1000) ** 2 * (RIFLE.penetration.concrete / 1000)
+/**
+ * What a round that stays in a member takes out of it: the crater of its face (`MEMBER_CRATER_CALIBRES` calibres across, `ROUND_CRATER_CALIBRES` deep) and the tunnel
+ * of its calibre on to as deep as it goes in. What the band loses to each round that only craters.
+ */
+const CRATER_DEPTH = (2 * RIFLE.caliber) / 1000
+const CRATER = (Math.PI / 3) * ((3.4 * RIFLE.caliber) / 1000) ** 2 * CRATER_DEPTH + Math.PI * (RIFLE.caliber / 2000) ** 2 * (RIFLE.penetration.concrete / 1000 - CRATER_DEPTH)
 /** Shares of a band of 10 cm (`MEMBER_BAND`) a member is cut at (`MEMBER_CUT_LOSS`). */
 const BAND = 0.1
 const CUT = 0.9
@@ -36,7 +40,7 @@ const roundsToCut = (side: number, length: number): { rounds: number; chips: num
   world.on('*', (e) => events.push(e))
   const across = side / 2 - 0.03
   let rounds = 0
-  for (; rounds < 400 && !events.some((e) => e.type === 'collapse'); rounds++) {
+  for (; rounds < 1000 && !events.some((e) => e.type === 'collapse'); rounds++) {
     // a shooter walks the rounds across the face at one height, from edge to edge and back
     const x = -across + ((2 * across * ((rounds * 7) % 11)) / 10)
     world.shoot([x, 0.85, 6], [0, 0, -1], RIFLE.energy, RIFLE.caliber, 'test', { penetration: RIFLE.penetration })

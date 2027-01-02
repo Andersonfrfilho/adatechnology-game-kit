@@ -187,6 +187,15 @@ const BODY: Readonly<Record<BodySoundId, (take: Take) => Layer[]>> = {
     sceneNoise({ type: 'highpass', f: 2800, d: 0.02, vol: 0.35 * take.v, delay: 0.01 }),
     ...voice({ f0: 170, f1: 110, d: 0.32, fA: 650, fB: 1150, noise: 0.25, vol: 0.32 })(take).map((layer) => ({ ...layer, at: 0.08 })),
   ],
+  // joints forced back into their place: a handful of dry snaps on top of each other, the first the hardest, each a click and the short knock of the bone, and the wet of what is round it
+  bone_crack: (take) => [
+    ...([[0, 1, 1], [0.021, 0.55, 1.35], [0.034, 0.8, 0.82], [0.071, 0.4, 1.6], [0.098, 0.6, 1.1]] as const).flatMap(([at, hard, high]) => [
+      sceneNoise({ type: 'highpass', f: 2400 * high * take.f, d: 0.009, vol: 0.75 * hard * take.v, delay: at * take.t }),
+      sceneNoise({ type: 'bandpass', f: 1250 * high * take.f, q: 5, d: 0.028, vol: 0.9 * hard * take.v, delay: at * take.t + 0.001 }),
+      sceneTone({ wave: 'triangle', f: 420 * high * take.f, f2: 190, d: 0.03, vol: 0.4 * hard * take.v, delay: at * take.t }),
+    ]),
+    sceneNoise({ type: 'bandpass', f: 900 * take.f, f2: 420, q: 2.4, d: 0.16 * take.t, vol: 0.22 * take.v, delay: 0.02 }),
+  ],
   player_hurt: voice({ f0: 150, f1: 105, d: 0.26, fA: 620, fB: 1100, noise: 0.3, vol: 0.35 }),
   player_breath_run: (take) => [
     sceneNoise({ type: 'bandpass', f: 1200 * take.f, q: 1, a: 0.08, d: 0.22 * take.t, vol: 0.25 * take.v }),
@@ -206,14 +215,14 @@ const BODY: Readonly<Record<BodySoundId, (take: Take) => Layer[]>> = {
   ],
   punch_swing: whoosh('punch', 450, 1500, 0.16, 0.9),
   punch_hit_body: fleshHit({ slap: 0.55, slapF: 1500, thud: 0.6, thudF: 115, thudD: 0.09 }),
-  punch_hit_face: fleshHit({ slap: 0.75, slapF: 2300, thud: 0.45, thudF: 150, thudD: 0.07, crack: 0.25 }),
+  punch_hit_face: fleshHit({ slap: 0.9, slapF: 2300, thud: 0.65, thudF: 150, thudD: 0.07, crack: 0.25 }),
   punch_hit_object: knock({ clickF: 1800, click: 0.3, tones: [[210, 0.04, 0.25]] }),
   kick_swing: whoosh('kick', 280, 950, 0.22, 1, 1.3),
   kick_hit: fleshHit({ slap: 0.45, slapF: 1100, thud: 0.85, thudF: 82, thudD: 0.14 }),
   kick_hit_object: knock({ clickF: 1000, click: 0.3, tones: [[92, 0.08, 0.5]] }),
   shove_two_hands: (take) => [
-    sceneNoise({ type: 'bandpass', f: 950 * take.f, q: 0.9, a: 0.01, d: 0.13 * take.t, vol: 0.38 * take.v }),
-    sceneTone({ f: 100 * take.f, f2: 60, d: 0.1 * take.t, vol: 0.45 * take.v }),
+    sceneNoise({ type: 'bandpass', f: 950 * take.f, q: 0.9, a: 0.01, d: 0.13 * take.t, vol: 0.55 * take.v }),
+    sceneTone({ f: 100 * take.f, f2: 60, d: 0.1 * take.t, vol: 0.65 * take.v }),
     sceneNoise({ type: 'bandpass', f: 2300, q: 0.8, d: 0.16, vol: 0.12 * take.v, delay: 0.03 }),
   ],
   knife_swing: whoosh('blade', 1900, 4600, 0.12, 1.1, 2.2),

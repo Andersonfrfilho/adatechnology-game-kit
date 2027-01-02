@@ -31,6 +31,8 @@ export type BumpRules = {
   readonly twistFull: number
   /** A push under this share of the body's margin is a jolt it walks through (`twist`), not a stumble: the shove's steps start above it. */
   readonly twistBelow: number
+  /** The same for a runner (`running` base): it has no planted foot to walk a jolt through, so a push over this share of its margin (under `twistBelow`) already costs it a step. */
+  readonly runTwistBelow: number
   /** Over `twistBelow`, the push over the margin (the ratio) up to which the body takes 1 step, then 2; past the second the shove's `maxSteps` (the steps themselves are the shove's: `shoveRecoveryOf`). */
   readonly stepsUpTo: readonly [number, number]
   /** A push under this energy (0 to 1) is not felt (`none`): two shoulders brushing. */
@@ -39,6 +41,13 @@ export type BumpRules = {
   readonly runFrom: number
   /** The base of a body that sees the contact coming (it braces and turns the shoulder into it). */
   readonly preparedBase: ShoveBase
+  /**
+   * The base of a body that sees the contact coming but runs (faster than `runFrom`; owner, 2026-12-21: "o jogador correndo que vê o outro de frente só gira"): a runner has no double support to plant
+   * in guard, it can brace only to the margin of a body at ease (`running`) and a jolt that costs it a step starts sooner (`runTwistBelow`), so a run into someone it sees costs it its footing where a walk costs it a jolt.
+   */
+  readonly runPreparedBase: ShoveBase
+  /** The most of a push a running body carries off in its stride (share): it has no step to shorten, only the walker's small share is left it, so a run feels the contact's whole weight (`stride` is for walking). */
+  readonly strideRun: number
   /** The turn of the chest at the peak (degrees, the lumbar, thoracic and pelvis joints together about the spine): `turn[0]` for the lightest bump, `turn[1]` at the shove's margin (a shoulder bump turns the chest 25 to 45). */
   readonly turn: readonly [number, number]
   /** What the lumbar and the thoracic joints can take of that turn (their limits less a margin); the rest is the pelvis's. */
@@ -98,10 +107,13 @@ export const BUMP_RULES: BumpRules = Object.freeze({
   friction: 0.35,
   twistFull: 18,
   twistBelow: 0.5,
+  runTwistBelow: 0.35,
   stepsUpTo: Object.freeze([0.7, 0.88] as const),
   feltFrom: 0.015,
   runFrom: 2.5,
   preparedBase: 'guard',
+  runPreparedBase: 'running',
+  strideRun: 0.2,
   turn: Object.freeze([25, 45] as const),
   lumbarMax: 5,
   thoracicMax: 24,
@@ -141,6 +153,8 @@ export type BumpBody = {
   readonly prepared?: boolean
   readonly tiredness?: number
   readonly give?: number
+  /** The base it stands on when the bump finds it, if it is not the one `bumpBaseOf` reads (a body pressed by another has no room for its feet: on one leg). */
+  readonly base?: ShoveBase
 }
 
 /** What a bump does to one body: the outcome (`BumpOutcome`), the request a fall or a stumble is asked with (`fallOf`, `staggerOf` of the cause `bump`), and how long it looks at the other. */
@@ -187,7 +201,7 @@ export const bumpFrameOf = (way: readonly [number, number], yaw: number): readon
 
 /** The base a body brings to a bump: braced if it saw it coming (`preparedBase`), turned if it is hit from behind, on one leg if it runs, else at ease. `direction` is the push in its own frame. */
 export const bumpBaseOf = (speed: number, direction: readonly [number, number], prepared: boolean, rules: BumpRules = BUMP_RULES): ShoveBase => {
-  if (prepared) return rules.preparedBase
+  if (prepared) return speed > rules.runFrom ? rules.runPreparedBase : rules.preparedBase
   if (shoveWayOf(direction)[1] > 0.5) return 'turned'
   return speed > rules.runFrom ? 'one-leg' : 'standing'
 }
@@ -210,7 +224,7 @@ export const bumpOutcomeOf = (
   const base = { ratio: outcome.ratio, margin: outcome.margin, side: outcome.side, spin }
   if (outcome.kind === 'fall') return { ...base, kind: 'fall', steps: 0, hard: outcome.hard }
   if (energy < rules.feltFrom && Math.abs(spin) < 0.05) return { ...base, kind: 'none', steps: 0, hard: false }
-  if (outcome.kind === 'resist' || outcome.ratio < rules.twistBelow) {
+  if (outcome.kind === 'resist' || outcome.ratio < (balance.base === 'running' ? rules.runTwistBelow : rules.twistBelow)) {
     // a light one with little turn in it is shrugged off: the trunk does not turn (the other body may)
     if (outcome.ratio * give < rules.shrugBelow && Math.abs(spin) < rules.shrugSpin) return { ...base, kind: 'none', steps: 0, hard: false }
     return { ...base, kind: 'twist', steps: 0, hard: false }
@@ -219,10 +233,12 @@ export const bumpOutcomeOf = (
   return { ...base, kind: 'stagger', steps, hard: false }
 }
 
-/** The share (0 to 1) of a push a body going `velocity` (world) carries off in its stride: its speed into the contact (`toward`, the unit way to the other body) over `strideFull`, times `stride`. */
+/** The share (0 to 1) of a push a body going `velocity` (world) carries off in its stride: its speed into the contact (`toward`, the unit way to the other body) over `strideFull`, times `stride`; a runner's is at most `strideRun`. */
 const strideShareOf = (velocity: readonly [number, number], toward: readonly [number, number], rules: BumpRules): number => {
   const into = velocity[0] * toward[0] + velocity[1] * toward[1]
-  return into <= 0 ? 0 : rules.stride * Math.min(1, into / rules.strideFull)
+  if (into <= 0) return 0
+  const share = rules.stride * Math.min(1, into / rules.strideFull)
+  return Math.hypot(velocity[0], velocity[1]) > rules.runFrom ? Math.min(share, rules.strideRun) : share
 }
 
 /**
@@ -254,13 +270,14 @@ export const bumpOf = (a: BumpBody, b: BumpBody, rules: BumpRules = BUMP_RULES, 
     const share = strideShareOf(body.velocity, toward, rules)
     const energy = Math.min(1, (normalImpulse / Math.max(1e-6, body.mass) / shove.fullSpeed) * (1 - share))
     const speed = Math.hypot(body.velocity[0], body.velocity[1])
-    const balance: ShoveBalance = { base: bumpBaseOf(speed, direction, body.prepared === true, rules), tiredness: body.tiredness ?? 0 }
+    const balance: ShoveBalance = { base: body.base ?? bumpBaseOf(speed, direction, body.prepared === true, rules), tiredness: body.tiredness ?? 0 }
     // the torque about the spine of the friction at the shoulder that touches (the side toward the other, r = toward x shoulder): its sign turns the front left (+) or right (-)
     const r = bumpFrameOf(toward, body.yaw)
     const f = bumpFrameOf(drag, body.yaw)
     const torque = r[1] * f[0] - r[0] * f[1]
     // what of the turn the body lets in: its own give, less what its stride carries through (the one who walked into the other keeps its line) and less when it braced for it
-    const own = loose ? 1 : Math.max(0, Math.min(1, body.give ?? 1))
+    // a runner's trunk is never held: a run into another is no light brush to shrug off
+    const own = loose || speed > rules.runFrom ? 1 : Math.max(0, Math.min(1, body.give ?? 1))
     const keep = own * (1 - share) * (body.prepared === true ? 1 - rules.braceTurn : 1)
     const spin = Math.max(-1, Math.min(1, (Math.sign(torque) * tangentImpulse) / rules.twistFull)) * keep
     // taken loose (the other shrugged it off too): its give lifts the push just over the shrug, so it turns

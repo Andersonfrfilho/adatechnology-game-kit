@@ -1,5 +1,6 @@
 import type { AnimationClipSpec } from './animation'
 import type { AudioSink } from './audio'
+import type { HostBodySounds } from './foley'
 import type { BlastShoveOptions } from './blast-shove'
 import type { BusySink } from './busy'
 import type { ModuleBench, ModuleControl, ModuleLayer, ModuleMetric } from './bench'
@@ -285,7 +286,8 @@ export interface GroundLayout {
 /** How the host sets the module's area up: what goes where, and where the camera starts. */
 export interface ModuleArea {
   placements: AreaPlacement[]
-  view?: { eye: Vec3; target: Vec3 }
+  /** `stands`: the player is put there and sees from the eyes of their own body, with what it holds; left out, the camera stays at `eye` itself until they move, without a body that is not at that height. */
+  view?: { eye: Vec3; target: Vec3; stands?: boolean }
 }
 
 /**
@@ -293,8 +295,11 @@ export interface ModuleArea {
  * left; absent is the right, the hand of a tool held alone. A `tool` event with `hand: 'L'` puts the left hand's tool in it, and one with an empty `weapon` lets the left hand go. Hosts emit what they support; modules ignore what they do not need. The
  * names are of a tool's cycle, not of a firearm: a nail gun, a chainsaw or a hose has modes, faults and a safety too.
  */
-/** Seconds from the start of a blow at which its strike starts, its impact lands and its recovery begins: the events of the body clip it plays (`clipPhases` of game-characters-people). */
-export type BlowPhases = { readonly strike: number; readonly impact: number; readonly recover: number }
+/**
+ * Seconds from the start of a blow at which its strike starts, its impact lands and its recovery begins: the events of the body clip it plays (`clipPhases` of game-characters-people);
+ * `end`, when the body knows it, the second it is back on its guard (the clip's end), which a fighter's next blow chains from (`createStrikeChain` of game-player).
+ */
+export type BlowPhases = { readonly strike: number; readonly impact: number; readonly recover: number; readonly end?: number }
 
 /** Whose arms a reach is tried on (`ModuleHost.trialReach`): the ones drawn in the view, or the body's. */
 export type ReachTrialOf = 'drawn' | 'body'
@@ -304,6 +309,10 @@ export type ReachTrial = Readonly<Partial<Record<ToolHand, HandPose>>> & {
   readonly shoulders?: Readonly<Partial<Record<ToolHand, Vec3>>>
   /** The chest in that pose, world space (`HoldFrame.chest`): a blow tried at a moment of it (`HandStrike.at`) lends the frame its hands ride then. */
   readonly chest?: HandPose
+  /** Where the first person's eye is in that pose, world space: it goes with a blow's turn and step only in part, so the chest does not say it. Absent, it stays where it is. */
+  readonly eye?: Vec3
+  /** The middle of the head in that pose, world space: the ball of `BodyClearance` a tool keeps out of, which turns and nods on the chest through a blow. Absent, it stays where it is on the chest. */
+  readonly head?: Vec3
   /** Where each elbow went round the line from its shoulder to its wrist in that reach (radians, `HandStrike.swivel`). Absent, arms that do not say. */
   readonly swivel?: Readonly<Partial<Record<ToolHand, number>>>
 }
@@ -331,7 +340,7 @@ export type HostEvent =
   /** The trigger was pulled, the round was spent and nothing left the tool (a dud cartridge): no projectile, no recoil. */
   | { type: 'misfire'; weapon: string; hand?: ToolHand }
   /** `kind` is how the rule reloads (`tactical`, `empty`, `one_by_one`); `duration` the seconds of the whole reload, on `start`. */
-  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; hand?: ToolHand }
+  | { type: 'reload'; weapon: string; phase: 'start' | 'end'; kind?: string; duration?: number; /** On `start` of a reload round by round: how many go in. */ rounds?: number; hand?: ToolHand }
   | { type: 'empty'; weapon: string; hand?: ToolHand }
   | { type: 'mode'; weapon: string; mode: string; hand?: ToolHand }
   | { type: 'fault'; weapon: string; fault: string; hand?: ToolHand }
@@ -407,6 +416,8 @@ export interface HostTool {
   capacity: number
   reserve: number
   reloading: boolean
+  /** A round is in the chamber; false with the tool empty or its stroke still owed. Absent for a tool with no chamber. */
+  chambered?: boolean
   mode?: string
   /** The fault the tool is stuck with, if any. */
   fault?: string
@@ -434,6 +445,8 @@ export interface HostTool {
   hands?: 1 | 2
   /** How far a throw is wound up or a bow drawn while its button is held, 0..1 (hold to charge): the body shows it. Absent when nothing is charging. */
   charge?: number
+  /** How far a double-action pull has gone, 0..1 at the shot (a revolver turns its cylinder and draws its hammer back by it); absent with none on its way. */
+  pulling?: number
   /**
    * The tool in the left hand when the player holds one in each (a pistol in each hand): its own rounds, reload and state. Absent with one tool, which is in the right hand. A tool
    * in each hand is held out, never brought to the eye: the second button pulls the left one's trigger instead.
@@ -455,7 +468,13 @@ export type ToolCommand =
   | { readonly type: 'toggle'; readonly attachment: string }
   | { readonly type: 'stock'; readonly state: 'collapsed' | 'extended' }
   | { readonly type: 'underbarrel'; readonly on: boolean }
-  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean }
+  /** The action was worked by hand: the round in the chamber left the tool. */
+  | { readonly type: 'rack' }
+  /** The bolt was left behind by hand, in the notch of its handle (true), or let go home from there (false). */
+  | { readonly type: 'hold_open'; readonly on: boolean }
+  | { readonly type: 'stance'; readonly aiming?: boolean; readonly supported?: boolean; /** One hand on it, the other free or busy. */ readonly oneHanded?: boolean; /** How far off the aim an arm that shakes sends the rounds, degrees. */ readonly unsteadyDeg?: number; /** Whose tool; default the right hand's. */ readonly hand?: ToolHand }
+  /** The hand lets go of its tool: a reload under way stops where it got to. */
+  | { readonly type: 'let_go'; readonly hand?: ToolHand }
 
 /** `ok`, or why nothing happened (the rule's refusal: `no_mount`, `interface`, `occupied`, `busy`...); `seconds` is how long the work takes. */
 export interface ToolCommandResult {
@@ -668,19 +687,24 @@ export interface ModuleHost {
    * ones taken later start that way. A host applies the ids it knows and ignores the rest. The test room knows `condition` (how worn the tools are) and `ammo_quality` (how good what they load is).
    */
   configureTool?(settings: Readonly<Record<string, string>>): void
+  /** A paving the module laid on the ground (a sidewalk's slabs): its height at (x, z), 0 where none stands. The scorch and dirt marks lie on it. Returns how to take it away. */
+  addPaving?(height: (x: number, z: number) => number): () => void
   /**
    * Adds a place the walking player cannot enter: `blocked(x, z, radius)` answers for a disc of the player's `radius` centred on the world point (x, z). A module with walls of its own (a house) uses it so the
    * player stops at them; the function is asked on every step, so it may follow a door that opens. Returns the function that takes it away. A host without a walking player leaves it out.
    * `solids` is the same obstacle as fixed boxes (asked every step, so it follows a door too): a host whose physics world holds bodies makes them bodies, so shots, debris, rays, vehicles and blasts meet
    * the obstacle as the player does, and the player is then stopped by the body, not by `blocked`; a host without such a world stops the player by `blocked`.
+   * `from` is where the walker stands as it asks for a step: a blocker that moves (a person) can hold a walker that already touches it from going deeper and let every other step go; left out, nobody walks.
    */
-  addBlocker?(blocked: (x: number, z: number, radius: number) => boolean, solids?: () => readonly HostSolid[]): () => void
+  addBlocker?(blocked: (x: number, z: number, radius: number, from?: readonly [number, number]) => boolean, solids?: () => readonly HostSolid[]): () => void
   /**
    * Puts an item of the host's catalogue (from any loaded module, by its id) in the world as part of the scenery: it stays through the clears and the openings of areas, and shots, blows, blasts
    * and fire hit it like any item (a module's lamp rig standing on a real car of the fleet). Scenarios that start from a seeded world run without it, and it comes back after them. `rotationY` turns it about the vertical axis. Returns null while no loaded module has the item; `remove`
    * takes it away. A host without a catalogue leaves it out.
+   * `carried`: the module holds it on the player's body (a shield) and moves its `root` before the physics steps (the `input` phase): it has no weight of its own, never stops the player or what the player fires, and stops all else. `other`: on another body's, where it stops what the player fires as well.
+   * `letGo`: no hand holds it any more, and it falls like any item. `takeUp`: a hand has it again, as it is (its holes too).
    */
-  addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number }): { readonly objectId: string; readonly root: unknown; remove(): void } | null
+  addObject?(itemId: string, place: { readonly position: Vec3; readonly rotationY?: number; readonly carried?: boolean | 'other' }): { readonly objectId: string; readonly root: unknown; letGo?(): void; takeUp?(): void; remove(): void } | null
   /**
    * Lends the host the place of the hands for the tool in the module's hands (a weapon's grip and handguard): the host that draws the player's arms reads `source` every frame, after the
    * frame hooks have run, and puts the hands there. Pass null (or call the returned function) to let go. A host without arms leaves it out. `seat` is told where the hands ended
@@ -708,6 +732,17 @@ export interface ModuleHost {
    * no first-person layer leaves it out.
    */
   setViewmodelFov?(degrees: number | null): void
+  /** How much of the crosshair is seen, 0..1: a module whose weapon is aimed by its own sights puts it out while they are at the eye. A host without a crosshair leaves it out. */
+  setCrosshair?(share: number): void
+  /**
+   * How far the shoulder view has come in for an aimed weapon, 0 (the wide view) to 1 (close over the shoulder): a module calls it while its weapon is brought to the eye. It changes nothing
+   * in first person; a host with no shoulder view leaves it out.
+   */
+  setShoulderAim?(share: number): void
+  /** Asked as a reload of `weapon` begins: whether it is filled all at once (a revolver with its speed loader) even where it can be loaded round by round. Null: as the rule has it. */
+  setFullReload?(asks: ((weapon: string) => boolean) | null): void
+  /** Asked as a reload or the putting on of an accessory begins, and as each round of a reload goes in: how many times slower than the weapon's own it goes (a body lying on its belly). Null: as the rule has it. */
+  setBeltPace?(asks: ((work: 'reload' | 'accessory') => number) | null): void
   /**
    * Where the player's body holds a tool now (world space), in every view (the weapon is the body's own): `position` is the pocket of the right shoulder a stock rests on, `quaternion` turns
    * to the aim (-z the aim, x right, y up, as a camera). A module draws the tool there at its real size. Null for a host with no body (the module puts the same pocket under the camera's eye);
@@ -779,6 +814,8 @@ export interface ModuleHost {
   bench?: ModuleBench
   /** The host's shared sound engine; a module that makes sound uses it when lent and stays silent (or brings its own) when not. */
   audio?: AudioSink
+  /** The host's sounds of the bodies (swings and hits of blows), for a module whose bodies strike. A host without it leaves those silent. */
+  bodySounds?: HostBodySounds
   /** The host's weather, light and ground; a module that reacts to rain, wind or night reads it. */
   environment?: EnvironmentBus
   /** What is roofed over in the host: houses, sheds and the like add their covers here, and the rain keeps off what they cover. A host that does not know leaves it out. */

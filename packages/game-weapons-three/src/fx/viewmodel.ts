@@ -3,7 +3,7 @@ import { createToolClipPlayer, FIRST_PERSON_LAYER, toolAnimationStep, warnOnce }
 import { discardObject3D } from '@adatechnology/game-shapes-three'
 import type { AnimationPose, EffectPose, EffectSink, HandTargets, HostEvent, HostTool, HostToolAttachment, MuzzlePose, ToolAnimationStep, ToolClipPlayer, ToolHand, HandPose, HoldFrame, Vec3 } from '@adatechnology/game-contracts'
 import type { SeamWorld } from '@adatechnology/game-physics'
-import { createRng, muzzleEnergy } from '@adatechnology/game-weapons'
+import { createRng, doubleActionSecondsOf, handgunOf, muzzleEnergy } from '@adatechnology/game-weapons'
 import type { Arsenal, CaliberDef, FittedAttachment, MountKind, WeaponDef } from '@adatechnology/game-weapons'
 import { ease } from '../animation/clip-builder'
 import { buildToolClips } from '../animation/clip-set'
@@ -22,10 +22,13 @@ import { sightLineOf } from '../models/sight-line'
 import type { SightLine } from '../models/sight-line'
 import { rigStock } from '../models/rig-stock'
 import { attachmentsKey } from '../attachments-key'
+import { selectorAngle } from '../animation/selector'
 import { createSurfaceRaycast, VIEWMODEL_NODE_NAME } from '../laser-raycast'
 import { applyCondition } from '../models/condition'
 import { cartridgeShape } from '../models/cartridge'
 import { drawRevolver, revolverView } from './revolver-cylinder'
+import { DRY_FROM, pullShape } from './sidearm-fire'
+import { HAMMER_COCKED } from '../animation/shot-clips'
 import { modelKit } from '../models/kit'
 import { createVfxRenderer } from '@adatechnology/game-vfx-three'
 import type { VfxRenderer } from '@adatechnology/game-vfx-three'
@@ -51,6 +54,7 @@ import { feedSourceOf } from './reload-feed'
 import { BOW_LOWERED, lowerBow } from './bow-lowered'
 import { seatOnModel } from './hand-clearance'
 import { HAND_HOLD, handedHold, holdOfModel, mirrorAnchor, oneHandHold, poseOf, targetsOf } from './hand-hold'
+import { longGunGrip } from './long-gun-grip'
 import type { FeedHand, HandAnchor, Hold } from './hand-hold'
 import { createWindUp } from './wind-up'
 
@@ -105,6 +109,8 @@ export interface ViewmodelOptions {
   supportBodyHold?: () => HoldFrame | null
   /** The hand the host has taken off the tool for a gesture of its own (`PlayerState.handAway`): a bow's drawing hand away, the bow hangs from its bow hand at the side (`lowerBow`). */
   handAway?: () => ToolHand | null
+  /** The gun as a body holds it (`FirearmInHand`), when one draws it: this viewmodel then only follows it unseen, for what leaves it (flash, case, smoke) and its shot's sound. `works`: the body's hands work it and make those sounds. */
+  bodyGun?: (weapon: string) => { readonly model: THREE_NS.Object3D; readonly works: boolean; /** Its hands put its accessories on and press their switches, and it sounds that itself. */ readonly fits?: boolean } | null
   /** Where a place of the body is now (`ModuleHost.bodySlot`): the hand goes to the magazine pouch for a new magazine (without it the hand only dips to the gun's own magazine well), and a pack the body wears (the tanks of a flamethrower) hangs on its `back` while the gun is in the hands. */
   bodySlot?: (slot: string) => HandPose | null
   /** Whether the view is the player's own eye (first person): the gun is then held at the hip in the view at its real size (`VIEW_HOLD`: the barrel parallel to the aim, the grip low and right, where the hand reaches) instead of on the body. */
@@ -398,11 +404,13 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       nextChamber: 0,
       cylinderStep: null,
       hammerCocked: false,
+      pulling: undefined,
+      dryTurns: 0,
       attachments: null,
       attachmentsSignature: '',
       suppressed: onTool?.suppressed ?? hasSuppressor(fitted),
     }
-    session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams, ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
+    session.attachments = fitAttachmentModels(model, fitted, kit, { catalogue: arsenal.attachments, isDrawn: () => layers.attachments, areBeamsOn: () => layers.beams && !bodyGun(), ...(options.attachmentModels ? { overrides: options.attachmentModels } : {}), ...(options.raycast ? { raycast: options.raycast } : {}), ...(options.lights ? { lights: options.lights } : {}) })
     session.attachmentsSignature = attachmentsKey(onTool?.attachments)
     sightLine = sightLineOf(THREE, model, VIEW_HOLD[viewKindOf(model.parts, false)].eye)
     const action = def.action
@@ -423,6 +431,8 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
       rig.setPartPose('stock', collapsedStockPose(model.parts.stockMove))
       stockFolded = true
     }
+    const selected = selectorAngle(model.parts, onTool?.mode, onTool?.safety === true)
+    if (selected !== null) rig.setPartPose('safety', { rotation: [0, 0, selected] })
     // a pistol picked up empty has its slide locked back, as the last round leaves it (`shot_last`)
     if (model.parts.family === 'pistol' && model.parts.slide && onTool?.ammo === 0) rig.setPartPose('slide', { position: [lockedSlideOf(model.parts), 0, 0] })
     applyCondition(kit, model, condition)
@@ -431,6 +441,9 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     void audio?.loadSamples()
     hand.updateMatrixWorld(true)
     hold = holdOfModel(THREE, model, 1)
+    // square to the slope of a one-piece stock's wrist, the fingers point at the ground: the hand comes round it from behind
+    const sporter = model.parts.frames?.stockHold?.grip === 'sporter' ? hold.right : null
+    if (sporter) hold = { ...hold, right: longGunGrip(THREE, sporter, 'sporter') }
     const source = feedSourceOf(model, weapon)
     const receiver = source && source.receiver.anchor !== 'base' ? anchorsOf(THREE, model, hold.right)(source.receiver.anchor, source.receiver.part) : null
     madeHold = { ...hold, works: handWorkOf(THREE, model, weapon, hold.right), feed: source ? { source, receiver } : null }
@@ -569,7 +582,19 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
   // how far the tool is put away against the body (`HostTool.stowed`), 0 in the hand to 1 tucked in the belt, eased over the rule's `stowSeconds`
   let stowK = 0
   const stowFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), holder: new THREE.Vector3() }
+  const bodyGun = (): { readonly model: THREE_NS.Object3D; readonly works: boolean; readonly fits?: boolean } | null => (session ? (options.bodyGun?.(session.id) ?? null) : null)
   const place = (dt = 0): void => {
+    const onBody = bodyGun()
+    hand.visible = !onBody
+    if (onBody) {
+      setLens(null)
+      onBody.model.updateWorldMatrix(true, false)
+      onBody.model.matrixWorld.decompose(hand.position, hand.quaternion, hand.scale)
+      hand.quaternion.multiply(rootQuaternion.copy(holder.quaternion).invert())
+      holder.position.set(0, 0, 0)
+      hand.updateMatrixWorld(true)
+      return
+    }
     sightsK = 0
     placeHeld(dt)
     aimBore(dt)
@@ -735,7 +760,18 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     const parts = current.model.parts
     if (parts.family !== 'revolver' || !parts.chambers) return
     const view = revolverView({ chambers: parts.chambers.length, ammo: tool?.ammo ?? parts.chambers.length, cocked: current.hammerCocked })
-    current.cylinderStep = drawRevolver(parts, view, current.cylinderStep, dt)
+    const pulling = tool?.pulling
+    const was = current.pulling
+    current.pulling = pulling
+    if (was !== undefined && was >= DRY_FROM && pulling === undefined && view.fired === parts.chambers.length) current.dryTurns += 1
+    if (reloading) current.dryTurns = 0
+    const shape = pulling === undefined ? null : pullShape(handgunOf(current.id), pulling)
+    // in the pull the trigger has the cylinder: no easing behind it
+    current.cylinderStep = drawRevolver(parts, { ...view, step: view.step + current.dryTurns + (shape?.turn ?? 0) }, shape ? null : current.cylinderStep, dt)
+    // held back until the shot, whose clip drops it; a dry or lost pull lets it down here
+    const hammer = parts.hammer
+    if (hammer && shape) hammer.rotation.z = HAMMER_COCKED * shape.turn
+    else if (hammer && was !== undefined && !current.hammerCocked && secondsSinceShot > dt) hammer.rotation.z = 0
   }
 
   /** A gun held in one hand beside another has its stock folded; back in two hands it is as the rule says. */
@@ -801,16 +837,19 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
         reloading = true
       } else if (event.type === 'reload' && event.phase === 'end') reloading = false
       else if (event.type === 'clear' && event.phase === 'end') current.stuckCase = null
+      const worked = bodyGun()?.works === true
       const mechanical = weaponEventOf(event)
       // the clips of the model say when each step of a reload makes its noise (`sound` cues): the rule's stage and feed events would sound it twice
       const cued = mechanical?.type === 'feed' ? feedCued : mechanical?.type === 'reload_stage' && (player.running.some(({ clip }) => clip.events?.some((entry) => entry.type === 'sound')) ?? false)
-      if (mechanical && !cued) audio?.event(mechanical)
+      if (mechanical && !cued && !(worked && (mechanical.type === 'reload_stage' || mechanical.type === 'feed')) && !(bodyGun()?.fits && ((mechanical.type === 'attachment' && mechanical.action !== 'break') || mechanical.type === 'toggle'))) audio?.event(mechanical)
       const step = toolAnimationStep(event)
-      if (!step) return
+      if (!step || (worked && event.type !== 'shot')) return
       const last = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'pistol' && tool.ammo === 0
-      // a revolver fired from a hammer thumbed back only drops it; any other shot has the trigger cock it first
-      const fromCock = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'revolver' && current.hammerCocked
+      // a revolver whose hammer a thumb or the pull already has back only drops it
+      const fromCock = step.type === 'play' && step.clip === 'shot' && current.model.parts.family === 'revolver' && (current.hammerCocked || doubleActionSecondsOf(handgunOf(current.id)) > 0)
       if (event.type === 'shot') current.hammerCocked = false
+      // a lever of three positions goes to safe from the mode it is at, and back to it
+      if (event.type === 'safety' && step.type === 'play' && current.model.parts.selectorStep !== undefined) return void player.apply({ ...step, variant: tool.mode })
       player.apply(last ? { ...step, variant: 'last' } : fromCock ? { ...step, variant: 'cocked' } : underbarrelStep(step, tool))
     },
     update(dt) {
@@ -889,7 +928,7 @@ export function createViewmodel(options: ViewmodelOptions): Viewmodel {
     heldObject: () => (session ? hand : null),
     handTargets() {
       const held = heldHold()
-      if (!session || !held) return null
+      if (!session || !held || bodyGun()) return null
       hand.updateMatrixWorld(true)
       // the hold of the gun, with no hand away at the body: the span below keeps the supporting hand within reach of the grip, not of a hand fetching a round from the belt
       const targets = targetsOf(THREE, held, session.model.root.getWorldQuaternion(rootQuaternion), feedHand ? 0 : magazineHand, held.works ? workWeights(held.works, player?.running ?? []) : undefined)

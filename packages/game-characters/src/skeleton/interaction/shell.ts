@@ -107,9 +107,14 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
   const { skeleton, rings, head, capsules } = shell
   let deepest = 0
   if (parts.torso) {
+    // rings of one joint follow one another: the point is taken to the joint's reference frame once
+    let framed = -1
     for (let r = 0; r + RING < rings.length; r += RING) {
       const j = rings[r]!
-      toReference(skeleton, posed, j, x, y, z)
+      if (j !== framed) {
+        toReference(skeleton, posed, j, x, y, z)
+        framed = j
+      }
       const y0 = rings[r + 1]!
       const y1 = rings[r + RING + 1]!
       if (Q[1]! < y0 - (r === 0 ? inflate : 0) || Q[1]! > y1) continue
@@ -117,15 +122,15 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
       const a = rings[r + 2]! + (rings[r + RING + 2]! - rings[r + 2]!) * u + inflate
       const b = rings[r + 3]! + (rings[r + RING + 3]! - rings[r + 3]!) * u + inflate
       const cz = rings[r + 4]! + (rings[r + RING + 4]! - rings[r + 4]!) * u
-      const radial = Math.sqrt((Q[0]! / a) ** 2 + ((Q[2]! - cz) / b) ** 2)
-      if (radial < 1) deepest = Math.max(deepest, (1 - radial) * Math.min(a, b))
+      const square = (Q[0]! / a) ** 2 + ((Q[2]! - cz) / b) ** 2
+      if (square < 1) deepest = Math.max(deepest, (1 - Math.sqrt(square)) * Math.min(a, b))
     }
   }
   if (parts.head) {
     toReference(skeleton, posed, head[0]!, x, y, z)
     const ha = head[4]! + inflate, hb = head[5]! + inflate, hc = head[6]! + inflate
-    const radial = Math.sqrt(((Q[0]! - head[1]!) / ha) ** 2 + ((Q[1]! - head[2]!) / hb) ** 2 + ((Q[2]! - head[3]!) / hc) ** 2)
-    if (radial < 1) deepest = Math.max(deepest, (1 - radial) * Math.min(ha, hb, hc))
+    const square = ((Q[0]! - head[1]!) / ha) ** 2 + ((Q[1]! - head[2]!) / hb) ** 2 + ((Q[2]! - head[3]!) / hc) ** 2
+    if (square < 1) deepest = Math.max(deepest, (1 - Math.sqrt(square)) * Math.min(ha, hb, hc))
   }
   if (parts.arms) {
     const { position } = posed
@@ -136,8 +141,11 @@ export function depthIn(shell: BodyShell, posed: PosedSkeleton, x: number, y: nu
       const dx = position[k * 3]! - ax, dy = position[k * 3 + 1]! - ay, dz = position[k * 3 + 2]! - az
       const length2 = dx * dx + dy * dy + dz * dz
       const s = length2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / length2)) : 0
-      const distance = Math.hypot(x - ax - dx * s, y - ay - dy * s, z - az - dz * s)
       const radius = capsules[c + 2]! + (capsules[c + 3]! - capsules[c + 2]!) * s + inflate
+      const ox = x - ax - dx * s, oy = y - ay - dy * s, oz = z - az - dz * s
+      // clearly outside (past the rounding of the squares): `Math.hypot` is most of what a far point costs
+      if (ox * ox + oy * oy + oz * oz > radius * radius * 1.000001) continue
+      const distance = Math.hypot(ox, oy, oz)
       if (distance < radius) deepest = Math.max(deepest, radius - distance)
     }
   }

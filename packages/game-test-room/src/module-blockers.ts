@@ -1,6 +1,10 @@
 import type { HostSolid } from '@adatechnology/game-contracts'
 
-export type Blocked = (x: number, z: number, radius: number) => boolean
+/**
+ * Whether a body of `radius` cannot stand at (x, z). `from` is where the walker stands as it asks for a step (absent when nobody walks: a thing put down, a place looked at): a blocker that reads it may
+ * let a walker already inside it go, as long as the step takes it no deeper; one that does not read it answers for the place alone.
+ */
+export type Blocked = (x: number, z: number, radius: number, from?: readonly [number, number]) => boolean
 
 export interface ModuleBlockers {
   /** The modules' blockers that came with their bodies in the engine's world: the body stops the player, not the veto. */

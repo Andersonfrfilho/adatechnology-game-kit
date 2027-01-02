@@ -8,12 +8,12 @@ const CAGE = { material: 'steel', spacing: 0.1, diameter: 0.01 } as const
 const UNITS = { size: [0.1, 0.1, 0.2] as [number, number, number], bond: 'stack' as const, mortar: 'concrete' }
 const FOOTING: PartSpec = { id: 'footing', material: 'concrete', shape: { kind: 'box', size: [4, 0.3, 0.8] }, position: [1.5, -0.15, 0], anchored: true, structure: { role: 'foundation' } }
 
-const run = (spec: DestructibleSpec, blows: ReadonlyArray<{ point: [number, number, number]; energy: number }>) => {
+const run = (spec: DestructibleSpec, blows: ReadonlyArray<{ point: [number, number, number]; energy: number; from?: -1 | 1 }>) => {
   const world = createDestruction({ seed: 3 })
   const id = world.add(spec)
   const events: DestructionEvent[] = []
   world.on('*', (e) => events.push(e))
-  for (const b of blows) world.hit(id, { type: 'blunt', point: b.point, direction: [-1, 0, 0], energy: b.energy, radius: 0.2, part: 'pillar' })
+  for (const b of blows) world.hit(id, { type: 'blunt', point: b.point, direction: [-(b.from ?? 1), 0, 0], energy: b.energy, radius: 0.2, part: 'pillar' })
   for (let i = 0; i < 300; i++) world.update(1 / 60)
   const state = world.state(id)!
   const part = (pid: string) => state.parts.find((p) => p.id === pid)
@@ -52,7 +52,8 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
   })
 
   it('a pillar its own weight overloads where a blow wore it parts there: the stub stands, what is over the cut comes down', () => {
-    // a column given a small capacity (`structure.capacity`) so its own weight over the section a blow took half of is more than that section holds
+    // a column given a small capacity (`structure.capacity`) so its own weight over the section a blow took half of is more than that section holds: half its area,
+    // two of the four layers of blocks of its face (the width the blocks out span across it read the first layer of them as the whole section)
     const { part, open, state } = run(
       {
         parts: [
@@ -61,7 +62,7 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
         ],
         joints: [{ a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' }],
       },
-      [{ point: [0.2, 0.4, 0], energy: 3e4 }],
+      [{ point: [0.2, 0.4, 0], energy: 1e5 }],
     )
     expect(part('pillar')?.status, 'the stub stands').not.toMatch(/broken|collapsed/)
     expect(open('pillar', 'footing'), 'on its footing').toBe(false)
@@ -72,8 +73,8 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
   })
 
   it('a pillar worn at two places gives where its section left carries least for the load through it, not where the blows took the most', () => {
-    // three quarters of the section gone 1.75 m up, where little of its weight is over it; half gone 0.35 m up, under nearly all of it: (1 − gone) / share is the
-    // least low down, and there the overload of its own weight breaks it (`weakestCut`)
+    // half of the section's area gone 1.75 m up, where little of its weight is over it; three eighths gone 0.35 m up, under nearly all of it: (1 − gone) / share is
+    // the least low down, and there the overload of its own weight breaks it (`weakestCut`)
     const { events, part, state } = run(
       {
         parts: [
@@ -82,7 +83,7 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
         ],
         joints: [{ a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' }],
       },
-      [{ point: [0.2, 1.75, 0], energy: 5e4 }, { point: [0.2, 0.35, 0], energy: 2e4 }],
+      [{ point: [0.2, 1.75, 0], energy: 1e5 }, { point: [0.2, 0.35, 0], energy: 6e4 }],
     )
     const cuts = events.flatMap((e) => (e.type === 'sever' && e.part.startsWith('pillar') ? [e.point[1]] : []))
     expect(cuts.length, 'the overload parted the pillar').toBeGreaterThan(0)
@@ -91,7 +92,7 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
     for (const p of state.parts.filter((q) => q.id.startsWith('pillar.cut'))) expect(p.status, `${p.id} came down`).toMatch(/broken|collapsed/)
   })
   it('a pillar crushed past its cage\'s residual at two places gives where that residual carries least for the load through it, the section its capacity reads', () => {
-    // nearly all the concrete gone 1.7 m up and most of it 0.3 m up: where the concrete left is less than the cage's residual share, the cage carries that share
+    // nearly all the concrete gone 1.7 m up (crushed from both faces: 94% of its area) and three eighths of it 0.3 m up: where the concrete left is less than the cage's residual share, the cage carries that share
     // (`sectionCarries`), so the lower section under nearly all the weight governs; the raw concrete left would have picked the top, where little is over it
     const { events, part } = run(
       {
@@ -101,7 +102,7 @@ describe('a member cast in blocks gives way where it was worn, not whole (giveAt
         ],
         joints: [{ a: 'pillar', b: 'footing', kind: 'rebar', bears: 'a_on_b' }],
       },
-      [{ point: [0.2, 1.75, 0], energy: 1e5 }, { point: [0.2, 0.35, 0], energy: 3e4 }],
+      [{ point: [0.2, 1.75, 0], energy: 1e5 }, { point: [-0.2, 1.75, 0], energy: 7e4, from: -1 }, { point: [0.2, 0.35, 0], energy: 6e4 }],
     )
     const cuts = events.flatMap((e) => (e.type === 'sever' && e.part.startsWith('pillar') ? [e.point[1]] : []))
     expect(cuts.length, 'the overload parted the pillar').toBeGreaterThan(0)

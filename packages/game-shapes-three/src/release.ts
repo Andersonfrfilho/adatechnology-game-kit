@@ -19,6 +19,8 @@ type Disposable = { dispose(): void; userData?: Record<string, unknown> }
 type Owner = {
   geometry?: Disposable
   material?: THREE_NS.Material | THREE_NS.Material[]
+  customDepthMaterial?: THREE_NS.Material
+  customDistanceMaterial?: THREE_NS.Material
   skeleton?: { dispose(): void }
   traverse(fn: (o: THREE_NS.Object3D) => void): void
 }
@@ -45,7 +47,10 @@ function collect(roots: readonly THREE_NS.Object3D[]): { geometries: Set<Disposa
       const o = object as unknown as Owner
       if (o.geometry && typeof o.geometry.dispose === 'function') geometries.add(o.geometry)
       if (o.skeleton && typeof o.skeleton.dispose === 'function') skeletons.add(o.skeleton)
-      const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []
+      const list = Array.isArray(o.material) ? [...o.material] : o.material ? [o.material] : []
+      // the materials its shadow is drawn with (a mask that opens the drawing opens its shadow too) are its own as much
+      if (o.customDepthMaterial) list.push(o.customDepthMaterial)
+      if (o.customDistanceMaterial) list.push(o.customDistanceMaterial)
       for (const m of list) {
         if (!m || typeof m.dispose !== 'function') continue
         materials.add(m)
@@ -68,7 +73,7 @@ export function markShared<T extends object>(...resources: T[]): T[] {
 const shared = (r: { userData?: Record<string, unknown> }): boolean => r.userData?.shared === true || marked.has(r)
 
 /**
- * Free the GPU side of trees taken out of the scene: their geometries, materials, textures (maps and shader uniforms), skeletons and the per-instance buffers of
+ * Free the GPU side of trees taken out of the scene: their geometries, materials (their shadows' `customDepthMaterial` and `customDistanceMaterial` too), textures (maps and shader uniforms), skeletons and the per-instance buffers of
  * their instanced meshes. three.js keeps a removed
  * mesh's buffers, programs and textures on the GPU (and the JS objects in its caches) until `dispose()`, so every object a game removes without this stays
  * in memory for good. A resource marked `userData.shared = true`, or still used by a tree in `keep`, is left alone. Disposing a resource that is used again
@@ -88,7 +93,7 @@ export function releaseObject3D(roots: THREE_NS.Object3D | readonly THREE_NS.Obj
       const owner = o as unknown as Owner
       if (owner.geometry) found.geometries.delete(owner.geometry)
       if (owner.skeleton) found.skeletons.delete(owner.skeleton)
-      const mats = Array.isArray(owner.material) ? owner.material : owner.material ? [owner.material] : []
+      const mats = [...(Array.isArray(owner.material) ? owner.material : owner.material ? [owner.material] : []), owner.customDepthMaterial, owner.customDistanceMaterial]
       for (const m of mats) {
         if (!m) continue
         found.materials.delete(m)

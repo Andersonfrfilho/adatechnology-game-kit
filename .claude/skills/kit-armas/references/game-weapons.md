@@ -73,7 +73,8 @@ const wire = tripwireSegment(placeUse)                   // claymore: { from, to
 const state = arsenal.create('colt_m4a1')
 state.canFit('suppressor')                       // { ok, mount } | { ok: false, reason: no_mount | interface | caliber | category | occupied | blocked | rejected }
 state.fit('suppressor', { install: 'tool' })     // fase `fit` (campo 2 s, ferramenta 15 s, bancada 30 s: rules.attachments.fitSeconds); vale quando a fase acaba; gatilho responde `busy`
-state.remove('vertical_grip'); state.toggle('weapon_light'); state.setStock('collapsed'); state.setStance({ aiming, supported })
+state.remove('vertical_grip'); state.toggle('weapon_light'); state.setStock('collapsed'); state.setStance({ aiming, supported, unsteadyDeg }) // unsteadyDeg: graus do tremor do braço ferido
+state.letGo() // caiu da mão: a recarga para, o não concluído não é dado
 state.aimSeconds; state.mass; state.suppressed   // result.suppressed vai para computeShotSound({ suppressed })
 state.fit('m203', { install: 'bench' }); state.useUnderbarrel(true)   // gatilho e recarga vão para state.underbarrel (outro WeaponState, munição própria)
 const copy = arsenal.restore(state.snapshot(), { seed })
@@ -125,3 +126,4 @@ um a um, pane, desobstruir), calor do cano, ruído do Arsenal 150 / 300 / 420 / 
 - Força de penetração por calibre, para o dano em corpos (P7). O jogo passa a atirar por este pacote (A12).
 
 - `weaponHandsOf(arsenal, id)` → `{ hands: 0|1|2, slot }` (`rules.hands`: duas mãos por categoria/id/tag `two_handed`, lugar no corpo `hip`/`back`); a regra de mãos e coldre é `planHands` do `game-player`.
+- **Pistolas**: `HANDGUNS` / `handgunOf(id)` é o contrato (cão, gatilho, trava, desarmador, seletor, armação, fonte): arma curta nova é entrada nova, regra em `specs/regras/20-contrato-de-pistola.md`. `handlingOf(def)` dá o salto das mãos e a lentidão pelo peso. `SHIELDS` / `goesWithShield` são os escudos; `createSeizing` / `knockOutcome`, o desarme.

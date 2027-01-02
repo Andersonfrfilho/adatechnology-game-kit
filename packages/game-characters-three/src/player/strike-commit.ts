@@ -11,7 +11,7 @@ import { ARM_REACH } from './arm-reach'
  */
 export const BODY_COMMIT = { hipTurn: Math.PI / 4, lean: Math.PI / 6, stepShare: 0.5 } as const
 
-/** Where a blow is in its clip (`BlowPhases`) and how much of the commit it carries: `turn` 0 → 1 at impact → 1 + follow-through → 0, `step` 0 → 1 at impact, held, → 0. */
+/** Where a blow is in its clip (`BlowPhases`) and how much of the commit it carries: `turn` 0 through the windup → 1 at impact → 1 + follow-through → 0, `step` 0 → 1 at impact, held, → 0. */
 export type CommitWeights = { turn: number; step: number }
 
 const smooth = (from: number, to: number, at: number): number => {
@@ -21,14 +21,15 @@ const smooth = (from: number, to: number, at: number): number => {
 }
 
 /**
- * The commit's weights at `time` seconds of a blow whose clip lasts `duration`: it loads through the windup into the strike, peaks at the impact with no speed (so the body at the
- * impact is the one the trial saw), carries the turn on through the follow-through and gives everything back through the recovery.
+ * The commit's weights at `time` seconds of a blow whose clip lasts `duration`: the step loads through the windup into the strike, the turn through the strike alone (the windup turns the
+ * trunk the other way, and a turn that rose through it gave the clip's windup back: a bat was swung from a trunk square to the target); both peak at the impact with no speed (so the body
+ * at the impact is the one the trial saw), the turn is carried on through the follow-through and everything given back through the recovery.
  */
 export const commitWeightsInto = (phases: BlowPhases, duration: number, time: number, followTurn: number, out: CommitWeights): CommitWeights => {
   const rise = smooth(0, phases.impact, time)
   const back = 1 - smooth(phases.recover, duration, time)
   out.step = time <= phases.impact ? rise : back
-  out.turn = time <= phases.impact ? rise : (1 + followTurn * smooth(phases.impact, phases.recover, time)) * back
+  out.turn = time <= phases.impact ? smooth(phases.strike, phases.impact, time) : (1 + followTurn * smooth(phases.impact, phases.recover, time)) * back
   return out
 }
 
@@ -73,8 +74,9 @@ export const createStrikeCommit = (THREE: Three, rig: RichRig): StrikeCommit => 
       saved.applied = true
       // +y brings the right shoulder forward (arm-reach `turnChest`), -y the left
       const toward = working === 'R' ? 1 : -1
-      fig.rotation.y += toward * commit.hipTurn * BODY_COMMIT.hipTurn * weights.turn
-      upper.rotation.y += toward * commit.chestTurn * ARM_REACH.chestTurn * weights.turn
+      // carried on past the impact, neither turns past its own range
+      fig.rotation.y += toward * Math.min(1, commit.hipTurn * weights.turn) * BODY_COMMIT.hipTurn
+      upper.rotation.y += toward * Math.min(1, commit.chestTurn * weights.turn) * ARM_REACH.chestTurn
       upper.rotation.x += commit.lean * BODY_COMMIT.lean * weights.step
       // the figure's front is its +z; the step is in world metres, the figure's parent may be scaled
       const parent = fig.parent

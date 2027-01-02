@@ -25,7 +25,15 @@ export function groundedParts(parts: readonly StructurePart[], supports: readonl
   return grounded
 }
 
-/** Every part with a load path to the ground, and every pillar standing on what it rests on. */
+function isOnOneCorner(slab: StructurePart, supports: readonly Support[], byId: ReadonlyMap<string, StructurePart>): boolean {
+  const bases = supports.filter((s) => s.part === slab.id && s.bears !== false)
+  const pillar = bases.length === 1 ? byId.get(bases[0]!.on) : undefined
+  if (pillar?.role !== 'column') return false
+  const [u, v] = [(slab.aabb[0] + slab.aabb[2]) / 2, (slab.aabb[1] + slab.aabb[3]) / 2]
+  return u < pillar.aabb[0] || u > pillar.aabb[2] || v < pillar.aabb[1] || v > pillar.aabb[3]
+}
+
+/** Every part with a load path to the ground and a height to carry with, no slab on one corner, and every pillar standing on what it rests on. */
 export function loadPathViolations(structure: Pick<Structure, 'parts' | 'supports'>): StructuralViolation[] {
   const { parts, supports } = structure
   const grounded = groundedParts(parts, supports)
@@ -34,6 +42,8 @@ export function loadPathViolations(structure: Pick<Structure, 'parts' | 'support
   for (const part of parts) {
     if (part.role === 'none') continue
     const pillar = part.role === 'column'
+    if (part.y1 <= part.y0) out.push({ code: STRUCTURAL_VIOLATION.PART_WITHOUT_HEIGHT, part: part.id, message: `${part.id} runs from ${part.y0} m to ${part.y1} m` })
+    if (part.role === 'slab' && isOnOneCorner(part, supports, byId)) out.push({ code: STRUCTURAL_VIOLATION.SLAB_ON_ONE_CORNER, part: part.id, message: `${part.id} is carried by one pillar that is not under its centre` })
     if (!grounded.has(part.id)) {
       out.push({ code: pillar ? STRUCTURAL_VIOLATION.PILLAR_NOT_GROUNDED : STRUCTURAL_VIOLATION.FLOATING_PART, part: part.id, message: `${part.id} has no load path to the ground` })
       continue

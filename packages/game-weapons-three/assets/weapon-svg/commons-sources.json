@@ -23,14 +23,6 @@
   "page": "https://commons.wikimedia.org/wiki/File:Benelli_M4_Super_90_silhouette.svg",
   "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Benelli_M4_Super_90_silhouette.svg"
  },
- "beretta_92fs": {
-  "title": "File:Beretta M9 silhouette.svg",
-  "author": "Bes-ART",
-  "license": "CC BY-SA 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-  "page": "https://commons.wikimedia.org/wiki/File:Beretta_M9_silhouette.svg",
-  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/8/84/Beretta_M9_silhouette.svg"
- },
  "colt_m16a2": {
   "title": "File:M16-Rifle.svg",
   "author": "Anonymous",
@@ -39,15 +31,6 @@
   "page": "https://commons.wikimedia.org/wiki/File:M16-Rifle.svg",
   "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d4/M16-Rifle.svg"
  },
- "colt_m1911": {
-  "title": "File:Colt-m1911 - game-icons.svg",
-  "author": "Skoll",
-  "license": "CC BY 3.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
-  "page": "https://commons.wikimedia.org/wiki/File:Colt-m1911_-_game-icons.svg",
-  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/0/03/Colt-m1911_-_game-icons.svg",
-  "credit": "game-icons.net https://game-icons.net, https://github.com/game-icons/icons"
- },
  "colt_m4a1": {
   "title": "File:Colt M4A1 silhouette.svg",
   "author": "Bes-ART",
@@ -55,23 +38,6 @@
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "page": "https://commons.wikimedia.org/wiki/File:Colt_M4A1_silhouette.svg",
   "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Colt_M4A1_silhouette.svg"
- },
- "desert_eagle_mark_xix": {
-  "title": "File:Desert-eagle - game-icons.svg",
-  "author": "Skoll",
-  "license": "CC BY 3.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
-  "page": "https://commons.wikimedia.org/wiki/File:Desert-eagle_-_game-icons.svg",
-  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Desert-eagle_-_game-icons.svg",
-  "credit": "game-icons.net https://game-icons.net, https://github.com/game-icons/icons"
- },
- "glock_19": {
-  "title": "File:Glock 19 silhouette.svg",
-  "author": "Bes-ART",
-  "license": "CC BY-SA 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-  "page": "https://commons.wikimedia.org/wiki/File:Glock_19_silhouette.svg",
-  "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Glock_19_silhouette.svg"
  },
  "hk_mp5a3": {
   "title": "File:H&K MP5 silhouette.svg",

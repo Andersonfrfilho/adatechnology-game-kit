@@ -90,7 +90,9 @@ const BLAST_RADIUS = 6
 // `WaveWork.shock`), not to empty every layer behind a disc of fixed reach (`blastUnits`): other blocks out of the house's pillars and beams, other bars kinked
 // And again when the blocks of a cast member came to be as deep as they are wide across it (game-destruction `unitDepth`: a 15 cm pillar is two by two blocks of
 // 7.5 cm, not two blocks through it) and its far face to spall by UFC 3-340-02 §4-55 (`concreteSpall`): other blocks out of the pillars and beams
-const RECORDED_BLAST_OUTCOME = '7d48509ba8988179246f513265dc549a57f61fb2'
+// And again when the section a member cast in layers of blocks lost came to be the area its blocks out took, not the width they span across it (game-destruction
+// `measureSections`): only the stress and flexure of the bond beam plate_0_0 (9 blocks out) read lower, 0.351 for 0.395; every event and part status the same
+const RECORDED_BLAST_OUTCOME = '2108805d9f673555015d6065fa6e2502512a0ef6'
 
 function setup(paintBudgetMs?: number, isDrawn = true) {
   const world = createDestruction({ seed: 5 })

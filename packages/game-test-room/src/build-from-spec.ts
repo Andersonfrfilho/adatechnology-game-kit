@@ -24,6 +24,8 @@ export const MATERIAL_COLORS: Record<string, number> = {
   fabric: 0x8a4b5e,
   foam: 0xe3c458,
   leather: 0x5b3a26,
+  aramid: 0x2a2d30,
+  polycarbonate: 0xb8d4d8,
   paper: 0xeeeadf,
   foliage: 0x3f8f3a,
   green_wood: 0x6b4a2b,

@@ -1,5 +1,76 @@
 # @adatechnology/weapon-thumbnails-tool
 
+## 0.0.111
+
+### Patch Changes
+
+- Updated dependencies [e66699d]
+  - @adatechnology/game-weapons@0.21.0
+  - @adatechnology/game-weapons-three@0.37.3
+  - @adatechnology/game-items-three@0.14.17
+
+## 0.0.110
+
+### Patch Changes
+
+- @adatechnology/game-weapons-three@0.37.2
+
+## 0.0.109
+
+### Patch Changes
+
+- @adatechnology/game-weapons-three@0.37.1
+
+## 0.0.108
+
+### Patch Changes
+
+- Updated dependencies [d1d37a8]
+- Updated dependencies [cd5ee20]
+- Updated dependencies [fb023df]
+- Updated dependencies [0446abb]
+- Updated dependencies [d732b1b]
+- Updated dependencies [af273df]
+- Updated dependencies [441d77b]
+  - @adatechnology/game-weapons-three@0.37.0
+  - @adatechnology/game-weapons@0.20.0
+  - @adatechnology/game-items-three@0.14.16
+
+## 0.0.107
+
+### Patch Changes
+
+- Updated dependencies [de7e9aa]
+  - @adatechnology/game-weapons-three@0.36.2
+
+## 0.0.106
+
+### Patch Changes
+
+- Updated dependencies [de7bede]
+- Updated dependencies [141d075]
+  - @adatechnology/game-weapons-three@0.36.1
+
+## 0.0.105
+
+### Patch Changes
+
+- Updated dependencies [e2d3525]
+- Updated dependencies [ac0e219]
+- Updated dependencies [8b48faf]
+- Updated dependencies [3e41802]
+- Updated dependencies [d19d3e4]
+- Updated dependencies [d522a88]
+- Updated dependencies [c52a242]
+- Updated dependencies [1958995]
+- Updated dependencies [14def51]
+- Updated dependencies [300dc27]
+- Updated dependencies [7c85a59]
+- Updated dependencies [cb904c5]
+  - @adatechnology/game-items-three@0.14.15
+  - @adatechnology/game-weapons-three@0.36.0
+  - @adatechnology/game-weapons@0.19.0
+
 ## 0.0.104
 
 ### Patch Changes

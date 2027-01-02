@@ -1,6 +1,7 @@
 import { bodyShellOf } from '../interaction/shell'
 import { extentsOf } from '../measures'
 import type { LimbId } from '../measures'
+import { turnedY } from '../skeleton'
 import type { PosedSkeleton, Skeleton } from '../skeleton'
 
 /**
@@ -160,7 +161,7 @@ export function groundVolumeOf(skeleton: Skeleton): GroundVolume {
 const V = new Float64Array(3)
 
 /** Rotates the vector at `v[k..k+2]` by the joint's posed orientation into `V` (read from the array: numbers passed to a call that is not inlined are boxed). */
-const rotate = (posed: PosedSkeleton, j: number, v: Float64Array, k: number): void => {
+const rotate = (posed: Pick<PosedSkeleton, 'position' | 'orientation'>, j: number, v: Float64Array, k: number): void => {
   const q = posed.orientation
   const qx = q[j * 4]!, qy = q[j * 4 + 1]!, qz = q[j * 4 + 2]!, qw = q[j * 4 + 3]!
   const x = v[k]!, y = v[k + 1]!, z = v[k + 2]!
@@ -176,13 +177,13 @@ const rotate = (posed: PosedSkeleton, j: number, v: Float64Array, k: number): vo
  * The lowest point of element `e` of the posed body into `out` at `o` (x, y, z): the centre less each half axis by its share of the downward reach (an ellipsoid of world half
  * axes A, B, C reaches sqrt(Ay^2 + By^2 + Cy^2) below its centre, at C - sum(A Ay) / reach). Returns its y.
  */
-export function lowestPointOf(volume: GroundVolume, posed: PosedSkeleton, e: number, out: Float64Array, o: number): number {
+export function lowestPointOf(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>, e: number, out: Float64Array, o: number): number {
   lowestInto(volume, posed, e, out, o)
   return out[o + 1]!
 }
 
 /** `lowestPointOf` without the returned number: the per-frame path reads the point from `out` (a number returned from a call that is not inlined is boxed: 16 bytes an element). */
-function lowestInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: Float64Array, o: number): void {
+function lowestInto(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>, e: number, out: Float64Array, o: number): void {
   const s = volume.elements
   const r = e * ELEMENT_STRIDE
   const j = s[r]!
@@ -205,6 +206,23 @@ function lowestInto(volume: GroundVolume, posed: PosedSkeleton, e: number, out: 
   out[o + 2] = cz
 }
 
+/**
+ * Writes the lowest y of the elements `elements` (every one when null) of the posed body into `lows`, one number per element of the volume: `lowestPointOf`'s y (the same bytes)
+ * without the point. No allocation.
+ */
+export function lowsInto(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>, elements: Int32Array | null, lows: Float64Array): void {
+  const s = volume.elements
+  const q = posed.orientation
+  const count = elements ? elements.length : volume.count
+  for (let k = 0; k < count; k++) {
+    const e = elements ? elements[k]! : k
+    const r = e * ELEMENT_STRIDE
+    const j = s[r]!
+    const ay = turnedY(q, j, s, r + 4, 0), by = turnedY(q, j, s, r + 7, 0), cy = turnedY(q, j, s, r + 10, 0)
+    lows[e] = posed.position[j * 3 + 1]! + turnedY(q, j, s, r + 1, 0) - Math.sqrt(ay * ay + by * by + cy * cy)
+  }
+}
+
 const LOW = new Float64Array(3)
 
 /** The centre of element `e` of the posed body (a point fixed in the body, where its lowest point rolls as the element turns) into `out` at `o` (x, y, z). No allocation. */
@@ -219,22 +237,58 @@ export function centreInto(volume: GroundVolume, posed: PosedSkeleton, e: number
   out[o + 2] = p[j * 3 + 2]! + V[2]!
 }
 
-/** Moves the whole posed body over the floor by (dx, dz): every joint, every bone end, and the root the pose reads (`angles[0]`, `angles[2]`). No allocation. */
-export function shiftBody(volume: GroundVolume, posed: PosedSkeleton, dx: number, dz: number): void {
+/** Moves the whole posed body over the floor by (dx, dz), and up by dy: every joint, every bone end, and the root the pose reads (`angles[0..2]`). No allocation. */
+export function shiftBody(volume: GroundVolume, posed: PosedSkeleton, dx: number, dz: number, dy = 0): void {
   const { position, end, angles } = posed
   const count = volume.skeleton.count
   for (let i = 0; i < count; i++) {
     position[i * 3] = position[i * 3]! + dx
+    position[i * 3 + 1] = position[i * 3 + 1]! + dy
     position[i * 3 + 2] = position[i * 3 + 2]! + dz
     end[i * 3] = end[i * 3]! + dx
+    end[i * 3 + 1] = end[i * 3 + 1]! + dy
     end[i * 3 + 2] = end[i * 3 + 2]! + dz
   }
   angles[0] = angles[0]! + dx
+  angles[1] = angles[1]! + dy
   angles[2] = angles[2]! + dz
 }
 
+/** Turns the whole posed body about the vertical through its root by `heading` radians: every joint, every bone end and every orientation (not the angles the pose reads). No allocation. */
+export function turnBody(volume: GroundVolume, posed: PosedSkeleton, heading: number): void {
+  const { position, end, orientation } = posed
+  const root = volume.skeleton.index.get('pelvis')! * 3
+  const x = position[root]!
+  const z = position[root + 2]!
+  const c = Math.cos(heading)
+  const s = Math.sin(heading)
+  const hw = Math.cos(heading / 2)
+  const hy = Math.sin(heading / 2)
+  for (let i = 0; i < volume.skeleton.count; i++) {
+    for (let k = 0; k < 2; k++) {
+      const at = k === 0 ? position : end
+      const dx = at[i * 3]! - x
+      const dz = at[i * 3 + 2]! - z
+      at[i * 3] = x + dx * c + dz * s
+      at[i * 3 + 2] = z - dx * s + dz * c
+    }
+    const qx = orientation[i * 4]!, qy = orientation[i * 4 + 1]!, qz = orientation[i * 4 + 2]!, qw = orientation[i * 4 + 3]!
+    orientation[i * 4] = hw * qx + hy * qz
+    orientation[i * 4 + 1] = hw * qy + hy * qw
+    orientation[i * 4 + 2] = hw * qz - hy * qx
+    orientation[i * 4 + 3] = hw * qw - hy * qy
+  }
+}
+
+/** The bearing (radians about the vertical, 0 along +z) of the long axis of a posed body lying: from its pelvis to its neck. */
+export function axisOf(volume: GroundVolume, posed: PosedSkeleton): number {
+  const pelvis = volume.skeleton.index.get('pelvis')! * 3
+  const neck = volume.skeleton.index.get('neck')! * 3
+  return Math.atan2(posed.position[neck]! - posed.position[pelvis]!, posed.position[neck + 2]! - posed.position[pelvis + 2]!)
+}
+
 /** The lowest y of the posed body (every element), metres. */
-export function lowestOf(volume: GroundVolume, posed: PosedSkeleton): number {
+export function lowestOf(volume: GroundVolume, posed: Pick<PosedSkeleton, 'position' | 'orientation'>): number {
   let lowest = Infinity
   for (let e = 0; e < volume.count; e++) {
     lowestInto(volume, posed, e, LOW, 0)
@@ -273,16 +327,21 @@ export function groundBody(volume: GroundVolume, posed: PosedSkeleton): number {
 }
 
 const S = new Float64Array(3)
+/** The 8 points around an ellipse `supportPoints` reads. */
+const RING_COS = Float64Array.from({ length: 8 }, (_, k) => Math.cos((k / 8) * 2 * Math.PI))
+const RING_SIN = Float64Array.from({ length: 8 }, (_, k) => Math.sin((k / 8) * 2 * Math.PI))
 
 /**
  * The points of the posed body within `band` metres of the floor, of the parts in `parts` (indices of `GROUND_PARTS`; all when null), as x, z pairs pushed to `out`: per element,
- * 8 points around each ellipse of two of its half axes. The support polygon is their convex hull. Allocates (the check and the solver, never per frame).
+ * 8 points around each ellipse of two of its half axes. The support polygon is their convex hull. `lows` are the elements' lowest y when the caller has read them already
+ * (`lowestPointOf`). Allocates (the check and the solver, never per frame).
  */
-export function supportPoints(volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, band: number, out: [number, number][]): void {
+export function supportPoints(volume: GroundVolume, posed: PosedSkeleton, parts: readonly number[] | null, band: number, out: [number, number][], lows?: Float64Array): void {
   const s = volume.elements
   const p = posed.position
   for (let e = 0; e < volume.count; e++) {
     const r = e * ELEMENT_STRIDE
+    if (lows && lows[e]! > band) continue
     if (parts && !parts.includes(s[r + 13]!)) continue
     if (lowestPointOf(volume, posed, e, S, 0) > band) continue
     const j = s[r]!
@@ -296,8 +355,7 @@ export function supportPoints(volume: GroundVolume, posed: PosedSkeleton, parts:
       const bx = V[0]!, by = V[1]!, bz = V[2]!
       if (ax * ax + ay * ay + az * az === 0 || bx * bx + by * by + bz * bz === 0) continue
       for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * 2 * Math.PI
-        const c = Math.cos(a), sn = Math.sin(a)
+        const c = RING_COS[k]!, sn = RING_SIN[k]!
         if (cy + c * ay + sn * by <= band) out.push([cx + c * ax + sn * bx, cz + c * az + sn * bz])
       }
     }

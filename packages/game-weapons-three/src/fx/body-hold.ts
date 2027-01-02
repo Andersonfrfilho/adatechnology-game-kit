@@ -82,6 +82,8 @@ export type BodyHoldPlacement = {
   readonly handle?: boolean
   /** The tool in the left hand (a second tool, or a left-handed player's), in the frame of the left shoulder: every grip is at the mirror of the right hand's (`right` is then the anchor the left hand holds). */
   readonly mirror?: boolean
+  /** A shouldered gun's own place in the pocket (`LONG_GUN_STANCE`): the butt `inward` of the joint and `ahead` of it, the bore `boreAbove` it; the grip is left where the gun's length puts it. */
+  readonly pocket?: { readonly inward: number; readonly ahead: number; readonly boreAbove: number; /** The share of the aim's pitch the hollow is turned by, with the chest it is on. */ readonly folds: number; /** How far in the butt goes as the aim goes straight up, and out as it goes down: the breast it would sink in lies under the pocket. Absent: it stays. */ readonly sweeps?: number }
 }
 
 /** How much nearer (or farther) than a grown body's this body holds a grip: its arm's reach against the one the grips are measured on. */
@@ -105,9 +107,21 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   const shouldered = !placement.handgun && !placement.handle && placement.left !== null && placement.lengthMetres >= BODY_HOLD.shoulderedFrom
   if (shouldered) {
     // the model's barrel (x) runs down the aim (-z) by the holder's quarter turn: the rear end at the pocket
-    holder.position.set(0, BODY_HOLD.boreAbove, placement.rear)
+    const { pocket } = placement
+    holder.position.set(0, pocket ? 0 : BODY_HOLD.boreAbove, placement.rear)
+    if (pocket) {
+      // the hollow is a place on the body: the gun turns up and down about the butt in it, and the butt does not climb the shoulder with the muzzle
+      const level = scratch.a.set(0, 0, -1).applyQuaternion(hand.quaternion)
+      const fold = Math.asin(level.y) * pocket.folds, swept = pocket.inward + (pocket.sweeps ?? 0) * level.y
+      level.setY(0).normalize()
+      const ahead = pocket.ahead * Math.cos(fold) - pocket.boreAbove * Math.sin(fold)
+      const inward = placement.mirror ? swept : -swept
+      hand.position.x += level.x * ahead - level.z * inward
+      hand.position.y += pocket.boreAbove * Math.cos(fold) + pocket.ahead * Math.sin(fold)
+      hand.position.z += level.z * ahead + level.x * inward
+    }
     hand.updateMatrixWorld(true)
-    if (!placement.right) return
+    if (pocket || !placement.right) return
     const grip = hand.worldToLocal(placement.right.part.localToWorld(scratch.a.copy(placement.right.offset)))
     const scale = reachScale(frame)
     if (-grip.z <= BODY_HOLD.shoulderGripMax * scale && -grip.z >= BODY_HOLD.shoulderGripMin * scale) return
@@ -118,7 +132,8 @@ export const placeOnBody = (placement: BodyHoldPlacement): void => {
   // a tool held low in one hand follows the aim's pitch only partly, so a look down does not fold the wrist into the shoulder
   scratch.euler ??= new THREE.Euler()
   const turn = scratch.euler.setFromQuaternion(hand.quaternion, 'YXZ')
-  hand.quaternion.setFromEuler(turn.set(turn.x * BODY_HOLD.toolPitch, turn.y, 0, 'YXZ'))
+  // a gun aimed at a place of its own (`grip`) points where the aim does
+  hand.quaternion.setFromEuler(turn.set(turn.x * (placement.grip ? 1 : BODY_HOLD.toolPitch), turn.y, 0, 'YXZ'))
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return
@@ -154,7 +169,8 @@ const placeAtHip = (placement: BodyHoldPlacement, grip: readonly [number, number
   scratch.b ??= new THREE.Vector3()
   scratch.euler ??= new THREE.Euler()
   const turn = scratch.euler.setFromQuaternion(hand.quaternion, 'YXZ')
-  hand.quaternion.setFromEuler(turn.set(turn.x * BODY_HOLD.toolPitch, turn.y, 0, 'YXZ'))
+  // a gun aimed at a place of its own (`grip`) points where the aim does
+  hand.quaternion.setFromEuler(turn.set(turn.x * (placement.grip ? 1 : BODY_HOLD.toolPitch), turn.y, 0, 'YXZ'))
   holder.position.set(0, 0, 0)
   hand.updateMatrixWorld(true)
   if (!placement.right) return

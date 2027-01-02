@@ -6,6 +6,27 @@ import { createStreetParking, createStreetRunoff } from '../src'
 const FRAME = { x0: 0, x1: 80, axisZ: 0, halfRoad: 5, sidewalk: 1.8 } as const
 
 describe('a street composed from its parts', () => {
+  it('lays what stands on the road at the road\'s level when the street says it lies under its sidewalks (`roadLevel`)', () => {
+    const level = -0.12
+    const frame = { ...FRAME, roadLevel: level }
+    const vehicles = { build: () => ({ group: new THREE.Group() }) }
+    const parking = createStreetParking({ THREE, scene: new THREE.Group(), frame, inlets: [], driveways: [], vehicles, mix: [{ ref: 'a', weight: 1 }], share: 1, seed: 4 })
+    expect(parking.drawn.root.position.y).toBe(level)
+    expect(parking.cars.length).toBeGreaterThan(0)
+    for (const car of parking.carsRoot!.children) expect(car.position.y).toBe(level)
+    // the rain: the gutters' water, the inlets' falls, the wet of the road and the puddles on the road, the sheet of the sidewalks on theirs
+    const scene = new THREE.Group()
+    const run = createStreetRunoff({ THREE, scene, frame, inlets: [[20.5, -5.2]], downspouts: [{ at: [30, -6], area: 70 }], wet: { value: 0 }, sky: { value: 1 } })
+    const meshes: THREE.Mesh[] = []
+    run.drawn.root.traverse((object) => { if ((object as THREE.Mesh).isMesh) meshes.push(object as THREE.Mesh) })
+    const planes = meshes.filter((mesh) => mesh.geometry.type === 'BoxGeometry' && mesh.scale.x === 80)
+    const roadPlane = planes.find((mesh) => Math.abs(mesh.position.z) < 1)!
+    expect(roadPlane.position.y).toBeLessThan(level + 0.01)
+    for (const plane of planes.filter((mesh) => Math.abs(mesh.position.z) > 1)) expect(plane.position.y).toBeGreaterThan(0)
+    expect(run.drawn.root.children.filter((child) => child.position.y === level).length).toBeGreaterThan(0)
+    run.dispose()
+  })
+
   it('runs the rain of one street: no water while dry, every litre accounted for, the ground wet and mirroring what the weather says', () => {
     const wet = { value: 0 }
     const sky = { value: 1 }
