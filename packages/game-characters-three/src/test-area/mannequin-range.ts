@@ -1133,7 +1133,7 @@ export function createMannequinRangeModule(options: MannequinRangeOptions): Test
     },
     area: () => {
       show()
-      return { placements: [], view: { eye: [0, gunner?.avatar.eye().y ?? EYE_HEIGHT, 0], target: [0, 1.25, -3] } }
+      return { placements: [], view: { eye: [0, gunner?.avatar.eye().y ?? EYE_HEIGHT, 0], target: [0, 1.25, -3], stands: true } }
     },
     controls: (): ModuleControl[] => [
       ...(options.player
