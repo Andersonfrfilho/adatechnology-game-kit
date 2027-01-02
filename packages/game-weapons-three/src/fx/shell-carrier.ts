@@ -7,6 +7,7 @@ import { ACROSS, bandIndex, eased, faceOf, layRow, raiseOf, rowFrames, straighte
 import { limbField } from './worn-on-skin'
 import type { LimbField } from './worn-on-skin'
 import { discardObject3D, followWith, holdReader, holdsOn } from '@adatechnology/game-shapes-three'
+import type { SurfaceHold } from '@adatechnology/game-shapes-three'
 import type { CartridgeDims } from '@adatechnology/game-weapons'
 
 type Three = typeof THREE_NS
@@ -47,6 +48,9 @@ const SHELLS_GIVE = 0.025
 const BELT_GIVE = 0.006
 /** The least a loop of the belt is over the floor its body lies on, metres. */
 const OVER_FLOOR = 0.002
+
+/** How far over a band the skin past its edges is looked for from, metres: the root of the neck rises that much beside it. */
+const PAST_REACH = 0.08
 
 type Profile = readonly (readonly [number, number])[]
 
@@ -453,12 +457,21 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
         points: corners.map((i) => bandolier.localToWorld(new THREE.Vector3().fromBufferAttribute(position, i))),
         ways: corners.map((i) => new THREE.Vector3().fromBufferAttribute(normal, i).transformDirection(bandolier.matrixWorld)),
       })
+      // the skin under each edge and on past it, out to as far as a fold can bring it in: an edge the skin brought nearer the middle goes on over that
+      const edges = corners.filter((i) => i % 3 !== 1)
+      const outward = [0, 1, 2].map((step) => holdsOn(THREE, {
+        meshes: worn,
+        points: edges.map((i) => bandolier.localToWorld(new THREE.Vector3().fromBufferAttribute(position, i).addScaledVector(rows[(i - (i % 3)) / 3]!.across, ((i % 3) - 1) * step * (WEBBING.half / 2)))),
+        ways: edges.map((i) => rows[(i - (i % 3)) / 3]!.normal.clone().transformDirection(bandolier.matrixWorld)),
+        reach: PAST_REACH,
+      }).map((hold) => hold && { ...hold, over: new THREE.Vector3() }))
+      const past = edges.map((_, i) => outward.map((holds) => holds[i]!))
       // under the armpit the band goes between the arm and the flank
       const ways = holds.map((_, i) => {
         const way = new THREE.Vector3().fromBufferAttribute(position, i).sub(shoulders)
         return way.dot(up) > 0 ? way.normalize() : null
       })
-      return { geometry, rows, position, normal, holds, ways, rest: Float32Array.from(position.array), push: new Float32Array(corners.length * 3), went: new Float32Array(corners.length * 3), eased: new Float32Array(corners.length * 3) }
+      return { geometry, rows, position, normal, holds, past, ways, rest: Float32Array.from(position.array), push: new Float32Array(corners.length * 3), went: new Float32Array(corners.length * 3), eased: new Float32Array(corners.length * 3) }
     })
     const edge = new THREE.Vector3(), frame = new THREE.Matrix4()
     /** Where a band is at one of its rows, and which way it lies there. */
@@ -471,9 +484,33 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
     }
     const corners = ACROSS.map(() => new THREE.Vector3()), laid = { middle: new THREE.Vector3(), across: new THREE.Vector3(), normal: new THREE.Vector3(), raise: 0, tilt: 0, low: 0, high: 0 }
     const room = { spare: new THREE.Vector3(), slope: new THREE.Vector3(), bend: new THREE.Vector3() }
+    const foot = new THREE.Vector3(), onward = new THREE.Vector3(), reached = new THREE.Vector3()
+    /** An edge the skin brought nearer `middle` than half the breadth goes on along the skin past it: straight on, it went into the root of a turned neck. */
+    const goOn = (corner: THREE_NS.Vector3, middle: THREE_NS.Vector3, skin: readonly (SurfaceHold | null)[]): void => {
+      reached.subVectors(corner, middle)
+      if (reached.lengthSq() >= WEBBING.half ** 2 || !skin[0]) return
+      read(skin[0], bandolier, foot, edge)
+      for (let i = 1; i < skin.length; i++) {
+        const next = skin[i]
+        if (!next) return
+        read(next, bandolier, onward, edge)
+        edge.copy(onward)
+        onward.sub(foot)
+        foot.copy(edge)
+        // how much of this step brings it to half the breadth from the middle
+        const a = onward.lengthSq(), b = reached.dot(onward), c = reached.lengthSq() - WEBBING.half ** 2
+        if (a === 0) continue
+        const share = Math.min(1, (Math.sqrt(b * b - a * c) - b) / a)
+        reached.addScaledVector(onward, share)
+        corner.addVectors(middle, reached)
+        if (share < 1) return
+      }
+    }
     /** Webbing does not bend across: each corner went with the skin right under it, and where a shoulder came down the one past the edge of a vest hung from the band in a point. */
-    const lineUp = (position: THREE_NS.BufferAttribute, normal: THREE_NS.BufferAttribute, row: number, stood: Band['rows'][number], count: number): void => {
+    const lineUp = (position: THREE_NS.BufferAttribute, normal: THREE_NS.BufferAttribute, row: number, stood: Band['rows'][number], count: number, past: readonly (readonly (SurfaceHold | null)[])[]): void => {
       corners.forEach((corner, k) => corner.fromBufferAttribute(position, row * 3 + k))
+      goOn(corners[0]!, corners[1]!, past[row * 2]!)
+      goOn(corners[2]!, corners[1]!, past[row * 2 + 1]!)
       laid.across.copy(stood.across).transformDirection(slid)
       laid.normal.copy(stood.normal).transformDirection(slid)
       straighten(corners, laid, room)
@@ -507,9 +544,12 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
     const toLimb = new THREE.Matrix4()
     // the socket slides on the vest of a body that lies down, the bands do not
     const seat = bandolier.parent!, stood = seat.matrix.clone()
+    // a vest under them goes with the skin by itself, and its turn comes after theirs: left to it, the bands lay on where it was a frame before
+    const vests = new Set(worn.flatMap((mesh) => (mesh.parent?.name === 'carry:vest' ? [mesh.parent] : [])))
     followWith(bandolier, () => {
+      for (const vest of vests) vest.updateMatrixWorld()
       slid.copy(seat.matrix).invert().multiply(stood)
-      for (const { geometry, rows, position, normal, holds, ways, rest, push, went, eased } of held) {
+      for (const { geometry, rows, position, normal, holds, past, ways, rest, push, went, eased } of held) {
         for (let i = 0; i < holds.length; i++) {
           const hold = holds[i]
           if (!hold) {
@@ -568,7 +608,7 @@ export const buildShellCarrier = (THREE: Three, cartridge: { readonly dims: Cart
           local.addScaledVector(way, lift).toArray(eased, i * 3)
         }
         for (let i = 0; i < holds.length; i++) position.setXYZ(i, eased[i * 3]!, eased[i * 3 + 1]!, eased[i * 3 + 2]!)
-        rows.forEach((row, i) => lineUp(position, normal, i, row, rows.length))
+        rows.forEach((row, i) => lineUp(position, normal, i, row, rows.length, past))
         position.needsUpdate = normal.needsUpdate = true
         geometry.boundingSphere = geometry.boundingBox = null
       }
