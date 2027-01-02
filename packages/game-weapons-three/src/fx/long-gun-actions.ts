@@ -38,23 +38,46 @@ const FLANK_JOINS = 0.25
 /** Lying, the palm comes to a shell on the flank turned this far about it, radians: from outside and above, not from under the hip. */
 const FLANK_TURN = 3.1
 /**
- * The arm lying on the belly as a shell is fetched, degrees (the order of `ArmIk.led`), by what the loops hang on: the `belt` of the trousers, or the `vest`, a hand and a half nearer the shoulder, where the elbow is bent
- * 50 degrees more. `hand`: on a shell, at the loop behind the flank and at the one farthest round to the front, those between shared out from the two; the wrist is bent back over the shell, where the way round the
- * flank has it bent the other way.
- * Behind the flank the shoulder is at the end of its way back: a few degrees off this the palm stops 3 cm short of the shell and the arm leaps about it. At the front the elbow is turned 15 degrees up about the line
- * from the shoulder to the wrist: hanging, the forearm lay 2 cm deep in the shells by the one it takes.
- * `behind`: on the shell behind the flank itself, where the loops before it ask for another end than it does (null: the same). On the vest the shoulder and the elbow are both near their ends there: led to a posture past
- * them (the elbow at 155 degrees of the 150 it has), each solve began in that corner, and the hand was 6 cm off the shell in one frame and on it in the next.
- * Left to the hand alone, it was asked for turns no wrist has and changed over in one frame; led by the belt's with the shells on the vest, it was sent 22 cm off them and the arm leapt between there and the shell.
- * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `PORT_ARM`), found by a search for the least the hand and the elbow go in any frame, the arm clear of the floor and the ribs; the vest's starts with the elbow opened and lifted off the flank, or the forearm went 2 cm into the shells of the belt next to the one it takes.
+ * The arm lying on the belly as a shell is fetched, degrees (the order of `ArmIk.led`), by what the loops hang on: the `belt` of the trousers, or the `chest` or the `side` of the vest, a hand and a half nearer the
+ * shoulder, where the elbow is bent 50 degrees more. The two of the vest are 10 cm apart round the body: by one way for both, the palm went 50 mm into the floor at the side.
+ * `hand`: on a shell, from the loop behind the flank to the one farthest round to the front, evenly; those between are shared out from the two beside them. The wrist is bent back over the shell, where the way round
+ * the flank has it bent the other way. On the vest every loop has its own: each lies another way against the ribs, and shared out from the ends alone the fingers were 29 mm in them. Led past its ends, or by another
+ * place's, the arm leaps between there and the shell.
+ * `way`: what bends it on the way from there to the port (a Bezier curve that ends in `port`), found by a search for the least the hand and the elbow go in any frame, and on the vest with the drawn hand, as it is led
+ * there from every loop (what the two ends are off the way shared out along it), over the floor and out of the trunk on both bodies.
  * The way to a magazine ends with the palm turned 100 degrees from a shell at the port, and bends the wrist back in its first third: the hand went once round and back, 480 degrees in 15 frames.
  */
 const FETCH_ARM = {
-  belt: { behind: null, hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-71, 46, -13, 183, -81, 72, -27], [15, 89, -48, 146, -57, 27, -4], [99, 105, -18, 103, -43, 27, -7]] },
-  vest: { behind: [-47, 69, 70, 141, -30, 42, 10], hand: [[-49, 78, 56, 150, -46, 46, 2], [-23, 20, -10, 118, -58, 74, -2]], way: [[-46, 107, -62, 72, -136, 89, -1], [28, 26, 43, 160, -11, 31, -67], [137, 93, -26, 98, -114, -113, 35]] },
+  belt: { hand: [[-62, 1, -1, 95, -31, 79, 2], [-15, 25, 36, 84, -25, 53, 5]], way: [[-71, 46, -13, 183, -81, 72, -27], [15, 89, -48, 146, -57, 27, -4], [99, 105, -18, 103, -43, 27, -7]], port: [123, -16, 12, 45, -84, -17, -25] },
+  chest: {
+    hand: [
+      [-35, 36, 65, 135, 35, 38, -7],
+      [-55, 58, 57, 132, -79, 93, 0],
+      [-53, 48, 39, 139, -5, 41, -15],
+      [-33, 62, 32, 124, -32, 71, -6],
+      [-43, 47, 29, 126, -30, 65, 4],
+      [-38, 37, 36, 115, -34, 45, 32],
+      [-45, 34, 1, 122, -49, 69, 3],
+      [-28, 29, 12, 121, -85, 52, -1],
+    ],
+    way: [[-26, 138, -60, 66, -128, 83, -5], [-3, 6, 10, 186, -30, 33, -71], [121, 99, -70, 118, -111, -146, 42]],
+    port: [128, -14, 1, 53, -92, -35, -24],
+  },
+  side: {
+    hand: [
+      [-45, 68, 53, 140, -28, 64, -6],
+      [-18, 49, 80, 150, -4, 66, -17],
+      [-5, 70, 61, 143, -18, 84, -18],
+      [-4, 67, 44, 151, -6, 81, -7],
+      [-10, 69, 72, 132, -73, 107, 6],
+      [-19, 65, 42, 134, -56, 109, 5],
+      [-52, 80, 9, 128, -66, 55, 56],
+      [-60, 29, 5, 123, -43, 54, 36],
+    ],
+    way: [[-44, 124, -59, 80, -137, 81, 3], [-2, 2, -4, 158, -27, 39, -44], [143, 117, -68, 128, -84, -138, 56]],
+    port: [106, -30, 23, 58, -89, -37, -5],
+  },
 } as const
-/** The arm with its hand at the port, the same way. */
-const PORT_ARM = [123, -16, 12, 45, -84, -17, -25] as const
 /** The share of that way the hand takes to get going, and to stop: the rest of it is at one speed. */
 const GATHERS = 0.2
 /** The elbow goes farthest for its share of that way about the middle of it: the hand is this much slower there, and quicker at the two ends. */
@@ -203,7 +226,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   let inLoop = 0, unrolled = 1
   const roll = new THREE.Quaternion(), swing = new THREE.Quaternion()
   let index = 0
-  const fetchArm = FETCH_ARM[/Chest|Side/.test(carrier?.socket ?? '') ? 'vest' : 'belt']
+  const fetchArm = FETCH_ARM[/Chest/.test(carrier?.socket ?? '') ? 'chest' : /Side/.test(carrier?.socket ?? '') ? 'side' : 'belt']
   const beltArm = Float64Array.from(fetchArm.hand[0]), wayArm = new Float64Array(beltArm.length)
   let lain = 0
   /** How far round to the front the loop of this round is, 0..1. */
@@ -212,7 +235,7 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
   /** The hand `along` the arm's own way from the belt to the port. */
   const onPortWay = (route: FlankRoute, along: number): Frame => {
     const left = 1 - along, [a, b, c] = fetchArm.way
-    for (let k = 0; k < wayArm.length; k++) wayArm[k] = left ** 4 * beltArm[k]! + 4 * left ** 3 * along * a[k]! + 6 * left ** 2 * along ** 2 * b[k]! + 4 * left * along ** 3 * c[k]! + along ** 4 * PORT_ARM[k]!
+    for (let k = 0; k < wayArm.length; k++) wayArm[k] = left ** 4 * beltArm[k]! + 4 * left ** 3 * along * a[k]! + 6 * left ** 2 * along ** 2 * b[k]! + 4 * left * along ** 3 * c[k]! + along ** 4 * fetchArm.port[k]!
     return route(0, wayArm)
   }
   /** How far the hand is asked to be from where the way has it at one end of it. */
@@ -258,8 +281,8 @@ export const createLongGunActions = ({ THREE, model, side, cartridge, carrier, p
     if (next === undefined) for (const at of within) shells[at]!.visible = true
     index = next ?? within[0]!
     toFront = (belt.indexOf(index) + 1) / belt.length
-    const nearest = index === behind ? fetchArm.behind ?? fetchArm.hand[0] : fetchArm.hand[0]
-    for (let k = 0; k < beltArm.length; k++) beltArm[k] = nearest[k]! + (fetchArm.hand[1][k]! - nearest[k]!) * toFront
+    const { hand } = fetchArm, round = toFront * (hand.length - 1), before = Math.min(Math.floor(round), hand.length - 2)
+    for (let k = 0; k < beltArm.length; k++) beltArm[k] = hand[before]![k]! + (hand[before + 1]![k]! - hand[before]![k]!) * (round - before)
   }
   const putBack = (): void => {
     if (holding) carrier!.shells[index]!.visible = true
